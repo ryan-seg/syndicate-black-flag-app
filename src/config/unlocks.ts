@@ -17,17 +17,23 @@ export function getActiveFeatures(config: GameConfig, day: number): ActiveFeatur
   const gossipEnabled = config.gossipEnabled ?? false;
   const dyingEnabled = config.dyingDeclarationsEnabled ?? true;
 
-  const specialists = specEnabled && (!prog || day >= 2);
-  const wildcards = wildEnabled && (!prog || day >= 2);
-  const signatureMechanic = sigEnabled && (!prog || day >= 3);
-  const gossip = gossipEnabled && (!prog || day >= 3);
-  const dyingDeclarations = dyingEnabled && (!prog || day >= 2);
+  // In short 3-day games (4-5 players), accelerate Day-3 unlocks to Day 2 so players can actually use them
+  const isShortGame = (config.scaling?.targetDays ?? 5) <= 3;
+  const tier2Day = 2;
+  const tier3Day = isShortGame ? 2 : 3;
+
+  const specialists = specEnabled && (!prog || day >= tier2Day);
+  const wildcards = wildEnabled && (!prog || day >= tier2Day);
+  const signatureMechanic = sigEnabled && (!prog || day >= tier3Day);
+  const gossip = gossipEnabled && (!prog || day >= tier3Day);
+  const dyingDeclarations = dyingEnabled && (!prog || day >= tier2Day);
 
   const newlyUnlockedToday: string[] = [];
-  if (prog && day === 2) {
+  if (prog && day === tier2Day) {
     if (specEnabled) newlyUnlockedToday.push('Specialist Powers');
     if (wildEnabled) newlyUnlockedToday.push('Daily Wildcards');
-  } else if (prog && day === 3) {
+  }
+  if (prog && day === tier3Day) {
     if (sigEnabled) {
       newlyUnlockedToday.push(
         config.theme === 'mafia'

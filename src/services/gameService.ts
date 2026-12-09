@@ -8,6 +8,7 @@ import type {
   InviteSeat,
   PlayerSecret,
   PublicGameState,
+  RolePreference,
   SquadAssignment,
   ThemeId,
 } from '../types/game';
@@ -174,6 +175,7 @@ export class GameService {
     specialistsEnabled?: boolean;
     wildcardsEnabled?: boolean;
     signatureMechanicEnabled?: boolean;
+    firePitFinale?: boolean;
     gossipEnabled?: boolean;
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
@@ -201,13 +203,21 @@ export class GameService {
     await callBackend('organiserTogglePause', { gameId });
   }
 
-  public async submitDay0(gameId: string, uid: string, avatarUrl: string): Promise<void> {
+  public async submitDay0(
+    gameId: string,
+    uid: string,
+    avatarUrl: string,
+    answers?: Record<string, string>,
+    rolePreference: RolePreference = 'either'
+  ): Promise<void> {
     if (!isFirebaseConfigured || !db) {
-      localDemoEngine.submitDay0(avatarUrl);
+      localDemoEngine.submitDay0(avatarUrl, answers, rolePreference);
       return;
     }
     await set(ref(db, `games/${gameId}/submissions/day_0/intake/${uid}`), {
       avatarUrl,
+      answers: answers ?? {},
+      rolePreference,
       completedAt: Date.now(),
     });
   }

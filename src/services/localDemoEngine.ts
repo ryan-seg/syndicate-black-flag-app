@@ -2,9 +2,11 @@ import { pickWildcardEvent } from '../config/events.ts';
 import { pickDailyMission } from '../config/missions.ts';
 import { getThemeSpecialists, ROLES } from '../config/roles.ts';
 import { computeScalingProfile } from '../config/scaling.ts';
+import { THEMES } from '../config/themes.ts';
 import { getActiveFeatures } from '../config/unlocks.ts';
 import type {
   ChatMessage,
+  Day0TriviaClue,
   DebriefData,
   DebriefEvent,
   GameAward,
@@ -14,6 +16,7 @@ import type {
   PlayerSecret,
   PublicPlayer,
   RoleId,
+  RolePreference,
   SquadAssignment,
   SquadResult,
   ThemeId,
@@ -24,6 +27,7 @@ import { generatePresetAvatar } from './avatarFilter.ts';
 interface InternalDemoStore {
   bundle: GameBundle;
   allSecrets: Record<string, PlayerSecret>;
+  day0Profiles: Record<string, { answers: Record<string, string>; rolePreference: RolePreference }>;
   missionSubmissions: Record<string, { choice: string; sabotage: boolean }>;
   voteSubmissions: Record<string, { targetUid: string | null; changesCount: number }>;
   nightSubmissions: Record<
@@ -47,13 +51,22 @@ interface InternalDemoStore {
   voteAudit: Record<string, { friendlyVotes: number; totalChanges: number }>;
 }
 
-const STORAGE_KEY = 'sbf_demo_store_v2';
+const STORAGE_KEY = 'sbf_demo_store_v3';
 
 const DEMO_NAMES = [
   'Alex', 'Jordan', 'Sam', 'Casey', 'Morgan', 'Riley', 'Taylor', 'Quinn',
   'Avery', 'Parker', 'Rowan', 'Devon', 'Reese', 'Blake', 'Sage', 'Drew',
   'Cameron', 'Hayden', 'Skyler', 'Emerson', 'Finley', 'Kendall', 'Logan', 'Peyton',
   'Charlie', 'Frankie', 'Jamie', 'Jesse', 'Kai', 'Remy',
+];
+
+const DEMO_DAY0_ANSWERS = [
+  'Always late to meetings',
+  'Left the stove on twice',
+  'Never loses at poker',
+  'Secretly loves karaoke',
+  'Over-explains every story',
+  'Drinks espresso at midnight',
 ];
 
 function shuffle<T>(arr: T[]): T[] {
@@ -63,6 +76,35 @@ function shuffle<T>(arr: T[]): T[] {
     [copy[i], copy[j]] = [copy[j], copy[i]];
   }
   return copy;
+}
+
+/** Weighted random pick without replacement based on RolePreference ('yes'=3, 'either'=1, 'no'=0.15). */
+function pickWeightedHiddenUids(
+  uids: string[],
+  count: number,
+  prefs: Record<string, { rolePreference: RolePreference }>
+): string[] {
+  const pool = [...uids];
+  const chosen: string[] = [];
+  const weightFor = (uid: string) => {
+    const p = prefs[uid]?.rolePreference ?? 'either';
+    return p === 'yes' ? 3 : p === 'no' ? 0.15 : 1;
+  };
+
+  while (chosen.length < count && pool.length > 0) {
+    const total = pool.reduce((sum, u) => sum + weightFor(u), 0);
+    let r = Math.random() * total;
+    let pickedIdx = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      r -= weightFor(pool[i]);
+      if (r <= 0) {
+        pickedIdx = i;
+        break;
+      }
+    }
+    chosen.push(pool.splice(pickedIdx, 1)[0]);
+  }
+  return chosen;
 }
 
 /** Returns a random 5–15 minute jitter in milliseconds for early auto-advance. */
@@ -91,11 +133,11 @@ class LocalDemoEngine {
     }
     if (!this.store) {
       this.createNewGame({
-        theme: 'mafia',
+        theme: 'traitors',
         preset: 'standard',
         tone: 'pg',
         playerCount: 8,
-        title: 'Borough 75',
+        title: 'Highland Castle',
       });
     }
   }
@@ -157,6 +199,7 @@ class LocalDemoEngine {
     specialistsEnabled?: boolean;
     wildcardsEnabled?: boolean;
     signatureMechanicEnabled?: boolean;
+    firePitFinale?: boolean;
     gossipEnabled?: boolean;
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
@@ -165,6 +208,7 @@ class LocalDemoEngine {
     const scaling = computeScalingProfile(count);
     const players: Record<string, PublicPlayer> = {};
     const invites: InviteSeat[] = [];
+    const day0Profiles: InternalDemoStore['day0Profiles'] = {};
 
     for (let i = 0; i < count; i++) {
       const uid = `demo_p_${i + 1}`;
@@ -188,6 +232,12 @@ class LocalDemoEngine {
         claimedByUid: uid,
         isOrganiser: i === 0,
       });
+      if (i > 0) {
+        day0Profiles[uid] = {
+          answers: { '0': DEMO_DAY0_ANSWERS[i % DEMO_DAY0_ANSWERS.length] },
+          rolePreference: 'either',
+        };
+      }
     }
 
     const config: GameConfig = {
@@ -198,6 +248,7 @@ class LocalDemoEngine {
       specialistsEnabled: opts.specialistsEnabled ?? (opts.preset !== 'casual'),
       wildcardsEnabled: opts.wildcardsEnabled ?? (opts.preset !== 'casual'),
       signatureMechanicEnabled: opts.signatureMechanicEnabled ?? (opts.preset !== 'casual'),
+      firePitFinale: opts.firePitFinale ?? (opts.theme === 'traitors'),
       blindEliminations: opts.blindEliminations ?? (opts.preset === 'hardcore'),
       gossipEnabled: opts.gossipEnabled ?? (opts.preset !== 'casual'),
       dyingDeclarationsEnabled: opts.dyingDeclarationsEnabled ?? (opts.preset !== 'casual'),
@@ -215,7 +266,13 @@ class LocalDemoEngine {
       config,
       public: {
         gameId: `game_${Date.now().toString(36)}`,
-        title: opts.title || (opts.theme === 'mafia' ? 'The Syndicate' : 'Black Flag'),
+        title:
+          opts.title ||
+          (opts.theme === 'mafia'
+            ? 'The Syndicate'
+            : opts.theme === 'pirates'
+            ? 'Black Flag'
+            : 'The Castle'),
         phase: 'LOBBY',
         day: 0,
         phaseEndsAt: Date.now() + 3600_000,
@@ -257,6 +314,7 @@ class LocalDemoEngine {
     this.store = {
       bundle,
       allSecrets: {},
+      day0Profiles,
       missionSubmissions: {},
       voteSubmissions: {},
       nightSubmissions: {},
@@ -284,11 +342,16 @@ class LocalDemoEngine {
   private dealRoles(): void {
     const s = this.store!;
     const { config } = s.bundle;
-    const uids = shuffle(Object.keys(s.bundle.public.players));
-    const scaling = computeScalingProfile(uids.length);
+    const allUids = shuffle(Object.keys(s.bundle.public.players));
+    const scaling = computeScalingProfile(allUids.length);
     config.scaling = scaling;
 
     const hiddenCount = scaling.hiddenCount;
+    const hiddenUids = pickWeightedHiddenUids(allUids, hiddenCount, s.day0Profiles);
+    const hiddenSet = new Set(hiddenUids);
+    const remainingUids = shuffle(allUids.filter((u) => !hiddenSet.has(u)));
+    const orderedUids = [...hiddenUids, ...remainingUids];
+
     const specialistPool = shuffle(getThemeSpecialists(config.theme));
     const activeSpecialists = config.specialistsEnabled
       ? specialistPool.slice(0, scaling.loyalSpecialists)
@@ -321,7 +384,7 @@ class LocalDemoEngine {
         : 'double_agent';
 
     const secrets: Record<string, PlayerSecret> = {};
-    uids.forEach((uid, idx) => {
+    orderedUids.forEach((uid, idx) => {
       if (idx < hiddenCount) {
         secrets[uid] = {
           faction: 'HIDDEN',
@@ -330,7 +393,7 @@ class LocalDemoEngine {
           powerResults: [],
           isRecruited: false,
         };
-      } else if (config.neutralEnabled && uids.length >= 10 && idx === hiddenCount) {
+      } else if (config.neutralEnabled && orderedUids.length >= 10 && idx === hiddenCount) {
         secrets[uid] = {
           faction: 'NEUTRAL',
           roleId: neutralRole,
@@ -339,7 +402,8 @@ class LocalDemoEngine {
           isRecruited: false,
         };
       } else {
-        const specIdx = idx - hiddenCount - (config.neutralEnabled && uids.length >= 10 ? 1 : 0);
+        const specIdx =
+          idx - hiddenCount - (config.neutralEnabled && orderedUids.length >= 10 ? 1 : 0);
         const spec = activeSpecialists[specIdx];
         secrets[uid] = {
           faction: 'LOYAL',
@@ -358,12 +422,16 @@ class LocalDemoEngine {
       day: 0,
       phase: 'DAY_0',
       timestamp: Date.now(),
-      text: `Roles dealt for ${uids.length} players (${hiddenCount} Hidden).`,
+      text: `Roles dealt for ${orderedUids.length} players (${hiddenCount} Hidden).`,
       category: 'system',
     });
   }
 
-  public submitDay0(avatarUrl: string): void {
+  public submitDay0(
+    avatarUrl: string,
+    answers?: Record<string, string>,
+    rolePreference: RolePreference = 'either'
+  ): void {
     if (!this.store) return;
     const myUid = this.store.bundle.myUid;
     const p = this.store.bundle.public.players[myUid];
@@ -372,6 +440,10 @@ class LocalDemoEngine {
       p.day0Completed = true;
       p.hasSubmittedPhase = true;
     }
+    this.store.day0Profiles[myUid] = {
+      answers: answers ?? {},
+      rolePreference,
+    };
     this.save();
   }
 
@@ -383,6 +455,8 @@ class LocalDemoEngine {
       return;
     }
     if (pub.phase === 'DAY_0') {
+      // Re-deal using all submitted Day-0 role preferences right as Day 1 begins
+      this.dealRoles();
       this.enterMorning(1);
       return;
     }
@@ -413,6 +487,8 @@ class LocalDemoEngine {
       } else if (pub.day >= this.store.bundle.config.scaling.targetDays) {
         pub.phase = 'FINALE';
         pub.phaseEndsAt = Date.now() + 3600_000;
+        this.store.voteSubmissions = {};
+        this.resetPhaseFlags();
         this.save();
       } else {
         this.enterMorning(pub.day + 1);
@@ -420,8 +496,12 @@ class LocalDemoEngine {
       return;
     }
     if (pub.phase === 'FINALE') {
-      this.checkWinConditions(true);
-      this.enterDebrief();
+      if (this.store.bundle.config.firePitFinale) {
+        this.resolveFirePitFinale();
+      } else {
+        this.checkWinConditions(true);
+        this.enterDebrief();
+      }
     }
   }
 
@@ -494,6 +574,35 @@ class LocalDemoEngine {
       s.bundle.config.scaling.dailySquads,
       Math.max(1, Math.floor(active.length / 3))
     );
+    const themePrompts = [
+      ...THEMES[s.bundle.config.theme].day0Prompts,
+      ...s.bundle.config.customPrompts,
+    ];
+    const buildTriviaClue = (): Day0TriviaClue | null => {
+      const entries = Object.entries(s.day0Profiles).flatMap(([uid, prof]) =>
+        Object.entries(prof.answers)
+          .filter(([, ans]) => ans.trim().length > 0)
+          .map(([idx, ans]) => ({
+            uid,
+            prompt: themePrompts[Number(idx)] ?? 'Day-0 Dossier Clue',
+            answer: ans.trim(),
+          }))
+      );
+      if (entries.length === 0) return null;
+      const pick = entries[Math.floor(Math.random() * entries.length)];
+      const ownerName = pub.players[pick.uid]?.displayName ?? 'Unknown';
+      const decoys = shuffle(
+        Object.values(pub.players)
+          .filter((p) => p.uid !== pick.uid)
+          .map((p) => p.displayName)
+      ).slice(0, 2);
+      return {
+        prompt: pick.prompt,
+        answer: pick.answer,
+        candidateNames: shuffle([ownerName, ...decoys]),
+      };
+    };
+
     const squads: SquadAssignment[] = [];
     for (let i = 0; i < squadCount; i++) {
       const m = pickDailyMission(s.bundle.config.theme, pub.recentMissionIds);
@@ -509,6 +618,7 @@ class LocalDemoEngine {
         memberUids: [],
         leadUid: null,
         missionId: m.id,
+        triviaClue: m.mechanicType === 'trivia_sync' ? buildTriviaClue() : null,
       });
     }
     active.forEach((p, idx) => {
@@ -793,6 +903,72 @@ class LocalDemoEngine {
     this.save();
   }
 
+  private resolveFirePitFinale(): void {
+    const s = this.store!;
+    const pub = s.bundle.public;
+    const active = Object.values(pub.players).filter(
+      (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+    );
+    const tallies: Record<string, number> = {};
+    let banishRequests = 0;
+
+    active.forEach((p) => {
+      const sub = s.voteSubmissions[p.uid];
+      const target = sub ? sub.targetUid : null;
+      if (target) {
+        banishRequests++;
+        tallies[target] = (tallies[target] ?? 0) + 1;
+      }
+    });
+
+    if (banishRequests === 0) {
+      // Unanimous End Game at the Fire Pit
+      const hiddenAlive = active.filter((p) => s.allSecrets[p.uid]?.faction === 'HIDDEN').length;
+      pub.winner = hiddenAlive > 0 ? 'HIDDEN' : 'LOYAL';
+      pub.winReason =
+        hiddenAlive > 0
+          ? 'Unanimous vote to End Game at the Fire Pit — a Hidden player remained and took everything!'
+          : 'Unanimous vote to End Game at the Fire Pit — all Hidden players were eliminated!';
+      this.enterDebrief();
+      return;
+    }
+
+    const topEntry = Object.entries(tallies).sort((a, b) => b[1] - a[1])[0];
+    if (topEntry && pub.players[topEntry[0]]) {
+      const target = pub.players[topEntry[0]];
+      target.status = 'ELIMINATED';
+      target.eliminatedDay = pub.day;
+      target.revealedFaction = s.allSecrets[target.uid]?.faction ?? 'LOYAL';
+      s.timeline.push({
+        day: pub.day,
+        phase: 'FINALE',
+        timestamp: Date.now(),
+        text: `Fire Pit Banishment: ${target.displayName} was banished (${topEntry[1]} votes).`,
+        category: 'vote',
+      });
+    }
+
+    const remaining = Object.values(pub.players).filter(
+      (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+    );
+    const hiddenLeft = remaining.filter((p) => s.allSecrets[p.uid]?.faction === 'HIDDEN').length;
+
+    if (hiddenLeft === 0 || remaining.length <= 2) {
+      pub.winner = hiddenLeft > 0 ? 'HIDDEN' : 'LOYAL';
+      pub.winReason =
+        hiddenLeft > 0
+          ? 'Down to the final two — a Hidden player survived the Fire Pit!'
+          : 'Final Fire Pit banishment eliminated the last Hidden player!';
+      this.enterDebrief();
+    } else {
+      // Another Fire Pit round!
+      s.voteSubmissions = {};
+      this.resetPhaseFlags();
+      pub.phaseEndsAt = Date.now() + 1800_000;
+      this.save();
+    }
+  }
+
   private enterNight(): void {
     const s = this.store!;
     s.bundle.public.phase = 'NIGHT';
@@ -807,6 +983,7 @@ class LocalDemoEngine {
     const s = this.store!;
     const pub = s.bundle.public;
     const scaling = s.bundle.config.scaling;
+    const features = getActiveFeatures(s.bundle.config, pub.day);
 
     const aliveHidden = Object.values(pub.players).filter(
       (p) => (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && s.allSecrets[p.uid]?.faction === 'HIDDEN'
@@ -815,17 +992,23 @@ class LocalDemoEngine {
       pub.dangerMeter = Math.min(100, pub.dangerMeter + scaling.passiveNightDanger);
     }
 
-    // Resolve Mafia Envelope / Traitors Armoury blind auction (highest bidder per perk wins)
-    if (s.bundle.config.theme === 'mafia' || s.bundle.config.theme === 'traitors') {
+    // Resolve Mafia Envelope / Traitors Armoury blind auction (highest bidder per perk wins; equal bids break randomly)
+    if (
+      features.signatureMechanic &&
+      (s.bundle.config.theme === 'mafia' || s.bundle.config.theme === 'traitors')
+    ) {
       const perks: ('alibi' | 'extra_ballot' | 'leaked_tally')[] = [
         'alibi',
         'extra_ballot',
         'leaked_tally',
       ];
       for (const perk of perks) {
-        const bids = Object.entries(s.auctionSubmissions)
-          .filter(([uid, b]) => b.perk === perk && b.amount > 0 && (pub.players[uid]?.dirtyCash ?? 0) >= b.amount)
-          .sort((a, b) => b[1].amount - a[1].amount);
+        const bids = shuffle(
+          Object.entries(s.auctionSubmissions).filter(
+            ([uid, b]) =>
+              b.perk === perk && b.amount > 0 && (pub.players[uid]?.dirtyCash ?? 0) >= b.amount
+          )
+        ).sort((a, b) => b[1].amount - a[1].amount);
         if (bids.length === 0) continue;
 
         const [winnerUid, winBid] = bids[0];
@@ -842,24 +1025,25 @@ class LocalDemoEngine {
           const hiddenInSq = sq.memberUids.filter((m) => s.allSecrets[m]?.faction === 'HIDDEN').length;
           sec.powerResults.push({
             day: pub.day,
-            summary: `Envelope Leak: ${sq.name} contained ${hiddenInSq} Hidden operative(s).`,
+            summary: `Blind Bid Leak: ${sq.name} contained ${hiddenInSq} Hidden operative(s).`,
           });
         }
         s.timeline.push({
           day: pub.day,
           phase: 'NIGHT',
           timestamp: Date.now(),
-          text: `${pl.displayName} won The Envelope (${perk}) for $${winBid.amount}.`,
+          text: `${pl.displayName} won a blind bid (${perk}) for $${winBid.amount}.`,
           category: 'auction',
         });
       }
     }
 
-    // Resolve specialist powers
+    // Resolve specialist powers (only when specialists are active today)
     const dayHist = pub.history.days[String(pub.day)];
-    Object.entries(s.nightSubmissions).forEach(([uid, sub]) => {
-      const sec = s.allSecrets[uid];
-      if (!sec || sec.powerUsed || !sub.targetUid) return;
+    if (features.specialists) {
+      Object.entries(s.nightSubmissions).forEach(([uid, sub]) => {
+        const sec = s.allSecrets[uid];
+        if (!sec || sec.powerUsed || !sub.targetUid) return;
       const role = ROLES[sec.roleId];
 
       const effectiveFaction = (u: string) =>
@@ -909,6 +1093,7 @@ class LocalDemoEngine {
         });
       }
     });
+    }
 
     // Clear 1-night spoof after specialist checks resolve
     s.spoofedUid = null;
@@ -1257,6 +1442,7 @@ class LocalDemoEngine {
       specialistsEnabled: prev?.config.specialistsEnabled ?? true,
       wildcardsEnabled: prev?.config.wildcardsEnabled ?? true,
       signatureMechanicEnabled: prev?.config.signatureMechanicEnabled ?? true,
+      firePitFinale: prev?.config.firePitFinale ?? true,
       gossipEnabled: prev?.config.gossipEnabled ?? true,
       dyingDeclarationsEnabled: prev?.config.dyingDeclarationsEnabled ?? true,
       blindEliminations: prev?.config.blindEliminations ?? false,

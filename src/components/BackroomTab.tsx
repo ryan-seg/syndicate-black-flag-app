@@ -263,14 +263,16 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
             {!counterIntelUsed && (
               <>
                 <select
-                  value={counterMode}
+                  value={config.specialistsEnabled ? counterMode : 'delay_spike'}
                   onChange={(e) => setCounterMode(e.target.value as 'spoof' | 'delay_spike')}
                   className="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
                 >
                   <option value="delay_spike">Delay today’s sabotage meter spike by 1 day</option>
-                  <option value="spoof">Spoof 1 Loyal player as Hidden for 1 night</option>
+                  {config.specialistsEnabled && (
+                    <option value="spoof">Spoof 1 Loyal player as Hidden for 1 night</option>
+                  )}
                 </select>
-                {counterMode === 'spoof' && (
+                {config.specialistsEnabled && counterMode === 'spoof' && (
                   <select
                     value={spoofTargetUid}
                     onChange={(e) => setSpoofTargetUid(e.target.value)}

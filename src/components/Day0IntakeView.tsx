@@ -3,7 +3,8 @@ import { Camera, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { stylizeUploadedAvatar } from '../services/avatarFilter';
 import { gameService } from '../services/gameService';
-import { GameBundle } from '../types/game';
+import { GameBundle, RolePreference } from '../types/game';
+import { InfoTip } from './InfoTip';
 
 interface Day0IntakeViewProps {
   bundle: GameBundle;
@@ -17,6 +18,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
 
   const [slide, setSlide] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [rolePreference, setRolePreference] = useState<RolePreference>('either');
   const [avatarPreview, setAvatarPreview] = useState<string>(me?.avatarUrl ?? '');
 
   const prompts = [...themeDef.day0Prompts, ...config.customPrompts].slice(0, 6);
@@ -44,7 +46,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   };
 
   const handleSubmit = async () => {
-    await gameService.submitDay0(pub.gameId, myUid, avatarPreview);
+    await gameService.submitDay0(pub.gameId, myUid, avatarPreview, answers, rolePreference);
   };
 
   return (
@@ -79,7 +81,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       </div>
 
       <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
-        <h3 className="font-display text-base font-bold">Dossier Photo & Prompts</h3>
+        <h3 className="font-display text-base font-bold">Dossier Photo, Role Preference & Clues</h3>
 
         <div className="flex items-center gap-4">
           {avatarPreview && (
@@ -104,7 +106,42 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           </label>
         </div>
 
+        <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
+          <div className="text-xs font-mono uppercase text-accent-2 font-bold">
+            Do you want to be a {copy.hiddenRank}?
+            <InfoTip
+              title="Role Preference"
+              text={`Privately weights the random role draw when Day 1 begins—picking "Yes" makes you more likely to be chosen as a ${copy.hiddenRank}, while "Prefer ${copy.loyalRank}" lowers the chance. Never guaranteed, so nobody can deduce roles.`}
+            />
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 text-xs">
+            {(
+              [
+                { id: 'yes', label: 'Yes' },
+                { id: 'either', label: 'Either' },
+                { id: 'no', label: `Prefer ${copy.loyalRank}` },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setRolePreference(opt.id)}
+                className={`rounded-lg border py-2 px-2 font-mono transition ${
+                  rolePreference === opt.id
+                    ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
+                    : 'border-border bg-surface text-ink-muted'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div className="space-y-3">
+          <div className="text-[11px] font-mono text-ink-muted">
+            Your answers below may appear anonymously in midday missions.
+          </div>
           {prompts.map((q, idx) => (
             <div key={idx} className="space-y-1">
               <label className="text-xs text-ink-muted block">{q}</label>

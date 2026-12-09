@@ -30,5 +30,12 @@ describe('Firebase RTDB Security Rules static & policy verification', () => {
     assert.equal(gidRules.public['.write'], false);
     assert.equal(gidRules.config['.write'], false);
     assert.equal(gidRules.secrets.$uid['.write'], false);
+    assert.equal(gidRules.serverMeta['.read'], false);
+    assert.equal(gidRules.serverMeta['.write'], false);
+  });
+
+  it('(d) enforces dyingDeclaration before eliminatedChat access when enabled', () => {
+    assert.ok(gidRules.eliminatedChat['.read'].includes('dyingDeclaration'));
+    assert.ok(gidRules.eliminatedChat.messages.$msgId['.write'].includes('dyingDeclaration'));
   });
 });

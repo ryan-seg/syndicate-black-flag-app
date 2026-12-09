@@ -9,24 +9,33 @@ admin.initializeApp();
 export const createGame = onCall(async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Anonymous auth required');
   const uid = request.auth.uid;
-  const { title, theme, preset, tone, seatNames } = request.data as {
-    title: string;
-    theme: 'mafia' | 'pirates';
-    preset: 'casual' | 'standard' | 'hardcore';
-    tone: 'pg' | 'gritty';
-    seatNames: string[];
-  };
+  const {
+    title,
+    theme,
+    preset,
+    tone,
+    seatNames,
+    progressiveUnlocks,
+    specialistsEnabled,
+    wildcardsEnabled,
+    signatureMechanicEnabled,
+    firePitFinale,
+    gossipEnabled,
+    dyingDeclarationsEnabled,
+    blindEliminations,
+  } = request.data as Record<string, any>;
 
+  const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
   const count = Math.max(4, Math.min(30, seatNames?.length || 8));
   const scaling = computeServerScaling(count);
   const gameId = `game_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
   const invites: Record<string, any> = {};
 
-  (seatNames || []).slice(0, 30).forEach((name, idx) => {
+  (seatNames || []).slice(0, 30).forEach((name: string, idx: number) => {
     const token = `tok_${Math.random().toString(36).slice(2, 10)}`;
     invites[token] = {
       token,
-      seatName: name.trim() || `Player ${idx + 1}`,
+      seatName: String(name).trim() || `Player ${idx + 1}`,
       claimedByUid: idx === 0 ? uid : null,
       isOrganiser: idx === 0,
     };
@@ -34,12 +43,17 @@ export const createGame = onCall(async (request) => {
 
   await admin.database().ref(`games/${gameId}`).set({
     config: {
-      theme: theme === 'pirates' ? 'pirates' : 'mafia',
+      theme: resolvedTheme,
       preset: preset || 'standard',
       tone: tone || 'pg',
-      blindEliminations: preset === 'hardcore',
-      gossipEnabled: preset !== 'casual',
-      dyingDeclarationsEnabled: true,
+      progressiveUnlocks: progressiveUnlocks ?? true,
+      specialistsEnabled: specialistsEnabled ?? preset !== 'casual',
+      wildcardsEnabled: wildcardsEnabled ?? preset !== 'casual',
+      signatureMechanicEnabled: signatureMechanicEnabled ?? preset !== 'casual',
+      firePitFinale: firePitFinale ?? resolvedTheme === 'traitors',
+      blindEliminations: blindEliminations ?? preset === 'hardcore',
+      gossipEnabled: gossipEnabled ?? preset !== 'casual',
+      dyingDeclarationsEnabled: dyingDeclarationsEnabled ?? preset !== 'casual',
       neutralEnabled: preset === 'hardcore' && count >= 10,
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,
@@ -51,7 +65,13 @@ export const createGame = onCall(async (request) => {
     },
     public: {
       gameId,
-      title: title || (theme === 'pirates' ? 'Black Flag' : 'The Syndicate'),
+      title:
+        title ||
+        (resolvedTheme === 'pirates'
+          ? 'Black Flag'
+          : resolvedTheme === 'traitors'
+          ? 'The Castle'
+          : 'The Syndicate'),
       phase: 'LOBBY',
       day: 0,
       phaseEndsAt: Date.now() + 3600_000,
@@ -224,9 +244,13 @@ export const useCounterIntel = onCall(async (request) => {
 export const captainAssignSquads = onCall(async (request) => {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Auth required');
   const { gameId, squads } = request.data as { gameId: string; squads: unknown[] };
-  const capSnap = await admin.database().ref(`games/${gameId}/public/captainUid`).get();
-  if (capSnap.val() !== request.auth.uid) {
+  const pubSnap = await admin.database().ref(`games/${gameId}/public`).get();
+  const pub = pubSnap.val();
+  if (!pub || pub.captainUid !== request.auth.uid) {
     throw new HttpsError('permission-denied', 'Only current Captain can assign squads');
+  }
+  if (pub.phase !== 'MORNING' || pub.activeEventId === 'storm_surge') {
+    throw new HttpsError('failed-precondition', 'Captain can only assign squads during Morning outside Storm Surge');
   }
   await admin.database().ref(`games/${gameId}/public/currentSquads`).set(squads);
   return { ok: true };
