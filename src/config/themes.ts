@@ -52,9 +52,9 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
       '--color-danger': '#d63834',
       '--color-success': '#5b8a62',
       '--color-border': '#463f33',
-      '--font-display': "'Playfair Display', Georgia, serif",
-      '--font-body': "'Inter', system-ui, sans-serif",
-      '--font-mono': "'Courier Prime', monospace",
+      '--font-display': "'Outfit', system-ui, sans-serif",
+      '--font-body': "'Plus Jakarta Sans', system-ui, sans-serif",
+      '--font-mono': "'JetBrains Mono', ui-monospace, monospace",
     },
     copy: {
       pg: {
@@ -142,9 +142,9 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
       '--color-danger': '#d9534f',
       '--color-success': '#5da678',
       '--color-border': '#2c4c64',
-      '--font-display': "'Cinzel', Georgia, serif",
-      '--font-body': "'Inter', system-ui, sans-serif",
-      '--font-mono': "'Courier Prime', monospace",
+      '--font-display': "'Outfit', system-ui, sans-serif",
+      '--font-body': "'Plus Jakarta Sans', system-ui, sans-serif",
+      '--font-mono': "'JetBrains Mono', ui-monospace, monospace",
     },
     copy: {
       pg: {
@@ -232,9 +232,9 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
       '--color-danger': '#d44242',
       '--color-success': '#57966e',
       '--color-border': '#2f443d',
-      '--font-display': "'Cinzel', Georgia, serif",
-      '--font-body': "'Inter', system-ui, sans-serif",
-      '--font-mono': "'Courier Prime', monospace",
+      '--font-display': "'Outfit', system-ui, sans-serif",
+      '--font-body': "'Plus Jakarta Sans', system-ui, sans-serif",
+      '--font-mono': "'JetBrains Mono', ui-monospace, monospace",
     },
     copy: {
       pg: {

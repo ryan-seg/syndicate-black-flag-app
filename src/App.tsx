@@ -1,18 +1,29 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Download } from 'lucide-react';
 import { BackroomTab } from './components/BackroomTab';
 import { BottomNav, NavTab } from './components/BottomNav';
 import { Day0IntakeView } from './components/Day0IntakeView';
 import { DebriefView } from './components/DebriefView';
 import { HeaderBar } from './components/HeaderBar';
+import { InstallAppModal } from './components/InstallAppModal';
 import { JoinGameView } from './components/JoinGameView';
 import { LobbyView } from './components/LobbyView';
 import { RecordsTab } from './components/RecordsTab';
 import { RosterTab } from './components/RosterTab';
 import { RulesDrawer } from './components/RulesDrawer';
 import { TodayTab } from './components/TodayTab';
+import { THEMES } from './config/themes';
 import { useGame } from './hooks/useGame';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { useVersionCheck } from './hooks/useVersionCheck';
 import { gameService } from './services/gameService';
+import {
+  getNotificationPermission,
+  isNotificationsEnabled,
+  requestAppNotifications,
+  sendAppNotification,
+  setNotificationsEnabledPref,
+} from './services/notifications';
 import { soundFX } from './services/soundEffects';
 
 export const App: React.FC = () => {
@@ -25,11 +36,14 @@ export const App: React.FC = () => {
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(urlJoin);
   const bundle = useGame(activeGameId);
   const { updateAvailable, latestVersion, applyUpdate } = useVersionCheck();
+  const pwa = usePwaInstall();
 
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [coverIdActive, setCoverIdActive] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
+  const [notificationsOn, setNotificationsOn] = useState<boolean>(isNotificationsEnabled);
+  const lastPhaseRef = useRef<string | null>(null);
 
   const isDemoMode = gameService.isDemoMode() || !activeGameId;
 
@@ -39,10 +53,51 @@ export const App: React.FC = () => {
     }
   }, [urlGameId, urlInvite]);
 
+  // Send a local PWA notification when the game advances to a new phase
+  useEffect(() => {
+    if (!bundle) return;
+    const phaseKey = `${bundle.public.day}_${bundle.public.phase}`;
+    if (lastPhaseRef.current && lastPhaseRef.current !== phaseKey) {
+      const copy = THEMES[bundle.config.theme].copy[bundle.config.tone];
+      const phaseLabels: Record<string, string> = {
+        DAY_0: 'Day 0 Intake is open — submit your profile.',
+        MORNING: `Day ${bundle.public.day}: ${copy.morningPhase} is ready.`,
+        MIDDAY: `Day ${bundle.public.day}: ${copy.middayPhase} is open.`,
+        EVENING: `Day ${bundle.public.day}: ${copy.eveningPhase} voting is open.`,
+        REVEAL: `Day ${bundle.public.day}: Vote reveal is ready to watch.`,
+        NIGHT: `Day ${bundle.public.day}: ${copy.nightPhase} check-in is open.`,
+        FINALE: 'Final Tribunal / Fire-Pit Finale has begun!',
+        DEBRIEF: 'Game complete — open Alibi for the final reveal and awards.',
+      };
+      const body = phaseLabels[bundle.public.phase];
+      if (body) {
+        sendAppNotification(bundle.public.title || 'Alibi', body);
+      }
+    }
+    lastPhaseRef.current = phaseKey;
+  }, [bundle]);
+
   const handleToggleSound = () => {
     const next = !soundEnabled;
     soundFX.enabled = next;
     setSoundEnabled(next);
+  };
+
+  const handleToggleNotifications = async () => {
+    const perm = getNotificationPermission();
+    if (perm === 'granted') {
+      const next = !notificationsOn;
+      setNotificationsEnabledPref(next);
+      setNotificationsOn(next);
+      return;
+    }
+    if (perm === 'default') {
+      const res = await requestAppNotifications();
+      setNotificationsOn(res === 'granted');
+      return;
+    }
+    // Unsupported (e.g. iOS Safari before install) or denied -> open install/notifications guide
+    pwa.openModal();
   };
 
   const handleLeaveGame = () => {
@@ -70,6 +125,15 @@ export const App: React.FC = () => {
               setActiveGameId(gid);
               window.history.replaceState({}, '', `${window.location.pathname}?game=${encodeURIComponent(gid)}`);
             }}
+          />
+          <InstallAppModal
+            open={pwa.modalOpen}
+            onClose={pwa.dismissModal}
+            isInstalled={pwa.isInstalled}
+            isIos={pwa.isIos}
+            canNativeInstall={pwa.canNativeInstall}
+            onNativeInstall={pwa.triggerNativeInstall}
+            onNotificationsChanged={() => setNotificationsOn(isNotificationsEnabled())}
           />
         </div>
       );
@@ -112,6 +176,10 @@ export const App: React.FC = () => {
         onOpenRules={() => setRulesOpen(true)}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
+        isInstalled={pwa.isInstalled}
+        onOpenInstall={pwa.openModal}
+        notificationsOn={notificationsOn}
+        onToggleNotifications={handleToggleNotifications}
         isDemoMode={isDemoMode}
         onSwitchPerspective={(uid) => {
           setCoverIdActive(false);
@@ -121,6 +189,25 @@ export const App: React.FC = () => {
       />
 
       <main className="max-w-lg mx-auto px-3 pt-4">
+        {!pwa.isInstalled && (
+          <div className="mb-4 rounded-xl border border-border bg-surface px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div className="text-xs">
+              <span className="font-semibold text-ink">Get the Alibi App</span>
+              <span className="block text-[11px] text-ink-muted">
+                Install to your Home Screen for quick check-ins & alerts
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={pwa.openModal}
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-accent-2 text-bg font-semibold text-xs px-3 py-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Install App
+            </button>
+          </div>
+        )}
+
         {pub.phase === 'LOBBY' && (
           <LobbyView
             bundle={bundle}
@@ -158,6 +245,16 @@ export const App: React.FC = () => {
       )}
 
       <RulesDrawer open={rulesOpen} onClose={() => setRulesOpen(false)} bundle={bundle} />
+
+      <InstallAppModal
+        open={pwa.modalOpen}
+        onClose={pwa.dismissModal}
+        isInstalled={pwa.isInstalled}
+        isIos={pwa.isIos}
+        canNativeInstall={pwa.canNativeInstall}
+        onNativeInstall={pwa.triggerNativeInstall}
+        onNotificationsChanged={() => setNotificationsOn(isNotificationsEnabled())}
+      />
     </div>
   );
 };
