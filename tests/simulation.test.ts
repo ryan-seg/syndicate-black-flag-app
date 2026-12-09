@@ -172,6 +172,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
       tone: 'pg',
       playerCount: 26,
       title: '26P Black Flag',
+      progressiveUnlocks: false,
     });
 
     let b = localDemoEngine.getBundle();
@@ -184,8 +185,36 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     localDemoEngine.advancePhase(); // MORNING Day 1
     b = localDemoEngine.getBundle();
     assert.equal(b.public.phase, 'MORNING');
-    assert.ok(b.public.captainUid !== null, 'Captain must be assigned at Dawn');
+    assert.ok(b.public.captainUid !== null, 'Captain must be assigned at Dawn when progressiveUnlocks is off');
     assert.equal(b.public.currentSquads.length, 5);
     assert.equal(getScalingProfile(26).dailySquads, 5);
+  });
+
+  it('starts simple on Day 1 when progressiveUnlocks is enabled and unlocks features on Days 2–3', async () => {
+    const { getActiveFeatures } = await import('../src/config/unlocks.ts');
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'mafia',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 8,
+      title: 'Progressive Test',
+      progressiveUnlocks: true,
+    });
+    const cfg = localDemoEngine.getBundle().config;
+    const d1 = getActiveFeatures(cfg, 1);
+    assert.equal(d1.specialists, false);
+    assert.equal(d1.wildcards, false);
+    assert.equal(d1.signatureMechanic, false);
+    assert.equal(d1.gossip, false);
+
+    const d2 = getActiveFeatures(cfg, 2);
+    assert.equal(d2.specialists, true);
+    assert.equal(d2.wildcards, true);
+    assert.equal(d2.signatureMechanic, false);
+
+    const d3 = getActiveFeatures(cfg, 3);
+    assert.equal(d3.signatureMechanic, true);
+    assert.equal(d3.gossip, true);
   });
 });

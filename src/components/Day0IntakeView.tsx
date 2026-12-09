@@ -24,7 +24,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const slides = [
     {
       title: `1. Welcome to ${copy.brandTitle}`,
-      body: `Banter and accusations happen in your WhatsApp group. This app handles your secret role, ${copy.middayPhase} sabotage, blind ${copy.eveningPhase} ballots, and ${copy.nightPhase} actions.`,
+      body: `Discussion and accusations happen in your WhatsApp group. This app handles your secret role, ${copy.middayPhase} sabotage, blind ${copy.eveningPhase} ballots, and ${copy.nightPhase} actions.`,
     },
     {
       title: `2. Watch ${copy.dangerMeterName}`,

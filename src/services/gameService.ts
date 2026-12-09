@@ -170,6 +170,13 @@ export class GameService {
     playerCount: number;
     title: string;
     customPrompts?: string[];
+    progressiveUnlocks?: boolean;
+    specialistsEnabled?: boolean;
+    wildcardsEnabled?: boolean;
+    signatureMechanicEnabled?: boolean;
+    gossipEnabled?: boolean;
+    dyingDeclarationsEnabled?: boolean;
+    blindEliminations?: boolean;
   }): void {
     localDemoEngine.createNewGame(opts);
   }
