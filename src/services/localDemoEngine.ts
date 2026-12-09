@@ -1437,7 +1437,7 @@ class LocalDemoEngine {
       preset: prev?.config.preset ?? 'standard',
       tone: prev?.config.tone ?? 'pg',
       playerCount: prev ? Object.keys(prev.public.players).length : 8,
-      title: prev?.public.title ?? 'Borough 75',
+      title: prev?.public.title ?? 'Alibi',
       progressiveUnlocks: prev?.config.progressiveUnlocks ?? true,
       specialistsEnabled: prev?.config.specialistsEnabled ?? true,
       wildcardsEnabled: prev?.config.wildcardsEnabled ?? true,

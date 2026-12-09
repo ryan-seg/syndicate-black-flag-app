@@ -19,7 +19,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
   const [preset, setPreset] = useState<PresetId>(config.preset);
   const [tone, setTone] = useState<ToneId>(config.tone);
   const [playerCount, setPlayerCount] = useState<number>(Object.keys(pub.players).length || 8);
-  const [title, setTitle] = useState<string>(pub.title || 'Borough 75');
+  const [title, setTitle] = useState<string>(pub.title || 'Alibi');
 
   const [progressiveUnlocks, setProgressiveUnlocks] = useState<boolean>(
     config.progressiveUnlocks ?? true
