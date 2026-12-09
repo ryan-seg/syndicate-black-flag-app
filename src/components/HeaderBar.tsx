@@ -1,5 +1,5 @@
-import React from 'react';
-import { BookOpen, Compass, Shield, Volume2, VolumeX } from 'lucide-react';
+import React, { useState } from 'react';
+import { BookOpen, Compass, LogOut, Shield, Volume2, VolumeX } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { GameBundle } from '../types/game';
 
@@ -12,6 +12,7 @@ interface HeaderBarProps {
   onToggleSound: () => void;
   isDemoMode: boolean;
   onSwitchPerspective: (uid: string) => void;
+  onLeaveGame: () => void;
 }
 
 export const HeaderBar: React.FC<HeaderBarProps> = ({
@@ -23,10 +24,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onToggleSound,
   isDemoMode,
   onSwitchPerspective,
+  onLeaveGame,
 }) => {
   const { config, public: pub, secret, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const isHidden = secret?.faction === 'HIDDEN';
+  const [confirmExit, setConfirmExit] = useState(false);
 
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur px-3 py-2.5">
@@ -77,7 +80,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
               aria-label="Demo Perspective Switcher"
               value={myUid}
               onChange={(e) => onSwitchPerspective(e.target.value)}
-              className="bg-surface border border-border rounded-md px-2 py-1 text-[11px] font-mono text-ink max-w-[105px]"
+              className="bg-surface border border-border rounded-md px-2 py-1 text-[11px] font-mono text-ink max-w-[100px]"
             >
               {Object.values(pub.players).map((p) => (
                 <option key={p.uid} value={p.uid}>
@@ -104,8 +107,50 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           >
             <BookOpen className="w-4 h-4" />
           </button>
+
+          {pub.phase !== 'LOBBY' && (
+            <button
+              type="button"
+              onClick={() => setConfirmExit(true)}
+              aria-label="Exit to Lobby"
+              title="Exit / Reset Game"
+              className="p-2 rounded-lg border border-border bg-surface text-ink-muted hover:text-danger"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
+
+      {confirmExit && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-xs rounded-xl border border-border bg-surface p-4 space-y-3">
+            <h3 className="font-display text-base font-bold">Leave / Reset Game?</h3>
+            <p className="text-xs text-ink-muted">
+              This will exit the current game and take you back to the Lobby setup screen.
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+              <button
+                type="button"
+                onClick={() => setConfirmExit(false)}
+                className="rounded-lg border border-border bg-bg py-2 text-ink"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmExit(false);
+                  onLeaveGame();
+                }}
+                className="rounded-lg bg-danger text-white py-2"
+              >
+                Back to Lobby
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

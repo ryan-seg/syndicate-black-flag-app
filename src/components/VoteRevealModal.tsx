@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { RotateCcw, X } from 'lucide-react';
+import { FastForward, RotateCcw, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { soundFX } from '../services/soundEffects';
 import { DayHistory, GameBundle } from '../types/game';
@@ -18,26 +18,47 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
   dayHistory,
 }) => {
   const [revealedCount, setRevealedCount] = useState(0);
-  const [cadenceMs, setCadenceMs] = useState(5000);
+  const [cadenceMs, setCadenceMs] = useState(2500);
+  const [remainingMs, setRemainingMs] = useState(600);
 
   const ballots = dayHistory?.voteRevealOrder ?? [];
   const { config, public: pub } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
 
+  // Reset to 0 when reopened
+  useEffect(() => {
+    if (open) {
+      setRevealedCount(0);
+      setRemainingMs(600);
+    }
+  }, [open]);
+
+  // Countdown + staggered ballot flip
   useEffect(() => {
     if (!open || ballots.length === 0) return;
     if (revealedCount >= ballots.length) {
+      setRemainingMs(0);
       if (config.theme === 'mafia') soundFX.playGavel();
       else soundFX.playShipBell();
       return;
     }
 
-    const timer = window.setTimeout(() => {
-      soundFX.playTypewriterClack();
-      setRevealedCount((c) => c + 1);
-    }, cadenceMs);
+    const stepDuration = revealedCount === 0 ? 600 : cadenceMs;
+    const startedAt = performance.now();
+    setRemainingMs(stepDuration);
 
-    return () => window.clearTimeout(timer);
+    const tick = window.setInterval(() => {
+      const elapsed = performance.now() - startedAt;
+      const left = Math.max(0, stepDuration - elapsed);
+      setRemainingMs(left);
+      if (left <= 0) {
+        window.clearInterval(tick);
+        soundFX.playTypewriterClack();
+        setRevealedCount((c) => c + 1);
+      }
+    }, 50);
+
+    return () => window.clearInterval(tick);
   }, [open, revealedCount, ballots.length, cadenceMs, config.theme]);
 
   if (!open || !dayHistory) return null;
@@ -46,6 +67,11 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
   const elimPlayer = dayHistory.eliminatedUid ? pub.players[dayHistory.eliminatedUid] : null;
   const anonymous =
     dayHistory.eventId === 'citywide_blackout' || dayHistory.eventId === 'thick_fog';
+
+  const currentStepDuration = revealedCount === 0 ? 600 : cadenceMs;
+  const pct = isDone
+    ? 100
+    : Math.min(100, Math.max(0, ((currentStepDuration - remainingMs) / currentStepDuration) * 100));
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
@@ -64,18 +90,27 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center justify-between text-xs font-mono text-ink-muted">
+        <div className="flex items-center justify-between gap-2 text-xs font-mono text-ink-muted">
           <span>
             Ballots: {revealedCount} / {ballots.length}
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setCadenceMs((c) => (c === 5000 ? 1200 : 5000))}
+              onClick={() => setCadenceMs((c) => (c === 2500 ? 800 : 2500))}
               className="px-2 py-1 rounded border border-border bg-surface hover:text-ink"
             >
-              {cadenceMs === 5000 ? 'Speed Up' : '5s Cadence'}
+              {cadenceMs === 2500 ? 'Fast (0.8s)' : 'Normal (2.5s)'}
             </button>
+            {!isDone && (
+              <button
+                type="button"
+                onClick={() => setRevealedCount(ballots.length)}
+                className="flex items-center gap-1 px-2 py-1 rounded border border-accent-2 text-accent-2 bg-surface"
+              >
+                <FastForward className="w-3 h-3" /> All
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setRevealedCount(0)}
@@ -85,6 +120,21 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
             </button>
           </div>
         </div>
+
+        {!isDone && (
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-mono text-accent-2">
+              <span>Flipping ballot #{revealedCount + 1}...</span>
+              <span>{(remainingMs / 1000).toFixed(1)}s</span>
+            </div>
+            <div className="h-1.5 w-full rounded-full bg-surface border border-border overflow-hidden">
+              <div
+                className="h-full bg-accent-2 transition-none"
+                style={{ width: `${pct}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
           {ballots.slice(0, revealedCount).map((b, i) => (
@@ -97,6 +147,7 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
               </span>
               <span className="font-bold text-ink">
                 → {b.targetName} {b.weight > 1 ? `(x${b.weight})` : ''}
+                {b.nullified ? ' [VOID]' : ''}
               </span>
             </div>
           ))}

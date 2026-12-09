@@ -2,6 +2,7 @@ import React from 'react';
 import { Anchor, Flame } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { ThemeId, ToneId } from '../types/game';
+import { InfoTip } from './InfoTip';
 
 interface DangerMeterProps {
   value: number;
@@ -13,6 +14,7 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone }) 
   const copy = THEMES[theme].copy[tone];
   const clamped = Math.max(0, Math.min(100, value));
   const isCritical = clamped >= 75;
+  const meterHelp = `${copy.dangerMeterName} tracks how close the ${copy.hiddenFaction} are to winning. Clean missions lower it; sabotaged missions raise it. If it hits 100%, ${copy.dangerLossState} triggers and ${copy.hiddenFaction} win immediately.`;
 
   if (theme === 'mafia') {
     return (
@@ -24,7 +26,8 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone }) 
         <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider mb-2">
           <span className="flex items-center gap-1.5 text-ink-muted">
             <Flame className={`w-4 h-4 ${isCritical ? 'text-danger' : 'text-accent-2'}`} />
-            {copy.dangerMeterName}
+            <span>{copy.dangerMeterName}</span>
+            <InfoTip title={copy.dangerMeterName} text={meterHelp} />
           </span>
           <span className={`font-bold ${isCritical ? 'text-danger' : 'text-accent-2'}`}>
             {clamped}% / 100% ({copy.dangerLossState})
@@ -54,7 +57,8 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone }) 
       <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider mb-2">
         <span className="flex items-center gap-1.5 text-ink-muted">
           <Anchor className="w-4 h-4 text-accent" />
-          {copy.dangerMeterName}
+          <span>{copy.dangerMeterName}</span>
+          <InfoTip title={copy.dangerMeterName} text={meterHelp} />
         </span>
         <span className={`font-bold ${isCritical ? 'text-danger' : 'text-accent'}`}>
           {clamped}% — {copy.dangerLossState}
