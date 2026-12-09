@@ -9,6 +9,7 @@ import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
+import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
 import { OrganiserPanel } from './OrganiserPanel';
 import { PressHoldButton } from './PressHoldButton';
@@ -93,7 +94,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         <div className="rounded-xl border border-accent-2/50 bg-surface p-3.5 space-y-1">
           <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2 font-bold">
             <Sparkles className="w-3.5 h-3.5" />
-            Daily Wildcard: {activeEvent.title}
+            <span>Daily Wildcard: {activeEvent.title}</span>
+            <InfoTip
+              title="Daily Wildcard"
+              text="A temporary 24-hour rule twist affecting everyone today."
+            />
           </div>
           <p className="text-xs text-ink-muted">{activeEvent.description}</p>
         </div>
@@ -101,7 +106,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       {config.theme === 'pirates' && features.signatureMechanic && pub.captainUid && (
         <div className="rounded-xl border border-border bg-surface p-3 flex items-center justify-between text-xs">
-          <span className="font-mono uppercase text-ink-muted">At The Helm Today</span>
+          <span className="font-mono uppercase text-ink-muted">
+            At The Helm Today
+            <InfoTip
+              title="The Helm (Rotating Captain)"
+              text="The Captain can swap crew between squads in the morning and breaks ties at the evening vote. Cannot serve two days in a row."
+            />
+          </span>
           <span className="font-bold text-accent-2">
             Capt. {pub.players[pub.captainUid]?.displayName}
           </span>
@@ -182,18 +193,30 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         {(pub.phase === 'EVENING' || pub.phase === 'FINALE') && me?.status === 'ACTIVE' && (
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-lg font-bold">{copy.eveningPhase} Ballot</h2>
-              <button
-                type="button"
-                onClick={() => gameService.toggleBusyToday(pub.gameId, myUid, me.busyToday)}
-                className={`text-[11px] font-mono px-2.5 py-1 rounded border ${
-                  me.busyToday
-                    ? 'border-accent-2 text-accent-2 bg-surface-alt'
-                    : 'border-border text-ink-muted'
-                }`}
-              >
-                {me.busyToday ? 'Busy Today (Abstaining)' : 'Mark Busy Today'}
-              </button>
+              <h2 className="font-display text-lg font-bold">
+                {copy.eveningPhase} Ballot
+                <InfoTip
+                  title={copy.eveningPhase}
+                  text="Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated."
+                />
+              </h2>
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={() => gameService.toggleBusyToday(pub.gameId, myUid, me.busyToday)}
+                  className={`text-[11px] font-mono px-2.5 py-1 rounded border ${
+                    me.busyToday
+                      ? 'border-accent-2 text-accent-2 bg-surface-alt'
+                      : 'border-border text-ink-muted'
+                  }`}
+                >
+                  {me.busyToday ? 'Busy Today (Abstaining)' : 'Mark Busy Today'}
+                </button>
+                <InfoTip
+                  title="Busy Today"
+                  text="Tap this if you can't vote today. It logs an excused abstain so you won't be removed for being AFK."
+                />
+              </div>
             </div>
 
             {!me.busyToday && (
@@ -320,7 +343,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   <div className="space-y-3">
                     <div>
                       <label className="text-xs font-mono uppercase text-ink-muted block mb-1.5">
-                        Mandatory Suspect Ledger Pick (for end-game awards)
+                        Mandatory Suspect Ledger Pick
+                        <InfoTip
+                          title="Suspect Ledger Pick"
+                          text="Every surviving player submits a quick night check-in so nobody can tell who has a secret night role. Your suspect picks also count toward end-game Detective awards."
+                        />
                       </label>
                       <select
                         value={suspectPick ?? ''}
@@ -391,7 +418,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                 {config.theme === 'mafia' && features.signatureMechanic && (
                   <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
                     <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-accent-2 uppercase font-bold">The Envelope (Blind Bid)</span>
+                      <span className="text-accent-2 uppercase font-bold">
+                        The Envelope (Blind Bid)
+                        <InfoTip
+                          title="The Envelope"
+                          text="Spend Dirty Cash earned from clean missions to bid blindly on a one-use perk. Highest bidder per perk wins; losing bids are refunded."
+                        />
+                      </span>
                       <span className="text-ink-muted">Cash: ${me?.dirtyCash ?? 0}</span>
                     </div>
                     <select

@@ -4,6 +4,7 @@ import { computeScalingProfile } from '../config/scaling';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
 import { GameBundle, PresetId, ThemeId, ToneId } from '../types/game';
+import { InfoTip } from './InfoTip';
 
 interface LobbyViewProps {
   bundle: GameBundle;
@@ -212,10 +213,33 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
           </div>
 
           <div className="rounded-lg border border-border bg-bg p-3 text-xs font-mono grid grid-cols-2 gap-1.5 text-ink-muted">
-            <div>Hidden: <span className="text-ink">{previewScaling.hiddenCount}</span></div>
-            <div>Specialists: <span className="text-ink">{specialistsEnabled ? previewScaling.loyalSpecialists : 0}</span></div>
-            <div>Squads/Day: <span className="text-ink">{previewScaling.dailySquads}</span></div>
-            <div>Sabotage: <span className="text-ink">+{previewScaling.sabotageDelta}%</span></div>
+            <div>
+              Hidden: <span className="text-ink">{previewScaling.hiddenCount}</span>
+              <InfoTip
+                title="Hidden Team"
+                text="Secret traitors working together to sabotage missions, push the Danger Meter to 100%, or eliminate the Loyal team."
+              />
+            </div>
+            <div>
+              Specialists:{' '}
+              <span className="text-ink">
+                {specialistsEnabled ? previewScaling.loyalSpecialists : 0}
+              </span>
+              <InfoTip
+                title="Loyal Specialists"
+                text="Loyal players given a 1-use secret ability (compare two players, inspect a ballot/squad, shield a teammate, or void a vote)."
+              />
+            </div>
+            <div>
+              Squads/Day: <span className="text-ink">{previewScaling.dailySquads}</span>
+            </div>
+            <div>
+              Sabotage: <span className="text-ink">+{previewScaling.sabotageDelta}%</span>
+              <InfoTip
+                title="Sabotage"
+                text="During daily missions, Hidden players can secretly sabotage their squad to spike the Danger Meter without revealing who did it."
+              />
+            </div>
             <div className="col-span-2 text-[11px] text-accent-2 mt-1">
               {progressiveUnlocks
                 ? 'Progressive mode: Day 1 starts with core roles, missions, and voting; enabled extras unlock on Days 2–3.'
@@ -238,6 +262,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
                     <strong className="text-ink">Progressive Ramp-Up</strong>
+                    <InfoTip
+                      title="Progressive Ramp-Up"
+                      text="Keeps Day 1 simple (just roles, missions, and voting), then introduces Specialist Powers & Wildcards on Day 2, and Signature Mechanics & Gossip on Day 3."
+                    />
                     <span className="block text-[11px] text-ink-muted">
                       Start simple on Day 1; unlock extras on Days 2–3
                     </span>
@@ -251,7 +279,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
                 </label>
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>Specialist Roles (Day 2+)</span>
+                  <span>
+                    Specialist Roles (Day 2+)
+                    <InfoTip
+                      title="Specialist Roles"
+                      text="Gives selected Loyal players a single-use investigative, protective, or vote-blocking power."
+                    />
+                  </span>
                   <input
                     type="checkbox"
                     checked={specialistsEnabled}
@@ -261,7 +295,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
                 </label>
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>Daily Wildcards (Day 2+)</span>
+                  <span>
+                    Daily Wildcards (Day 2+)
+                    <InfoTip
+                      title="Daily Wildcards"
+                      text="A random 24-hour twist announced each morning—such as anonymous ballots, double mission stakes, or no night elimination."
+                    />
+                  </span>
                   <input
                     type="checkbox"
                     checked={wildcardsEnabled}
@@ -274,6 +314,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
                   <span>
                     {theme === 'mafia' ? 'The Envelope (Bidding)' : 'The Helm (Rotating Captain)'}{' '}
                     (Day 3+)
+                    <InfoTip
+                      title={theme === 'mafia' ? 'The Envelope' : 'The Helm'}
+                      text={
+                        theme === 'mafia'
+                          ? 'Clean missions earn Dirty Cash. At night, players blindly bid for one-use perks: night protection, an extra vote, or a leaked squad count.'
+                          : 'Each morning a rotating Captain is chosen to rearrange mission squads and break tied votes at The Parley.'
+                      }
+                    />
                   </span>
                   <input
                     type="checkbox"
@@ -286,6 +334,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
                     {theme === 'mafia' ? 'Street Whispers' : 'Tavern Rumours'} (Day 3+)
+                    <InfoTip
+                      title="Anonymous Gossip"
+                      text="Players can submit a short 100-character anonymous tip each day. 2–3 random notes are published in the next morning's briefing."
+                    />
                   </span>
                   <input
                     type="checkbox"
@@ -296,7 +348,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
                 </label>
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>Dying Declarations</span>
+                  <span>
+                    Dying Declarations
+                    <InfoTip
+                      title="Dying Declarations"
+                      text="When eliminated, a player writes a 140-character final message before joining the eliminated lounge."
+                    />
+                  </span>
                   <input
                     type="checkbox"
                     checked={dyingDeclarationsEnabled}
@@ -306,7 +364,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
                 </label>
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>Blind Eliminations (hide faction on exit)</span>
+                  <span>
+                    Blind Eliminations (hide faction on exit)
+                    <InfoTip
+                      title="Blind Eliminations"
+                      text="When a player is voted out, their true team stays hidden until the end of the game."
+                    />
+                  </span>
                   <input
                     type="checkbox"
                     checked={blindEliminations}

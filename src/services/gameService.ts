@@ -361,6 +361,13 @@ export class GameService {
     });
   }
 
+  public resetToLobby(): void {
+    if (typeof window !== 'undefined' && window.location.search) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
+    localDemoEngine.resetToLobby();
+  }
+
   public getInviteUrl(gameId: string, invite: InviteSeat): string {
     const base = window.location.origin + window.location.pathname;
     return `${base}?game=${encodeURIComponent(gameId)}&invite=${encodeURIComponent(invite.token)}`;

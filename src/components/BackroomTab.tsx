@@ -4,6 +4,7 @@ import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
+import { InfoTip } from './InfoTip';
 
 interface BackroomTabProps {
   bundle: GameBundle;
@@ -102,6 +103,10 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
                 <div className="text-xs font-mono uppercase text-accent-2 font-bold">
                   Collective {copy.eveningPhase} Ballot
+                  <InfoTip
+                    title="Collective Ballot"
+                    text="Eliminated players vote together here. Their top choice adds weight to the live evening vote so you stay involved after elimination."
+                  />
                 </div>
                 <select
                   value={collectiveBallotTarget ?? ''}
@@ -168,6 +173,10 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
         <div className="flex items-center justify-between">
           <span className="text-xs font-mono uppercase text-accent-2">
             {coverIdActive ? 'Cover ID Active (Decoy)' : 'Your Dossier'}
+            <InfoTip
+              title="Your Role & Cover ID"
+              text={`Shows your secret team and role. If you are on the Hidden team, tap the ${copy.coverIdLabel} emblem in the top-left header to disguise your screen as a Loyal player.`}
+            />
           </span>
           <span className="ink-stamp text-accent-2">
             {coverIdActive ? copy.loyalBadgeStamp : displayedRole.faction}
@@ -228,6 +237,10 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-danger uppercase font-bold">
                 {config.theme === 'mafia' ? 'Planted Evidence' : 'False Flag'} (Shared 1x)
+                <InfoTip
+                  title={config.theme === 'mafia' ? 'Planted Evidence' : 'False Flag'}
+                  text="A one-time trick shared by the Hidden team: either make a Loyal player scan as Hidden for 1 night, or delay a sabotage Danger Meter spike by 1 day."
+                />
               </span>
               <span className="text-ink-muted">{counterIntelUsed ? 'USED' : 'READY'}</span>
             </div>

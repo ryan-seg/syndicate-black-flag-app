@@ -18,7 +18,7 @@ export const App: React.FC = () => {
   const urlGameId = params.get('game');
   const urlInvite = params.get('invite');
 
-  const [activeGameId] = useState<string | null>(urlGameId);
+  const [activeGameId, setActiveGameId] = useState<string | null>(urlGameId);
   const bundle = useGame(activeGameId);
 
   const [activeTab, setActiveTab] = useState<NavTab>('today');
@@ -38,6 +38,13 @@ export const App: React.FC = () => {
     const next = !soundEnabled;
     soundFX.enabled = next;
     setSoundEnabled(next);
+  };
+
+  const handleLeaveGame = () => {
+    setCoverIdActive(false);
+    setActiveTab('today');
+    setActiveGameId(null);
+    gameService.resetToLobby();
   };
 
   if (!bundle) {
@@ -66,6 +73,7 @@ export const App: React.FC = () => {
           setCoverIdActive(false);
           gameService.switchDemoPerspective(uid);
         }}
+        onLeaveGame={handleLeaveGame}
       />
 
       <main className="max-w-lg mx-auto px-3 pt-4">

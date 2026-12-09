@@ -1213,6 +1213,24 @@ class LocalDemoEngine {
       this.save();
     }
   }
+
+  public resetToLobby(): void {
+    const prev = this.store?.bundle;
+    this.createNewGame({
+      theme: prev?.config.theme ?? 'mafia',
+      preset: prev?.config.preset ?? 'standard',
+      tone: prev?.config.tone ?? 'pg',
+      playerCount: prev ? Object.keys(prev.public.players).length : 8,
+      title: prev?.public.title ?? 'Borough 75',
+      progressiveUnlocks: prev?.config.progressiveUnlocks ?? true,
+      specialistsEnabled: prev?.config.specialistsEnabled ?? true,
+      wildcardsEnabled: prev?.config.wildcardsEnabled ?? true,
+      signatureMechanicEnabled: prev?.config.signatureMechanicEnabled ?? true,
+      gossipEnabled: prev?.config.gossipEnabled ?? true,
+      dyingDeclarationsEnabled: prev?.config.dyingDeclarationsEnabled ?? true,
+      blindEliminations: prev?.config.blindEliminations ?? false,
+    });
+  }
 }
 
 export const localDemoEngine = new LocalDemoEngine();
