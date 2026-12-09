@@ -5,8 +5,8 @@
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0a330c",
-  "theme_color": "#0a330c",
+  "background_color": "#0b3c0d",
+  "theme_color": "#0b3c0d",
   "icons": [
     {
       "src": "./icons/alibi-192.png",

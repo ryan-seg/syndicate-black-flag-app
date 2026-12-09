@@ -1,7 +1,19 @@
 import React, { useState } from 'react';
-import { ChevronDown, ChevronUp, Copy, Play, Settings2, Users } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Copy,
+  Link2,
+  Play,
+  Settings2,
+  Share2,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import { computeScalingProfile } from '../config/scaling';
 import { THEMES } from '../config/themes';
+import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
 import { GameBundle, PresetId, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -9,17 +21,32 @@ import { InfoTip } from './InfoTip';
 interface LobbyViewProps {
   bundle: GameBundle;
   isDemoMode: boolean;
+  onGameCreated?: (gameId: string) => void;
 }
 
-export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
-  const { config, public: pub, invites, isOrganiser } = bundle;
+const DEADLINE_OPTIONS = [
+  { label: '2 hrs', hours: 2 },
+  { label: '6 hrs', hours: 6 },
+  { label: '12 hrs', hours: 12 },
+  { label: '24 hrs', hours: 24 },
+  { label: '48 hrs', hours: 48 },
+];
+
+export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGameCreated }) => {
+  const { config, public: pub, isOrganiser } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
+  const joinedPlayers = Object.values(pub.players);
+  const joinedCount = joinedPlayers.length;
 
   const [theme, setTheme] = useState<ThemeId>(config.theme);
   const [preset, setPreset] = useState<PresetId>(config.preset);
   const [tone, setTone] = useState<ToneId>(config.tone);
-  const [playerCount, setPlayerCount] = useState<number>(Object.keys(pub.players).length || 8);
   const [title, setTitle] = useState<string>(pub.title || 'Alibi');
+  const [organiserName, setOrganiserName] = useState<string>(
+    joinedPlayers[0]?.displayName || 'Host'
+  );
+  const [joinHours, setJoinHours] = useState<number>(24);
+  const [customDeadline, setCustomDeadline] = useState<string>('');
 
   const [progressiveUnlocks, setProgressiveUnlocks] = useState<boolean>(
     config.progressiveUnlocks ?? true
@@ -48,9 +75,23 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPromptsText, setCustomPromptsText] = useState('');
-  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [simPlayerName, setSimPlayerName] = useState('');
+  const [simError, setSimError] = useState<string | null>(null);
+  const [creatingLive, setCreatingLive] = useState(false);
 
-  const previewScaling = computeScalingProfile(playerCount);
+  const liveScaling = computeScalingProfile(Math.max(4, joinedCount));
+  const joinClosesAt = pub.joinClosesAt ?? Date.now() + joinHours * 3600_000;
+  const countdown = useCountdown(joinClosesAt, pub.paused);
+  const joinUrl = gameService.getGroupJoinUrl(pub.gameId, pub.joinCode || 'open');
+
+  const resolveSelectedDeadline = (): number => {
+    if (customDeadline) {
+      const parsed = new Date(customDeadline).getTime();
+      if (!Number.isNaN(parsed) && parsed > Date.now() + 60_000) return parsed;
+    }
+    return Date.now() + joinHours * 3600_000;
+  };
 
   const handleSelectPreset = (next: PresetId) => {
     setPreset(next);
@@ -84,18 +125,49 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
     }
   };
 
-  const handleApplySetup = () => {
+  const handleApplySetup = async () => {
     const customPrompts = customPromptsText
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 5);
+    const deadlineMs = resolveSelectedDeadline();
+
+    if (!gameService.isDemoMode() && isDemoMode) {
+      setCreatingLive(true);
+      try {
+        const res = await gameService.createLiveGame({
+          theme,
+          preset,
+          tone,
+          title,
+          organiserName: organiserName.trim() || 'Host',
+          joinClosesAt: deadlineMs,
+          customPrompts,
+          progressiveUnlocks,
+          specialistsEnabled,
+          wildcardsEnabled,
+          signatureMechanicEnabled,
+          firePitFinale,
+          gossipEnabled,
+          dyingDeclarationsEnabled,
+          blindEliminations,
+        });
+        onGameCreated?.(res.gameId);
+      } finally {
+        setCreatingLive(false);
+      }
+      return;
+    }
+
     gameService.createDemoGame({
       theme,
       preset,
       tone,
-      playerCount,
+      playerCount: Math.max(1, joinedCount),
       title,
+      organiserName: organiserName.trim() || 'Host',
+      joinClosesAt: deadlineMs,
       customPrompts,
       progressiveUnlocks,
       specialistsEnabled,
@@ -108,13 +180,57 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
     });
   };
 
-  const handleCopyInvite = async (token: string, url: string) => {
+  const handleUpdateDeadlineNow = async (hours: number) => {
+    setJoinHours(hours);
+    setCustomDeadline('');
+    await gameService.setJoinDeadline(pub.gameId, Date.now() + hours * 3600_000);
+  };
+
+  const shareText = `Join our Alibi game (${title || 'Alibi'})! Enter your name before ${new Date(
+    joinClosesAt
+  ).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}:\n${joinUrl}`;
+
+  const handleCopyJoinLink = async () => {
     try {
-      await navigator.clipboard.writeText(url);
-      setCopiedToken(token);
-      setTimeout(() => setCopiedToken(null), 1800);
+      await navigator.clipboard.writeText(joinUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
     } catch {
       // ignore clipboard error
+    }
+  };
+
+  const handleShareWhatsApp = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({
+          title: `Join ${title || 'Alibi'}`,
+          text: shareText,
+          url: joinUrl,
+        });
+        return;
+      } catch {
+        // fallback to clipboard
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(shareText);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSimulateJoin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!simPlayerName.trim()) return;
+    setSimError(null);
+    const res = await gameService.joinOpenGame(pub.gameId, pub.joinCode || 'open', simPlayerName);
+    if (!res.ok) {
+      setSimError(res.error || 'Could not add player');
+    } else {
+      setSimPlayerName('');
     }
   };
 
@@ -123,6 +239,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
     standard: { name: 'Standard', hint: 'Unlocks Day 2–3' },
     hardcore: { name: 'Full', hint: 'All active Day 1' },
   };
+
+  const canStart = joinedCount >= 4;
 
   return (
     <div className="space-y-4 pb-8">
@@ -141,26 +259,197 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
               </div>
             </div>
           </div>
-          <span className="ink-stamp text-accent-2 shrink-0">{previewScaling.bracketLabel}</span>
+          <span className="ink-stamp text-accent-2 shrink-0">{liveScaling.bracketLabel}</span>
         </div>
         <p className="text-xs text-ink-muted">{copy.omertaReminder}</p>
+      </div>
+
+      {/* Shareable WhatsApp Join Link & Deadline */}
+      <div className="rounded-xl border border-accent-2/60 bg-surface p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-base font-bold flex items-center gap-1.5">
+            <Link2 className="w-4 h-4 text-accent-2" />
+            <span>Group Join Link</span>
+            <InfoTip
+              title="Open Group Join Link"
+              text="Drop this single link into your WhatsApp group. Anyone who opens it before the deadline enters their name to join—once signups close, player count, roles, and squads scale automatically."
+            />
+          </h2>
+          <span className="flex items-center gap-1 text-xs font-mono text-accent-2 font-bold">
+            <Clock className="w-3.5 h-3.5" />
+            {countdown}
+          </span>
+        </div>
+
+        <div className="text-[11px] font-mono text-ink-muted break-all rounded-lg border border-border bg-bg px-3 py-2">
+          {joinUrl}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={handleShareWhatsApp}
+            className="flex items-center justify-center gap-1.5 rounded-lg bg-accent text-white py-2.5 px-3"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            Share to Group
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyJoinLink}
+            className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2.5 px-3 text-ink"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            {copiedLink ? 'Copied!' : 'Copy Link'}
+          </button>
+        </div>
+
+        {isOrganiser && (
+          <div className="space-y-1.5 pt-1 border-t border-border">
+            <div className="text-[11px] font-mono uppercase text-ink-muted">
+              Signup Window (closes automatically)
+            </div>
+            <div className="grid grid-cols-5 gap-1">
+              {DEADLINE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.hours}
+                  type="button"
+                  onClick={() => handleUpdateDeadlineNow(opt.hours)}
+                  className={`rounded border py-1.5 text-[11px] font-mono ${
+                    joinHours === opt.hours && !customDeadline
+                      ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
+                      : 'border-border bg-bg text-ink-muted'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="datetime-local"
+              value={customDeadline}
+              onChange={(e) => {
+                setCustomDeadline(e.target.value);
+                const ts = new Date(e.target.value).getTime();
+                if (!Number.isNaN(ts) && ts > Date.now() + 60_000) {
+                  gameService.setJoinDeadline(pub.gameId, ts);
+                }
+              }}
+              aria-label="Custom signup close date and time"
+              className="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono text-ink"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Joined Players Roster (Auto-scales rules) */}
+      <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="font-display font-bold text-base flex items-center gap-2">
+            <Users className="w-4 h-4 text-accent-2" />
+            Players Joined ({joinedCount} / 30)
+          </h3>
+          <span className="text-[11px] font-mono text-ink-muted">
+            {joinedCount < 4 ? `Need ${4 - joinedCount} more` : `Auto: ${liveScaling.bracketLabel}`}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+          {joinedPlayers.map((p, idx) => (
+            <span
+              key={p.uid}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-2.5 py-1 text-xs"
+            >
+              <span>{p.displayName}</span>
+              {idx === 0 && (
+                <span className="text-[10px] font-mono text-accent-2 uppercase">Host</span>
+              )}
+            </span>
+          ))}
+        </div>
+
+        {isDemoMode && (
+          <form onSubmit={handleSimulateJoin} className="flex gap-2 pt-1">
+            <input
+              type="text"
+              maxLength={24}
+              value={simPlayerName}
+              onChange={(e) => setSimPlayerName(e.target.value)}
+              placeholder="Test: add a player by name..."
+              className="flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-ink"
+            />
+            <button
+              type="submit"
+              className="rounded-lg border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold flex items-center gap-1"
+            >
+              <UserPlus className="w-3.5 h-3.5" /> Add
+            </button>
+          </form>
+        )}
+        {simError && <div className="text-xs text-danger">{simError}</div>}
+
+        <div className="rounded-lg border border-border bg-bg p-3 text-xs font-mono grid grid-cols-2 gap-1.5 text-ink-muted">
+          <div>
+            Hidden: <span className="text-ink">{liveScaling.hiddenCount}</span>
+            <InfoTip
+              title="Hidden Team"
+              text="Secret traitors working together to sabotage missions, push the Danger Meter to 100%, or eliminate the Loyal team."
+            />
+          </div>
+          <div>
+            Specialists:{' '}
+            <span className="text-ink">
+              {specialistsEnabled ? liveScaling.loyalSpecialists : 0}
+            </span>
+            <InfoTip
+              title="Loyal Specialists"
+              text="Loyal players given a 1-use secret ability (compare two players, inspect a ballot/squad, shield a teammate, or void a vote)."
+            />
+          </div>
+          <div>
+            Squads/Day: <span className="text-ink">{liveScaling.dailySquads}</span>
+          </div>
+          <div>
+            Sabotage: <span className="text-ink">+{liveScaling.sabotageDelta}%</span>
+            <InfoTip
+              title="Sabotage"
+              text="During daily missions, Hidden players can secretly sabotage their squad to spike the Danger Meter without revealing who did it."
+            />
+          </div>
+          <div className="col-span-2 text-[11px] text-accent-2 mt-1">
+            {progressiveUnlocks
+              ? 'Progressive mode: Day 1 starts with core roles, missions, and voting; enabled extras unlock on Days 2–3.'
+              : 'All enabled features active from Day 1.'}
+          </div>
+        </div>
       </div>
 
       {isOrganiser && (
         <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
           <h2 className="font-display text-lg font-bold flex items-center gap-2">
             <Settings2 className="w-4 h-4 text-accent-2" />
-            Game Setup
+            Game Settings
           </h2>
 
-          <div className="space-y-1.5">
-            <label className="text-xs font-mono uppercase text-ink-muted">Game Title</label>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
-            />
+          <div className="grid grid-cols-2 gap-2">
+            <div className="space-y-1">
+              <label className="text-xs font-mono uppercase text-ink-muted">Game Title</label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-mono uppercase text-ink-muted">Your Name</label>
+              <input
+                type="text"
+                value={organiserName}
+                onChange={(e) => setOrganiserName(e.target.value)}
+                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-2">
@@ -206,65 +495,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
           </div>
 
           <div className="flex items-center justify-between gap-3">
-            <div className="flex-1">
-              <label className="text-xs font-mono uppercase text-ink-muted block mb-1">
-                Players: {playerCount}
-              </label>
-              <input
-                type="range"
-                min={4}
-                max={30}
-                value={playerCount}
-                onChange={(e) => setPlayerCount(Number(e.target.value))}
-                className="w-full accent-[var(--color-accent)]"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-mono uppercase text-ink-muted block mb-1">Tone</label>
-              <select
-                value={tone}
-                onChange={(e) => setTone(e.target.value as ToneId)}
-                className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono"
-              >
-                <option value="pg">PG / Light</option>
-                <option value="gritty">Gritty</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-border bg-bg p-3 text-xs font-mono grid grid-cols-2 gap-1.5 text-ink-muted">
-            <div>
-              Hidden: <span className="text-ink">{previewScaling.hiddenCount}</span>
-              <InfoTip
-                title="Hidden Team"
-                text="Secret traitors working together to sabotage missions, push the Danger Meter to 100%, or eliminate the Loyal team."
-              />
-            </div>
-            <div>
-              Specialists:{' '}
-              <span className="text-ink">
-                {specialistsEnabled ? previewScaling.loyalSpecialists : 0}
-              </span>
-              <InfoTip
-                title="Loyal Specialists"
-                text="Loyal players given a 1-use secret ability (compare two players, inspect a ballot/squad, shield a teammate, or void a vote)."
-              />
-            </div>
-            <div>
-              Squads/Day: <span className="text-ink">{previewScaling.dailySquads}</span>
-            </div>
-            <div>
-              Sabotage: <span className="text-ink">+{previewScaling.sabotageDelta}%</span>
-              <InfoTip
-                title="Sabotage"
-                text="During daily missions, Hidden players can secretly sabotage their squad to spike the Danger Meter without revealing who did it."
-              />
-            </div>
-            <div className="col-span-2 text-[11px] text-accent-2 mt-1">
-              {progressiveUnlocks
-                ? 'Progressive mode: Day 1 starts with core roles, missions, and voting; enabled extras unlock on Days 2–3.'
-                : 'All enabled features active from Day 1.'}
-            </div>
+            <span className="text-xs font-mono uppercase text-ink-muted">Copy Tone</span>
+            <select
+              value={tone}
+              onChange={(e) => setTone(e.target.value as ToneId)}
+              className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono"
+            >
+              <option value="pg">PG / Light</option>
+              <option value="gritty">Gritty</option>
+            </select>
           </div>
 
           <button
@@ -457,58 +696,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
+              disabled={creatingLive}
               onClick={handleApplySetup}
-              className="rounded-lg border border-border bg-surface-alt py-2.5 px-3 text-xs font-semibold hover:opacity-90"
+              className="rounded-lg border border-border bg-surface-alt py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
             >
-              Apply Setup
+              {creatingLive ? 'Creating...' : 'Save Settings'}
             </button>
             <button
               type="button"
+              disabled={!canStart}
               onClick={() => gameService.advancePhase(pub.gameId)}
-              className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95"
+              className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
             >
               <Play className="w-3.5 h-3.5" />
-              Start Day-0 Intake
+              {canStart ? 'Close & Start Now' : `Need ${4 - joinedCount} More`}
             </button>
           </div>
         </div>
       )}
-
-      <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-display font-bold text-base flex items-center gap-2">
-            <Users className="w-4 h-4 text-accent-2" />
-            Invite Seats ({invites.length})
-          </h3>
-          <span className="text-[11px] font-mono text-ink-muted">Single-use links</span>
-        </div>
-        <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
-          {invites.map((inv) => {
-            const url = gameService.getInviteUrl(pub.gameId, inv);
-            return (
-              <div
-                key={inv.token}
-                className="flex items-center justify-between rounded-lg border border-border bg-bg px-3 py-2 text-xs"
-              >
-                <div>
-                  <span className="font-semibold">{inv.seatName}</span>
-                  {inv.isOrganiser && (
-                    <span className="ml-2 text-[10px] font-mono text-accent-2 uppercase">Organiser</span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleCopyInvite(inv.token, url)}
-                  className="flex items-center gap-1 text-ink-muted hover:text-ink font-mono"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  {copiedToken === inv.token ? 'Copied!' : 'Invite'}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
 };
