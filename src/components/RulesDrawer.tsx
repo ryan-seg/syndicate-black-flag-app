@@ -2,6 +2,7 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
+import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { GameBundle } from '../types/game';
 
 interface RulesDrawerProps {
@@ -90,6 +91,10 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({ open, onClose, bundle 
 
         <div className="rounded-lg border border-border bg-surface-alt p-3 text-xs text-ink-muted">
           {copy.omertaReminder}
+        </div>
+
+        <div className="text-center text-[11px] font-mono text-ink-muted/70 pt-1">
+          Alibi v{CURRENT_APP_VERSION}
         </div>
       </div>
     </div>

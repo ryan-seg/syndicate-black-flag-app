@@ -10,6 +10,7 @@ import { RosterTab } from './components/RosterTab';
 import { RulesDrawer } from './components/RulesDrawer';
 import { TodayTab } from './components/TodayTab';
 import { useGame } from './hooks/useGame';
+import { useVersionCheck } from './hooks/useVersionCheck';
 import { gameService } from './services/gameService';
 import { soundFX } from './services/soundEffects';
 
@@ -20,6 +21,7 @@ export const App: React.FC = () => {
 
   const [activeGameId, setActiveGameId] = useState<string | null>(urlGameId);
   const bundle = useGame(activeGameId);
+  const { updateAvailable, latestVersion, applyUpdate } = useVersionCheck();
 
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [coverIdActive, setCoverIdActive] = useState(false);
@@ -61,6 +63,21 @@ export const App: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-bg text-ink theme-canvas">
+      {updateAvailable && (
+        <div className="bg-accent-2 text-bg px-3 py-2 text-xs font-mono font-bold flex items-center justify-between gap-2 max-w-lg mx-auto">
+          <span>
+            Update ready{latestVersion ? ` (v${latestVersion})` : ''} — tap to refresh
+          </span>
+          <button
+            type="button"
+            onClick={applyUpdate}
+            className="rounded bg-bg text-ink px-2.5 py-1 text-[11px] uppercase"
+          >
+            Refresh
+          </button>
+        </div>
+      )}
+
       <HeaderBar
         bundle={bundle}
         coverIdActive={coverIdActive}

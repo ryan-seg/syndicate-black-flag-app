@@ -1,9 +1,10 @@
-# The Syndicate / Black Flag — Hybrid Social Deduction PWA
+# Alibi — Hybrid Social Deduction PWA
 
 A mobile-first Progressive Web App (PWA) designed as the secret-state engine, mission runner, and voting theatre for a multi-day social deduction game played alongside a WhatsApp group chat.
 
 ## Highlights
-- **Dual Data-Driven Themes** (`src/config/themes.ts`):
+- **Data-Driven Themes** (`src/config/themes.ts`):
+  - **The Castle (`traitors`)**: *Faithful* vs. *Traitors*, *Breakfast*, *The Round Table*, *The Armoury* (Shield & Dagger), *Fire-Pit Finale*.
   - **The Syndicate (`mafia`)**: 1970s NY Mafia noir, *FBI Heat*, *The Envelope* black-market bidding, halftone mugshots.
   - **Black Flag (`pirates`)**: Golden Age Pirates, *Navy Pursuit* spyglass bar, *The Helm* rotating Captain, sepia wanted posters.
 - **Automatic Scaling Engine (4–30 Players)** (`src/config/scaling.ts`, `functions/src/scaling.ts`): Dynamically configures Hidden count, Loyal specialists, target days, daily squads, sabotage delta, Day-1 Mercy, and Night modes (`COMPROMISE`, `STANDARD`, `TWIN_HITS`).
