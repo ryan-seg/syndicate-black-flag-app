@@ -241,4 +241,32 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     assert.equal(b.public.phase, 'MORNING');
     assert.equal(b.public.day, 1);
   });
+
+  it('supports open-join link signup with deadline and dynamic scaling', () => {
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 1,
+      title: 'Open Join Test',
+      organiserName: 'Ryan',
+      joinClosesAt: Date.now() + 3600_000,
+    });
+
+    assert.equal(Object.keys(localDemoEngine.getBundle().public.players).length, 1);
+    for (const name of ['Sam', 'Jordan', 'Taylor', 'Casey', 'Morgan', 'Riley', 'Quinn']) {
+      const res = localDemoEngine.joinOpenGame(name);
+      assert.equal(res.ok, true);
+    }
+    const b = localDemoEngine.getBundle();
+    assert.equal(Object.keys(b.public.players).length, 8);
+    assert.equal(b.config.scaling.bracketLabel, '8–11 Players');
+    assert.equal(b.config.scaling.hiddenCount, 2);
+
+    // Expired deadline must reject new signups
+    localDemoEngine.setJoinDeadline(Date.now() - 1000);
+    const late = localDemoEngine.joinOpenGame('Latecomer');
+    assert.equal(late.ok, false);
+  });
 });

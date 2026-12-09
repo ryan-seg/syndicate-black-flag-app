@@ -171,6 +171,8 @@ export interface PublicGameState {
   phase: GamePhase;
   day: number;
   phaseEndsAt: number;
+  joinCode?: string;
+  joinClosesAt?: number | null;
   paused: boolean;
   dangerMeter: number;
   activeEventId: string | null;

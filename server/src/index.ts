@@ -39,7 +39,7 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
 }
 
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.1.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.2.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -49,7 +49,10 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     theme,
     preset,
     tone,
+    organiserName,
+    joinClosesAt,
     seatNames,
+    customPrompts,
     progressiveUnlocks,
     specialistsEnabled,
     wildcardsEnabled,
@@ -60,9 +63,14 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     blindEliminations,
   } = req.body;
   const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
-  const count = Math.max(4, Math.min(30, seatNames?.length || 8));
-  const scaling = computeServerScaling(count);
+  const hostName = String(organiserName || seatNames?.[0] || 'Host').trim().slice(0, 24);
+  const scaling = computeServerScaling(Math.max(4, seatNames?.length || 4));
   const gameId = `game_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const joinCode = `alibi_${Math.random().toString(36).slice(2, 8)}`;
+  const deadlineMs =
+    typeof joinClosesAt === 'number' && joinClosesAt > Date.now()
+      ? joinClosesAt
+      : Date.now() + 24 * 3600_000;
   const invites: Record<string, any> = {};
 
   (seatNames || []).slice(0, 30).forEach((name: string, idx: number) => {
@@ -88,12 +96,12 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       blindEliminations: blindEliminations ?? preset === 'hardcore',
       gossipEnabled: gossipEnabled ?? preset !== 'casual',
       dyingDeclarationsEnabled: dyingDeclarationsEnabled ?? preset !== 'casual',
-      neutralEnabled: preset === 'hardcore' && count >= 10,
+      neutralEnabled: preset === 'hardcore',
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,
       weekendPause: false,
       weekendBlitz: false,
-      customPrompts: [],
+      customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
       scaling,
     },
@@ -108,7 +116,9 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
           : 'The Syndicate'),
       phase: 'LOBBY',
       day: 0,
-      phaseEndsAt: Date.now() + 3600_000,
+      phaseEndsAt: deadlineMs,
+      joinCode,
+      joinClosesAt: deadlineMs,
       paused: false,
       dangerMeter: 0,
       activeEventId: null,
@@ -122,7 +132,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       players: {
         [uid]: {
           uid,
-          displayName: seatNames?.[0] || 'Organiser',
+          displayName: hostName,
           avatarUrl: '',
           status: 'ACTIVE',
           eliminatedDay: null,
@@ -140,7 +150,89 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     invites,
   });
 
-  res.json({ gameId, invites });
+  res.json({ gameId, joinCode, joinClosesAt: deadlineMs, invites });
+});
+
+app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const { gameId, joinCode, displayName } = req.body;
+  const cleanName = String(displayName || '').trim().slice(0, 24);
+  if (!cleanName) {
+    res.status(400).json({ error: 'Name is required' });
+    return;
+  }
+
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const snap = await gameRef.get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+
+  const game = snap.val();
+  const pub = game.public || {};
+  if (pub.phase !== 'LOBBY') {
+    res.status(400).json({ error: 'Signups closed — game already started' });
+    return;
+  }
+  if (pub.joinCode && pub.joinCode !== joinCode) {
+    res.status(403).json({ error: 'Invalid join link' });
+    return;
+  }
+  if (pub.joinClosesAt && Date.now() >= pub.joinClosesAt) {
+    res.status(400).json({ error: 'Signup deadline has passed' });
+    return;
+  }
+
+  const players = pub.players || {};
+  const existingCount = Object.keys(players).length;
+  if (!players[uid] && existingCount >= 30) {
+    res.status(409).json({ error: 'Lobby is full (max 30 players)' });
+    return;
+  }
+
+  const newCount = players[uid] ? existingCount : existingCount + 1;
+  const scaling = computeServerScaling(Math.max(4, newCount));
+
+  await gameRef.update({
+    [`public/players/${uid}`]: {
+      uid,
+      displayName: cleanName,
+      avatarUrl: '',
+      status: 'ACTIVE',
+      eliminatedDay: null,
+      revealedFaction: null,
+      hasSubmittedPhase: false,
+      busyToday: false,
+      dirtyCash: 100,
+      afkMisses: 0,
+      day0Completed: false,
+    },
+    'config/scaling': scaling,
+    'public/flipUnlocked': newCount === 6,
+  });
+
+  res.json({ uid, playerCount: newCount });
+});
+
+app.post('/api/organiserSetJoinDeadline', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, joinClosesAt } = req.body;
+  const orgSnap = await admin.database().ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const deadlineMs = Number(joinClosesAt);
+  if (Number.isNaN(deadlineMs) || deadlineMs <= Date.now()) {
+    res.status(400).json({ error: 'Deadline must be in the future' });
+    return;
+  }
+  await admin.database().ref(`games/${gameId}/public`).update({
+    joinClosesAt: deadlineMs,
+    phaseEndsAt: deadlineMs,
+  });
+  res.json({ ok: true, joinClosesAt: deadlineMs });
 });
 
 app.post('/api/claimInviteToken', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -276,7 +368,16 @@ async function runPhaseTick(): Promise<void> {
   gamesSnap.forEach((child) => {
     const game = child.val();
     const pub = game?.public;
-    if (!pub || pub.paused || pub.phase === 'LOBBY' || pub.phase === 'DEBRIEF') return;
+    if (!pub || pub.paused || pub.phase === 'DEBRIEF') return;
+
+    // Auto-close LOBBY when signup deadline passes and at least 4 players joined
+    if (pub.phase === 'LOBBY') {
+      const playerCount = Object.keys(pub.players || {}).length;
+      if (pub.joinClosesAt && now >= pub.joinClosesAt && playerCount >= 4) {
+        promises.push(advanceGamePhaseServer(child.key!));
+      }
+      return;
+    }
 
     if (game.config?.earlyAutoAdvance && !game.serverMeta?.jitterScheduledForPhase) {
       const active = Object.values(pub.players || {}).filter(

@@ -194,6 +194,8 @@ class LocalDemoEngine {
     tone: 'pg' | 'gritty';
     playerCount: number;
     title: string;
+    organiserName?: string;
+    joinClosesAt?: number;
     customPrompts?: string[];
     progressiveUnlocks?: boolean;
     specialistsEnabled?: boolean;
@@ -204,15 +206,19 @@ class LocalDemoEngine {
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
   }): void {
-    const count = Math.max(4, Math.min(30, opts.playerCount));
-    const scaling = computeScalingProfile(count);
+    const count = Math.max(1, Math.min(30, opts.playerCount));
+    const scaling = computeScalingProfile(Math.max(4, count));
     const players: Record<string, PublicPlayer> = {};
     const invites: InviteSeat[] = [];
     const day0Profiles: InternalDemoStore['day0Profiles'] = {};
+    const joinClosesAt = opts.joinClosesAt ?? Date.now() + 24 * 3600_000;
+    const joinCode = `alibi_${Math.random().toString(36).slice(2, 8)}`;
 
     for (let i = 0; i < count; i++) {
       const uid = `demo_p_${i + 1}`;
-      const name = DEMO_NAMES[i % DEMO_NAMES.length];
+      const name = i === 0 && opts.organiserName?.trim()
+        ? opts.organiserName.trim()
+        : DEMO_NAMES[i % DEMO_NAMES.length];
       players[uid] = {
         uid,
         displayName: name,
@@ -275,7 +281,9 @@ class LocalDemoEngine {
             : 'The Castle'),
         phase: 'LOBBY',
         day: 0,
-        phaseEndsAt: Date.now() + 3600_000,
+        phaseEndsAt: joinClosesAt,
+        joinCode,
+        joinClosesAt,
         paused: false,
         dangerMeter: 0,
         activeEventId: null,
@@ -1428,6 +1436,54 @@ class LocalDemoEngine {
       p.dyingDeclaration = text.trim().slice(0, 140);
       this.save();
     }
+  }
+
+  public joinOpenGame(displayName: string): { ok: boolean; error?: string; uid?: string } {
+    if (!this.store) return { ok: false, error: 'Game not ready' };
+    const pub = this.store.bundle.public;
+    const clean = displayName.trim().slice(0, 24);
+    if (!clean) return { ok: false, error: 'Please enter your name' };
+    if (pub.phase !== 'LOBBY') return { ok: false, error: 'Signups are closed — game already started' };
+    if (pub.joinClosesAt && Date.now() >= pub.joinClosesAt) {
+      return { ok: false, error: 'The signup deadline has passed' };
+    }
+    const existingCount = Object.keys(pub.players).length;
+    if (existingCount >= 30) return { ok: false, error: 'Lobby is full (max 30 players)' };
+
+    const uid = `demo_p_${existingCount + 1}_${Math.random().toString(36).slice(2, 5)}`;
+    pub.players[uid] = {
+      uid,
+      displayName: clean,
+      avatarUrl: generatePresetAvatar(clean, this.store.bundle.config.theme),
+      status: 'ACTIVE',
+      eliminatedDay: null,
+      revealedFaction: null,
+      hasSubmittedPhase: false,
+      busyToday: false,
+      dirtyCash: 100,
+      afkMisses: 0,
+      day0Completed: false,
+    };
+    this.store.bundle.invites.push({
+      token: `tok_${Math.random().toString(36).slice(2, 8)}`,
+      seatName: clean,
+      claimedByUid: uid,
+      isOrganiser: false,
+    });
+    const nextCount = Object.keys(pub.players).length;
+    this.store.bundle.config.scaling = computeScalingProfile(Math.max(4, nextCount));
+    pub.flipUnlocked = nextCount === 6;
+    this.save();
+    return { ok: true, uid };
+  }
+
+  public setJoinDeadline(joinClosesAt: number): void {
+    if (!this.store) return;
+    this.store.bundle.public.joinClosesAt = joinClosesAt;
+    if (this.store.bundle.public.phase === 'LOBBY') {
+      this.store.bundle.public.phaseEndsAt = joinClosesAt;
+    }
+    this.save();
   }
 
   public resetToLobby(): void {

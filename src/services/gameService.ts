@@ -170,6 +170,8 @@ export class GameService {
     tone: 'pg' | 'gritty';
     playerCount: number;
     title: string;
+    organiserName?: string;
+    joinClosesAt?: number;
     customPrompts?: string[];
     progressiveUnlocks?: boolean;
     specialistsEnabled?: boolean;
@@ -181,6 +183,26 @@ export class GameService {
     blindEliminations?: boolean;
   }): void {
     localDemoEngine.createNewGame(opts);
+  }
+
+  public async createLiveGame(opts: {
+    theme: ThemeId;
+    preset: 'casual' | 'standard' | 'hardcore';
+    tone: 'pg' | 'gritty';
+    title: string;
+    organiserName: string;
+    joinClosesAt: number;
+    customPrompts?: string[];
+    progressiveUnlocks?: boolean;
+    specialistsEnabled?: boolean;
+    wildcardsEnabled?: boolean;
+    signatureMechanicEnabled?: boolean;
+    firePitFinale?: boolean;
+    gossipEnabled?: boolean;
+    dyingDeclarationsEnabled?: boolean;
+    blindEliminations?: boolean;
+  }): Promise<{ gameId: string; joinCode: string }> {
+    return callBackend<{ gameId: string; joinCode: string }>('createGame', opts);
   }
 
   public switchDemoPerspective(uid: string): void {
@@ -371,11 +393,47 @@ export class GameService {
     });
   }
 
+  public async joinOpenGame(
+    gameId: string,
+    joinCode: string,
+    displayName: string
+  ): Promise<{ ok: boolean; error?: string; uid?: string }> {
+    if (!isFirebaseConfigured || !gameId || gameId.startsWith('game_')) {
+      if (!isFirebaseConfigured) {
+        return localDemoEngine.joinOpenGame(displayName);
+      }
+    }
+    try {
+      await ensureAnonymousAuth();
+      const res = await callBackend<{ uid: string }>('joinOpenGame', {
+        gameId,
+        joinCode,
+        displayName,
+      });
+      return { ok: true, uid: res.uid };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Unable to join game' };
+    }
+  }
+
+  public async setJoinDeadline(gameId: string, joinClosesAt: number): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.setJoinDeadline(joinClosesAt);
+      return;
+    }
+    await callBackend('organiserSetJoinDeadline', { gameId, joinClosesAt });
+  }
+
   public resetToLobby(): void {
     if (typeof window !== 'undefined' && window.location.search) {
       window.history.replaceState({}, '', window.location.pathname);
     }
     localDemoEngine.resetToLobby();
+  }
+
+  public getGroupJoinUrl(gameId: string, joinCode: string): string {
+    const base = window.location.origin + window.location.pathname;
+    return `${base}?game=${encodeURIComponent(gameId)}&join=${encodeURIComponent(joinCode)}`;
   }
 
   public getInviteUrl(gameId: string, invite: InviteSeat): string {

@@ -4,6 +4,7 @@ import { BottomNav, NavTab } from './components/BottomNav';
 import { Day0IntakeView } from './components/Day0IntakeView';
 import { DebriefView } from './components/DebriefView';
 import { HeaderBar } from './components/HeaderBar';
+import { JoinGameView } from './components/JoinGameView';
 import { LobbyView } from './components/LobbyView';
 import { RecordsTab } from './components/RecordsTab';
 import { RosterTab } from './components/RosterTab';
@@ -18,8 +19,10 @@ export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const urlGameId = params.get('game');
   const urlInvite = params.get('invite');
+  const urlJoin = params.get('join');
 
   const [activeGameId, setActiveGameId] = useState<string | null>(urlGameId);
+  const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(urlJoin);
   const bundle = useGame(activeGameId);
   const { updateAvailable, latestVersion, applyUpdate } = useVersionCheck();
 
@@ -46,8 +49,32 @@ export const App: React.FC = () => {
     setCoverIdActive(false);
     setActiveTab('today');
     setActiveGameId(null);
+    setPendingJoinCode(null);
     gameService.resetToLobby();
   };
+
+  // Show the Name-entry Join Screen when arriving via ?game=...&join=...
+  if (urlGameId && pendingJoinCode) {
+    const alreadyInGame = Boolean(bundle && bundle.public.players[bundle.myUid]);
+    if (!alreadyInGame) {
+      return (
+        <div className="min-h-screen bg-bg text-ink theme-canvas">
+          <JoinGameView
+            gameId={urlGameId}
+            joinCode={pendingJoinCode}
+            gameTitle={bundle?.public.title}
+            joinClosesAt={bundle?.public.joinClosesAt}
+            isClosed={Boolean(bundle && bundle.public.phase !== 'LOBBY')}
+            onJoined={(gid) => {
+              setPendingJoinCode(null);
+              setActiveGameId(gid);
+              window.history.replaceState({}, '', `${window.location.pathname}?game=${encodeURIComponent(gid)}`);
+            }}
+          />
+        </div>
+      );
+    }
+  }
 
   if (!bundle) {
     return (
@@ -94,7 +121,16 @@ export const App: React.FC = () => {
       />
 
       <main className="max-w-lg mx-auto px-3 pt-4">
-        {pub.phase === 'LOBBY' && <LobbyView bundle={bundle} isDemoMode={isDemoMode} />}
+        {pub.phase === 'LOBBY' && (
+          <LobbyView
+            bundle={bundle}
+            isDemoMode={isDemoMode}
+            onGameCreated={(gid) => {
+              setActiveGameId(gid);
+              window.history.replaceState({}, '', `${window.location.pathname}?game=${encodeURIComponent(gid)}`);
+            }}
+          />
+        )}
         {pub.phase === 'DAY_0' && <Day0IntakeView bundle={bundle} />}
         {pub.phase === 'DEBRIEF' && <DebriefView bundle={bundle} isDemoMode={isDemoMode} />}
 
