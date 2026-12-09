@@ -178,6 +178,7 @@ export class GameService {
     wildcardsEnabled?: boolean;
     signatureMechanicEnabled?: boolean;
     firePitFinale?: boolean;
+    winRateHandicapsEnabled?: boolean;
     gossipEnabled?: boolean;
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
@@ -198,6 +199,7 @@ export class GameService {
     wildcardsEnabled?: boolean;
     signatureMechanicEnabled?: boolean;
     firePitFinale?: boolean;
+    winRateHandicapsEnabled?: boolean;
     gossipEnabled?: boolean;
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;

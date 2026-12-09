@@ -63,7 +63,10 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
       if (localDemoEngine.getBundle().public.phase === 'MORNING') {
         localDemoEngine.advancePhase(); // MIDDAY D2
         localDemoEngine.advancePhase(); // EVENING D2
-        if (localDemoEngine.getBundle().public.phase === 'EVENING') {
+        if (
+          localDemoEngine.getBundle().public.phase === 'EVENING' &&
+          localDemoEngine.getBundle().public.players['demo_p_1'].status === 'ACTIVE'
+        ) {
           // Miss vote 2
           localDemoEngine.advancePhase(); // REVEAL D2
           me = localDemoEngine.getBundle().public.players['demo_p_1'];
@@ -268,5 +271,90 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     localDemoEngine.setJoinDeadline(Date.now() - 1000);
     const late = localDemoEngine.joinOpenGame('Latecomer');
     assert.equal(late.ok, false);
+  });
+
+  it('provides at least 15 unique missions per theme and never repeats during a 15-mission draw', async () => {
+    const { MISSIONS, pickDailyMission } = await import('../src/config/missions.ts');
+    for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
+      const themeMissions = MISSIONS.filter((m) => m.theme === theme);
+      assert.ok(
+        themeMissions.length >= 15,
+        `Expected at least 15 missions for ${theme}, got ${themeMissions.length}`
+      );
+      const seen: string[] = [];
+      for (let i = 0; i < 15; i++) {
+        const picked = pickDailyMission(theme, seen);
+        assert.ok(!seen.includes(picked.id), `Mission ${picked.id} repeated on draw ${i + 1}`);
+        seen.push(picked.id);
+      }
+      assert.equal(new Set(seen).size, 15);
+    }
+  });
+
+  it('logs completed games, computes win rates, and applies optional starting cash handicaps', async () => {
+    const { recordCompletedGame, getPlayerWinStats, getStartingCashForPlayer, getCompletedGames } =
+      await import('../src/services/statsStore.ts');
+    memStorage.clear();
+
+    recordCompletedGame({
+      gameId: 'g_hist_1',
+      title: 'Castle Run 1',
+      theme: 'traitors',
+      endedAt: Date.now() - 86400_000,
+      days: 4,
+      playerCount: 6,
+      winner: 'LOYAL',
+      winReason: 'All Traitors banished',
+      participants: [
+        { displayName: 'Ryan', faction: 'LOYAL', won: true },
+        { displayName: 'Alex', faction: 'HIDDEN', won: false },
+      ],
+    });
+    recordCompletedGame({
+      gameId: 'g_hist_2',
+      title: 'Castle Run 2',
+      theme: 'traitors',
+      endedAt: Date.now(),
+      days: 5,
+      playerCount: 6,
+      winner: 'HIDDEN',
+      winReason: 'Danger meter hit 100%',
+      participants: [
+        { displayName: 'Ryan', faction: 'HIDDEN', won: true },
+        { displayName: 'Alex', faction: 'LOYAL', won: false },
+      ],
+    });
+
+    assert.equal(getCompletedGames().length, 2);
+    const stats = getPlayerWinStats();
+    const ryan = stats.find((s) => s.displayName === 'Ryan');
+    const alex = stats.find((s) => s.displayName === 'Alex');
+    assert.equal(ryan?.winRate, 100);
+    assert.equal(ryan?.handicap, 'HIGH_WIN_HANDICAP');
+    assert.equal(alex?.winRate, 0);
+    assert.equal(alex?.handicap, 'UNDERDOG_BOOST');
+
+    // Handicaps OFF -> everyone starts at $100
+    assert.equal(getStartingCashForPlayer('Ryan', false), 100);
+    assert.equal(getStartingCashForPlayer('Alex', false), 100);
+
+    // Handicaps ON -> $50 for high win rate, $150 for underdog
+    assert.equal(getStartingCashForPlayer('Ryan', true), 50);
+    assert.equal(getStartingCashForPlayer('Alex', true), 150);
+
+    // Verify engine uses handicaps when creating a new game
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 1,
+      title: 'Handicap Check',
+      organiserName: 'Ryan',
+      winRateHandicapsEnabled: true,
+    });
+    localDemoEngine.joinOpenGame('Alex');
+    const players = Object.values(localDemoEngine.getBundle().public.players);
+    assert.equal(players.find((p) => p.displayName === 'Ryan')?.dirtyCash, 50);
+    assert.equal(players.find((p) => p.displayName === 'Alex')?.dirtyCash, 150);
   });
 });

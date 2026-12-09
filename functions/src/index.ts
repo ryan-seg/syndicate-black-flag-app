@@ -23,6 +23,7 @@ export const createGame = onCall(async (request) => {
     gossipEnabled,
     dyingDeclarationsEnabled,
     blindEliminations,
+    winRateHandicapsEnabled,
   } = request.data as Record<string, any>;
 
   const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
@@ -54,6 +55,7 @@ export const createGame = onCall(async (request) => {
       blindEliminations: blindEliminations ?? preset === 'hardcore',
       gossipEnabled: gossipEnabled ?? preset !== 'casual',
       dyingDeclarationsEnabled: dyingDeclarationsEnabled ?? preset !== 'casual',
+      winRateHandicapsEnabled: Boolean(winRateHandicapsEnabled),
       neutralEnabled: preset === 'hardcore' && count >= 10,
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,

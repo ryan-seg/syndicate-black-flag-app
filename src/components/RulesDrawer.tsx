@@ -50,6 +50,8 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({ open, onClose, bundle 
           <p className="text-ink-muted">
             {config.theme === 'pirates'
               ? 'At The Parley, the current Captain breaks any tied vote (if the Captain is tied, no one walks the plank and Navy Pursuit rises +10%).'
+              : config.theme === 'traitors'
+              ? 'At The Round Table, ties result in a Deadlocked Table (no banishment + +10% Castle Suspicion) or a 30-min runoff.'
               : 'At The Sit-Down, ties result in a Hung Sit-Down (no elimination + +10% FBI Heat) or a 30-min runoff.'}
           </p>
           <p className="text-ink-muted">

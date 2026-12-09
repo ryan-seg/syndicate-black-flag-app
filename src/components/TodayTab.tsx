@@ -121,7 +121,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       {me?.status === 'COMPROMISED' && (
         <div className="rounded-xl border border-danger bg-danger/10 p-3 text-xs text-danger font-medium">
-          Status: {copy.compromisedStamp} — Your evening vote is suspended unless your squad completes today’s mission cleanly.
+          Status: {copy.compromisedStamp} — Your evening vote is suspended unless your squad completes today’s mission without sabotage.
         </div>
       )}
 
@@ -360,19 +360,26 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                 ) : (
                   <div className="space-y-3">
                     <div>
-                      <label className="text-xs font-mono uppercase text-ink-muted block mb-1.5">
-                        Mandatory Suspect Ledger Pick
+                      <label className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
+                        {config.theme === 'traitors'
+                          ? 'Who do you suspect is a Traitor most right now?'
+                          : config.theme === 'mafia'
+                          ? 'Who do you suspect is an Undercover Agent most right now?'
+                          : 'Who do you suspect is a Crown Spy most right now?'}
                         <InfoTip
-                          title="Suspect Ledger Pick"
-                          text="Every surviving player submits a quick night check-in so nobody can tell who has a secret night role. Your suspect picks also count toward end-game Detective awards."
+                          title="Private Suspect Pick"
+                          text="Choose the player you currently think is on the Hidden team. It stays completely private in your ledger—everyone fills this out at night so nobody can spot secret night roles, and accurate picks count toward end-game Detective awards."
                         />
                       </label>
+                      <p className="text-[11px] text-ink-muted mb-1.5">
+                        Saved privately in your Suspect Ledger (required for night stealth parity & end-game awards).
+                      </p>
                       <select
                         value={suspectPick ?? ''}
                         onChange={(e) => setSuspectPick(e.target.value || null)}
                         className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
                       >
-                        <option value="">Select top suspect...</option>
+                        <option value="">Choose who you suspect most...</option>
                         {activeTargets.map((p) => (
                           <option key={p.uid} value={p.uid}>
                             {p.displayName}
@@ -445,8 +452,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                             title={config.theme === 'traitors' ? 'The Armoury' : 'The Envelope'}
                             text={
                               config.theme === 'traitors'
-                                ? 'Spend Gold earned from clean Missions to bid blindly for a Shield, Dagger, or Seer’s Peek. Highest bidder per item wins.'
-                                : 'Spend Dirty Cash earned from clean missions to bid blindly on a one-use perk. Highest bidder per perk wins; losing bids are refunded.'
+                                ? 'Spend Gold earned from unsabotaged (clean) missions to bid blindly for a Shield, Dagger, or Seer’s Peek. Highest bidder per item wins.'
+                                : 'Spend Dirty Cash earned from unsabotaged (clean) missions to bid blindly on a one-use perk. Highest bidder per perk wins; losing bids are refunded.'
                             }
                           />
                         </span>
@@ -516,9 +523,46 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       {/* Anonymous Gossip Submission */}
       {features.gossip && isAlive && !mySubmissions.gossipSubmitted && pub.day >= 1 && (
-        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
           <div className="text-xs font-mono uppercase text-ink-muted">
             Submit Anonymous {copy.gossipName} (100 chars)
+          </div>
+          <p className="text-[11px] text-ink-muted">
+            Plant a genuine suspicion, a tip from today’s mission, or a bluff—2 to 3 random notes appear anonymously tomorrow morning.
+          </p>
+          <div className="space-y-1">
+            <div className="text-[10px] font-mono uppercase text-accent-2">
+              Example ideas (tap to fill & edit):
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(config.theme === 'traitors'
+                ? [
+                    'Squad 1 went very quiet right before the mission was sabotaged.',
+                    'Watch who switched their Round Table vote at the last minute.',
+                    'Two people defended each other way too fast in WhatsApp today.',
+                  ]
+                : config.theme === 'pirates'
+                ? [
+                    'Someone steered our Voyage straight into sabotage today.',
+                    'Keep an eye on who pushed hardest to take The Helm.',
+                    'Two crewmates have been covering for each other at Parley.',
+                  ]
+                : [
+                    'Someone on today’s Job stalled right before the numbers went bad.',
+                    'Notice who stayed silent at the Sit-Down until votes locked?',
+                    'Two people have been voting together since Day 1.',
+                  ]
+              ).map((example, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setGossipText(example)}
+                  className="text-left text-[11px] rounded-lg border border-border bg-bg hover:bg-surface-alt px-2.5 py-1 text-ink-muted transition"
+                >
+                  “{example}”
+                </button>
+              ))}
+            </div>
           </div>
           <div className="flex gap-2">
             <input
@@ -526,7 +570,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               maxLength={100}
               value={gossipText}
               onChange={(e) => setGossipText(e.target.value)}
-              placeholder="Drop a rumor for tomorrow's morning paper..."
+              placeholder={`Write your anonymous ${copy.gossipName.toLowerCase()}...`}
               className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
             />
             <button

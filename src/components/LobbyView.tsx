@@ -72,6 +72,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
   const [firePitFinale, setFirePitFinale] = useState<boolean>(
     config.firePitFinale ?? config.theme === 'traitors'
   );
+  const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
+    config.winRateHandicapsEnabled ?? false
+  );
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPromptsText, setCustomPromptsText] = useState('');
@@ -152,6 +155,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
           gossipEnabled,
           dyingDeclarationsEnabled,
           blindEliminations,
+          winRateHandicapsEnabled,
         });
         onGameCreated?.(res.gameId);
       } finally {
@@ -177,6 +181,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
       gossipEnabled,
       dyingDeclarationsEnabled,
       blindEliminations,
+      winRateHandicapsEnabled,
     });
   };
 
@@ -589,8 +594,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
                         theme === 'pirates'
                           ? 'Each morning a rotating Captain is chosen to rearrange mission squads and break tied votes at The Parley.'
                           : theme === 'traitors'
-                          ? 'Clean Missions earn Gold. At night, players blindly bid for a Shield (blocks Murder), Dagger (+1 Round Table vote), or Seer’s Peek.'
-                          : 'Clean missions earn Dirty Cash. At night, players blindly bid for one-use perks: night protection, an extra vote, or a leaked squad count.'
+                          ? 'Unsabotaged (clean) missions earn Gold. At night, players blindly bid for a Shield (blocks Murder), Dagger (+1 Round Table vote), or Seer’s Peek.'
+                          : 'Unsabotaged (clean) missions earn Dirty Cash. At night, players blindly bid for one-use perks: night protection, an extra vote, or a leaked squad count.'
                       }
                     />
                   </span>
@@ -667,6 +672,22 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
                     type="checkbox"
                     checked={blindEliminations}
                     onChange={(e) => setBlindEliminations(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    Player Win-Rate Handicaps
+                    <InfoTip
+                      title="Player Win-Rate Handicaps"
+                      text="Uses logged player win rates across games to balance starting resources: players with a 60%+ win rate (over 2+ games) start with $50 Gold/Cash, while players at 35% or lower start with $150."
+                    />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={winRateHandicapsEnabled}
+                    onChange={(e) => setWinRateHandicapsEnabled(e.target.checked)}
                     className="w-4 h-4 accent-[var(--color-accent)]"
                   />
                 </label>

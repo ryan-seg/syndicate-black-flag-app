@@ -39,7 +39,7 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
 }
 
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.3.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.4.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -61,6 +61,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     gossipEnabled,
     dyingDeclarationsEnabled,
     blindEliminations,
+    winRateHandicapsEnabled,
   } = req.body;
   const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
   const hostName = String(organiserName || seatNames?.[0] || 'Host').trim().slice(0, 24);
@@ -96,6 +97,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       blindEliminations: blindEliminations ?? preset === 'hardcore',
       gossipEnabled: gossipEnabled ?? preset !== 'casual',
       dyingDeclarationsEnabled: dyingDeclarationsEnabled ?? preset !== 'casual',
+      winRateHandicapsEnabled: Boolean(winRateHandicapsEnabled),
       neutralEnabled: preset === 'hardcore',
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,

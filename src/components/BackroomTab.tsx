@@ -177,14 +177,18 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
       <div className="rounded-xl border border-border bg-surface p-4 space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-xs font-mono uppercase text-accent-2">
-            {coverIdActive ? 'Cover ID Active (Decoy)' : 'Your Dossier'}
+            Your Dossier
             <InfoTip
-              title="Your Role & Cover ID"
-              text={`Shows your secret team and role. If you are on the Hidden team, tap the ${copy.coverIdLabel} emblem in the top-left header to disguise your screen as a Loyal player.`}
+              title="Your Role"
+              text={`Shows your secret team and role. If you are on the Hidden team, tap the ${copy.coverIdLabel} in the top-left header to silently switch your screen to a Loyal view.`}
             />
           </span>
           <span className="ink-stamp text-accent-2">
-            {coverIdActive ? copy.loyalBadgeStamp : displayedRole.faction}
+            {displayedRole.faction === 'LOYAL'
+              ? copy.loyalBadgeStamp
+              : displayedRole.faction === 'HIDDEN'
+              ? copy.hiddenBadgeStamp
+              : 'NEUTRAL'}
           </span>
         </div>
         <h2 className="font-display text-xl font-bold flex items-center gap-2">
