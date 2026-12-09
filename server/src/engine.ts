@@ -1,6 +1,8 @@
 import * as admin from 'firebase-admin';
 import { computeServerScaling } from './scaling';
 
+type ServerThemeId = 'mafia' | 'pirates' | 'traitors';
+
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -10,15 +12,70 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
-const WILDCARD_IDS = {
+const WILDCARD_IDS: Record<ServerThemeId, string[]> = {
   mafia: ['citywide_blackout', 'grand_jury_subpoena', 'truce_night', 'rat_on_the_wire'],
   pirates: ['thick_fog', 'calm_seas', 'mutinous_whispers', 'storm_surge'],
+  traitors: ['candlelit_table', 'high_stakes_table', 'truce_at_the_turret', 'whisper_in_the_hall'],
 };
 
-const MISSION_IDS = {
+const MISSION_IDS: Record<ServerThemeId, string[]> = {
   mafia: ['the_laundry', 'alibi_sync', 'the_wire', 'dead_drop'],
   pirates: ['charting_the_reef', 'powder_keg_watch', 'smugglers_manifest', 'signal_lanterns'],
+  traitors: ['the_armoury_run', 'breakfast_alibis', 'the_bell_tower', 'the_gold_carriage'],
 };
+
+const TRIVIA_MISSION_IDS = new Set(['alibi_sync', 'smugglers_manifest', 'breakfast_alibis']);
+
+function resolveTheme(raw: unknown): ServerThemeId {
+  if (raw === 'pirates' || raw === 'traitors') return raw;
+  return 'mafia';
+}
+
+function getServerActiveFeatures(config: Record<string, any>, day: number) {
+  const prog = config.progressiveUnlocks ?? true;
+  const isShortGame = (config.scaling?.targetDays ?? 5) <= 3;
+  const tier2Day = 2;
+  const tier3Day = isShortGame ? 2 : 3;
+
+  const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
+  const wildEnabled = config.wildcardsEnabled ?? (config.preset !== 'casual');
+  const sigEnabled = config.signatureMechanicEnabled ?? (config.preset !== 'casual');
+  const gossipEnabled = config.gossipEnabled ?? (config.preset !== 'casual');
+
+  return {
+    specialists: specEnabled && (!prog || day >= tier2Day),
+    wildcards: wildEnabled && (!prog || day >= tier2Day),
+    signatureMechanic: sigEnabled && (!prog || day >= tier3Day),
+    gossip: gossipEnabled && (!prog || day >= tier3Day),
+  };
+}
+
+function pickWeightedHiddenUids(
+  uids: string[],
+  count: number,
+  intakeSubs: Record<string, any>
+): string[] {
+  const pool = [...uids];
+  const chosen: string[] = [];
+  const weightFor = (uid: string) => {
+    const p = intakeSubs?.[uid]?.rolePreference;
+    return p === 'yes' ? 3 : p === 'no' ? 0.15 : 1;
+  };
+  while (chosen.length < count && pool.length > 0) {
+    const total = pool.reduce((sum, u) => sum + weightFor(u), 0);
+    let r = Math.random() * total;
+    let pickedIdx = pool.length - 1;
+    for (let i = 0; i < pool.length; i++) {
+      r -= weightFor(pool[i]);
+      if (r <= 0) {
+        pickedIdx = i;
+        break;
+      }
+    }
+    chosen.push(pool.splice(pickedIdx, 1)[0]);
+  }
+  return chosen;
+}
 
 export function computeEarlyAdvanceJitterMs(): number {
   const minMs = 5 * 60 * 1000;
@@ -54,6 +111,75 @@ function evaluateWinConditions(
   return null;
 }
 
+async function dealRolesServer(gameRef: admin.database.Reference, game: any): Promise<void> {
+  const pub = game.public || {};
+  const config = game.config || {};
+  const theme = resolveTheme(config.theme);
+  const intakeSubs = game.submissions?.day_0?.intake || {};
+
+  const allUids = shuffle(Object.keys(pub.players || {}));
+  const scaling = computeServerScaling(allUids.length);
+  const hiddenUids = pickWeightedHiddenUids(allUids, scaling.hiddenCount, intakeSubs);
+  const hiddenSet = new Set(hiddenUids);
+  const orderedUids = [...hiddenUids, ...shuffle(allUids.filter((u) => !hiddenSet.has(u)))];
+
+  const specialistPool =
+    theme === 'mafia'
+      ? ['accountant', 'wiretap', 'enforcer', 'consigliere']
+      : theme === 'pirates'
+      ? ['quartermaster', 'lookout', 'bosun', 'navigator']
+      : ['seer', 'eavesdropper', 'guardian', 'silencer'];
+
+  const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
+  const activeSpecs = specEnabled ? shuffle(specialistPool).slice(0, scaling.loyalSpecialists) : [];
+
+  const hiddenBase = theme === 'mafia' ? 'undercover' : theme === 'pirates' ? 'mole' : 'traitor';
+  const hiddenCounter =
+    theme === 'mafia' ? 'planted_evidence' : theme === 'pirates' ? 'false_flag' : 'blackmail';
+  const loyalBase = theme === 'mafia' ? 'soldier' : theme === 'pirates' ? 'corsair' : 'faithful';
+  const neutralRole =
+    theme === 'mafia' ? 'freelancer' : theme === 'pirates' ? 'stowaway' : 'double_agent';
+
+  const dealtSecrets: Record<string, any> = {};
+  const includeNeutral = Boolean(config.neutralEnabled && orderedUids.length >= 10);
+
+  orderedUids.forEach((uid, idx) => {
+    if (idx < scaling.hiddenCount) {
+      dealtSecrets[uid] = {
+        faction: 'HIDDEN',
+        roleId: idx === 0 ? hiddenCounter : hiddenBase,
+        powerUsed: false,
+        powerResults: [],
+        isRecruited: false,
+      };
+    } else if (includeNeutral && idx === scaling.hiddenCount) {
+      dealtSecrets[uid] = {
+        faction: 'NEUTRAL',
+        roleId: neutralRole,
+        powerUsed: false,
+        powerResults: [],
+        isRecruited: false,
+      };
+    } else {
+      const specIdx = idx - scaling.hiddenCount - (includeNeutral ? 1 : 0);
+      dealtSecrets[uid] = {
+        faction: 'LOYAL',
+        roleId: activeSpecs[specIdx] ?? loyalBase,
+        powerUsed: false,
+        powerResults: [],
+        isRecruited: false,
+      };
+    }
+  });
+
+  await gameRef.update({
+    'config/scaling': scaling,
+    secrets: dealtSecrets,
+    'public/manifestRoleIds': specEnabled ? specialistPool : [],
+    'public/flipUnlocked': orderedUids.length === 6,
+  });
+}
+
 export async function advanceGamePhaseServer(gameId: string): Promise<void> {
   const db = admin.database();
   const gameRef = db.ref(`games/${gameId}`);
@@ -65,70 +191,23 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
   const config = game.config || {};
   const secrets = game.secrets || {};
   const serverMeta = game.serverMeta || {};
-  const theme: 'mafia' | 'pirates' = config.theme === 'pirates' ? 'pirates' : 'mafia';
+  const theme = resolveTheme(config.theme);
   const now = Date.now();
 
   if (pub.phase === 'LOBBY') {
-    const playerUids = shuffle(Object.keys(pub.players || {}));
-    const scaling = computeServerScaling(playerUids.length);
-    const specialistPool =
-      theme === 'mafia'
-        ? ['accountant', 'wiretap', 'enforcer', 'consigliere']
-        : ['quartermaster', 'lookout', 'bosun', 'navigator'];
-    const activeSpecs = shuffle(specialistPool).slice(0, scaling.loyalSpecialists);
-
-    const dealtSecrets: Record<string, any> = {};
-    const includeNeutral = Boolean(config.neutralEnabled && playerUids.length >= 10);
-
-    playerUids.forEach((uid, idx) => {
-      if (idx < scaling.hiddenCount) {
-        dealtSecrets[uid] = {
-          faction: 'HIDDEN',
-          roleId:
-            idx === 0
-              ? theme === 'mafia'
-                ? 'planted_evidence'
-                : 'false_flag'
-              : theme === 'mafia'
-              ? 'undercover'
-              : 'mole',
-          powerUsed: false,
-          powerResults: [],
-          isRecruited: false,
-        };
-      } else if (includeNeutral && idx === scaling.hiddenCount) {
-        dealtSecrets[uid] = {
-          faction: 'NEUTRAL',
-          roleId: theme === 'mafia' ? 'freelancer' : 'stowaway',
-          powerUsed: false,
-          powerResults: [],
-          isRecruited: false,
-        };
-      } else {
-        const specIdx = idx - scaling.hiddenCount - (includeNeutral ? 1 : 0);
-        dealtSecrets[uid] = {
-          faction: 'LOYAL',
-          roleId: activeSpecs[specIdx] ?? (theme === 'mafia' ? 'soldier' : 'corsair'),
-          powerUsed: false,
-          powerResults: [],
-          isRecruited: false,
-        };
-      }
-    });
-
+    await dealRolesServer(gameRef, game);
     await gameRef.update({
-      'config/scaling': scaling,
-      secrets: dealtSecrets,
       'public/phase': 'DAY_0',
       'public/phaseEndsAt': now + 2 * 3600_000,
-      'public/manifestRoleIds': specialistPool,
-      'public/flipUnlocked': playerUids.length === 6,
     });
     return;
   }
 
   if (pub.phase === 'DAY_0' || pub.phase === 'NIGHT') {
-    if (pub.phase === 'NIGHT') {
+    if (pub.phase === 'DAY_0') {
+      // Re-deal using Day-0 role preferences submitted during intake
+      await dealRolesServer(gameRef, game);
+    } else {
       await resolveNightServer(gameRef, game);
       const refreshed = (await gameRef.get()).val();
       const win = evaluateWinConditions(refreshed.public, refreshed.secrets);
@@ -137,16 +216,22 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
         return;
       }
       if ((refreshed.public.day || 1) >= (refreshed.config?.scaling?.targetDays || 5)) {
-        await gameRef.child('public').update({
-          phase: 'FINALE',
-          phaseEndsAt: now + 3600_000,
+        const finaleUpdates: Record<string, any> = {
+          'public/phase': 'FINALE',
+          'public/phaseEndsAt': now + 3600_000,
+          'serverMeta/jitterScheduledForPhase': null,
+        };
+        Object.keys(refreshed.public.players || {}).forEach((u) => {
+          finaleUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
         });
+        await gameRef.update(finaleUpdates);
         return;
       }
     }
 
     const latest = (await gameRef.get()).val();
     const nextDay = latest.public.phase === 'DAY_0' ? 1 : (latest.public.day || 1) + 1;
+    const features = getServerActiveFeatures(latest.config || {}, nextDay);
     let danger = latest.public.dangerMeter || 0;
     const delayedPending = latest.serverMeta?.delayedDangerPending || 0;
     if (delayedPending > 0) {
@@ -165,6 +250,37 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     );
     const recentMissions: string[] = latest.public.recentMissionIds || [];
     const missionPool = MISSION_IDS[theme];
+
+    // Build real Day-0 trivia clues if available
+    const intakeSubs = latest.submissions?.day_0?.intake || {};
+    const buildTriviaClue = () => {
+      const entries: Array<{ uid: string; prompt: string; answer: string }> = [];
+      Object.entries(intakeSubs).forEach(([uid, prof]: [string, any]) => {
+        Object.entries(prof?.answers || {}).forEach(([idx, ans]: [string, any]) => {
+          if (String(ans || '').trim()) {
+            entries.push({
+              uid,
+              prompt: `Day-0 Dossier Question #${Number(idx) + 1}`,
+              answer: String(ans).trim(),
+            });
+          }
+        });
+      });
+      if (entries.length === 0) return null;
+      const pick = entries[Math.floor(Math.random() * entries.length)];
+      const ownerName = latest.public.players?.[pick.uid]?.displayName || 'Unknown';
+      const decoys = shuffle(
+        Object.values(latest.public.players || {})
+          .filter((p: any) => p.uid !== pick.uid)
+          .map((p: any) => p.displayName)
+      ).slice(0, 2);
+      return {
+        prompt: pick.prompt,
+        answer: pick.answer,
+        candidateNames: shuffle([ownerName, ...decoys]),
+      };
+    };
+
     const squads = Array.from({ length: squadCount }, (_, i) => {
       const fresh = missionPool.filter((m) => !recentMissions.includes(m));
       const picked = (fresh.length > 0 ? fresh : missionPool)[
@@ -173,10 +289,16 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       recentMissions.push(picked);
       return {
         squadId: `sq_${nextDay}_${i + 1}`,
-        name: theme === 'mafia' ? `Crew ${String.fromCharCode(65 + i)}` : `Longboat ${i + 1}`,
+        name:
+          theme === 'mafia'
+            ? `Crew ${String.fromCharCode(65 + i)}`
+            : theme === 'pirates'
+            ? `Longboat ${i + 1}`
+            : `Team ${i + 1}`,
         memberUids: [] as string[],
         leadUid: null as string | null,
         missionId: picked,
+        triviaClue: TRIVIA_MISSION_IDS.has(picked) ? buildTriviaClue() : null,
       };
     });
 
@@ -186,24 +308,23 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       if (!sq.leadUid) sq.leadUid = uid;
     });
 
-    // Wildcard event starting Day 2
-    const activeEventId =
-      nextDay >= 2 && latest.config?.preset !== 'casual'
-        ? WILDCARD_IDS[theme][Math.floor(Math.random() * WILDCARD_IDS[theme].length)]
-        : null;
+    const activeEventId = features.wildcards
+      ? WILDCARD_IDS[theme][Math.floor(Math.random() * WILDCARD_IDS[theme].length)]
+      : null;
 
-    // Pirates rotating Captain
     let captainUid = latest.public.captainUid || null;
     let lastCaptainUid = latest.public.lastCaptainUid || null;
-    if (theme === 'pirates') {
+    if (theme === 'pirates' && features.signatureMechanic) {
       const eligible = activeUids.filter((u) => u !== captainUid);
       if (eligible.length > 0) {
         lastCaptainUid = captainUid;
         captainUid = eligible[Math.floor(Math.random() * eligible.length)];
       }
+    } else {
+      captainUid = null;
     }
 
-    const gossipMap = latest.submissions?.[`day_${nextDay - 1}`]?.gossip || {};
+    const gossipMap = features.gossip ? latest.submissions?.[`day_${nextDay - 1}`]?.gossip || {} : {};
     const gossipPrinted = shuffle(Object.values(gossipMap).filter(Boolean)).slice(0, 3);
 
     const updates: Record<string, any> = {
@@ -217,6 +338,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       'public/currentSquads': squads,
       'public/recentMissionIds': recentMissions.slice(-6),
       'serverMeta/delayedDangerPending': 0,
+      'serverMeta/jitterScheduledForPhase': null,
       [`public/history/days/${nextDay}`]: {
         day: nextDay,
         eventId: activeEventId,
@@ -244,6 +366,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     const updates: Record<string, any> = {
       'public/phase': 'MIDDAY',
       'public/phaseEndsAt': now + 4 * 3600_000,
+      'serverMeta/jitterScheduledForPhase': null,
     };
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
@@ -258,7 +381,10 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     let sabCount = 0;
     let delayedPending = serverMeta.delayedDangerPending || 0;
     let delayActive = Boolean(serverMeta.delaySabotageActive);
-    const doubleStakes = pub.activeEventId === 'truce_night' || pub.activeEventId === 'calm_seas';
+    const doubleStakes =
+      pub.activeEventId === 'truce_night' ||
+      pub.activeEventId === 'calm_seas' ||
+      pub.activeEventId === 'truce_at_the_turret';
     const squadResults: Record<string, any> = {};
     const updates: Record<string, any> = {};
 
@@ -318,6 +444,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     updates[`public/history/days/${pub.day}/squadResults`] = squadResults;
     updates['serverMeta/delaySabotageActive'] = delayActive;
     updates['serverMeta/delayedDangerPending'] = delayedPending;
+    updates['serverMeta/jitterScheduledForPhase'] = null;
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
     });
@@ -335,6 +462,73 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     return;
   }
 
+  if (pub.phase === 'FINALE' && config.firePitFinale) {
+    const voteSubs = game.submissions?.[`day_${pub.day}`]?.vote || {};
+    const active = Object.values(pub.players || {}).filter(
+      (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+    ) as Array<any>;
+
+    const tallies: Record<string, number> = {};
+    let banishCount = 0;
+    for (const p of active) {
+      const target = voteSubs[p.uid]?.targetUid ?? null;
+      if (target) {
+        banishCount++;
+        tallies[target] = (tallies[target] || 0) + 1;
+      }
+    }
+
+    if (banishCount === 0) {
+      const hiddenAlive = active.filter((p) => secrets[p.uid]?.faction === 'HIDDEN').length;
+      await enterDebriefServer(
+        gameRef,
+        game,
+        hiddenAlive > 0 ? 'HIDDEN' : 'LOYAL',
+        hiddenAlive > 0
+          ? 'Unanimous vote to End Game at the Fire Pit — a Hidden player remained!'
+          : 'Unanimous vote to End Game at the Fire Pit — all Hidden players were eliminated!'
+      );
+      return;
+    }
+
+    const topUid = Object.entries(tallies).sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (topUid && pub.players?.[topUid]) {
+      await gameRef.update({
+        [`public/players/${topUid}/status`]: 'ELIMINATED',
+        [`public/players/${topUid}/eliminatedDay`]: pub.day,
+        [`public/players/${topUid}/revealedFaction`]: secrets[topUid]?.faction || 'LOYAL',
+      });
+    }
+
+    const refreshed = (await gameRef.get()).val();
+    const remaining = Object.values(refreshed.public.players || {}).filter(
+      (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+    ) as Array<any>;
+    const hiddenLeft = remaining.filter((p) => refreshed.secrets?.[p.uid]?.faction === 'HIDDEN').length;
+
+    if (hiddenLeft === 0 || remaining.length <= 2) {
+      await enterDebriefServer(
+        gameRef,
+        refreshed,
+        hiddenLeft > 0 ? 'HIDDEN' : 'LOYAL',
+        hiddenLeft > 0
+          ? 'Down to the final two — a Hidden player survived the Fire Pit!'
+          : 'Final Fire Pit banishment eliminated the last Hidden player!'
+      );
+    } else {
+      const resetUpdates: Record<string, any> = {
+        [`submissions/day_${pub.day}/vote`]: null,
+        'public/phaseEndsAt': now + 1800_000,
+        'serverMeta/jitterScheduledForPhase': null,
+      };
+      Object.keys(refreshed.public.players || {}).forEach((u) => {
+        resetUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+      });
+      await gameRef.update(resetUpdates);
+    }
+    return;
+  }
+
   if (pub.phase === 'EVENING' || pub.phase === 'FINALE') {
     const isFinale = pub.phase === 'FINALE';
     const voteSubs = game.submissions?.[`day_${pub.day}`]?.vote || {};
@@ -347,6 +541,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     const revealOrder: any[] = [];
     const updates: Record<string, any> = {
       'serverMeta/suppressedUid': null,
+      'serverMeta/jitterScheduledForPhase': null,
     };
 
     for (const p of activePlayers) {
@@ -384,7 +579,6 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       });
     }
 
-    // Collective vote from Eliminated players
     const colBallots = Object.values(game.eliminatedChat?.collectiveBallots || {}) as string[];
     const colWeight =
       pub.activeEventId === 'mutinous_whispers'
@@ -411,7 +605,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     });
 
     let eliminatedUid: string | null = null;
-    let reason = 'No majority reached — Hung Sit-Down (+10% Danger).';
+    let reason = 'No majority reached (+10% Danger).';
 
     if (leaders.length === 1 && maxVotes > 0) {
       eliminatedUid = leaders[0];
@@ -476,6 +670,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     const updates: Record<string, any> = {
       'public/phase': 'NIGHT',
       'public/phaseEndsAt': now + 4 * 3600_000,
+      'serverMeta/jitterScheduledForPhase': null,
     };
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
@@ -487,6 +682,8 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
 async function resolveNightServer(gameRef: admin.database.Reference, game: any): Promise<void> {
   const pub = game.public || {};
   const config = game.config || {};
+  const theme = resolveTheme(config.theme);
+  const features = getServerActiveFeatures(config, pub.day || 1);
   const secrets = game.secrets || {};
   const scaling = config.scaling || {};
   const nightSubs = game.submissions?.[`day_${pub.day}`]?.night || {};
@@ -508,81 +705,105 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
     );
   }
 
-  // Mafia Envelope blind auction (highest bidder per perk)
-  if (config.theme === 'mafia') {
+  // Blind auction (The Envelope / The Armoury) with fair random tie-breaking on equal bids
+  if (features.signatureMechanic && (theme === 'mafia' || theme === 'traitors')) {
     for (const perk of ['alibi', 'extra_ballot', 'leaked_tally'] as const) {
-      const bids = Object.entries(auctionSubs)
-        .filter(([uid, b]: [string, any]) => b.perk === perk && b.amount > 0 && (pub.players?.[uid]?.dirtyCash || 0) >= b.amount)
-        .sort((a: any, b: any) => b[1].amount - a[1].amount);
+      const bids = shuffle(
+        Object.entries(auctionSubs).filter(
+          ([uid, b]: [string, any]) =>
+            b.perk === perk && b.amount > 0 && (pub.players?.[uid]?.dirtyCash || 0) >= b.amount
+        )
+      ).sort((a: any, b: any) => b[1].amount - a[1].amount);
       if (bids.length === 0) continue;
       const [winUid, winBid] = bids[0] as [string, any];
-      updates[`public/players/${winUid}/dirtyCash`] = (pub.players[winUid].dirtyCash || 0) - winBid.amount;
+      updates[`public/players/${winUid}/dirtyCash`] =
+        (pub.players[winUid].dirtyCash || 0) - winBid.amount;
       if (perk === 'alibi') updates[`secrets/${winUid}/activePerks/alibi`] = true;
       if (perk === 'extra_ballot') updates[`secrets/${winUid}/activePerks/extraBallot`] = true;
       if (perk === 'leaked_tally' && pub.currentSquads?.length > 0) {
         const sq = pub.currentSquads[0];
-        const cnt = (sq.memberUids || []).filter((m: string) => secrets[m]?.faction === 'HIDDEN').length;
+        const cnt = (sq.memberUids || []).filter((m: string) => secrets[m]?.faction === 'HIDDEN')
+          .length;
         const prev = secrets[winUid]?.powerResults || [];
         updates[`secrets/${winUid}/powerResults`] = [
           ...prev,
-          { day: pub.day, summary: `Envelope Leak: ${sq.name} contained ${cnt} Hidden operative(s).` },
+          { day: pub.day, summary: `Blind Bid Leak: ${sq.name} contained ${cnt} Hidden operative(s).` },
         ];
       }
     }
   }
 
-  // Specialist powers
-  const effectiveFaction = (u: string) => (spoofedUid === u ? 'HIDDEN' : secrets[u]?.faction || 'LOYAL');
+  // Specialist powers (only when specialists are active today)
+  const effectiveFaction = (u: string) =>
+    spoofedUid === u ? 'HIDDEN' : secrets[u]?.faction || 'LOYAL';
   const dayHist = pub.history?.days?.[String(pub.day)];
-  Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
-    const sec = secrets[uid];
-    if (!sec || sec.powerUsed || !sub?.targetUid) return;
-    const prev = sec.powerResults || [];
-    if (['accountant', 'quartermaster'].includes(sec.roleId) && sub.secondTargetUid) {
-      const same = effectiveFaction(sub.targetUid) === effectiveFaction(sub.secondTargetUid);
-      updates[`secrets/${uid}/powerUsed`] = true;
-      updates[`secrets/${uid}/powerResults`] = [
-        ...prev,
-        {
-          day: pub.day,
-          summary: `${pub.players[sub.targetUid]?.displayName} & ${pub.players[sub.secondTargetUid]?.displayName}: ${same ? 'SAME_SIDE' : 'DIFFERENT_SIDES'}`,
-        },
-      ];
-    } else if (['wiretap', 'lookout'].includes(sec.roleId)) {
-      updates[`secrets/${uid}/powerUsed`] = true;
-      if (sub.inspectorMode === 'ballot') {
-        const ballot = (dayHist?.voteRevealOrder || []).find((v: any) => v.voterUid === sub.targetUid);
+  if (features.specialists) {
+    Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
+      const sec = secrets[uid];
+      if (!sec || sec.powerUsed || !sub?.targetUid) return;
+      const prev = sec.powerResults || [];
+      if (['accountant', 'quartermaster', 'seer'].includes(sec.roleId) && sub.secondTargetUid) {
+        const same = effectiveFaction(sub.targetUid) === effectiveFaction(sub.secondTargetUid);
+        updates[`secrets/${uid}/powerUsed`] = true;
         updates[`secrets/${uid}/powerResults`] = [
           ...prev,
-          { day: pub.day, summary: `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName || 'Abstain'}.` },
+          {
+            day: pub.day,
+            summary: `${pub.players[sub.targetUid]?.displayName} & ${pub.players[sub.secondTargetUid]?.displayName}: ${same ? 'SAME_SIDE' : 'DIFFERENT_SIDES'}`,
+          },
         ];
-      } else {
-        const sq = pub.currentSquads?.[0];
-        const cnt = sq ? (sq.memberUids || []).filter((m: string) => effectiveFaction(m) === 'HIDDEN').length : 0;
+      } else if (['wiretap', 'lookout', 'eavesdropper'].includes(sec.roleId)) {
+        updates[`secrets/${uid}/powerUsed`] = true;
+        if (sub.inspectorMode === 'ballot') {
+          const ballot = (dayHist?.voteRevealOrder || []).find(
+            (v: any) => v.voterUid === sub.targetUid
+          );
+          updates[`secrets/${uid}/powerResults`] = [
+            ...prev,
+            {
+              day: pub.day,
+              summary: `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName || 'Abstain'}.`,
+            },
+          ];
+        } else {
+          const sq = pub.currentSquads?.[0];
+          const cnt = sq
+            ? (sq.memberUids || []).filter((m: string) => effectiveFaction(m) === 'HIDDEN').length
+            : 0;
+          updates[`secrets/${uid}/powerResults`] = [
+            ...prev,
+            {
+              day: pub.day,
+              summary: `Squad Scan: ${sq?.name || 'Squad 1'} contained ${cnt} Hidden operative(s).`,
+            },
+          ];
+        }
+      } else if (['enforcer', 'bosun', 'guardian'].includes(sec.roleId) && sub.targetUid !== uid) {
+        updates[`secrets/${uid}/powerUsed`] = true;
+        updates[`secrets/${sub.targetUid}/activePerks/alibi`] = true;
         updates[`secrets/${uid}/powerResults`] = [
           ...prev,
-          { day: pub.day, summary: `Squad Scan: ${sq?.name || 'Squad 1'} contained ${cnt} Hidden operative(s).` },
+          { day: pub.day, summary: `Shielded ${pub.players[sub.targetUid]?.displayName} for the night.` },
+        ];
+      } else if (['consigliere', 'navigator', 'silencer'].includes(sec.roleId)) {
+        updates[`secrets/${uid}/powerUsed`] = true;
+        updates['serverMeta/suppressedUid'] = sub.targetUid;
+        updates[`secrets/${uid}/powerResults`] = [
+          ...prev,
+          {
+            day: pub.day,
+            summary: `Quietly nullified ${pub.players[sub.targetUid]?.displayName}'s next evening ballot.`,
+          },
         ];
       }
-    } else if (['enforcer', 'bosun'].includes(sec.roleId) && sub.targetUid !== uid) {
-      updates[`secrets/${uid}/powerUsed`] = true;
-      updates[`secrets/${sub.targetUid}/activePerks/alibi`] = true;
-      updates[`secrets/${uid}/powerResults`] = [
-        ...prev,
-        { day: pub.day, summary: `Shielded ${pub.players[sub.targetUid]?.displayName} for the night.` },
-      ];
-    } else if (['consigliere', 'navigator'].includes(sec.roleId)) {
-      updates[`secrets/${uid}/powerUsed`] = true;
-      updates['serverMeta/suppressedUid'] = sub.targetUid;
-      updates[`secrets/${uid}/powerResults`] = [
-        ...prev,
-        { day: pub.day, summary: `Quietly nullified ${pub.players[sub.targetUid]?.displayName}'s next evening ballot.` },
-      ];
-    }
-  });
+    });
+  }
 
   // Night hits / Recruit-Flip
-  const isTruce = pub.activeEventId === 'truce_night' || pub.activeEventId === 'calm_seas';
+  const isTruce =
+    pub.activeEventId === 'truce_night' ||
+    pub.activeEventId === 'calm_seas' ||
+    pub.activeEventId === 'truce_at_the_turret';
   const summaries: string[] = [];
 
   if (!isTruce && aliveHidden.length > 0) {
@@ -610,7 +831,8 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       aliveHidden.forEach((h) => {
         const sub = nightSubs[h.uid];
         if (sub?.targetUid && !targets.includes(sub.targetUid)) targets.push(sub.targetUid);
-        if (sub?.secondTargetUid && !targets.includes(sub.secondTargetUid)) targets.push(sub.secondTargetUid);
+        if (sub?.secondTargetUid && !targets.includes(sub.secondTargetUid))
+          targets.push(sub.secondTargetUid);
       });
 
       for (const targetUid of targets.slice(0, maxHits)) {

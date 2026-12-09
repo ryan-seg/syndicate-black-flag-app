@@ -44,7 +44,22 @@ app.get('/healthz', (_req, res) => {
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
   const uid = req.uid!;
-  const { title, theme, preset, tone, seatNames } = req.body;
+  const {
+    title,
+    theme,
+    preset,
+    tone,
+    seatNames,
+    progressiveUnlocks,
+    specialistsEnabled,
+    wildcardsEnabled,
+    signatureMechanicEnabled,
+    firePitFinale,
+    gossipEnabled,
+    dyingDeclarationsEnabled,
+    blindEliminations,
+  } = req.body;
+  const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
   const count = Math.max(4, Math.min(30, seatNames?.length || 8));
   const scaling = computeServerScaling(count);
   const gameId = `game_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
@@ -62,12 +77,17 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
 
   await admin.database().ref(`games/${gameId}`).set({
     config: {
-      theme: theme === 'pirates' ? 'pirates' : 'mafia',
+      theme: resolvedTheme,
       preset: preset || 'standard',
       tone: tone || 'pg',
-      blindEliminations: preset === 'hardcore',
-      gossipEnabled: preset !== 'casual',
-      dyingDeclarationsEnabled: true,
+      progressiveUnlocks: progressiveUnlocks ?? true,
+      specialistsEnabled: specialistsEnabled ?? preset !== 'casual',
+      wildcardsEnabled: wildcardsEnabled ?? preset !== 'casual',
+      signatureMechanicEnabled: signatureMechanicEnabled ?? preset !== 'casual',
+      firePitFinale: firePitFinale ?? resolvedTheme === 'traitors',
+      blindEliminations: blindEliminations ?? preset === 'hardcore',
+      gossipEnabled: gossipEnabled ?? preset !== 'casual',
+      dyingDeclarationsEnabled: dyingDeclarationsEnabled ?? preset !== 'casual',
       neutralEnabled: preset === 'hardcore' && count >= 10,
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,
@@ -79,7 +99,13 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     },
     public: {
       gameId,
-      title: title || (theme === 'pirates' ? 'Black Flag' : 'The Syndicate'),
+      title:
+        title ||
+        (resolvedTheme === 'pirates'
+          ? 'Black Flag'
+          : resolvedTheme === 'traitors'
+          ? 'The Castle'
+          : 'The Syndicate'),
       phase: 'LOBBY',
       day: 0,
       phaseEndsAt: Date.now() + 3600_000,
@@ -225,9 +251,14 @@ app.post('/api/useCounterIntel', requireAuth, async (req: AuthedRequest, res: Re
 
 app.post('/api/captainAssignSquads', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, squads } = req.body;
-  const capSnap = await admin.database().ref(`games/${gameId}/public/captainUid`).get();
-  if (capSnap.val() !== req.uid) {
+  const pubSnap = await admin.database().ref(`games/${gameId}/public`).get();
+  const pub = pubSnap.val();
+  if (!pub || pub.captainUid !== req.uid) {
     res.status(403).json({ error: 'Only current Captain can assign squads' });
+    return;
+  }
+  if (pub.phase !== 'MORNING' || pub.activeEventId === 'storm_surge') {
+    res.status(400).json({ error: 'Captain can only assign squads during Morning when Storm Surge is not active' });
     return;
   }
   await admin.database().ref(`games/${gameId}/public/currentSquads`).set(squads);

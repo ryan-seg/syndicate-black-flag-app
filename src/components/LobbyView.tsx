@@ -42,6 +42,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
   const [blindEliminations, setBlindEliminations] = useState<boolean>(
     config.blindEliminations ?? config.preset === 'hardcore'
   );
+  const [firePitFinale, setFirePitFinale] = useState<boolean>(
+    config.firePitFinale ?? config.theme === 'traitors'
+  );
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPromptsText, setCustomPromptsText] = useState('');
@@ -59,6 +62,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
       setGossipEnabled(false);
       setDyingDeclarationsEnabled(false);
       setBlindEliminations(false);
+      setFirePitFinale(true);
     } else if (next === 'standard') {
       setProgressiveUnlocks(true);
       setSpecialistsEnabled(true);
@@ -67,6 +71,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
       setGossipEnabled(true);
       setDyingDeclarationsEnabled(true);
       setBlindEliminations(false);
+      setFirePitFinale(true);
     } else {
       setProgressiveUnlocks(false);
       setSpecialistsEnabled(true);
@@ -75,6 +80,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
       setGossipEnabled(true);
       setDyingDeclarationsEnabled(true);
       setBlindEliminations(true);
+      setFirePitFinale(true);
     }
   };
 
@@ -95,6 +101,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
       specialistsEnabled,
       wildcardsEnabled,
       signatureMechanicEnabled,
+      firePitFinale,
       gossipEnabled,
       dyingDeclarationsEnabled,
       blindEliminations,
@@ -386,6 +393,22 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
+                    Fire-Pit Finale (End Game vs. Banish)
+                    <InfoTip
+                      title="Fire-Pit Finale"
+                      text="At the Finale, remaining players vote to End Game or Banish Again until unanimous or down to the final two—just like The Traitors."
+                    />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={firePitFinale}
+                    onChange={(e) => setFirePitFinale(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
                     Blind Eliminations (hide faction on exit)
                     <InfoTip
                       title="Blind Eliminations"
@@ -399,6 +422,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
                     className="w-4 h-4 accent-[var(--color-accent)]"
                   />
                 </label>
+
+                {!specialistsEnabled && blindEliminations && (
+                  <div className="rounded-lg border border-accent-2/60 bg-bg p-2 text-[11px] text-accent-2">
+                    Balance tip: Turning off Specialists while Blind Eliminations is ON makes it much harder for Loyal players to gather clues.
+                  </div>
+                )}
               </div>
 
               <div>

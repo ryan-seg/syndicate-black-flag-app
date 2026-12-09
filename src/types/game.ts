@@ -68,6 +68,8 @@ export interface ScalingProfile {
   safetyNetNote: string;
 }
 
+export type RolePreference = 'yes' | 'either' | 'no';
+
 export interface GameConfig {
   theme: ThemeId;
   preset: PresetId;
@@ -76,6 +78,7 @@ export interface GameConfig {
   specialistsEnabled: boolean;
   wildcardsEnabled: boolean;
   signatureMechanicEnabled: boolean;
+  firePitFinale: boolean;
   blindEliminations: boolean;
   gossipEnabled: boolean;
   dyingDeclarationsEnabled: boolean;
@@ -96,7 +99,14 @@ export interface GameConfig {
 
 export interface Day0Profile {
   answers: Record<string, string>;
+  rolePreference: RolePreference;
   completedAt: number;
+}
+
+export interface Day0TriviaClue {
+  prompt: string;
+  answer: string;
+  candidateNames: string[];
 }
 
 export interface PublicPlayer {
@@ -120,6 +130,7 @@ export interface SquadAssignment {
   memberUids: string[];
   leadUid: string | null;
   missionId: string;
+  triviaClue?: Day0TriviaClue | null;
 }
 
 export interface SquadResult {

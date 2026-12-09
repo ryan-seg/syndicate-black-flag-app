@@ -194,32 +194,44 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">
-                {copy.eveningPhase} Ballot
+                {pub.phase === 'FINALE' && config.firePitFinale
+                  ? 'Fire-Pit Finale'
+                  : `${copy.eveningPhase} Ballot`}
                 <InfoTip
-                  title={copy.eveningPhase}
-                  text="Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated."
+                  title={
+                    pub.phase === 'FINALE' && config.firePitFinale
+                      ? 'Fire-Pit Finale'
+                      : copy.eveningPhase
+                  }
+                  text={
+                    pub.phase === 'FINALE' && config.firePitFinale
+                      ? 'Vote to End Game if you believe all Hidden players are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any Hidden player remains, they win.'
+                      : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.'
+                  }
                 />
               </h2>
-              <div className="flex items-center">
-                <button
-                  type="button"
-                  onClick={() => gameService.toggleBusyToday(pub.gameId, myUid, me.busyToday)}
-                  className={`text-[11px] font-mono px-2.5 py-1 rounded border ${
-                    me.busyToday
-                      ? 'border-accent-2 text-accent-2 bg-surface-alt'
-                      : 'border-border text-ink-muted'
-                  }`}
-                >
-                  {me.busyToday ? 'Busy Today (Abstaining)' : 'Mark Busy Today'}
-                </button>
-                <InfoTip
-                  title="Busy Today"
-                  text="Tap this if you can't vote today. It logs an excused abstain so you won't be removed for being AFK."
-                />
-              </div>
+              {pub.phase === 'EVENING' && (
+                <div className="flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => gameService.toggleBusyToday(pub.gameId, myUid, me.busyToday)}
+                    className={`text-[11px] font-mono px-2.5 py-1 rounded border ${
+                      me.busyToday
+                        ? 'border-accent-2 text-accent-2 bg-surface-alt'
+                        : 'border-border text-ink-muted'
+                    }`}
+                  >
+                    {me.busyToday ? 'Busy Today (Abstaining)' : 'Mark Busy Today'}
+                  </button>
+                  <InfoTip
+                    title="Busy Today"
+                    text="Tap this if you can't vote today. It logs an excused abstain so you won't be removed for being AFK."
+                  />
+                </div>
+              )}
             </div>
 
-            {!me.busyToday && (
+            {(!me.busyToday || pub.phase === 'FINALE') && (
               <>
                 <div className="grid grid-cols-2 gap-2">
                   {activeTargets.map((p) => (
@@ -233,7 +245,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                           : 'border-border bg-bg text-ink-muted'
                       }`}
                     >
-                      {p.displayName}
+                      {pub.phase === 'FINALE' && config.firePitFinale
+                        ? `Banish: ${p.displayName}`
+                        : p.displayName}
                     </button>
                   ))}
                   <button
@@ -245,7 +259,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         : 'border-border bg-bg text-ink-muted'
                     }`}
                   >
-                    Abstain
+                    {pub.phase === 'FINALE' && config.firePitFinale
+                      ? 'End Game (No Banish)'
+                      : 'Abstain'}
                   </button>
                 </div>
 
@@ -253,6 +269,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   label={
                     selectedVoteUid
                       ? `Lock Vote: ${pub.players[selectedVoteUid]?.displayName}`
+                      : pub.phase === 'FINALE' && config.firePitFinale
+                      ? 'Lock Vote: End Game'
                       : 'Lock Abstain Ballot'
                   }
                   onConfirm={() =>

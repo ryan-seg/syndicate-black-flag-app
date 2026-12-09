@@ -217,4 +217,28 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     assert.equal(d3.signatureMechanic, true);
     assert.equal(d3.gossip, true);
   });
+
+  it('accelerates Day-3 unlocks to Day 2 in short 4–5 player games and runs The Castle (traitors) theme', async () => {
+    const { getActiveFeatures } = await import('../src/config/unlocks.ts');
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 5,
+      title: 'Highland Castle',
+      progressiveUnlocks: true,
+      firePitFinale: true,
+    });
+    const cfg = localDemoEngine.getBundle().config;
+    assert.equal(cfg.firePitFinale, true);
+    assert.equal(getActiveFeatures(cfg, 2).signatureMechanic, true);
+
+    localDemoEngine.advancePhase(); // DAY_0
+    localDemoEngine.submitDay0('', { '0': 'I love bluffing' }, 'yes');
+    localDemoEngine.advancePhase(); // MORNING Day 1
+    const b = localDemoEngine.getBundle();
+    assert.equal(b.public.phase, 'MORNING');
+    assert.equal(b.public.day, 1);
+  });
 });

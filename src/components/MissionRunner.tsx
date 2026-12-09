@@ -21,7 +21,12 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
   const mission = MISSIONS.find((m) => m.id === squad.missionId) ?? MISSIONS[0];
   const canSabotage = secret?.faction === 'HIDDEN' && !coverIdActive;
 
-  const [choice, setChoice] = useState<string>(mission.options?.[0] ?? 'Execute');
+  const dynamicOptions =
+    squad.triviaClue && squad.triviaClue.candidateNames.length > 0
+      ? squad.triviaClue.candidateNames
+      : mission.options ?? ['Complete Cleanly'];
+
+  const [choice, setChoice] = useState<string>(dynamicOptions[0] ?? 'Execute');
   const [sabotage, setSabotage] = useState(false);
 
   if (mySubmissions.missionSubmitted) {
@@ -36,14 +41,27 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
     <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
       <div className="flex items-center justify-between">
         <span className="text-xs font-mono uppercase text-accent-2">{squad.name}</span>
-        <span className="text-xs font-mono text-ink-muted">+{mission.cleanRewardCash} Cash</span>
+        <span className="text-xs font-mono text-ink-muted">
+          +{mission.cleanRewardCash} {config.theme === 'traitors' ? 'Gold' : 'Cash'}
+        </span>
       </div>
       <h3 className="font-display text-lg font-bold">{mission.title}</h3>
       <p className="text-sm text-ink-muted">{mission.brief}</p>
 
+      {squad.triviaClue && (
+        <div className="rounded-lg border border-accent-2/50 bg-bg p-3 space-y-1">
+          <div className="text-[11px] font-mono uppercase text-accent-2">
+            Group Day-0 Clue: {squad.triviaClue.prompt}
+          </div>
+          <p className="text-sm italic text-ink">“{squad.triviaClue.answer}”</p>
+        </div>
+      )}
+
       <div className="space-y-2 pt-1">
-        <div className="text-xs font-mono uppercase text-ink-muted">{mission.promptLabel}</div>
-        {(mission.options ?? ['Complete Cleanly']).map((opt) => (
+        <div className="text-xs font-mono uppercase text-ink-muted">
+          {squad.triviaClue ? 'Who wrote this answer?' : mission.promptLabel}
+        </div>
+        {dynamicOptions.map((opt) => (
           <button
             key={opt}
             type="button"

@@ -28,10 +28,10 @@
           }
         },
         "eliminatedChat": {
-          ".read": "auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED'",
+          ".read": "auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED' && (root.child('games/' + $gid + '/config/dyingDeclarationsEnabled').val() !== true || root.child('games/' + $gid + '/public/players/' + auth.uid + '/dyingDeclaration').exists())",
           "messages": {
             "$msgId": {
-              ".write": "auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED' && newData.child('uid').val() === auth.uid"
+              ".write": "auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED' && (root.child('games/' + $gid + '/config/dyingDeclarationsEnabled').val() !== true || root.child('games/' + $gid + '/public/players/' + auth.uid + '/dyingDeclaration').exists()) && newData.child('uid').val() === auth.uid"
             }
           },
           "collectiveBallots": {
