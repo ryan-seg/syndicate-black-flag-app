@@ -23,6 +23,7 @@ import type {
   VoteRevealEntry,
 } from '../types/game';
 import { generatePresetAvatar } from './avatarFilter.ts';
+import { getStartingCashForPlayer, recordCompletedGame } from './statsStore.ts';
 
 interface InternalDemoStore {
   bundle: GameBundle;
@@ -202,12 +203,14 @@ class LocalDemoEngine {
     wildcardsEnabled?: boolean;
     signatureMechanicEnabled?: boolean;
     firePitFinale?: boolean;
+    winRateHandicapsEnabled?: boolean;
     gossipEnabled?: boolean;
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
   }): void {
     const count = Math.max(1, Math.min(30, opts.playerCount));
     const scaling = computeScalingProfile(Math.max(4, count));
+    const handicapsEnabled = opts.winRateHandicapsEnabled ?? false;
     const players: Record<string, PublicPlayer> = {};
     const invites: InviteSeat[] = [];
     const day0Profiles: InternalDemoStore['day0Profiles'] = {};
@@ -228,7 +231,7 @@ class LocalDemoEngine {
         revealedFaction: null,
         hasSubmittedPhase: false,
         busyToday: false,
-        dirtyCash: 100,
+        dirtyCash: getStartingCashForPlayer(name, handicapsEnabled),
         afkMisses: 0,
         day0Completed: i > 0,
       };
@@ -255,6 +258,7 @@ class LocalDemoEngine {
       wildcardsEnabled: opts.wildcardsEnabled ?? (opts.preset !== 'casual'),
       signatureMechanicEnabled: opts.signatureMechanicEnabled ?? (opts.preset !== 'casual'),
       firePitFinale: opts.firePitFinale ?? (opts.theme === 'traitors'),
+      winRateHandicapsEnabled: handicapsEnabled,
       blindEliminations: opts.blindEliminations ?? (opts.preset === 'hardcore'),
       gossipEnabled: opts.gossipEnabled ?? (opts.preset !== 'casual'),
       dyingDeclarationsEnabled: opts.dyingDeclarationsEnabled ?? (opts.preset !== 'casual'),
@@ -614,7 +618,7 @@ class LocalDemoEngine {
     const squads: SquadAssignment[] = [];
     for (let i = 0; i < squadCount; i++) {
       const m = pickDailyMission(s.bundle.config.theme, pub.recentMissionIds);
-      pub.recentMissionIds = [...pub.recentMissionIds.slice(-4), m.id];
+      pub.recentMissionIds = [...pub.recentMissionIds, m.id];
       squads.push({
         squadId: `sq_${day}_${i + 1}`,
         name:
@@ -1298,6 +1302,27 @@ class LocalDemoEngine {
       awards,
       trueRoles,
     };
+
+    const winner = s.bundle.public.winner;
+    recordCompletedGame({
+      gameId: s.bundle.public.gameId,
+      title: s.bundle.public.title,
+      theme: s.bundle.config.theme,
+      endedAt: Date.now(),
+      days: s.bundle.public.day,
+      playerCount: Object.keys(s.bundle.public.players).length,
+      winner,
+      winReason: s.bundle.public.winReason,
+      participants: Object.values(s.bundle.public.players).map((p) => {
+        const faction = s.allSecrets[p.uid]?.faction ?? 'LOYAL';
+        return {
+          displayName: p.displayName,
+          faction,
+          won: Boolean(winner && faction === winner),
+        };
+      }),
+    });
+
     this.save();
   }
 
@@ -1460,7 +1485,10 @@ class LocalDemoEngine {
       revealedFaction: null,
       hasSubmittedPhase: false,
       busyToday: false,
-      dirtyCash: 100,
+      dirtyCash: getStartingCashForPlayer(
+        clean,
+        this.store.bundle.config.winRateHandicapsEnabled
+      ),
       afkMisses: 0,
       day0Completed: false,
     };
@@ -1489,7 +1517,7 @@ class LocalDemoEngine {
   public resetToLobby(): void {
     const prev = this.store?.bundle;
     this.createNewGame({
-      theme: prev?.config.theme ?? 'mafia',
+      theme: prev?.config.theme ?? 'traitors',
       preset: prev?.config.preset ?? 'standard',
       tone: prev?.config.tone ?? 'pg',
       playerCount: prev ? Object.keys(prev.public.players).length : 8,
@@ -1499,6 +1527,7 @@ class LocalDemoEngine {
       wildcardsEnabled: prev?.config.wildcardsEnabled ?? true,
       signatureMechanicEnabled: prev?.config.signatureMechanicEnabled ?? true,
       firePitFinale: prev?.config.firePitFinale ?? true,
+      winRateHandicapsEnabled: prev?.config.winRateHandicapsEnabled ?? false,
       gossipEnabled: prev?.config.gossipEnabled ?? true,
       dyingDeclarationsEnabled: prev?.config.dyingDeclarationsEnabled ?? true,
       blindEliminations: prev?.config.blindEliminations ?? false,

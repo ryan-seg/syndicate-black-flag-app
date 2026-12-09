@@ -1,6 +1,9 @@
 import React from 'react';
+import { History, Trophy } from 'lucide-react';
 import { THEMES } from '../config/themes';
+import { getCompletedGames, getPlayerWinStats } from '../services/statsStore';
 import { GameBundle } from '../types/game';
+import { InfoTip } from './InfoTip';
 
 interface RecordsTabProps {
   bundle: GameBundle;
@@ -11,6 +14,8 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
   const copy = THEMES[config.theme].copy[config.tone];
   const days = Object.values(pub.history.days).sort((a, b) => b.day - a.day);
   const players = Object.values(pub.players);
+  const winStats = getPlayerWinStats();
+  const pastGames = getCompletedGames();
 
   return (
     <div className="space-y-4 pb-24">
@@ -18,7 +23,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
 
       {days.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-4 text-sm text-ink-muted">
-          No historical logs recorded yet. Check back after Day 1 completes.
+          No current-game logs recorded yet. Check back after Day 1 completes.
         </div>
       ) : (
         <>
@@ -100,6 +105,104 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
           </div>
         </>
       )}
+
+      {/* Player Win Rates & Handicaps */}
+      <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-base font-bold flex items-center gap-1.5">
+            <Trophy className="w-4 h-4 text-accent-2" />
+            <span>Player Win Rates</span>
+            <InfoTip
+              title="Win Rates & Handicaps"
+              text="Tracks games played and wins across completed games. When the host enables Win-Rate Handicaps in Lobby Settings, players with a 60%+ win rate (2+ games) start with $50 Cash/Gold and players at 35% or under start with $150."
+            />
+          </h3>
+          <span
+            className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border ${
+              config.winRateHandicapsEnabled
+                ? 'border-accent-2 text-accent-2 bg-surface-alt'
+                : 'border-border text-ink-muted bg-bg'
+            }`}
+          >
+            Handicaps {config.winRateHandicapsEnabled ? 'ON' : 'OFF'}
+          </span>
+        </div>
+
+        {winStats.length === 0 ? (
+          <p className="text-xs text-ink-muted">
+            No completed games logged yet. Win rates and balance handicaps populate automatically as games finish.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs font-mono border-collapse">
+              <thead>
+                <tr className="border-b border-border text-ink-muted">
+                  <th className="text-left py-1.5 pr-2">Player</th>
+                  <th className="text-right py-1.5 px-1.5">Games</th>
+                  <th className="text-right py-1.5 px-1.5">Wins</th>
+                  <th className="text-right py-1.5 px-1.5">Win %</th>
+                  <th className="text-right py-1.5 pl-1.5">Balance</th>
+                </tr>
+              </thead>
+              <tbody>
+                {winStats.map((s) => (
+                  <tr key={s.displayName} className="border-b border-border/50">
+                    <td className="py-1.5 pr-2 font-semibold">{s.displayName}</td>
+                    <td className="py-1.5 px-1.5 text-right text-ink-muted">{s.gamesPlayed}</td>
+                    <td className="py-1.5 px-1.5 text-right text-ink">{s.wins}</td>
+                    <td className="py-1.5 px-1.5 text-right font-bold text-accent-2">
+                      {s.winRate}%
+                    </td>
+                    <td className="py-1.5 pl-1.5 text-right">
+                      {s.handicap === 'HIGH_WIN_HANDICAP' ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-danger/15 text-danger">
+                          Handicap ($50)
+                        </span>
+                      ) : s.handicap === 'UNDERDOG_BOOST' ? (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/15 text-success">
+                          Underdog ($150)
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-ink-muted">Standard</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Completed Games Log */}
+      <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
+        <h3 className="font-display text-base font-bold flex items-center gap-1.5">
+          <History className="w-4 h-4 text-accent-2" />
+          <span>Completed Games Log ({pastGames.length})</span>
+        </h3>
+        {pastGames.length === 0 ? (
+          <p className="text-xs text-ink-muted">
+            Finished games will appear here with winner, duration, and team breakdown.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {pastGames.slice(0, 10).map((g) => (
+              <div key={g.gameId} className="rounded-lg border border-border bg-bg p-2.5 text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-ink">{g.title}</span>
+                  <span className="text-[10px] font-mono text-ink-muted">
+                    {new Date(g.endedAt).toLocaleDateString()} • {g.days}d • {g.playerCount}p
+                  </span>
+                </div>
+                <div className="text-accent-2 font-mono text-[11px]">
+                  Winner: {g.winner ?? 'DRAW'}
+                  {g.winReason ? ` — ${g.winReason}` : ''}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

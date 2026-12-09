@@ -14,7 +14,7 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone }) 
   const copy = THEMES[theme].copy[tone];
   const clamped = Math.max(0, Math.min(100, value));
   const isCritical = clamped >= 75;
-  const meterHelp = `${copy.dangerMeterName} tracks how close the ${copy.hiddenFaction} are to winning. Clean missions lower it; sabotaged missions raise it. If it hits 100%, ${copy.dangerLossState} triggers and ${copy.hiddenFaction} win immediately.`;
+  const meterHelp = `${copy.dangerMeterName} tracks how close the ${copy.hiddenFaction} are to winning. Missions completed without sabotage (clean missions) lower it; sabotaged missions raise it. If it hits 100%, ${copy.dangerLossState} triggers and ${copy.hiddenFaction} win immediately.`;
 
   if (theme === 'mafia' || theme === 'traitors') {
     return (

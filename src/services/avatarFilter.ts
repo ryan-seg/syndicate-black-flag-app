@@ -40,6 +40,24 @@ export function generatePresetAvatar(name: string, theme: ThemeId): string {
     ctx.fillStyle = '#f2e8cf';
     ctx.font = 'bold 11px monospace';
     ctx.fillText(name.slice(0, 14).toUpperCase(), 80, 134);
+  } else if (theme === 'traitors') {
+    ctx.fillStyle = '#13221d';
+    ctx.fillRect(0, 0, 160, 160);
+    ctx.strokeStyle = '#cfa852';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(8, 8, 144, 144);
+    ctx.strokeStyle = 'rgba(207, 168, 82, 0.35)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(16, 16, 128, 128);
+    ctx.fillStyle = '#f3ece0';
+    ctx.font = 'bold 54px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(initials, 80, 74);
+
+    ctx.fillStyle = '#cfa852';
+    ctx.font = 'bold 11px monospace';
+    ctx.fillText(name.slice(0, 14).toUpperCase(), 80, 132);
   } else {
     ctx.fillStyle = '#e5d4b3';
     ctx.fillRect(0, 0, 160, 160);

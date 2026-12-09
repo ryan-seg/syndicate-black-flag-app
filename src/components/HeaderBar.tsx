@@ -37,6 +37,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const { config, public: pub, secret, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const isHidden = secret?.faction === 'HIDDEN';
+  const showRoleBadge = pub.phase !== 'LOBBY' && pub.phase !== 'DAY_0' && Boolean(secret);
+  const effectiveHidden = isHidden && !coverIdActive;
+  const effectiveNeutral = secret?.faction === 'NEUTRAL';
+  const displayedRank = effectiveHidden
+    ? copy.hiddenRank
+    : effectiveNeutral
+    ? copy.neutralFaction
+    : copy.loyalRank;
   const [confirmExit, setConfirmExit] = useState(false);
 
   return (
@@ -45,33 +53,57 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
         <button
           type="button"
           onClick={isHidden ? onToggleCoverId : undefined}
-          title={isHidden ? `Tap ${copy.coverIdLabel} to toggle Cover ID Disguise` : copy.brandTitle}
+          title={copy.brandTitle}
           className={`flex items-center gap-2 text-left rounded-lg px-1.5 py-1 transition min-w-0 ${
             isHidden ? 'hover:bg-surface active:scale-95 cursor-pointer' : 'cursor-default'
           }`}
         >
-          <span
-            className={`w-9 h-9 rounded-lg overflow-hidden flex items-center justify-center border shrink-0 ${
-              coverIdActive ? 'border-accent-2' : 'border-border'
-            }`}
-          >
-            <img src="./icons/alibi-192.png" alt="Alibi" className="w-9 h-9 object-cover" />
+          <span className="relative w-9 h-9 rounded-lg overflow-visible flex items-center justify-center shrink-0">
+            <span className="w-9 h-9 rounded-lg overflow-hidden flex items-center justify-center border border-border">
+              <img src="./icons/alibi-192.png" alt="Alibi" className="w-9 h-9 object-cover" />
+            </span>
+            {showRoleBadge && (
+              <span
+                aria-hidden="true"
+                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-bg ${
+                  effectiveHidden
+                    ? 'bg-danger'
+                    : effectiveNeutral
+                    ? 'bg-accent-2'
+                    : 'bg-success'
+                }`}
+              />
+            )}
           </span>
           <div className="min-w-0">
             <div className="font-display font-bold text-sm leading-tight flex items-center gap-1.5 truncate">
               <span className="truncate">{pub.title || copy.brandTitle}</span>
-              {isHidden && coverIdActive && (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-ink-muted shrink-0">
-                  COVER
-                </span>
-              )}
             </div>
-            <div className="text-[11px] font-mono text-ink-muted truncate">
-              {pub.phase === 'LOBBY'
-                ? 'Lobby Setup'
-                : pub.phase === 'DEBRIEF'
-                ? 'Final Debrief'
-                : `Day ${pub.day} • ${pub.players[myUid]?.displayName ?? 'Player'}`}
+            <div className="text-[11px] font-mono text-ink-muted truncate flex items-center gap-1">
+              {pub.phase === 'LOBBY' ? (
+                <span>Lobby Setup</span>
+              ) : pub.phase === 'DEBRIEF' ? (
+                <span>Final Debrief</span>
+              ) : (
+                <>
+                  <span className="truncate">
+                    Day {pub.day} • {pub.players[myUid]?.displayName ?? 'Player'}
+                  </span>
+                  {showRoleBadge && (
+                    <span
+                      className={`font-semibold shrink-0 ${
+                        effectiveHidden
+                          ? 'text-danger'
+                          : effectiveNeutral
+                          ? 'text-accent-2'
+                          : 'text-success'
+                      }`}
+                    >
+                      • {displayedRank}
+                    </span>
+                  )}
+                </>
+              )}
             </div>
           </div>
         </button>

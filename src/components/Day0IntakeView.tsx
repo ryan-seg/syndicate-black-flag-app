@@ -30,11 +30,11 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     },
     {
       title: `2. Watch ${copy.dangerMeterName}`,
-      body: `Clean missions lower ${copy.dangerMeterName}. Sabotaged missions spike it. If it hits 100%, ${copy.dangerLossState} triggers an immediate ${copy.hiddenFaction} victory.`,
+      body: `Missions completed without sabotage (clean missions) lower ${copy.dangerMeterName}. Sabotaged missions spike it. If it hits 100%, ${copy.dangerLossState} triggers an immediate ${copy.hiddenFaction} victory.`,
     },
     {
       title: `3. Cover ID & Omertà`,
-      body: `${copy.hiddenFaction} can tap the ${copy.coverIdLabel} emblem at the top to switch into a realistic Loyal decoy screen. ${copy.omertaReminder}`,
+      body: `${copy.hiddenFaction} can tap the ${copy.coverIdLabel} at the top-left of the header to silently switch their screen to a Loyal view. ${copy.omertaReminder}`,
     },
   ];
 

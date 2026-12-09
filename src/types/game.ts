@@ -79,6 +79,7 @@ export interface GameConfig {
   wildcardsEnabled: boolean;
   signatureMechanicEnabled: boolean;
   firePitFinale: boolean;
+  winRateHandicapsEnabled: boolean;
   blindEliminations: boolean;
   gossipEnabled: boolean;
   dyingDeclarationsEnabled: boolean;

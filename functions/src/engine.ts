@@ -19,12 +19,70 @@ const WILDCARD_IDS: Record<ServerThemeId, string[]> = {
 };
 
 const MISSION_IDS: Record<ServerThemeId, string[]> = {
-  mafia: ['the_laundry', 'alibi_sync', 'the_wire', 'dead_drop'],
-  pirates: ['charting_the_reef', 'powder_keg_watch', 'smugglers_manifest', 'signal_lanterns'],
-  traitors: ['the_armoury_run', 'breakfast_alibis', 'the_bell_tower', 'the_gold_carriage'],
+  mafia: [
+    'the_laundry',
+    'alibi_sync',
+    'the_wire',
+    'dead_drop',
+    'pier_44_manifest',
+    'midtown_numbers',
+    'payphone_relay',
+    'diner_witness',
+    'armored_detour',
+    'press_room_shred',
+    'union_ballot_box',
+    'jazz_club_tab',
+    'garment_truck',
+    'precinct_scanner',
+    'penthouse_safe',
+  ],
+  pirates: [
+    'charting_the_reef',
+    'powder_keg_watch',
+    'smugglers_manifest',
+    'signal_lanterns',
+    'crows_nest_spyglass',
+    'sunken_galleon',
+    'harbour_blockade',
+    'tavern_cipher',
+    'bilge_pump_race',
+    'forged_letters',
+    'cannon_ballast',
+    'midnight_longboat',
+    'compass_calibration',
+    'bottle_dispatch',
+    'treasure_cove_cache',
+  ],
+  traitors: [
+    'the_armoury_run',
+    'breakfast_alibis',
+    'the_bell_tower',
+    'the_gold_carriage',
+    'torchlight_march',
+    'the_crypt_riddle',
+    'highland_raft',
+    'the_portrait_gallery',
+    'clocktower_gears',
+    'the_wine_cellar',
+    'courtyard_archery',
+    'the_library_cipher',
+    'drawbridge_winch',
+    'masquerade_notes',
+    'the_treasury_vault',
+  ],
 };
 
-const TRIVIA_MISSION_IDS = new Set(['alibi_sync', 'smugglers_manifest', 'breakfast_alibis']);
+const TRIVIA_MISSION_IDS = new Set([
+  'alibi_sync',
+  'diner_witness',
+  'jazz_club_tab',
+  'smugglers_manifest',
+  'tavern_cipher',
+  'bottle_dispatch',
+  'breakfast_alibis',
+  'the_portrait_gallery',
+  'masquerade_notes',
+]);
 
 function resolveTheme(raw: unknown): ServerThemeId {
   if (raw === 'pirates' || raw === 'traitors') return raw;
@@ -336,7 +394,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       'public/captainUid': captainUid,
       'public/lastCaptainUid': lastCaptainUid,
       'public/currentSquads': squads,
-      'public/recentMissionIds': recentMissions.slice(-6),
+      'public/recentMissionIds': recentMissions,
       'serverMeta/delayedDangerPending': 0,
       'serverMeta/jitterScheduledForPhase': null,
       [`public/history/days/${nextDay}`]: {
