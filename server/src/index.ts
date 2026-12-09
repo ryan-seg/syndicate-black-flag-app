@@ -1,0 +1,283 @@
+import express, { Request, Response, NextFunction } from 'express';
+import cors from 'cors';
+import * as admin from 'firebase-admin';
+import { advanceGamePhaseServer, computeEarlyAdvanceJitterMs } from './engine';
+import { computeServerScaling } from './scaling';
+
+admin.initializeApp({
+  databaseURL: process.env.FIREBASE_DATABASE_URL,
+});
+
+const app = express();
+app.use(
+  cors({
+    origin: process.env.ALLOWED_ORIGIN || '*',
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
+app.use(express.json());
+
+interface AuthedRequest extends Request {
+  uid?: string;
+}
+
+async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const authHeader = req.headers.authorization || '';
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
+    if (!token) {
+      res.status(401).json({ error: 'Missing Bearer token' });
+      return;
+    }
+    const decoded = await admin.auth().verifyIdToken(token);
+    req.uid = decoded.uid;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid Firebase ID token' });
+  }
+}
+
+app.get('/healthz', (_req, res) => {
+  res.json({ status: 'ok', service: 'syndicate-black-flag' });
+});
+
+app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const { title, theme, preset, tone, seatNames } = req.body;
+  const count = Math.max(4, Math.min(30, seatNames?.length || 8));
+  const scaling = computeServerScaling(count);
+  const gameId = `game_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const invites: Record<string, any> = {};
+
+  (seatNames || []).slice(0, 30).forEach((name: string, idx: number) => {
+    const token = `tok_${Math.random().toString(36).slice(2, 10)}`;
+    invites[token] = {
+      token,
+      seatName: String(name).trim() || `Player ${idx + 1}`,
+      claimedByUid: idx === 0 ? uid : null,
+      isOrganiser: idx === 0,
+    };
+  });
+
+  await admin.database().ref(`games/${gameId}`).set({
+    config: {
+      theme: theme === 'pirates' ? 'pirates' : 'mafia',
+      preset: preset || 'standard',
+      tone: tone || 'pg',
+      blindEliminations: preset === 'hardcore',
+      gossipEnabled: preset !== 'casual',
+      dyingDeclarationsEnabled: true,
+      neutralEnabled: preset === 'hardcore' && count >= 10,
+      tieBreakerMode: 'hung_or_captain',
+      earlyAutoAdvance: true,
+      weekendPause: false,
+      weekendBlitz: false,
+      customPrompts: [],
+      schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
+      scaling,
+    },
+    public: {
+      gameId,
+      title: title || (theme === 'pirates' ? 'Black Flag' : 'The Syndicate'),
+      phase: 'LOBBY',
+      day: 0,
+      phaseEndsAt: Date.now() + 3600_000,
+      paused: false,
+      dangerMeter: 0,
+      activeEventId: null,
+      manifestRoleIds: [],
+      captainUid: null,
+      lastCaptainUid: null,
+      winner: null,
+      winReason: null,
+      recentMissionIds: [],
+      currentSquads: [],
+      players: {
+        [uid]: {
+          uid,
+          displayName: seatNames?.[0] || 'Organiser',
+          avatarUrl: '',
+          status: 'ACTIVE',
+          eliminatedDay: null,
+          revealedFaction: null,
+          hasSubmittedPhase: false,
+          busyToday: false,
+          dirtyCash: 100,
+          afkMisses: 0,
+          day0Completed: false,
+        },
+      },
+      history: { days: {} },
+    },
+    organisers: { [uid]: true },
+    invites,
+  });
+
+  res.json({ gameId, invites });
+});
+
+app.post('/api/claimInviteToken', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const { gameId, token } = req.body;
+  const db = admin.database();
+  const invRef = db.ref(`games/${gameId}/invites/${token}`);
+  const snap = await invRef.get();
+
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Invalid invite token' });
+    return;
+  }
+  const invite = snap.val();
+  if (invite.claimedByUid && invite.claimedByUid !== uid) {
+    res.status(409).json({ error: 'Seat already claimed on another device' });
+    return;
+  }
+
+  await invRef.update({ claimedByUid: uid });
+  await db.ref(`games/${gameId}/public/players/${uid}`).update({
+    uid,
+    displayName: invite.seatName,
+    status: 'ACTIVE',
+    dirtyCash: 100,
+    afkMisses: 0,
+    busyToday: false,
+    hasSubmittedPhase: false,
+  });
+
+  if (invite.isOrganiser) {
+    await db.ref(`games/${gameId}/organisers/${uid}`).set(true);
+  }
+  res.json({ uid });
+});
+
+app.post('/api/organiserAdvancePhase', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId } = req.body;
+  const orgSnap = await admin.database().ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  await advanceGamePhaseServer(gameId);
+  res.json({ ok: true });
+});
+
+app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId } = req.body;
+  const orgSnap = await admin.database().ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const pausedRef = admin.database().ref(`games/${gameId}/public/paused`);
+  const cur = (await pausedRef.get()).val();
+  await pausedRef.set(!cur);
+  res.json({ paused: !cur });
+});
+
+app.post('/api/setBusyToday', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, busy } = req.body;
+  await admin
+    .database()
+    .ref(`games/${gameId}/public/players/${req.uid}/busyToday`)
+    .set(Boolean(busy));
+  res.json({ busy: Boolean(busy) });
+});
+
+app.post('/api/submitDyingDeclaration', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, text } = req.body;
+  const uid = req.uid!;
+  const statusSnap = await admin
+    .database()
+    .ref(`games/${gameId}/public/players/${uid}/status`)
+    .get();
+  if (statusSnap.val() !== 'ELIMINATED') {
+    res.status(400).json({ error: 'Only eliminated players can submit final words' });
+    return;
+  }
+  await admin
+    .database()
+    .ref(`games/${gameId}/public/players/${uid}/dyingDeclaration`)
+    .set(String(text || '').trim().slice(0, 140));
+  res.json({ ok: true });
+});
+
+app.post('/api/useCounterIntel', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, mode, targetUid } = req.body;
+  const uid = req.uid!;
+  const db = admin.database();
+  const factionSnap = await db.ref(`games/${gameId}/secrets/${uid}/faction`).get();
+  if (factionSnap.val() !== 'HIDDEN') {
+    res.status(403).json({ error: 'Hidden faction only' });
+    return;
+  }
+  const usedSnap = await db.ref(`games/${gameId}/covert/counterIntelUsed`).get();
+  if (usedSnap.val()) {
+    res.status(409).json({ error: 'Counter-Intel already used' });
+    return;
+  }
+  const updates: Record<string, any> = { 'covert/counterIntelUsed': true };
+  if (mode === 'spoof' && targetUid) updates['serverMeta/spoofedUid'] = targetUid;
+  else updates['serverMeta/delaySabotageActive'] = true;
+  await db.ref(`games/${gameId}`).update(updates);
+  res.json({ ok: true });
+});
+
+app.post('/api/captainAssignSquads', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, squads } = req.body;
+  const capSnap = await admin.database().ref(`games/${gameId}/public/captainUid`).get();
+  if (capSnap.val() !== req.uid) {
+    res.status(403).json({ error: 'Only current Captain can assign squads' });
+    return;
+  }
+  await admin.database().ref(`games/${gameId}/public/currentSquads`).set(squads);
+  res.json({ ok: true });
+});
+
+async function runPhaseTick(): Promise<void> {
+  const db = admin.database();
+  const gamesSnap = await db.ref('games').get();
+  if (!gamesSnap.exists()) return;
+
+  const now = Date.now();
+  const promises: Promise<void>[] = [];
+
+  gamesSnap.forEach((child) => {
+    const game = child.val();
+    const pub = game?.public;
+    if (!pub || pub.paused || pub.phase === 'LOBBY' || pub.phase === 'DEBRIEF') return;
+
+    if (game.config?.earlyAutoAdvance && !game.serverMeta?.jitterScheduledForPhase) {
+      const active = Object.values(pub.players || {}).filter(
+        (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+      ) as Array<any>;
+      const allSubmitted = active.length > 0 && active.every((p) => p.hasSubmittedPhase);
+      if (allSubmitted) {
+        const jitteredEnd = Math.min(pub.phaseEndsAt, now + computeEarlyAdvanceJitterMs());
+        promises.push(
+          child.ref.update({
+            'public/phaseEndsAt': jitteredEnd,
+            'serverMeta/jitterScheduledForPhase': `${pub.day}_${pub.phase}`,
+          })
+        );
+        return;
+      }
+    }
+
+    if (pub.phaseEndsAt && now >= pub.phaseEndsAt) {
+      promises.push(advanceGamePhaseServer(child.key!));
+    }
+  });
+
+  await Promise.all(promises);
+}
+
+// Run authoritative phase tick every 5 minutes in-process
+setInterval(() => {
+  runPhaseTick().catch((err) => console.error('Phase tick error:', err));
+}, 5 * 60 * 1000);
+
+const port = Number(process.env.PORT || 8788);
+app.listen(port, '0.0.0.0', () => {
+  console.log(`Syndicate/Black Flag API listening on :${port}`);
+});

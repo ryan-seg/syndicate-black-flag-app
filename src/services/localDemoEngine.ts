@@ -1,0 +1,1200 @@
+import { pickWildcardEvent } from '../config/events.ts';
+import { pickDailyMission } from '../config/missions.ts';
+import { getThemeSpecialists, ROLES } from '../config/roles.ts';
+import { computeScalingProfile } from '../config/scaling.ts';
+import type {
+  ChatMessage,
+  DebriefData,
+  DebriefEvent,
+  GameAward,
+  GameBundle,
+  GameConfig,
+  InviteSeat,
+  PlayerSecret,
+  PublicPlayer,
+  RoleId,
+  SquadAssignment,
+  SquadResult,
+  ThemeId,
+  VoteRevealEntry,
+} from '../types/game';
+import { generatePresetAvatar } from './avatarFilter.ts';
+
+interface InternalDemoStore {
+  bundle: GameBundle;
+  allSecrets: Record<string, PlayerSecret>;
+  missionSubmissions: Record<string, { choice: string; sabotage: boolean }>;
+  voteSubmissions: Record<string, { targetUid: string | null; changesCount: number }>;
+  nightSubmissions: Record<
+    string,
+    {
+      targetUid: string | null;
+      secondTargetUid?: string | null;
+      inspectorMode?: 'squad' | 'ballot';
+      useFlip?: boolean;
+      suspectPick?: string | null;
+    }
+  >;
+  gossipSubmissions: Record<string, string>;
+  auctionSubmissions: Record<string, { amount: number; perk: 'alibi' | 'extra_ballot' | 'leaked_tally' }>;
+  suppressedUid: string | null;
+  spoofedUid: string | null;
+  delaySabotageActive: boolean;
+  delayedDangerPending: number;
+  flipUsed: boolean;
+  timeline: DebriefEvent[];
+  voteAudit: Record<string, { friendlyVotes: number; totalChanges: number }>;
+}
+
+const STORAGE_KEY = 'sbf_demo_store_v2';
+
+const DEMO_NAMES = [
+  'Alex', 'Jordan', 'Sam', 'Casey', 'Morgan', 'Riley', 'Taylor', 'Quinn',
+  'Avery', 'Parker', 'Rowan', 'Devon', 'Reese', 'Blake', 'Sage', 'Drew',
+  'Cameron', 'Hayden', 'Skyler', 'Emerson', 'Finley', 'Kendall', 'Logan', 'Peyton',
+  'Charlie', 'Frankie', 'Jamie', 'Jesse', 'Kai', 'Remy',
+];
+
+function shuffle<T>(arr: T[]): T[] {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/** Returns a random 5–15 minute jitter in milliseconds for early auto-advance. */
+export function computeEarlyAdvanceJitterMs(): number {
+  const minMs = 5 * 60 * 1000;
+  const maxMs = 15 * 60 * 1000;
+  return minMs + Math.floor(Math.random() * (maxMs - minMs + 1));
+}
+
+class LocalDemoEngine {
+  private store: InternalDemoStore | null = null;
+  private listeners = new Set<(bundle: GameBundle) => void>();
+
+  constructor() {
+    this.load();
+  }
+
+  private load(): void {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        this.store = JSON.parse(raw) as InternalDemoStore;
+      }
+    } catch {
+      this.store = null;
+    }
+    if (!this.store) {
+      this.createNewGame({
+        theme: 'mafia',
+        preset: 'standard',
+        tone: 'pg',
+        playerCount: 8,
+        title: 'Borough 75',
+      });
+    }
+  }
+
+  private save(): void {
+    if (!this.store) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.store));
+    } catch {
+      // ignore storage quota errors
+    }
+    const bundle = this.getBundle();
+    this.listeners.forEach((fn) => fn(bundle));
+  }
+
+  public subscribe(fn: (bundle: GameBundle) => void): () => void {
+    this.listeners.add(fn);
+    fn(this.getBundle());
+    return () => this.listeners.delete(fn);
+  }
+
+  public getBundle(): GameBundle {
+    if (!this.store) this.load();
+    const s = this.store!;
+    const myUid = s.bundle.myUid;
+    const mySecret = s.allSecrets[myUid] ?? null;
+    const isHidden = mySecret?.faction === 'HIDDEN';
+    const isElim = s.bundle.public.players[myUid]?.status === 'ELIMINATED';
+
+    return {
+      ...s.bundle,
+      secret: mySecret,
+      covertMessages: isHidden ? s.bundle.covertMessages : [],
+      eliminatedMessages: isElim ? s.bundle.eliminatedMessages : [],
+    };
+  }
+
+  /** Exposed strictly for automated tests to inspect internal role assignments. */
+  public _getTestSecrets(): Record<string, PlayerSecret> {
+    return this.store?.allSecrets ?? {};
+  }
+
+  public switchDemoPerspective(uid: string): void {
+    if (!this.store) return;
+    this.store.bundle.myUid = uid;
+    const inv = this.store.bundle.invites.find((i) => i.claimedByUid === uid);
+    this.store.bundle.isOrganiser = Boolean(inv?.isOrganiser);
+    this.save();
+  }
+
+  public createNewGame(opts: {
+    theme: ThemeId;
+    preset: 'casual' | 'standard' | 'hardcore';
+    tone: 'pg' | 'gritty';
+    playerCount: number;
+    title: string;
+    customPrompts?: string[];
+  }): void {
+    const count = Math.max(4, Math.min(30, opts.playerCount));
+    const scaling = computeScalingProfile(count);
+    const players: Record<string, PublicPlayer> = {};
+    const invites: InviteSeat[] = [];
+
+    for (let i = 0; i < count; i++) {
+      const uid = `demo_p_${i + 1}`;
+      const name = DEMO_NAMES[i % DEMO_NAMES.length];
+      players[uid] = {
+        uid,
+        displayName: name,
+        avatarUrl: generatePresetAvatar(name, opts.theme),
+        status: 'ACTIVE',
+        eliminatedDay: null,
+        revealedFaction: null,
+        hasSubmittedPhase: false,
+        busyToday: false,
+        dirtyCash: 100,
+        afkMisses: 0,
+        day0Completed: i > 0,
+      };
+      invites.push({
+        token: `tok_${Math.random().toString(36).slice(2, 8)}`,
+        seatName: name,
+        claimedByUid: uid,
+        isOrganiser: i === 0,
+      });
+    }
+
+    const config: GameConfig = {
+      theme: opts.theme,
+      preset: opts.preset,
+      tone: opts.tone,
+      blindEliminations: opts.preset === 'hardcore',
+      gossipEnabled: opts.preset !== 'casual',
+      dyingDeclarationsEnabled: true,
+      neutralEnabled: opts.preset === 'hardcore' && count >= 10,
+      tieBreakerMode: 'hung_or_captain',
+      earlyAutoAdvance: true,
+      weekendPause: false,
+      weekendBlitz: false,
+      customPrompts: opts.customPrompts ?? [],
+      schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
+      scaling,
+    };
+
+    const bundle: GameBundle = {
+      config,
+      public: {
+        gameId: `game_${Date.now().toString(36)}`,
+        title: opts.title || (opts.theme === 'mafia' ? 'The Syndicate' : 'Black Flag'),
+        phase: 'LOBBY',
+        day: 0,
+        phaseEndsAt: Date.now() + 3600_000,
+        paused: false,
+        dangerMeter: 0,
+        activeEventId: null,
+        manifestRoleIds: [],
+        captainUid: null,
+        lastCaptainUid: null,
+        winner: null,
+        winReason: null,
+        neutralWinnerUid: null,
+        flipUnlocked: count === 6,
+        recentMissionIds: [],
+        currentSquads: [],
+        players,
+        history: { days: {} },
+      },
+      secret: null,
+      covertMessages: [],
+      counterIntelUsed: false,
+      eliminatedMessages: [],
+      collectiveBallotTarget: null,
+      invites,
+      isOrganiser: true,
+      myUid: 'demo_p_1',
+      debrief: null,
+      mySubmissions: {
+        missionSubmitted: false,
+        voteTargetUid: null,
+        voteChangesCount: 0,
+        nightSubmitted: false,
+        gossipSubmitted: false,
+        auctionBidAmount: 0,
+        auctionPerk: null,
+      },
+    };
+
+    this.store = {
+      bundle,
+      allSecrets: {},
+      missionSubmissions: {},
+      voteSubmissions: {},
+      nightSubmissions: {},
+      gossipSubmissions: {},
+      auctionSubmissions: {},
+      suppressedUid: null,
+      spoofedUid: null,
+      delaySabotageActive: false,
+      delayedDangerPending: 0,
+      flipUsed: false,
+      timeline: [],
+      voteAudit: {},
+    };
+    this.save();
+  }
+
+  public startDay0(): void {
+    if (!this.store) return;
+    this.store.bundle.public.phase = 'DAY_0';
+    this.store.bundle.public.phaseEndsAt = Date.now() + 2 * 3600_000;
+    this.dealRoles();
+    this.save();
+  }
+
+  private dealRoles(): void {
+    const s = this.store!;
+    const { config } = s.bundle;
+    const uids = shuffle(Object.keys(s.bundle.public.players));
+    const scaling = computeScalingProfile(uids.length);
+    config.scaling = scaling;
+
+    const hiddenCount = scaling.hiddenCount;
+    const specialistPool = shuffle(getThemeSpecialists(config.theme));
+    const activeSpecialists = specialistPool.slice(0, scaling.loyalSpecialists);
+    const manifestIds: RoleId[] = specialistPool.map((r) => r.id);
+
+    const hiddenBase: RoleId = config.theme === 'mafia' ? 'undercover' : 'mole';
+    const hiddenCounter: RoleId = config.theme === 'mafia' ? 'planted_evidence' : 'false_flag';
+    const loyalBase: RoleId = config.theme === 'mafia' ? 'soldier' : 'corsair';
+    const neutralRole: RoleId = config.theme === 'mafia' ? 'freelancer' : 'stowaway';
+
+    const secrets: Record<string, PlayerSecret> = {};
+    uids.forEach((uid, idx) => {
+      if (idx < hiddenCount) {
+        secrets[uid] = {
+          faction: 'HIDDEN',
+          roleId: idx === 0 ? hiddenCounter : hiddenBase,
+          powerUsed: false,
+          powerResults: [],
+          isRecruited: false,
+        };
+      } else if (config.neutralEnabled && uids.length >= 10 && idx === hiddenCount) {
+        secrets[uid] = {
+          faction: 'NEUTRAL',
+          roleId: neutralRole,
+          powerUsed: false,
+          powerResults: [],
+          isRecruited: false,
+        };
+      } else {
+        const specIdx = idx - hiddenCount - (config.neutralEnabled && uids.length >= 10 ? 1 : 0);
+        const spec = activeSpecialists[specIdx];
+        secrets[uid] = {
+          faction: 'LOYAL',
+          roleId: spec ? spec.id : loyalBase,
+          powerUsed: false,
+          powerResults: [],
+          isRecruited: false,
+        };
+      }
+      s.voteAudit[uid] = { friendlyVotes: 0, totalChanges: 0 };
+    });
+
+    s.allSecrets = secrets;
+    s.bundle.public.manifestRoleIds = manifestIds;
+    s.timeline.push({
+      day: 0,
+      phase: 'DAY_0',
+      timestamp: Date.now(),
+      text: `Roles dealt for ${uids.length} players (${hiddenCount} Hidden).`,
+      category: 'system',
+    });
+  }
+
+  public submitDay0(avatarUrl: string): void {
+    if (!this.store) return;
+    const myUid = this.store.bundle.myUid;
+    const p = this.store.bundle.public.players[myUid];
+    if (p) {
+      if (avatarUrl) p.avatarUrl = avatarUrl;
+      p.day0Completed = true;
+      p.hasSubmittedPhase = true;
+    }
+    this.save();
+  }
+
+  public advancePhase(): void {
+    if (!this.store) return;
+    const pub = this.store.bundle.public;
+    if (pub.phase === 'LOBBY') {
+      this.startDay0();
+      return;
+    }
+    if (pub.phase === 'DAY_0') {
+      this.enterMorning(1);
+      return;
+    }
+    if (pub.phase === 'MORNING') {
+      this.enterMidday();
+      return;
+    }
+    if (pub.phase === 'MIDDAY') {
+      this.resolveMiddayAndEnterEvening();
+      return;
+    }
+    if (pub.phase === 'EVENING') {
+      this.resolveEveningAndEnterReveal();
+      return;
+    }
+    if (pub.phase === 'REVEAL') {
+      if (this.checkWinConditions()) {
+        this.enterDebrief();
+      } else {
+        this.enterNight();
+      }
+      return;
+    }
+    if (pub.phase === 'NIGHT') {
+      this.resolveNight();
+      if (this.checkWinConditions()) {
+        this.enterDebrief();
+      } else if (pub.day >= this.store.bundle.config.scaling.targetDays) {
+        pub.phase = 'FINALE';
+        pub.phaseEndsAt = Date.now() + 3600_000;
+        this.save();
+      } else {
+        this.enterMorning(pub.day + 1);
+      }
+      return;
+    }
+    if (pub.phase === 'FINALE') {
+      this.checkWinConditions(true);
+      this.enterDebrief();
+    }
+  }
+
+  private resetPhaseFlags(): void {
+    const s = this.store!;
+    Object.values(s.bundle.public.players).forEach((p) => {
+      p.hasSubmittedPhase = false;
+    });
+    s.bundle.mySubmissions = {
+      missionSubmitted: false,
+      voteTargetUid: null,
+      voteChangesCount: 0,
+      nightSubmitted: false,
+      gossipSubmitted: false,
+      auctionBidAmount: 0,
+      auctionPerk: null,
+    };
+  }
+
+  private enterMorning(day: number): void {
+    const s = this.store!;
+    const pub = s.bundle.public;
+    pub.phase = 'MORNING';
+    pub.day = day;
+    pub.phaseEndsAt = Date.now() + 2 * 3600_000;
+    this.resetPhaseFlags();
+
+    // Apply any delayed sabotage Danger Meter spike from Counter-Intel
+    if (s.delayedDangerPending > 0) {
+      pub.dangerMeter = Math.min(100, pub.dangerMeter + s.delayedDangerPending);
+      s.timeline.push({
+        day,
+        phase: 'MORNING',
+        timestamp: Date.now(),
+        text: `Delayed sabotage spike hit (+${s.delayedDangerPending}% Danger).`,
+        category: 'sabotage',
+      });
+      s.delayedDangerPending = 0;
+    }
+
+    // Daily wildcard starting Day 2
+    if (day >= 2 && s.bundle.config.preset !== 'casual') {
+      const ev = pickWildcardEvent(s.bundle.config.theme);
+      pub.activeEventId = ev.id;
+    } else {
+      pub.activeEventId = null;
+    }
+
+    // Pirates rotating Captain
+    if (s.bundle.config.theme === 'pirates') {
+      const eligible = Object.values(pub.players).filter(
+        (p) => (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && p.uid !== pub.lastCaptainUid
+      );
+      if (eligible.length > 0) {
+        const cap = eligible[Math.floor(Math.random() * eligible.length)];
+        pub.lastCaptainUid = pub.captainUid;
+        pub.captainUid = cap.uid;
+      }
+    }
+
+    // Build squads
+    const active = shuffle(
+      Object.values(pub.players).filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
+    );
+    const squadCount = Math.min(
+      s.bundle.config.scaling.dailySquads,
+      Math.max(1, Math.floor(active.length / 3))
+    );
+    const squads: SquadAssignment[] = [];
+    for (let i = 0; i < squadCount; i++) {
+      const m = pickDailyMission(s.bundle.config.theme, pub.recentMissionIds);
+      pub.recentMissionIds = [...pub.recentMissionIds.slice(-4), m.id];
+      squads.push({
+        squadId: `sq_${day}_${i + 1}`,
+        name: s.bundle.config.theme === 'mafia' ? `Crew ${String.fromCharCode(65 + i)}` : `Longboat ${i + 1}`,
+        memberUids: [],
+        leadUid: null,
+        missionId: m.id,
+      });
+    }
+    active.forEach((p, idx) => {
+      const sq = squads[idx % squads.length];
+      sq.memberUids.push(p.uid);
+      if (!sq.leadUid) sq.leadUid = p.uid;
+    });
+    pub.currentSquads = squads;
+
+    // Publish 2-3 random gossip if any
+    const gossipPool = shuffle(Object.values(s.gossipSubmissions).filter(Boolean)).slice(0, 3);
+    s.gossipSubmissions = {};
+
+    pub.history.days[String(day)] = {
+      day,
+      eventId: pub.activeEventId,
+      captainUid: pub.captainUid,
+      squads,
+      squadResults: {},
+      voteRevealOrder: [],
+      eliminatedUid: null,
+      eliminatedReason: null,
+      nightSummary: null,
+      gossipPrinted: gossipPool,
+      dispatchHeadline: `Day ${day} Dawn Briefing`,
+    };
+
+    if (this.checkWinConditions()) {
+      this.enterDebrief();
+      return;
+    }
+
+    this.save();
+  }
+
+  private enterMidday(): void {
+    const s = this.store!;
+    s.bundle.public.phase = 'MIDDAY';
+    s.bundle.public.phaseEndsAt = Date.now() + 4 * 3600_000;
+    s.missionSubmissions = {};
+    this.resetPhaseFlags();
+    this.save();
+  }
+
+  private resolveMiddayAndEnterEvening(): void {
+    const s = this.store!;
+    const pub = s.bundle.public;
+    const dayKey = String(pub.day);
+    const dayHist = pub.history.days[dayKey];
+    const results: Record<string, SquadResult> = {};
+    let totalSabotagesToday = 0;
+    const doubleStakes = pub.activeEventId === 'truce_night' || pub.activeEventId === 'calm_seas';
+
+    pub.currentSquads.forEach((sq) => {
+      let sabotaged = false;
+      sq.memberUids.forEach((uid) => {
+        const sub = s.missionSubmissions[uid];
+        const sec = s.allSecrets[uid];
+        if (sub) {
+          if (sub.sabotage && sec?.faction === 'HIDDEN') sabotaged = true;
+        } else if (uid !== s.bundle.myUid && sec?.faction === 'HIDDEN') {
+          if (Math.random() < 0.55) sabotaged = true;
+        }
+      });
+
+      if (sabotaged && totalSabotagesToday < s.bundle.config.scaling.sabotageCapPerDay) {
+        totalSabotagesToday++;
+        const delta = s.bundle.config.scaling.sabotageDelta * (doubleStakes ? 2 : 1);
+        if (s.delaySabotageActive) {
+          s.delayedDangerPending += delta;
+          s.delaySabotageActive = false;
+          results[sq.squadId] = {
+            squadId: sq.squadId,
+            name: sq.name,
+            missionId: sq.missionId,
+            outcome: 'CLEAN',
+            dangerDelta: 0,
+            summary: `${sq.name} reported clean (Counter-Intel delayed spike!).`,
+          };
+        } else {
+          pub.dangerMeter = Math.min(100, pub.dangerMeter + delta);
+          results[sq.squadId] = {
+            squadId: sq.squadId,
+            name: sq.name,
+            missionId: sq.missionId,
+            outcome: 'SABOTAGED',
+            dangerDelta: delta,
+            summary: `${sq.name} returned compromised (+${delta}% Danger).`,
+          };
+        }
+        s.timeline.push({
+          day: pub.day,
+          phase: 'MIDDAY',
+          timestamp: Date.now(),
+          text: `${sq.name} was sabotaged (+${delta}%).`,
+          category: 'sabotage',
+        });
+      } else {
+        const cool = -5 * (doubleStakes ? 2 : 1);
+        pub.dangerMeter = Math.max(0, pub.dangerMeter + cool);
+        sq.memberUids.forEach((uid) => {
+          const pl = pub.players[uid];
+          if (pl) {
+            pl.dirtyCash += 100;
+            if (pl.status === 'COMPROMISED') pl.status = 'ACTIVE';
+          }
+        });
+        results[sq.squadId] = {
+          squadId: sq.squadId,
+          name: sq.name,
+          missionId: sq.missionId,
+          outcome: 'CLEAN',
+          dangerDelta: cool,
+          summary: `${sq.name} executed cleanly (${cool}% Danger).`,
+        };
+      }
+    });
+
+    if (dayHist) dayHist.squadResults = results;
+
+    if (this.checkWinConditions()) {
+      this.enterDebrief();
+      return;
+    }
+
+    pub.phase = 'EVENING';
+    pub.phaseEndsAt = Date.now() + 4 * 3600_000;
+    s.voteSubmissions = {};
+    this.resetPhaseFlags();
+    this.save();
+  }
+
+  private resolveEveningAndEnterReveal(): void {
+    const s = this.store!;
+    const pub = s.bundle.public;
+    const activePlayers = Object.values(pub.players).filter((p) => p.status === 'ACTIVE');
+    const tallies: Record<string, number> = {};
+    const revealOrder: VoteRevealEntry[] = [];
+    const captainVoteTarget = pub.captainUid ? s.voteSubmissions[pub.captainUid]?.targetUid ?? null : null;
+
+    activePlayers.forEach((p) => {
+      let targetUid: string | null = null;
+      const explicitSub = s.voteSubmissions[p.uid];
+
+      if (p.busyToday) {
+        targetUid = null;
+        p.afkMisses = 0;
+      } else if (explicitSub) {
+        targetUid = explicitSub.targetUid;
+        p.afkMisses = 0;
+      } else if (p.uid === s.bundle.myUid) {
+        // Human missed evening vote without Busy Today
+        targetUid = null;
+        p.afkMisses += 1;
+        if (p.afkMisses >= 2) {
+          p.status = 'AFK_REMOVED';
+          s.timeline.push({
+            day: pub.day,
+            phase: 'EVENING',
+            timestamp: Date.now(),
+            text: `${p.displayName} was removed for 2 consecutive unexcused AFK misses.`,
+            category: 'system',
+          });
+        }
+      } else {
+        const candidates = activePlayers.filter((c) => c.uid !== p.uid);
+        const pick = candidates[Math.floor(Math.random() * candidates.length)];
+        targetUid = pick?.uid ?? null;
+      }
+
+      const sec = s.allSecrets[p.uid];
+      const nullified = s.suppressedUid === p.uid;
+      const weight = nullified ? 0 : sec?.activePerks?.extraBallot ? 2 : 1;
+      if (sec?.activePerks?.extraBallot) sec.activePerks.extraBallot = false;
+
+      if (targetUid && weight > 0) {
+        tallies[targetUid] = (tallies[targetUid] ?? 0) + weight;
+        if (sec?.faction === 'LOYAL' && s.allSecrets[targetUid]?.faction === 'LOYAL') {
+          s.voteAudit[p.uid].friendlyVotes += 1;
+        }
+      }
+
+      revealOrder.push({
+        voterUid: p.uid,
+        voterName: p.displayName,
+        targetUid,
+        targetName: targetUid ? pub.players[targetUid]?.displayName ?? 'Unknown' : 'Abstain',
+        weight,
+        nullified,
+      });
+    });
+
+    // Clear suppressor after evening vote resolves
+    s.suppressedUid = null;
+
+    // Eliminated collective vote
+    if (s.bundle.collectiveBallotTarget && s.bundle.config.scaling.eliminatedCollectiveVoteWeight > 0) {
+      const w =
+        pub.activeEventId === 'mutinous_whispers'
+          ? s.bundle.config.scaling.eliminatedCollectiveVoteWeight * 2
+          : s.bundle.config.scaling.eliminatedCollectiveVoteWeight;
+      tallies[s.bundle.collectiveBallotTarget] = (tallies[s.bundle.collectiveBallotTarget] ?? 0) + w;
+    }
+
+    // Determine top target
+    let maxVotes = 0;
+    let leaders: string[] = [];
+    Object.entries(tallies).forEach(([uid, count]) => {
+      if (count > maxVotes) {
+        maxVotes = count;
+        leaders = [uid];
+      } else if (count === maxVotes) {
+        leaders.push(uid);
+      }
+    });
+
+    let eliminatedUid: string | null = null;
+    let reason = 'No majority reached — Hung Sit-Down (+10% Danger).';
+
+    if (leaders.length === 1 && maxVotes > 0) {
+      eliminatedUid = leaders[0];
+      reason = `${pub.players[eliminatedUid]?.displayName} received the most votes (${maxVotes}).`;
+    } else if (leaders.length > 1) {
+      if (s.bundle.config.theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)) {
+        eliminatedUid =
+          captainVoteTarget && leaders.includes(captainVoteTarget) ? captainVoteTarget : leaders[0];
+        reason = `Tie broken by Captain ${pub.players[pub.captainUid]?.displayName}.`;
+      } else {
+        pub.dangerMeter = Math.min(100, pub.dangerMeter + 10);
+      }
+    }
+
+    if (eliminatedUid && pub.players[eliminatedUid]) {
+      const target = pub.players[eliminatedUid];
+      const targetSec = s.allSecrets[eliminatedUid];
+      target.status = 'ELIMINATED';
+      target.eliminatedDay = pub.day;
+      if (!s.bundle.config.blindEliminations) {
+        target.revealedFaction = targetSec?.faction ?? 'LOYAL';
+      }
+
+      // Safety Net: 8–11 players if 1 Hidden exits Day 1 -> unlock 1x Flip
+      const totalPlayers = Object.keys(pub.players).length;
+      if (
+        pub.day === 1 &&
+        totalPlayers >= 8 &&
+        totalPlayers <= 11 &&
+        targetSec?.faction === 'HIDDEN' &&
+        !s.flipUsed
+      ) {
+        pub.flipUnlocked = true;
+      }
+
+      // Neutral Wildcard win condition: eliminated Days 2–4
+      if (targetSec?.faction === 'NEUTRAL' && pub.day >= 2 && pub.day <= 4) {
+        pub.neutralWinnerUid = eliminatedUid;
+        pub.winner = 'NEUTRAL';
+        pub.winReason = `${target.displayName} (${ROLES[targetSec.roleId].name}) got voted out on Day ${pub.day} and stole the win!`;
+      }
+
+      s.timeline.push({
+        day: pub.day,
+        phase: 'EVENING',
+        timestamp: Date.now(),
+        text: `${target.displayName} was voted out.`,
+        category: 'vote',
+      });
+    }
+
+    const dayHist = pub.history.days[String(pub.day)];
+    if (dayHist) {
+      dayHist.voteRevealOrder = shuffle(revealOrder);
+      dayHist.eliminatedUid = eliminatedUid;
+      dayHist.eliminatedReason = reason;
+    }
+
+    pub.phase = 'REVEAL';
+    pub.phaseEndsAt = Date.now() + 1800_000;
+    this.save();
+  }
+
+  private enterNight(): void {
+    const s = this.store!;
+    s.bundle.public.phase = 'NIGHT';
+    s.bundle.public.phaseEndsAt = Date.now() + 4 * 3600_000;
+    s.nightSubmissions = {};
+    s.auctionSubmissions = {};
+    this.resetPhaseFlags();
+    this.save();
+  }
+
+  private resolveNight(): void {
+    const s = this.store!;
+    const pub = s.bundle.public;
+    const scaling = s.bundle.config.scaling;
+
+    const aliveHidden = Object.values(pub.players).filter(
+      (p) => (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && s.allSecrets[p.uid]?.faction === 'HIDDEN'
+    );
+    if (aliveHidden.length > 0) {
+      pub.dangerMeter = Math.min(100, pub.dangerMeter + scaling.passiveNightDanger);
+    }
+
+    // Resolve Mafia Envelope blind auction (highest bidder per perk wins)
+    if (s.bundle.config.theme === 'mafia') {
+      const perks: ('alibi' | 'extra_ballot' | 'leaked_tally')[] = [
+        'alibi',
+        'extra_ballot',
+        'leaked_tally',
+      ];
+      for (const perk of perks) {
+        const bids = Object.entries(s.auctionSubmissions)
+          .filter(([uid, b]) => b.perk === perk && b.amount > 0 && (pub.players[uid]?.dirtyCash ?? 0) >= b.amount)
+          .sort((a, b) => b[1].amount - a[1].amount);
+        if (bids.length === 0) continue;
+
+        const [winnerUid, winBid] = bids[0];
+        const pl = pub.players[winnerUid];
+        const sec = s.allSecrets[winnerUid];
+        if (!pl || !sec) continue;
+
+        pl.dirtyCash -= winBid.amount;
+        if (!sec.activePerks) sec.activePerks = {};
+        if (perk === 'alibi') sec.activePerks.alibi = true;
+        if (perk === 'extra_ballot') sec.activePerks.extraBallot = true;
+        if (perk === 'leaked_tally' && pub.currentSquads.length > 0) {
+          const sq = pub.currentSquads[0];
+          const hiddenInSq = sq.memberUids.filter((m) => s.allSecrets[m]?.faction === 'HIDDEN').length;
+          sec.powerResults.push({
+            day: pub.day,
+            summary: `Envelope Leak: ${sq.name} contained ${hiddenInSq} Hidden operative(s).`,
+          });
+        }
+        s.timeline.push({
+          day: pub.day,
+          phase: 'NIGHT',
+          timestamp: Date.now(),
+          text: `${pl.displayName} won The Envelope (${perk}) for $${winBid.amount}.`,
+          category: 'auction',
+        });
+      }
+    }
+
+    // Resolve specialist powers
+    const dayHist = pub.history.days[String(pub.day)];
+    Object.entries(s.nightSubmissions).forEach(([uid, sub]) => {
+      const sec = s.allSecrets[uid];
+      if (!sec || sec.powerUsed || !sub.targetUid) return;
+      const role = ROLES[sec.roleId];
+
+      const effectiveFaction = (u: string) =>
+        s.spoofedUid === u ? 'HIDDEN' : s.allSecrets[u]?.faction ?? 'LOYAL';
+
+      if (role.archetype === 'comparator' && sub.secondTargetUid) {
+        const same = effectiveFaction(sub.targetUid) === effectiveFaction(sub.secondTargetUid);
+        sec.powerUsed = true;
+        sec.powerResults.push({
+          day: pub.day,
+          summary: `${pub.players[sub.targetUid]?.displayName} & ${pub.players[sub.secondTargetUid]?.displayName}: ${same ? 'SAME_SIDE' : 'DIFFERENT_SIDES'}`,
+        });
+      } else if (role.archetype === 'inspector') {
+        sec.powerUsed = true;
+        if (sub.inspectorMode === 'ballot') {
+          const ballot = dayHist?.voteRevealOrder.find((v) => v.voterUid === sub.targetUid);
+          sec.powerResults.push({
+            day: pub.day,
+            summary: `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName ?? 'Abstain'}.`,
+          });
+        } else {
+          const sq = pub.currentSquads[0];
+          const cnt = sq
+            ? sq.memberUids.filter((m) => effectiveFaction(m) === 'HIDDEN').length
+            : 0;
+          sec.powerResults.push({
+            day: pub.day,
+            summary: `Squad Scan: ${sq?.name ?? 'Squad 1'} contained ${cnt} Hidden operative(s).`,
+          });
+        }
+      } else if (role.archetype === 'protector' && sub.targetUid !== uid) {
+        sec.powerUsed = true;
+        const targetSec = s.allSecrets[sub.targetUid];
+        if (targetSec) {
+          targetSec.activePerks = { ...targetSec.activePerks, alibi: true };
+        }
+        sec.powerResults.push({
+          day: pub.day,
+          summary: `Shielded ${pub.players[sub.targetUid]?.displayName} for the night.`,
+        });
+      } else if (role.archetype === 'suppressor') {
+        sec.powerUsed = true;
+        s.suppressedUid = sub.targetUid;
+        sec.powerResults.push({
+          day: pub.day,
+          summary: `Quietly nullified ${pub.players[sub.targetUid]?.displayName}'s next evening ballot.`,
+        });
+      }
+    });
+
+    // Clear 1-night spoof after specialist checks resolve
+    s.spoofedUid = null;
+
+    // Night Hit(s) or Recruit/Flip (unless Truce Night / Calm Seas)
+    const isTruce = pub.activeEventId === 'truce_night' || pub.activeEventId === 'calm_seas';
+    const summaries: string[] = [];
+
+    if (!isTruce && aliveHidden.length > 0) {
+      // Check if Recruit/Flip was triggered
+      const flipSub = aliveHidden
+        .map((h) => s.nightSubmissions[h.uid])
+        .find((sub) => sub?.useFlip && sub?.targetUid);
+
+      if (pub.flipUnlocked && !s.flipUsed && flipSub?.targetUid) {
+        const targetSec = s.allSecrets[flipSub.targetUid];
+        if (targetSec && targetSec.faction === 'LOYAL') {
+          targetSec.faction = 'HIDDEN';
+          targetSec.isRecruited = true;
+          s.flipUsed = true;
+          pub.flipUnlocked = false;
+          summaries.push('Whispers spread in the dark — no casualty reported.');
+          s.timeline.push({
+            day: pub.day,
+            phase: 'NIGHT',
+            timestamp: Date.now(),
+            text: `${pub.players[flipSub.targetUid]?.displayName} was recruited/flipped to Hidden!`,
+            category: 'night',
+          });
+        }
+      } else {
+        const totalPlayers = Object.keys(pub.players).length;
+        const allowTwin =
+          scaling.nightMode === 'TWIN_HITS' &&
+          ((totalPlayers <= 23 && aliveHidden.length > 2) ||
+            (totalPlayers >= 24 && aliveHidden.length >= 4));
+        const maxHits = allowTwin ? 2 : 1;
+
+        const chosenTargets: string[] = [];
+        for (const h of aliveHidden) {
+          const sub = s.nightSubmissions[h.uid];
+          if (sub?.targetUid && !chosenTargets.includes(sub.targetUid)) {
+            chosenTargets.push(sub.targetUid);
+          }
+          if (sub?.secondTargetUid && !chosenTargets.includes(sub.secondTargetUid)) {
+            chosenTargets.push(sub.secondTargetUid);
+          }
+        }
+
+        if (chosenTargets.length === 0) {
+          const loyalTargets = shuffle(
+            Object.values(pub.players).filter(
+              (p) =>
+                (p.status === 'ACTIVE' || p.status === 'COMPROMISED') &&
+                s.allSecrets[p.uid]?.faction !== 'HIDDEN'
+            )
+          );
+          for (let i = 0; i < Math.min(maxHits, loyalTargets.length); i++) {
+            chosenTargets.push(loyalTargets[i].uid);
+          }
+        }
+
+        for (const targetUid of chosenTargets.slice(0, maxHits)) {
+          const target = pub.players[targetUid];
+          if (!target) continue;
+          const shielded = s.allSecrets[targetUid]?.activePerks?.alibi;
+          if (shielded) {
+            summaries.push(`${target.displayName} survived an ambush thanks to protection!`);
+            if (s.allSecrets[targetUid]?.activePerks) s.allSecrets[targetUid].activePerks!.alibi = false;
+          } else if ((pub.day === 1 && scaling.day1Mercy) || scaling.nightMode === 'COMPROMISE') {
+            if (target.status === 'COMPROMISED') {
+              target.status = 'ELIMINATED';
+              target.eliminatedDay = pub.day;
+              summaries.push(`${target.displayName} took a second hit and was eliminated!`);
+            } else {
+              target.status = 'COMPROMISED';
+              summaries.push(`${target.displayName} was COMPROMISED overnight.`);
+            }
+          } else {
+            target.status = 'ELIMINATED';
+            target.eliminatedDay = pub.day;
+            if (!s.bundle.config.blindEliminations) {
+              target.revealedFaction = s.allSecrets[targetUid]?.faction ?? 'LOYAL';
+            }
+            summaries.push(`${target.displayName} was eliminated in the night.`);
+          }
+        }
+      }
+    }
+
+    const nightSummary =
+      summaries.length > 0 ? summaries.join(' ') : 'A quiet night — no casualties reported.';
+    s.timeline.push({
+      day: pub.day,
+      phase: 'NIGHT',
+      timestamp: Date.now(),
+      text: nightSummary,
+      category: 'night',
+    });
+
+    if (dayHist) dayHist.nightSummary = nightSummary;
+  }
+
+  private checkWinConditions(isFinale = false): boolean {
+    const s = this.store!;
+    const pub = s.bundle.public;
+    if (pub.winner === 'NEUTRAL') return true;
+
+    const alive = Object.values(pub.players).filter(
+      (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+    );
+    const hiddenAlive = alive.filter((p) => s.allSecrets[p.uid]?.faction === 'HIDDEN').length;
+    const loyalAlive = alive.filter((p) => s.allSecrets[p.uid]?.faction === 'LOYAL').length;
+
+    if (pub.dangerMeter >= 100) {
+      pub.winner = 'HIDDEN';
+      pub.winReason = 'Danger Meter reached 100%!';
+      return true;
+    }
+    if (hiddenAlive === 0) {
+      pub.winner = 'LOYAL';
+      pub.winReason = 'All Hidden operatives were eliminated!';
+      return true;
+    }
+    if (hiddenAlive >= loyalAlive) {
+      pub.winner = 'HIDDEN';
+      pub.winReason = 'Hidden operatives achieved numerical parity.';
+      return true;
+    }
+    if (isFinale && hiddenAlive > 0) {
+      pub.winner = 'HIDDEN';
+      pub.winReason = 'At least one Hidden operative survived the Final Tribunal.';
+      return true;
+    }
+    return false;
+  }
+
+  private enterDebrief(): void {
+    const s = this.store!;
+    s.bundle.public.phase = 'DEBRIEF';
+    const trueRoles: DebriefData['trueRoles'] = {};
+    Object.values(s.bundle.public.players).forEach((p) => {
+      const sec = s.allSecrets[p.uid];
+      p.revealedFaction = sec?.faction ?? 'LOYAL';
+      trueRoles[p.uid] = {
+        faction: sec?.faction ?? 'LOYAL',
+        roleId: sec?.roleId ?? 'soldier',
+        displayName: p.displayName,
+      };
+    });
+
+    const awards: GameAward[] = [
+      {
+        id: 'smooth_operator',
+        title: s.bundle.config.theme === 'mafia' ? 'Smooth Operator' : 'Silver Tongue',
+        subtitle: 'Longest surviving Hidden operative',
+        winnerName:
+          Object.values(s.bundle.public.players).find(
+            (p) => s.allSecrets[p.uid]?.faction === 'HIDDEN'
+          )?.displayName ?? '—',
+        stat: `${s.bundle.public.day} days`,
+      },
+      {
+        id: 'trigger_happy',
+        title: 'Trigger Happy',
+        subtitle: 'Most ballot changes before lock',
+        winnerName:
+          Object.entries(s.voteAudit).sort((a, b) => b[1].totalChanges - a[1].totalChanges)[0]?.[0]
+            ? s.bundle.public.players[
+                Object.entries(s.voteAudit).sort((a, b) => b[1].totalChanges - a[1].totalChanges)[0][0]
+              ]?.displayName ?? '—'
+            : '—',
+        stat: 'Quickest pivot',
+      },
+      {
+        id: 'friendly_fire',
+        title: 'Friendly Fire',
+        subtitle: 'Most votes cast against Loyal teammates',
+        winnerName:
+          Object.entries(s.voteAudit).sort((a, b) => b[1].friendlyVotes - a[1].friendlyVotes)[0]?.[0]
+            ? s.bundle.public.players[
+                Object.entries(s.voteAudit).sort((a, b) => b[1].friendlyVotes - a[1].friendlyVotes)[0][0]
+              ]?.displayName ?? '—'
+            : '—',
+        stat: 'Oops',
+      },
+    ];
+
+    s.bundle.debrief = {
+      timeline: s.timeline,
+      awards,
+      trueRoles,
+    };
+    this.save();
+  }
+
+  // Player actions
+  public submitMission(choice: string, sabotage: boolean): void {
+    if (!this.store) return;
+    const uid = this.store.bundle.myUid;
+    this.store.missionSubmissions[uid] = { choice, sabotage };
+    this.store.bundle.public.players[uid].hasSubmittedPhase = true;
+    this.store.bundle.mySubmissions.missionSubmitted = true;
+    this.save();
+  }
+
+  public submitVote(targetUid: string | null): void {
+    if (!this.store) return;
+    const uid = this.store.bundle.myUid;
+    const prev = this.store.voteSubmissions[uid];
+    const changes = (prev?.changesCount ?? 0) + 1;
+    this.store.voteSubmissions[uid] = { targetUid, changesCount: changes };
+    this.store.voteAudit[uid].totalChanges = Math.max(this.store.voteAudit[uid].totalChanges, changes);
+    this.store.bundle.public.players[uid].hasSubmittedPhase = true;
+    this.store.bundle.mySubmissions.voteTargetUid = targetUid;
+    this.store.bundle.mySubmissions.voteChangesCount = changes;
+    this.save();
+  }
+
+  public submitCollectiveVote(targetUid: string | null): void {
+    if (!this.store) return;
+    this.store.bundle.collectiveBallotTarget = targetUid;
+    this.save();
+  }
+
+  public submitCounterIntel(mode: 'spoof' | 'delay_spike', targetUid?: string | null): void {
+    if (!this.store || this.store.bundle.counterIntelUsed) return;
+    if (mode === 'spoof' && targetUid) {
+      this.store.spoofedUid = targetUid;
+    } else if (mode === 'delay_spike') {
+      this.store.delaySabotageActive = true;
+    }
+    this.store.bundle.counterIntelUsed = true;
+    this.store.timeline.push({
+      day: this.store.bundle.public.day,
+      phase: this.store.bundle.public.phase,
+      timestamp: Date.now(),
+      text: `Hidden team deployed Counter-Intel (${mode}).`,
+      category: 'power',
+    });
+    this.save();
+  }
+
+  public toggleBusyToday(): void {
+    if (!this.store) return;
+    const uid = this.store.bundle.myUid;
+    const p = this.store.bundle.public.players[uid];
+    if (p) {
+      p.busyToday = !p.busyToday;
+      this.save();
+    }
+  }
+
+  public submitNightAction(payload: {
+    targetUid: string | null;
+    secondTargetUid?: string | null;
+    inspectorMode?: 'squad' | 'ballot';
+    useFlip?: boolean;
+    suspectPick?: string | null;
+    auctionAmount?: number;
+    auctionPerk?: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
+  }): void {
+    if (!this.store) return;
+    const uid = this.store.bundle.myUid;
+    this.store.nightSubmissions[uid] = {
+      targetUid: payload.targetUid,
+      secondTargetUid: payload.secondTargetUid,
+      inspectorMode: payload.inspectorMode,
+      useFlip: payload.useFlip,
+      suspectPick: payload.suspectPick,
+    };
+    if (payload.auctionAmount && payload.auctionPerk) {
+      this.store.auctionSubmissions[uid] = {
+        amount: payload.auctionAmount,
+        perk: payload.auctionPerk,
+      };
+      this.store.bundle.mySubmissions.auctionBidAmount = payload.auctionAmount;
+      this.store.bundle.mySubmissions.auctionPerk = payload.auctionPerk;
+    }
+    this.store.bundle.public.players[uid].hasSubmittedPhase = true;
+    this.store.bundle.mySubmissions.nightSubmitted = true;
+    this.save();
+  }
+
+  public submitGossip(text: string): void {
+    if (!this.store) return;
+    const uid = this.store.bundle.myUid;
+    this.store.gossipSubmissions[uid] = text.slice(0, 100);
+    this.store.bundle.mySubmissions.gossipSubmitted = true;
+    this.save();
+  }
+
+  public sendChat(channel: 'covert' | 'eliminated', text: string): void {
+    if (!this.store || !text.trim()) return;
+    const uid = this.store.bundle.myUid;
+    const p = this.store.bundle.public.players[uid];
+    const msg: ChatMessage = {
+      id: `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      uid,
+      senderName: p?.displayName ?? 'Player',
+      text: text.trim().slice(0, 280),
+      timestamp: Date.now(),
+    };
+    if (channel === 'covert') {
+      this.store.bundle.covertMessages = [...this.store.bundle.covertMessages, msg];
+    } else {
+      this.store.bundle.eliminatedMessages = [...this.store.bundle.eliminatedMessages, msg];
+    }
+    this.save();
+  }
+
+  public togglePause(): void {
+    if (!this.store) return;
+    this.store.bundle.public.paused = !this.store.bundle.public.paused;
+    this.save();
+  }
+
+  public assignSquads(squads: SquadAssignment[]): void {
+    if (!this.store) return;
+    this.store.bundle.public.currentSquads = squads;
+    this.save();
+  }
+
+  public submitDyingDeclaration(text: string): void {
+    if (!this.store) return;
+    const uid = this.store.bundle.myUid;
+    const p = this.store.bundle.public.players[uid];
+    if (p) {
+      p.dyingDeclaration = text.trim().slice(0, 140);
+      this.save();
+    }
+  }
+}
+
+export const localDemoEngine = new LocalDemoEngine();

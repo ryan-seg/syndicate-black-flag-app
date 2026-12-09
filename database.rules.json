@@ -1,0 +1,74 @@
+{
+  "rules": {
+    "games": {
+      "$gid": {
+        "config": {
+          ".read": "auth != null && (root.child('games/' + $gid + '/public/players/' + auth.uid).exists() || root.child('games/' + $gid + '/organisers/' + auth.uid).exists())",
+          ".write": false
+        },
+        "public": {
+          ".read": "auth != null && (root.child('games/' + $gid + '/public/players/' + auth.uid).exists() || root.child('games/' + $gid + '/organisers/' + auth.uid).exists())",
+          ".write": false
+        },
+        "secrets": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": false
+          }
+        },
+        "covert": {
+          ".read": "auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE'",
+          "messages": {
+            "$msgId": {
+              ".write": "auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' && newData.child('uid').val() === auth.uid"
+            }
+          },
+          "counterIntelUsed": {
+            ".write": false
+          }
+        },
+        "eliminatedChat": {
+          ".read": "auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED'",
+          "messages": {
+            "$msgId": {
+              ".write": "auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED' && newData.child('uid').val() === auth.uid"
+            }
+          },
+          "collectiveBallots": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED'"
+            }
+          }
+        },
+        "submissions": {
+          "$dayKey": {
+            "$type": {
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid",
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() !== 'ELIMINATED' && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() !== 'AFK_REMOVED'"
+              }
+            }
+          }
+        },
+        "invites": {
+          ".read": false,
+          ".write": false
+        },
+        "organisers": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": false
+          }
+        },
+        "serverMeta": {
+          ".read": false,
+          ".write": false
+        },
+        "debrief": {
+          ".read": "auth != null && root.child('games/' + $gid + '/public/phase').val() === 'DEBRIEF' && root.child('games/' + $gid + '/public/players/' + auth.uid).exists()",
+          ".write": false
+        }
+      }
+    }
+  }
+}

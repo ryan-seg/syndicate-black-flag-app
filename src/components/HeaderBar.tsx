@@ -1,0 +1,111 @@
+import React from 'react';
+import { BookOpen, Compass, Shield, Volume2, VolumeX } from 'lucide-react';
+import { THEMES } from '../config/themes';
+import { GameBundle } from '../types/game';
+
+interface HeaderBarProps {
+  bundle: GameBundle;
+  coverIdActive: boolean;
+  onToggleCoverId: () => void;
+  onOpenRules: () => void;
+  soundEnabled: boolean;
+  onToggleSound: () => void;
+  isDemoMode: boolean;
+  onSwitchPerspective: (uid: string) => void;
+}
+
+export const HeaderBar: React.FC<HeaderBarProps> = ({
+  bundle,
+  coverIdActive,
+  onToggleCoverId,
+  onOpenRules,
+  soundEnabled,
+  onToggleSound,
+  isDemoMode,
+  onSwitchPerspective,
+}) => {
+  const { config, public: pub, secret, myUid } = bundle;
+  const copy = THEMES[config.theme].copy[config.tone];
+  const isHidden = secret?.faction === 'HIDDEN';
+
+  return (
+    <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur px-3 py-2.5">
+      <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={isHidden ? onToggleCoverId : undefined}
+          title={isHidden ? `Tap ${copy.coverIdLabel} to toggle Cover ID Disguise` : copy.brandTitle}
+          className={`flex items-center gap-2 text-left rounded-lg px-2 py-1 transition ${
+            isHidden ? 'hover:bg-surface active:scale-95 cursor-pointer' : 'cursor-default'
+          }`}
+        >
+          <span
+            className={`w-8 h-8 rounded-full flex items-center justify-center border ${
+              coverIdActive
+                ? 'border-accent-2 bg-surface-alt text-accent-2'
+                : 'border-accent bg-surface text-accent'
+            }`}
+          >
+            {config.theme === 'mafia' ? (
+              <Shield className="w-4 h-4" />
+            ) : (
+              <Compass className="w-4 h-4" />
+            )}
+          </span>
+          <div>
+            <div className="font-display font-bold text-sm leading-tight flex items-center gap-1.5">
+              <span>{pub.title || copy.brandTitle}</span>
+              {isHidden && coverIdActive && (
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-ink-muted">
+                  COVER
+                </span>
+              )}
+            </div>
+            <div className="text-[11px] font-mono text-ink-muted">
+              {pub.phase === 'LOBBY'
+                ? 'Lobby Setup'
+                : pub.phase === 'DEBRIEF'
+                ? 'Final Debrief'
+                : `Day ${pub.day} • ${pub.players[myUid]?.displayName ?? 'Player'}`}
+            </div>
+          </div>
+        </button>
+
+        <div className="flex items-center gap-1.5">
+          {isDemoMode && Object.keys(pub.players).length > 0 && (
+            <select
+              aria-label="Demo Perspective Switcher"
+              value={myUid}
+              onChange={(e) => onSwitchPerspective(e.target.value)}
+              className="bg-surface border border-border rounded-md px-2 py-1 text-[11px] font-mono text-ink max-w-[105px]"
+            >
+              {Object.values(pub.players).map((p) => (
+                <option key={p.uid} value={p.uid}>
+                  View: {p.displayName}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <button
+            type="button"
+            onClick={onToggleSound}
+            aria-label={soundEnabled ? 'Mute sound effects' : 'Enable sound effects'}
+            className="p-2 rounded-lg border border-border bg-surface text-ink-muted hover:text-ink"
+          >
+            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenRules}
+            aria-label="Open Rules and Role Reference"
+            className="p-2 rounded-lg border border-border bg-surface text-ink-muted hover:text-ink"
+          >
+            <BookOpen className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+};

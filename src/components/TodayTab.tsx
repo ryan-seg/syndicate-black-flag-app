@@ -1,0 +1,489 @@
+import React, { useState } from 'react';
+import { Eye, MessageSquareQuote, Share2, Sparkles } from 'lucide-react';
+import { WILDCARD_EVENTS } from '../config/events';
+import { ROLES } from '../config/roles';
+import { THEMES } from '../config/themes';
+import { DispatchPayload } from '../services/dispatchCanvas';
+import { gameService } from '../services/gameService';
+import { GameBundle } from '../types/game';
+import { DangerMeter } from './DangerMeter';
+import { DispatchModal } from './DispatchModal';
+import { MissionRunner } from './MissionRunner';
+import { OrganiserPanel } from './OrganiserPanel';
+import { PressHoldButton } from './PressHoldButton';
+import { TopActionBanner } from './TopActionBanner';
+import { VoteRevealModal } from './VoteRevealModal';
+
+interface TodayTabProps {
+  bundle: GameBundle;
+  coverIdActive: boolean;
+}
+
+export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => {
+  const { config, public: pub, secret, myUid, mySubmissions } = bundle;
+  const copy = THEMES[config.theme].copy[config.tone];
+  const me = pub.players[myUid];
+  const dayHist = pub.history.days[String(pub.day)];
+  const activeEvent = WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId);
+
+  const [selectedVoteUid, setSelectedVoteUid] = useState<string | null>(mySubmissions.voteTargetUid);
+  const [nightTargetUid, setNightTargetUid] = useState<string | null>(null);
+  const [nightSecondUid, setNightSecondUid] = useState<string | null>(null);
+  const [inspectorMode, setInspectorMode] = useState<'squad' | 'ballot'>('squad');
+  const [useFlip, setUseFlip] = useState(false);
+  const [suspectPick, setSuspectPick] = useState<string | null>(null);
+  const [auctionPerk, setAuctionPerk] = useState<'alibi' | 'extra_ballot' | 'leaked_tally' | null>(null);
+  const [auctionBid, setAuctionBid] = useState<number>(50);
+  const [gossipText, setGossipText] = useState('');
+  const [showReveal, setShowReveal] = useState(false);
+  const [showDispatch, setShowDispatch] = useState(false);
+
+  const mySquad = pub.currentSquads.find((sq) => sq.memberUids.includes(myUid));
+  const activeTargets = Object.values(pub.players).filter(
+    (p) => (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && p.uid !== myUid
+  );
+
+  const isHiddenView = secret?.faction === 'HIDDEN' && !coverIdActive;
+  const myRole = secret ? ROLES[secret.roleId] : null;
+  const isAlive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
+
+  const dispatchPayload: DispatchPayload = {
+    headline:
+      pub.phase === 'REVEAL' && dayHist?.eliminatedUid
+        ? `${pub.players[dayHist.eliminatedUid]?.displayName} ${copy.eliminatedVerb}!`
+        : dayHist?.dispatchHeadline ?? `Day ${pub.day} Update`,
+    bodyLines: [
+      activeEvent ? `Event: ${activeEvent.title}` : `Phase: ${pub.phase}`,
+      ...Object.values(dayHist?.squadResults ?? {}).map((r) => r.summary),
+      dayHist?.nightSummary ?? 'Stay sharp in the WhatsApp group.',
+    ].slice(0, 4),
+    stampText:
+      pub.phase === 'REVEAL' && dayHist?.eliminatedUid
+        ? copy.eliminatedStamp
+        : pub.dangerMeter >= 75
+        ? 'HIGH ALERT'
+        : copy.clearedStamp,
+  };
+
+  const scrollToAction = () => {
+    const el = document.getElementById('phase-action-card');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  return (
+    <div className="space-y-4 pb-24">
+      <DangerMeter value={pub.dangerMeter} theme={config.theme} tone={config.tone} />
+
+      <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
+
+      {activeEvent && (
+        <div className="rounded-xl border border-accent-2/50 bg-surface p-3.5 space-y-1">
+          <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2 font-bold">
+            <Sparkles className="w-3.5 h-3.5" />
+            Daily Wildcard: {activeEvent.title}
+          </div>
+          <p className="text-xs text-ink-muted">{activeEvent.description}</p>
+        </div>
+      )}
+
+      {config.theme === 'pirates' && pub.captainUid && (
+        <div className="rounded-xl border border-border bg-surface p-3 flex items-center justify-between text-xs">
+          <span className="font-mono uppercase text-ink-muted">At The Helm Today</span>
+          <span className="font-bold text-accent-2">
+            Capt. {pub.players[pub.captainUid]?.displayName}
+          </span>
+        </div>
+      )}
+
+      {me?.status === 'COMPROMISED' && (
+        <div className="rounded-xl border border-danger bg-danger/10 p-3 text-xs text-danger font-medium">
+          Status: {copy.compromisedStamp} — Your evening vote is suspended unless your squad completes today’s mission cleanly.
+        </div>
+      )}
+
+      {dayHist && dayHist.gossipPrinted.length > 0 && (
+        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+          <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2">
+            <MessageSquareQuote className="w-3.5 h-3.5" />
+            {copy.gossipName}
+          </div>
+          {dayHist.gossipPrinted.map((g, idx) => (
+            <p key={idx} className="text-xs italic text-ink-muted border-l-2 border-accent-2 pl-2.5">
+              “{g}”
+            </p>
+          ))}
+        </div>
+      )}
+
+      {/* Phase Action Card */}
+      <div id="phase-action-card" className="space-y-4">
+        {pub.phase === 'MORNING' && (
+          <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+            <h2 className="font-display text-lg font-bold">{copy.morningPhase}</h2>
+            {dayHist?.nightSummary && (
+              <p className="text-sm text-ink">{dayHist.nightSummary}</p>
+            )}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-mono uppercase text-ink-muted">Today’s Squads</div>
+                {config.theme === 'pirates' &&
+                  pub.captainUid === myUid &&
+                  pub.activeEventId !== 'storm_surge' &&
+                  pub.currentSquads.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        // Rotate first member between squads so Captain can rebalance Voyage crews
+                        const next = pub.currentSquads.map((sq) => ({
+                          ...sq,
+                          memberUids: [...sq.memberUids],
+                        }));
+                        const moved = next[0].memberUids.pop();
+                        const moved2 = next[1].memberUids.pop();
+                        if (moved) next[1].memberUids.push(moved);
+                        if (moved2) next[0].memberUids.push(moved2);
+                        gameService.assignSquads(pub.gameId, next);
+                      }}
+                      className="text-[11px] font-mono px-2 py-1 rounded border border-accent-2 text-accent-2"
+                    >
+                      Captain: Swap Crew
+                    </button>
+                  )}
+              </div>
+              {pub.currentSquads.map((sq) => (
+                <div key={sq.squadId} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
+                  <div className="font-semibold text-accent-2">{sq.name}</div>
+                  <div className="text-ink-muted mt-0.5">
+                    {sq.memberUids.map((u) => pub.players[u]?.displayName).join(', ')}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {pub.phase === 'MIDDAY' && isAlive && mySquad && (
+          <MissionRunner bundle={bundle} squad={mySquad} coverIdActive={coverIdActive} />
+        )}
+
+        {(pub.phase === 'EVENING' || pub.phase === 'FINALE') && me?.status === 'ACTIVE' && (
+          <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-display text-lg font-bold">{copy.eveningPhase} Ballot</h2>
+              <button
+                type="button"
+                onClick={() => gameService.toggleBusyToday(pub.gameId, myUid, me.busyToday)}
+                className={`text-[11px] font-mono px-2.5 py-1 rounded border ${
+                  me.busyToday
+                    ? 'border-accent-2 text-accent-2 bg-surface-alt'
+                    : 'border-border text-ink-muted'
+                }`}
+              >
+                {me.busyToday ? 'Busy Today (Abstaining)' : 'Mark Busy Today'}
+              </button>
+            </div>
+
+            {!me.busyToday && (
+              <>
+                <div className="grid grid-cols-2 gap-2">
+                  {activeTargets.map((p) => (
+                    <button
+                      key={p.uid}
+                      type="button"
+                      onClick={() => setSelectedVoteUid(p.uid)}
+                      className={`rounded-lg border p-2.5 text-left text-xs transition ${
+                        selectedVoteUid === p.uid
+                          ? 'border-accent bg-surface-alt font-bold'
+                          : 'border-border bg-bg text-ink-muted'
+                      }`}
+                    >
+                      {p.displayName}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedVoteUid(null)}
+                    className={`rounded-lg border p-2.5 text-left text-xs transition ${
+                      selectedVoteUid === null
+                        ? 'border-accent-2 bg-surface-alt font-bold'
+                        : 'border-border bg-bg text-ink-muted'
+                    }`}
+                  >
+                    Abstain
+                  </button>
+                </div>
+
+                <PressHoldButton
+                  label={
+                    selectedVoteUid
+                      ? `Lock Vote: ${pub.players[selectedVoteUid]?.displayName}`
+                      : 'Lock Abstain Ballot'
+                  }
+                  onConfirm={() =>
+                    gameService.submitVote(
+                      pub.gameId,
+                      pub.day,
+                      myUid,
+                      selectedVoteUid,
+                      mySubmissions.voteChangesCount
+                    )
+                  }
+                  className="w-full"
+                />
+              </>
+            )}
+          </div>
+        )}
+
+        {pub.phase === 'REVEAL' && (
+          <div className="rounded-xl border border-accent bg-surface p-4 space-y-3 text-center">
+            <h2 className="font-display text-lg font-bold">{copy.eveningPhase} Results Ready</h2>
+            <p className="text-xs text-ink-muted">
+              Watch ballots flip one-by-one before the final tally is revealed.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowReveal(true)}
+              className="w-full rounded-lg bg-accent text-white font-semibold py-2.5 text-sm flex items-center justify-center gap-2"
+            >
+              <Eye className="w-4 h-4" />
+              Open Staggered Vote Reveal
+            </button>
+          </div>
+        )}
+
+        {pub.phase === 'NIGHT' && isAlive && (
+          <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
+            <div>
+              <div className="text-xs font-mono uppercase text-accent-2">{copy.nightPhase} Check-In</div>
+              <h2 className="font-display text-lg font-bold">
+                {isHiddenView ? 'Covert Night Strike' : 'Suspect Ledger & Night Watch'}
+              </h2>
+              <p className="text-xs text-ink-muted mt-1">
+                Every surviving player completes this screen to preserve stealth parity.
+              </p>
+            </div>
+
+            {mySubmissions.nightSubmitted ? (
+              <div className="text-sm text-success font-medium">
+                Night check-in recorded. Sleep tight.
+              </div>
+            ) : (
+              <>
+                {isHiddenView ? (
+                  <div className="space-y-2.5">
+                    <label className="text-xs font-mono uppercase text-danger block">
+                      {useFlip ? 'Select Loyal Target to Recruit / Flip' : 'Select Night Target'}
+                    </label>
+                    {pub.flipUnlocked && (
+                      <label className="flex items-center gap-2 text-xs text-accent-2 font-mono cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={useFlip}
+                          onChange={(e) => setUseFlip(e.target.checked)}
+                          className="accent-[var(--color-accent-2)]"
+                        />
+                        Use 1x Safety-Net Recruit/Flip instead of eliminating
+                      </label>
+                    )}
+                    <div className="grid grid-cols-2 gap-2">
+                      {activeTargets.map((p) => (
+                        <button
+                          key={p.uid}
+                          type="button"
+                          onClick={() => setNightTargetUid(p.uid)}
+                          className={`rounded-lg border p-2 text-xs text-left ${
+                            nightTargetUid === p.uid
+                              ? 'border-danger bg-danger/15 font-bold'
+                              : 'border-border bg-bg text-ink-muted'
+                          }`}
+                        >
+                          {p.displayName}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-mono uppercase text-ink-muted block mb-1.5">
+                        Mandatory Suspect Ledger Pick (for end-game awards)
+                      </label>
+                      <select
+                        value={suspectPick ?? ''}
+                        onChange={(e) => setSuspectPick(e.target.value || null)}
+                        className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
+                      >
+                        <option value="">Select top suspect...</option>
+                        {activeTargets.map((p) => (
+                          <option key={p.uid} value={p.uid}>
+                            {p.displayName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {myRole && myRole.singleUse && !secret?.powerUsed && !coverIdActive && (
+                      <div className="rounded-lg border border-accent-2/50 bg-bg p-3 space-y-2">
+                        <div className="text-xs font-mono uppercase text-accent-2 font-bold">
+                          1x Power: {myRole.name}
+                        </div>
+                        <p className="text-xs text-ink-muted">{myRole.abilityText}</p>
+                        {myRole.archetype === 'inspector' && (
+                          <select
+                            value={inspectorMode}
+                            onChange={(e) =>
+                              setInspectorMode(e.target.value as 'squad' | 'ballot')
+                            }
+                            className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
+                          >
+                            <option value="squad">Count Hidden in Squad 1</option>
+                            <option value="ballot">Inspect 1 Player’s Private Ballot</option>
+                          </select>
+                        )}
+                        <select
+                          value={nightTargetUid ?? ''}
+                          onChange={(e) => setNightTargetUid(e.target.value || null)}
+                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
+                        >
+                          <option value="">Skip power tonight</option>
+                          {activeTargets.map((p) => (
+                            <option key={p.uid} value={p.uid}>
+                              Target: {p.displayName}
+                            </option>
+                          ))}
+                        </select>
+                        {myRole.archetype === 'comparator' && nightTargetUid && (
+                          <select
+                            value={nightSecondUid ?? ''}
+                            onChange={(e) => setNightSecondUid(e.target.value || null)}
+                            className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
+                          >
+                            <option value="">Select 2nd player to compare...</option>
+                            {activeTargets
+                              .filter((p) => p.uid !== nightTargetUid)
+                              .map((p) => (
+                                <option key={p.uid} value={p.uid}>
+                                  Compare with: {p.displayName}
+                                </option>
+                              ))}
+                          </select>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Mafia Signature Mechanic: The Envelope */}
+                {config.theme === 'mafia' && config.preset !== 'casual' && (
+                  <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs font-mono">
+                      <span className="text-accent-2 uppercase font-bold">The Envelope (Blind Bid)</span>
+                      <span className="text-ink-muted">Cash: ${me?.dirtyCash ?? 0}</span>
+                    </div>
+                    <select
+                      value={auctionPerk ?? ''}
+                      onChange={(e) =>
+                        setAuctionPerk((e.target.value as typeof auctionPerk) || null)
+                      }
+                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="">No black-market bid</option>
+                      <option value="alibi">Alibi (Night Protection)</option>
+                      <option value="extra_ballot">Extra Ballot (+1 Vote Weight)</option>
+                      <option value="leaked_tally">Leaked Squad Tally</option>
+                    </select>
+                    {auctionPerk && (
+                      <input
+                        type="number"
+                        min={10}
+                        max={me?.dirtyCash ?? 0}
+                        step={10}
+                        value={auctionBid}
+                        onChange={(e) => setAuctionBid(Number(e.target.value))}
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono"
+                      />
+                    )}
+                  </div>
+                )}
+
+                <PressHoldButton
+                  label="Lock Night Check-In"
+                  variant={isHiddenView ? 'danger' : 'accent'}
+                  onConfirm={() =>
+                    gameService.submitNight(pub.gameId, pub.day, myUid, {
+                      targetUid: nightTargetUid,
+                      secondTargetUid: nightSecondUid,
+                      inspectorMode,
+                      useFlip,
+                      suspectPick,
+                      auctionAmount: auctionPerk ? auctionBid : 0,
+                      auctionPerk,
+                    })
+                  }
+                  className="w-full"
+                />
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Anonymous Gossip Submission */}
+      {config.gossipEnabled && isAlive && !mySubmissions.gossipSubmitted && pub.day >= 1 && (
+        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+          <div className="text-xs font-mono uppercase text-ink-muted">
+            Submit Anonymous {copy.gossipName} (100 chars)
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              maxLength={100}
+              value={gossipText}
+              onChange={(e) => setGossipText(e.target.value)}
+              placeholder="Drop a rumor for tomorrow's morning paper..."
+              className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (gossipText.trim()) {
+                  gameService.submitGossip(pub.gameId, pub.day, myUid, gossipText);
+                  setGossipText('');
+                }
+              }}
+              className="rounded-lg bg-surface-alt border border-border px-3 py-2 text-xs font-semibold"
+            >
+              Send
+            </button>
+          </div>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => setShowDispatch(true)}
+        className="w-full rounded-xl border border-border bg-surface py-3 px-4 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 hover:bg-surface-alt"
+      >
+        <Share2 className="w-4 h-4 text-accent-2" />
+        Share WhatsApp Visual Dispatch
+      </button>
+
+      <OrganiserPanel bundle={bundle} />
+
+      <VoteRevealModal
+        open={showReveal}
+        onClose={() => setShowReveal(false)}
+        bundle={bundle}
+        dayHistory={dayHist}
+      />
+
+      <DispatchModal
+        open={showDispatch}
+        onClose={() => setShowDispatch(false)}
+        bundle={bundle}
+        payload={dispatchPayload}
+      />
+    </div>
+  );
+};

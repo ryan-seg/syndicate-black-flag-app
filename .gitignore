@@ -1,0 +1,13 @@
+node_modules/
+dist/
+functions/lib/
+functions/node_modules/
+server/dist/
+server/node_modules/
+.env
+.env.local
+.env.*.local
+server/.env
+server/serviceAccount.json
+*.log
+.DS_Store

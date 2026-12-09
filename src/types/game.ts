@@ -1,0 +1,250 @@
+export type ThemeId = 'mafia' | 'pirates';
+export type PresetId = 'casual' | 'standard' | 'hardcore';
+export type ToneId = 'pg' | 'gritty';
+export type FactionId = 'LOYAL' | 'HIDDEN' | 'NEUTRAL';
+export type PlayerStatus = 'ACTIVE' | 'COMPROMISED' | 'ELIMINATED' | 'AFK_REMOVED';
+export type NightMode = 'COMPROMISE' | 'STANDARD' | 'TWIN_HITS';
+
+export type GamePhase =
+  | 'LOBBY'
+  | 'DAY_0'
+  | 'MORNING'
+  | 'MIDDAY'
+  | 'EVENING'
+  | 'REVEAL'
+  | 'NIGHT'
+  | 'FINALE'
+  | 'DEBRIEF';
+
+export type RoleArchetype =
+  | 'comparator'
+  | 'inspector'
+  | 'protector'
+  | 'suppressor'
+  | 'counter_intel'
+  | 'neutral'
+  | 'standard';
+
+export type RoleId =
+  | 'accountant'
+  | 'wiretap'
+  | 'enforcer'
+  | 'consigliere'
+  | 'planted_evidence'
+  | 'freelancer'
+  | 'soldier'
+  | 'undercover'
+  | 'quartermaster'
+  | 'lookout'
+  | 'bosun'
+  | 'navigator'
+  | 'false_flag'
+  | 'stowaway'
+  | 'corsair'
+  | 'mole';
+
+export interface ScalingProfile {
+  bracketLabel: string;
+  minPlayers: number;
+  maxPlayers: number;
+  hiddenCount: number;
+  loyalSpecialists: number;
+  targetDays: number;
+  dailySquads: number;
+  nightMode: NightMode;
+  sabotageDelta: number;
+  sabotageCapPerDay: number;
+  eliminatedCollectiveVoteWeight: number;
+  passiveNightDanger: number;
+  day1Mercy: boolean;
+  safetyNetNote: string;
+}
+
+export interface GameConfig {
+  theme: ThemeId;
+  preset: PresetId;
+  tone: ToneId;
+  blindEliminations: boolean;
+  gossipEnabled: boolean;
+  dyingDeclarationsEnabled: boolean;
+  neutralEnabled: boolean;
+  tieBreakerMode: 'runoff' | 'hung_or_captain';
+  earlyAutoAdvance: boolean;
+  weekendPause: boolean;
+  weekendBlitz: boolean;
+  customPrompts: string[];
+  schedule: {
+    morning: string;
+    midday: string;
+    evening: string;
+    night: string;
+  };
+  scaling: ScalingProfile;
+}
+
+export interface Day0Profile {
+  answers: Record<string, string>;
+  completedAt: number;
+}
+
+export interface PublicPlayer {
+  uid: string;
+  displayName: string;
+  avatarUrl: string;
+  status: PlayerStatus;
+  eliminatedDay: number | null;
+  revealedFaction: FactionId | null;
+  hasSubmittedPhase: boolean;
+  busyToday: boolean;
+  dirtyCash: number;
+  afkMisses: number;
+  day0Completed: boolean;
+  dyingDeclaration?: string;
+}
+
+export interface SquadAssignment {
+  squadId: string;
+  name: string;
+  memberUids: string[];
+  leadUid: string | null;
+  missionId: string;
+}
+
+export interface SquadResult {
+  squadId: string;
+  name: string;
+  missionId: string;
+  outcome: 'CLEAN' | 'SABOTAGED';
+  dangerDelta: number;
+  summary: string;
+}
+
+export interface VoteRevealEntry {
+  voterUid: string;
+  voterName: string;
+  targetUid: string | null; // null = Abstain
+  targetName: string;
+  weight: number;
+  nullified?: boolean;
+}
+
+export interface DayHistory {
+  day: number;
+  eventId: string | null;
+  captainUid: string | null;
+  squads: SquadAssignment[];
+  squadResults: Record<string, SquadResult>;
+  voteRevealOrder: VoteRevealEntry[];
+  eliminatedUid: string | null;
+  eliminatedReason: string | null;
+  nightSummary: string | null;
+  gossipPrinted: string[];
+  dispatchHeadline: string;
+}
+
+export interface PublicGameState {
+  gameId: string;
+  title: string;
+  phase: GamePhase;
+  day: number;
+  phaseEndsAt: number;
+  paused: boolean;
+  dangerMeter: number;
+  activeEventId: string | null;
+  manifestRoleIds: RoleId[];
+  captainUid: string | null;
+  lastCaptainUid: string | null;
+  winner: FactionId | null;
+  winReason: string | null;
+  neutralWinnerUid?: string | null;
+  flipUnlocked?: boolean;
+  recentMissionIds: string[];
+  currentSquads: SquadAssignment[];
+  players: Record<string, PublicPlayer>;
+  history: {
+    days: Record<string, DayHistory>;
+  };
+}
+
+export interface PowerResult {
+  day: number;
+  summary: string;
+}
+
+export interface PlayerSecret {
+  faction: FactionId;
+  roleId: RoleId;
+  powerUsed: boolean;
+  powerResults: PowerResult[];
+  isRecruited: boolean;
+  neutralTarget?: string;
+  activePerks?: {
+    alibi?: boolean;
+    extraBallot?: boolean;
+  };
+}
+
+export interface ChatMessage {
+  id: string;
+  uid: string;
+  senderName: string;
+  text: string;
+  timestamp: number;
+}
+
+export interface InviteSeat {
+  token: string;
+  seatName: string;
+  claimedByUid: string | null;
+  isOrganiser: boolean;
+}
+
+export interface DebriefEvent {
+  day: number;
+  phase: GamePhase;
+  timestamp: number;
+  text: string;
+  category: 'sabotage' | 'power' | 'vote' | 'night' | 'auction' | 'system';
+}
+
+export interface GameAward {
+  id: string;
+  title: string;
+  subtitle: string;
+  winnerName: string;
+  stat: string;
+}
+
+export interface DebriefData {
+  timeline: DebriefEvent[];
+  awards: GameAward[];
+  trueRoles: Record<string, { faction: FactionId; roleId: RoleId; displayName: string }>;
+}
+
+export interface LocalSuspectNote {
+  tag: 'TRUST' | 'SHIFTY' | 'SUSPECT' | null;
+  note: string;
+}
+
+export interface GameBundle {
+  config: GameConfig;
+  public: PublicGameState;
+  secret: PlayerSecret | null;
+  covertMessages: ChatMessage[];
+  counterIntelUsed: boolean;
+  eliminatedMessages: ChatMessage[];
+  collectiveBallotTarget: string | null;
+  invites: InviteSeat[];
+  isOrganiser: boolean;
+  myUid: string;
+  debrief: DebriefData | null;
+  mySubmissions: {
+    missionSubmitted: boolean;
+    voteTargetUid: string | null;
+    voteChangesCount: number;
+    nightSubmitted: boolean;
+    gossipSubmitted: boolean;
+    auctionBidAmount: number;
+    auctionPerk: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
+  };
+}

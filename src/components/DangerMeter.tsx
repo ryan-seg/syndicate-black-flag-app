@@ -1,0 +1,78 @@
+import React from 'react';
+import { Anchor, Flame } from 'lucide-react';
+import { THEMES } from '../config/themes';
+import { ThemeId, ToneId } from '../types/game';
+
+interface DangerMeterProps {
+  value: number;
+  theme: ThemeId;
+  tone: ToneId;
+}
+
+export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone }) => {
+  const copy = THEMES[theme].copy[tone];
+  const clamped = Math.max(0, Math.min(100, value));
+  const isCritical = clamped >= 75;
+
+  if (theme === 'mafia') {
+    return (
+      <div
+        className={`rounded-xl border border-border bg-surface p-3.5 ${
+          isCritical ? 'danger-pulse border-danger' : ''
+        }`}
+      >
+        <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider mb-2">
+          <span className="flex items-center gap-1.5 text-ink-muted">
+            <Flame className={`w-4 h-4 ${isCritical ? 'text-danger' : 'text-accent-2'}`} />
+            {copy.dangerMeterName}
+          </span>
+          <span className={`font-bold ${isCritical ? 'text-danger' : 'text-accent-2'}`}>
+            {clamped}% / 100% ({copy.dangerLossState})
+          </span>
+        </div>
+        <div className="h-3.5 w-full rounded-full bg-bg border border-border overflow-hidden">
+          <div
+            className="h-full transition-all duration-500"
+            style={{
+              width: `${clamped}%`,
+              background: isCritical
+                ? 'linear-gradient(90deg, #d4a348 0%, #d63834 100%)'
+                : 'linear-gradient(90deg, #8c6b2a 0%, #d4a348 100%)',
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`rounded-xl border border-border bg-surface p-3.5 ${
+        isCritical ? 'danger-pulse border-danger' : ''
+      }`}
+    >
+      <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider mb-2">
+        <span className="flex items-center gap-1.5 text-ink-muted">
+          <Anchor className="w-4 h-4 text-accent" />
+          {copy.dangerMeterName}
+        </span>
+        <span className={`font-bold ${isCritical ? 'text-danger' : 'text-accent'}`}>
+          {clamped}% — {copy.dangerLossState}
+        </span>
+      </div>
+      <div className="relative h-5 w-full rounded-full bg-bg border border-border overflow-hidden flex items-center px-1">
+        <div
+          className="h-2.5 rounded-full transition-all duration-500 bg-gradient-to-r from-accent-2 via-accent to-danger"
+          style={{ width: `${clamped}%` }}
+        />
+        <span
+          className="absolute text-sm transition-all duration-500 select-none"
+          style={{ left: `calc(${Math.max(4, Math.min(92, clamped))}% - 10px)` }}
+          title="Royal Navy Frigate"
+        >
+          ⛵
+        </span>
+      </div>
+    </div>
+  );
+};

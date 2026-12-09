@@ -1,0 +1,14 @@
+services:
+  syndicate-api:
+    build: .
+    container_name: syndicate-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8788:8788"
+    environment:
+      - PORT=8788
+      - FIREBASE_DATABASE_URL=${FIREBASE_DATABASE_URL}
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/serviceAccount.json
+      - ALLOWED_ORIGIN=${ALLOWED_ORIGIN:-*}
+    volumes:
+      - ./serviceAccount.json:/app/serviceAccount.json:ro

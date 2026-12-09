@@ -1,0 +1,295 @@
+import React, { useState } from 'react';
+import { Lock, Send, ShieldCheck } from 'lucide-react';
+import { ROLES } from '../config/roles';
+import { THEMES } from '../config/themes';
+import { gameService } from '../services/gameService';
+import { GameBundle } from '../types/game';
+
+interface BackroomTabProps {
+  bundle: GameBundle;
+  coverIdActive: boolean;
+}
+
+export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive }) => {
+  const {
+    config,
+    public: pub,
+    secret,
+    covertMessages,
+    counterIntelUsed,
+    eliminatedMessages,
+    collectiveBallotTarget,
+    myUid,
+  } = bundle;
+  const copy = THEMES[config.theme].copy[config.tone];
+  const me = pub.players[myUid];
+
+  const [msgText, setMsgText] = useState('');
+  const [finalWords, setFinalWords] = useState('');
+  const [counterMode, setCounterMode] = useState<'spoof' | 'delay_spike'>('delay_spike');
+  const [spoofTargetUid, setSpoofTargetUid] = useState<string>('');
+
+  const isEliminated = me?.status === 'ELIMINATED';
+  const needsDyingDeclaration =
+    isEliminated && config.dyingDeclarationsEnabled && !me?.dyingDeclaration;
+  const isTrueHidden = secret?.faction === 'HIDDEN' && !coverIdActive && !isEliminated;
+  const activePlayers = Object.values(pub.players).filter(
+    (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+  );
+
+  const decoyRole = config.theme === 'mafia' ? ROLES.soldier : ROLES.corsair;
+  const displayedRole =
+    coverIdActive && secret?.faction === 'HIDDEN'
+      ? decoyRole
+      : secret
+      ? ROLES[secret.roleId]
+      : decoyRole;
+
+  const handleSend = async (channel: 'covert' | 'eliminated') => {
+    if (!msgText.trim()) return;
+    await gameService.sendChat(
+      pub.gameId,
+      channel,
+      myUid,
+      me?.displayName ?? 'Player',
+      msgText
+    );
+    setMsgText('');
+  };
+
+  if (isEliminated) {
+    return (
+      <div className="space-y-4 pb-24">
+        <div className="rounded-xl border border-border bg-surface p-4 space-y-1">
+          <div className="text-xs font-mono uppercase text-danger">{copy.eliminatedZone}</div>
+          <h2 className="font-display text-lg font-bold">Eliminated Lounge</h2>
+          <p className="text-xs text-ink-muted">
+            Collective Vote Weight: {config.scaling.eliminatedCollectiveVoteWeight}
+          </p>
+        </div>
+
+        {needsDyingDeclaration ? (
+          <div className="rounded-xl border border-accent bg-surface p-4 space-y-3">
+            <div className="text-xs font-mono uppercase text-accent-2 font-bold">
+              {copy.finalWordsName} Required (140 chars)
+            </div>
+            <p className="text-xs text-ink-muted">
+              Lock your final words before entering {copy.eliminatedZone} chat.
+            </p>
+            <textarea
+              rows={2}
+              maxLength={140}
+              value={finalWords}
+              onChange={(e) => setFinalWords(e.target.value)}
+              placeholder="Leave your parting clue or bluff..."
+              className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-ink"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (finalWords.trim()) {
+                  gameService.submitDyingDeclaration(pub.gameId, myUid, finalWords);
+                }
+              }}
+              className="w-full rounded-lg bg-accent text-white font-semibold py-2 text-xs"
+            >
+              Lock {copy.finalWordsName}
+            </button>
+          </div>
+        ) : (
+          <>
+            {config.scaling.eliminatedCollectiveVoteWeight > 0 && (
+              <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+                <div className="text-xs font-mono uppercase text-accent-2 font-bold">
+                  Collective {copy.eveningPhase} Ballot
+                </div>
+                <select
+                  value={collectiveBallotTarget ?? ''}
+                  onChange={(e) =>
+                    gameService.submitCollectiveVote(pub.gameId, myUid, e.target.value || null)
+                  }
+                  className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs"
+                >
+                  <option value="">No collective target selected</option>
+                  {activePlayers.map((p) => (
+                    <option key={p.uid} value={p.uid}>
+                      Vote: {p.displayName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="rounded-xl border border-border bg-surface p-3 space-y-3">
+              {me?.dyingDeclaration && (
+                <div className="rounded-lg border border-border bg-bg p-2.5 text-xs italic text-ink-muted">
+                  Your {copy.finalWordsName}: “{me.dyingDeclaration}”
+                </div>
+              )}
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {eliminatedMessages.length === 0 ? (
+                  <p className="text-xs text-ink-muted italic">No messages yet.</p>
+                ) : (
+                  eliminatedMessages.map((m) => (
+                    <div key={m.id} className="rounded-lg bg-bg p-2 text-xs">
+                      <span className="font-bold text-accent-2">{m.senderName}: </span>
+                      <span>{m.text}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={msgText}
+                  onChange={(e) => setMsgText(e.target.value)}
+                  placeholder="Chat with eliminated players..."
+                  className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleSend('eliminated')}
+                  className="rounded-lg bg-accent px-3 py-2 text-white"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 pb-24">
+      {/* Role Card (switches to Loyal Decoy when Cover ID is active) */}
+      <div className="rounded-xl border border-border bg-surface p-4 space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-mono uppercase text-accent-2">
+            {coverIdActive ? 'Cover ID Active (Decoy)' : 'Your Dossier'}
+          </span>
+          <span className="ink-stamp text-accent-2">
+            {coverIdActive ? copy.loyalBadgeStamp : displayedRole.faction}
+          </span>
+        </div>
+        <h2 className="font-display text-xl font-bold flex items-center gap-2">
+          <ShieldCheck className="w-5 h-5 text-accent-2" />
+          {displayedRole.name}
+        </h2>
+        <p className="text-xs text-ink-muted">{displayedRole.abilityText}</p>
+      </div>
+
+      {isTrueHidden ? (
+        <>
+          <div className="rounded-xl border border-danger/50 bg-surface p-3.5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono uppercase text-danger font-bold flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5" />
+                {copy.covertTab}
+              </span>
+              <span className="text-[10px] font-mono text-ink-muted">Hidden Team Only</span>
+            </div>
+
+            <div className="space-y-2 max-h-60 overflow-y-auto">
+              {covertMessages.length === 0 ? (
+                <p className="text-xs text-ink-muted italic">
+                  Coordinate sabotage and night strikes here.
+                </p>
+              ) : (
+                covertMessages.map((m) => (
+                  <div key={m.id} className="rounded-lg bg-bg p-2 text-xs">
+                    <span className="font-bold text-danger">{m.senderName}: </span>
+                    <span>{m.text}</span>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={msgText}
+                onChange={(e) => setMsgText(e.target.value)}
+                placeholder={`Message ${copy.covertTab}...`}
+                className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs"
+              />
+              <button
+                type="button"
+                onClick={() => handleSend('covert')}
+                className="rounded-lg bg-danger px-3 py-2 text-white"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between text-xs font-mono">
+              <span className="text-danger uppercase font-bold">
+                {config.theme === 'mafia' ? 'Planted Evidence' : 'False Flag'} (Shared 1x)
+              </span>
+              <span className="text-ink-muted">{counterIntelUsed ? 'USED' : 'READY'}</span>
+            </div>
+            {!counterIntelUsed && (
+              <>
+                <select
+                  value={counterMode}
+                  onChange={(e) => setCounterMode(e.target.value as 'spoof' | 'delay_spike')}
+                  className="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
+                >
+                  <option value="delay_spike">Delay today’s sabotage meter spike by 1 day</option>
+                  <option value="spoof">Spoof 1 Loyal player as Hidden for 1 night</option>
+                </select>
+                {counterMode === 'spoof' && (
+                  <select
+                    value={spoofTargetUid}
+                    onChange={(e) => setSpoofTargetUid(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="">Pick player to spoof...</option>
+                    {activePlayers
+                      .filter((p) => p.uid !== myUid)
+                      .map((p) => (
+                        <option key={p.uid} value={p.uid}>
+                          {p.displayName}
+                        </option>
+                      ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  disabled={counterMode === 'spoof' && !spoofTargetUid}
+                  onClick={() =>
+                    gameService.submitCounterIntel(pub.gameId, counterMode, spoofTargetUid || null)
+                  }
+                  className="w-full rounded-lg bg-danger text-white font-semibold py-2 text-xs disabled:opacity-40"
+                >
+                  Deploy Counter-Intel
+                </button>
+              </>
+            )}
+          </div>
+        </>
+      ) : (
+        <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
+          <div className="text-xs font-mono uppercase text-accent-2">Detective Ledger & Intel</div>
+          {!coverIdActive && secret && secret.powerResults.length > 0 ? (
+            <div className="space-y-2">
+              {secret.powerResults.map((res, idx) => (
+                <div key={idx} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
+                  <span className="font-mono text-accent-2">Night {res.day}: </span>
+                  <span>{res.summary}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-ink-muted">
+              No private intel reports yet. Track squad outcomes and voting patterns in Records.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

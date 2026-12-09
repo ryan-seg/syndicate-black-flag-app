@@ -1,0 +1,363 @@
+import { onValue, push, ref, set } from 'firebase/database';
+import { httpsCallable } from 'firebase/functions';
+import type {
+  ChatMessage,
+  DebriefData,
+  GameBundle,
+  GameConfig,
+  InviteSeat,
+  PlayerSecret,
+  PublicGameState,
+  SquadAssignment,
+  ThemeId,
+} from '../types/game';
+import { auth, db, ensureAnonymousAuth, functions, isFirebaseConfigured } from './firebase';
+import { localDemoEngine } from './localDemoEngine';
+
+const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.replace(/\/$/, '') || '';
+
+async function callBackend<T = unknown>(name: string, payload: Record<string, unknown>): Promise<T> {
+  if (BACKEND_URL) {
+    await ensureAnonymousAuth();
+    const token = await auth?.currentUser?.getIdToken();
+    const res = await fetch(`${BACKEND_URL}/api/${name}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) throw new Error(await res.text());
+    return (await res.json()) as T;
+  }
+  if (!functions) throw new Error('Firebase Functions not initialized');
+  const fn = httpsCallable<Record<string, unknown>, T>(functions, name);
+  const res = await fn(payload);
+  return res.data;
+}
+
+export class GameService {
+  public isDemoMode(): boolean {
+    return !isFirebaseConfigured;
+  }
+
+  public async claimInvite(gameId: string, token: string): Promise<string | null> {
+    if (!isFirebaseConfigured) {
+      return localDemoEngine.getBundle().myUid;
+    }
+    const uid = await ensureAnonymousAuth();
+    const res = await callBackend<{ uid: string }>('claimInviteToken', { gameId, token });
+    return res.uid ?? uid;
+  }
+
+  public subscribeGame(
+    gameId: string | null,
+    onUpdate: (bundle: GameBundle) => void
+  ): () => void {
+    if (!isFirebaseConfigured || !db || !gameId) {
+      return localDemoEngine.subscribe(onUpdate);
+    }
+
+    let currentUid = '';
+    const state: Partial<GameBundle> = {
+      covertMessages: [],
+      counterIntelUsed: false,
+      eliminatedMessages: [],
+      invites: [],
+      isOrganiser: false,
+      debrief: null,
+      mySubmissions: {
+        missionSubmitted: false,
+        voteTargetUid: null,
+        voteChangesCount: 0,
+        nightSubmitted: false,
+        gossipSubmitted: false,
+        auctionBidAmount: 0,
+        auctionPerk: null,
+      },
+    };
+
+    const emitIfReady = () => {
+      if (state.config && state.public && currentUid) {
+        onUpdate({
+          config: state.config,
+          public: state.public,
+          secret: state.secret ?? null,
+          covertMessages: state.covertMessages ?? [],
+          counterIntelUsed: Boolean(state.counterIntelUsed),
+          eliminatedMessages: state.eliminatedMessages ?? [],
+          collectiveBallotTarget: state.collectiveBallotTarget ?? null,
+          invites: state.invites ?? [],
+          isOrganiser: Boolean(state.isOrganiser),
+          myUid: currentUid,
+          debrief: state.debrief ?? null,
+          mySubmissions: state.mySubmissions!,
+        });
+      }
+    };
+
+    const unsubs: (() => void)[] = [];
+    ensureAnonymousAuth().then((uid) => {
+      if (!uid || !db) return;
+      currentUid = uid;
+
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/config`), (snap) => {
+          state.config = snap.val() as GameConfig;
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/public`), (snap) => {
+          state.public = snap.val() as PublicGameState;
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/secrets/${uid}`), (snap) => {
+          state.secret = (snap.val() as PlayerSecret) ?? null;
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/organisers/${uid}`), (snap) => {
+          state.isOrganiser = Boolean(snap.val());
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/covert/messages`), (snap) => {
+          const val = (snap.val() as Record<string, ChatMessage>) ?? {};
+          state.covertMessages = Object.values(val).sort((a, b) => a.timestamp - b.timestamp);
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/covert/counterIntelUsed`), (snap) => {
+          state.counterIntelUsed = Boolean(snap.val());
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/eliminatedChat/messages`), (snap) => {
+          const val = (snap.val() as Record<string, ChatMessage>) ?? {};
+          state.eliminatedMessages = Object.values(val).sort((a, b) => a.timestamp - b.timestamp);
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/eliminatedChat/collectiveBallots/${uid}`), (snap) => {
+          state.collectiveBallotTarget = (snap.val() as string) ?? null;
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/debrief`), (snap) => {
+          state.debrief = (snap.val() as DebriefData) ?? null;
+          emitIfReady();
+        })
+      );
+    });
+
+    return () => unsubs.forEach((u) => u());
+  }
+
+  public createDemoGame(opts: {
+    theme: ThemeId;
+    preset: 'casual' | 'standard' | 'hardcore';
+    tone: 'pg' | 'gritty';
+    playerCount: number;
+    title: string;
+    customPrompts?: string[];
+  }): void {
+    localDemoEngine.createNewGame(opts);
+  }
+
+  public switchDemoPerspective(uid: string): void {
+    localDemoEngine.switchDemoPerspective(uid);
+  }
+
+  public async advancePhase(gameId: string): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.advancePhase();
+      return;
+    }
+    await callBackend('organiserAdvancePhase', { gameId });
+  }
+
+  public async togglePause(gameId: string): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.togglePause();
+      return;
+    }
+    await callBackend('organiserTogglePause', { gameId });
+  }
+
+  public async submitDay0(gameId: string, uid: string, avatarUrl: string): Promise<void> {
+    if (!isFirebaseConfigured || !db) {
+      localDemoEngine.submitDay0(avatarUrl);
+      return;
+    }
+    await set(ref(db, `games/${gameId}/submissions/day_0/intake/${uid}`), {
+      avatarUrl,
+      completedAt: Date.now(),
+    });
+  }
+
+  public async submitMission(
+    gameId: string,
+    day: number,
+    uid: string,
+    choice: string,
+    sabotage: boolean
+  ): Promise<void> {
+    if (!isFirebaseConfigured || !db) {
+      localDemoEngine.submitMission(choice, sabotage);
+      return;
+    }
+    await set(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), {
+      choice,
+      sabotage,
+      updatedAt: Date.now(),
+    });
+  }
+
+  public async submitVote(
+    gameId: string,
+    day: number,
+    uid: string,
+    targetUid: string | null,
+    changesCount: number
+  ): Promise<void> {
+    if (!isFirebaseConfigured || !db) {
+      localDemoEngine.submitVote(targetUid);
+      return;
+    }
+    await set(ref(db, `games/${gameId}/submissions/day_${day}/vote/${uid}`), {
+      targetUid,
+      changesCount: changesCount + 1,
+      updatedAt: Date.now(),
+    });
+  }
+
+  public async submitCollectiveVote(
+    gameId: string,
+    uid: string,
+    targetUid: string | null
+  ): Promise<void> {
+    if (!isFirebaseConfigured || !db) {
+      localDemoEngine.submitCollectiveVote(targetUid);
+      return;
+    }
+    await set(ref(db, `games/${gameId}/eliminatedChat/collectiveBallots/${uid}`), targetUid);
+  }
+
+  public async submitCounterIntel(
+    gameId: string,
+    mode: 'spoof' | 'delay_spike',
+    targetUid?: string | null
+  ): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.submitCounterIntel(mode, targetUid);
+      return;
+    }
+    await callBackend('useCounterIntel', { gameId, mode, targetUid });
+  }
+
+  public async toggleBusyToday(gameId: string, _uid: string, current: boolean): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.toggleBusyToday();
+      return;
+    }
+    await callBackend('setBusyToday', { gameId, busy: !current });
+  }
+
+  public async submitNight(
+    gameId: string,
+    day: number,
+    uid: string,
+    payload: {
+      targetUid: string | null;
+      secondTargetUid?: string | null;
+      inspectorMode?: 'squad' | 'ballot';
+      useFlip?: boolean;
+      suspectPick?: string | null;
+      auctionAmount?: number;
+      auctionPerk?: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
+    }
+  ): Promise<void> {
+    if (!isFirebaseConfigured || !db) {
+      localDemoEngine.submitNightAction(payload);
+      return;
+    }
+    await set(ref(db, `games/${gameId}/submissions/day_${day}/night/${uid}`), {
+      ...payload,
+      updatedAt: Date.now(),
+    });
+    if (payload.auctionAmount && payload.auctionPerk) {
+      await set(ref(db, `games/${gameId}/submissions/day_${day}/auction/${uid}`), {
+        amount: payload.auctionAmount,
+        perk: payload.auctionPerk,
+        updatedAt: Date.now(),
+      });
+    }
+  }
+
+  public async submitGossip(gameId: string, day: number, uid: string, text: string): Promise<void> {
+    if (!isFirebaseConfigured || !db) {
+      localDemoEngine.submitGossip(text);
+      return;
+    }
+    await set(ref(db, `games/${gameId}/submissions/day_${day}/gossip/${uid}`), text.slice(0, 100));
+  }
+
+  public async sendChat(
+    gameId: string,
+    channel: 'covert' | 'eliminated',
+    uid: string,
+    senderName: string,
+    text: string
+  ): Promise<void> {
+    if (!isFirebaseConfigured || !db) {
+      localDemoEngine.sendChat(channel, text);
+      return;
+    }
+    const path =
+      channel === 'covert'
+        ? `games/${gameId}/covert/messages`
+        : `games/${gameId}/eliminatedChat/messages`;
+    await push(ref(db, path), {
+      uid,
+      senderName,
+      text: text.trim().slice(0, 280),
+      timestamp: Date.now(),
+    });
+  }
+
+  public async assignSquads(gameId: string, squads: SquadAssignment[]): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.assignSquads(squads);
+      return;
+    }
+    await callBackend('captainAssignSquads', { gameId, squads });
+  }
+
+  public async submitDyingDeclaration(gameId: string, _uid: string, text: string): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.submitDyingDeclaration(text);
+      return;
+    }
+    await callBackend('submitDyingDeclaration', {
+      gameId,
+      text: text.trim().slice(0, 140),
+    });
+  }
+
+  public getInviteUrl(gameId: string, invite: InviteSeat): string {
+    const base = window.location.origin + window.location.pathname;
+    return `${base}?game=${encodeURIComponent(gameId)}&invite=${encodeURIComponent(invite.token)}`;
+  }
+}
+
+export const gameService = new GameService();
