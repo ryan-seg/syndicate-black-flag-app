@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, LogOut, Volume2, VolumeX } from 'lucide-react';
+import { Bell, BellOff, BookOpen, Download, LogOut, Volume2, VolumeX } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { GameBundle } from '../types/game';
 
@@ -10,6 +10,10 @@ interface HeaderBarProps {
   onOpenRules: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  isInstalled: boolean;
+  onOpenInstall: () => void;
+  notificationsOn: boolean;
+  onToggleNotifications: () => void;
   isDemoMode: boolean;
   onSwitchPerspective: (uid: string) => void;
   onLeaveGame: () => void;
@@ -22,6 +26,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenRules,
   soundEnabled,
   onToggleSound,
+  isInstalled,
+  onOpenInstall,
+  notificationsOn,
+  onToggleNotifications,
   isDemoMode,
   onSwitchPerspective,
   onLeaveGame,
@@ -38,7 +46,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           type="button"
           onClick={isHidden ? onToggleCoverId : undefined}
           title={isHidden ? `Tap ${copy.coverIdLabel} to toggle Cover ID Disguise` : copy.brandTitle}
-          className={`flex items-center gap-2 text-left rounded-lg px-2 py-1 transition ${
+          className={`flex items-center gap-2 text-left rounded-lg px-1.5 py-1 transition min-w-0 ${
             isHidden ? 'hover:bg-surface active:scale-95 cursor-pointer' : 'cursor-default'
           }`}
         >
@@ -49,16 +57,16 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           >
             <img src="./icons/alibi-192.png" alt="Alibi" className="w-9 h-9 object-cover" />
           </span>
-          <div>
-            <div className="font-display font-bold text-sm leading-tight flex items-center gap-1.5">
-              <span>{pub.title || copy.brandTitle}</span>
+          <div className="min-w-0">
+            <div className="font-display font-bold text-sm leading-tight flex items-center gap-1.5 truncate">
+              <span className="truncate">{pub.title || copy.brandTitle}</span>
               {isHidden && coverIdActive && (
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-ink-muted">
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-ink-muted shrink-0">
                   COVER
                 </span>
               )}
             </div>
-            <div className="text-[11px] font-mono text-ink-muted">
+            <div className="text-[11px] font-mono text-ink-muted truncate">
               {pub.phase === 'LOBBY'
                 ? 'Lobby Setup'
                 : pub.phase === 'DEBRIEF'
@@ -68,21 +76,46 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </div>
         </button>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 shrink-0">
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={onOpenInstall}
+              aria-label="Install Alibi App"
+              title="Install Alibi App"
+              className="flex items-center gap-1 px-2 py-1.5 rounded-lg border border-accent-2/70 bg-surface text-accent-2 text-[11px] font-semibold hover:bg-surface-alt"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Install</span>
+            </button>
+          )}
+
           {isDemoMode && Object.keys(pub.players).length > 0 && (
             <select
               aria-label="Demo Perspective Switcher"
               value={myUid}
               onChange={(e) => onSwitchPerspective(e.target.value)}
-              className="bg-surface border border-border rounded-md px-2 py-1 text-[11px] font-mono text-ink max-w-[100px]"
+              className="bg-surface border border-border rounded-md px-1.5 py-1 text-[11px] font-mono text-ink max-w-[84px]"
             >
               {Object.values(pub.players).map((p) => (
                 <option key={p.uid} value={p.uid}>
-                  View: {p.displayName}
+                  {p.displayName}
                 </option>
               ))}
             </select>
           )}
+
+          <button
+            type="button"
+            onClick={onToggleNotifications}
+            aria-label={notificationsOn ? 'Disable notifications' : 'Enable notifications'}
+            title={notificationsOn ? 'Notifications On' : 'Enable Notifications'}
+            className={`p-2 rounded-lg border border-border bg-surface ${
+              notificationsOn ? 'text-accent-2' : 'text-ink-muted hover:text-ink'
+            }`}
+          >
+            {notificationsOn ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+          </button>
 
           <button
             type="button"

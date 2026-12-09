@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alibi-v1.2.0';
+const CACHE_NAME = 'alibi-v1.3.0';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -23,10 +23,21 @@ self.addEventListener('message', (event) => {
   }
 });
 
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      if (clients.length > 0) {
+        return clients[0].focus();
+      }
+      return self.clients.openWindow('./');
+    })
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  // Never cache version.json so clients always detect new builds immediately
   if (url.pathname.endsWith('/version.json')) {
     event.respondWith(fetch(event.request, { cache: 'no-store' }));
     return;
