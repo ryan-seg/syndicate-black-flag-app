@@ -1,23 +1,23 @@
 {
-  "name": "Social Deduction — Castle, Syndicate & Black Flag",
-  "short_name": "Deduction",
-  "description": "Hybrid social deduction engine for WhatsApp groups",
+  "name": "Alibi",
+  "short_name": "Alibi",
+  "description": "Alibi — Hybrid social deduction game for WhatsApp groups",
   "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#141311",
-  "theme_color": "#141311",
+  "background_color": "#0a330c",
+  "theme_color": "#0a330c",
   "icons": [
     {
-      "src": "./icons/icon-192.svg",
+      "src": "./icons/alibi-192.png",
       "sizes": "192x192",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     },
     {
-      "src": "./icons/icon-512.svg",
+      "src": "./icons/alibi-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

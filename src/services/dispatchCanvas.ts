@@ -120,7 +120,7 @@ export function renderDispatchCanvas(
   ctx.textAlign = 'center';
   ctx.fillStyle = '#5c5144';
   ctx.font = '15px "Courier Prime", monospace';
-  ctx.fillText(`${themeCopy.brandTitle} • Check the app to cast your move`, 450, 565);
+  ctx.fillText(`Alibi • ${themeCopy.brandTitle} — Open the app to cast your move`, 450, 565);
 
   return canvas;
 }
@@ -149,12 +149,12 @@ export function formatWhatsAppText(
 ): string {
   const copy = THEMES[themeId].copy[tone];
   return [
-    `*${copy.dispatchHeader}*`,
+    `*ALIBI — ${copy.dispatchHeader}*`,
     `*${payload.headline}*`,
     `Day ${game.day} | ${copy.dangerMeterName}: ${game.dangerMeter}%`,
     '',
     ...payload.bodyLines.map((l) => `• ${l}`),
     '',
-    `[${payload.stampText}] — Open ${copy.brandTitle} to act.`,
+    `[${payload.stampText}] — Open Alibi to act.`,
   ].join('\n');
 }
