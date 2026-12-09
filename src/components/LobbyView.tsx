@@ -126,15 +126,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
 
   return (
     <div className="space-y-4 pb-8">
-      <div className="rounded-xl border border-border bg-surface p-4 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-mono uppercase tracking-wider text-accent-2">
-            {isDemoMode ? 'Local Demo & Staging Lobby' : 'Staging Lobby'}
-          </span>
-          <span className="ink-stamp text-accent-2">{previewScaling.bracketLabel}</span>
+      <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            <img
+              src="./icons/alibi-192.png"
+              alt="Alibi"
+              className="w-12 h-12 rounded-xl border border-border object-cover shrink-0"
+            />
+            <div>
+              <h1 className="font-display text-2xl font-bold leading-none">Alibi</h1>
+              <div className="text-xs font-mono text-accent-2 mt-1">
+                {copy.brandTitle} • {isDemoMode ? 'Staging Lobby' : 'Live Lobby'}
+              </div>
+            </div>
+          </div>
+          <span className="ink-stamp text-accent-2 shrink-0">{previewScaling.bracketLabel}</span>
         </div>
-        <h1 className="font-display text-2xl font-bold">{copy.brandTitle}</h1>
-        <p className="text-sm text-ink-muted">{copy.omertaReminder}</p>
+        <p className="text-xs text-ink-muted">{copy.omertaReminder}</p>
       </div>
 
       {isOrganiser && (

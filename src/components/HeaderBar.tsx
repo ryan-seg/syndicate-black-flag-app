@@ -43,11 +43,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           }`}
         >
           <span
-            className={`w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center border ${
+            className={`w-9 h-9 rounded-lg overflow-hidden flex items-center justify-center border shrink-0 ${
               coverIdActive ? 'border-accent-2' : 'border-border'
             }`}
           >
-            <img src="./icons/icon-192.svg" alt="Game Logo" className="w-8 h-8 object-cover" />
+            <img src="./icons/alibi-192.png" alt="Alibi" className="w-9 h-9 object-cover" />
           </span>
           <div>
             <div className="font-display font-bold text-sm leading-tight flex items-center gap-1.5">
