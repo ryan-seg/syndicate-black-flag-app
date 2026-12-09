@@ -87,7 +87,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         clearedStamp: 'CLEARED',
         dispatchHeader: 'NEW YORK CHRONICLE — SPECIAL EDITION',
         omertaReminder:
-          'Omertà Rule: Keep all banter in the main WhatsApp group. No 1-on-1 DMs about game state and no app screenshots.',
+          'Omertà Rule: Keep all discussion in the main WhatsApp group. No 1-on-1 DMs about game state and no app screenshots.',
       },
       gritty: {
         brandTitle: 'The Syndicate',

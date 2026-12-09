@@ -64,6 +64,10 @@ export interface GameConfig {
   theme: ThemeId;
   preset: PresetId;
   tone: ToneId;
+  progressiveUnlocks: boolean;
+  specialistsEnabled: boolean;
+  wildcardsEnabled: boolean;
+  signatureMechanicEnabled: boolean;
   blindEliminations: boolean;
   gossipEnabled: boolean;
   dyingDeclarationsEnabled: boolean;

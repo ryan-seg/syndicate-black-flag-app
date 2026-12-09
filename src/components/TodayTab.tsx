@@ -3,6 +3,7 @@ import { Eye, MessageSquareQuote, Share2, Sparkles } from 'lucide-react';
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
+import { getActiveFeatures } from '../config/unlocks';
 import { DispatchPayload } from '../services/dispatchCanvas';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
@@ -22,9 +23,12 @@ interface TodayTabProps {
 export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => {
   const { config, public: pub, secret, myUid, mySubmissions } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
+  const features = getActiveFeatures(config, pub.day);
   const me = pub.players[myUid];
   const dayHist = pub.history.days[String(pub.day)];
-  const activeEvent = WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId);
+  const activeEvent = features.wildcards
+    ? WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId)
+    : undefined;
 
   const [selectedVoteUid, setSelectedVoteUid] = useState<string | null>(mySubmissions.voteTargetUid);
   const [nightTargetUid, setNightTargetUid] = useState<string | null>(null);
@@ -55,7 +59,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     bodyLines: [
       activeEvent ? `Event: ${activeEvent.title}` : `Phase: ${pub.phase}`,
       ...Object.values(dayHist?.squadResults ?? {}).map((r) => r.summary),
-      dayHist?.nightSummary ?? 'Stay sharp in the WhatsApp group.',
+      dayHist?.nightSummary ?? 'Review the group chat before the next phase.',
     ].slice(0, 4),
     stampText:
       pub.phase === 'REVEAL' && dayHist?.eliminatedUid
@@ -76,6 +80,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
+      {features.newlyUnlockedToday.length > 0 && pub.phase === 'MORNING' && (
+        <div className="rounded-xl border border-accent-2 bg-surface-alt p-3 text-xs">
+          <span className="font-mono uppercase text-accent-2 font-bold">
+            Unlocked Day {pub.day}:{' '}
+          </span>
+          <span className="text-ink">{features.newlyUnlockedToday.join(' • ')}</span>
+        </div>
+      )}
+
       {activeEvent && (
         <div className="rounded-xl border border-accent-2/50 bg-surface p-3.5 space-y-1">
           <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2 font-bold">
@@ -86,7 +99,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         </div>
       )}
 
-      {config.theme === 'pirates' && pub.captainUid && (
+      {config.theme === 'pirates' && features.signatureMechanic && pub.captainUid && (
         <div className="rounded-xl border border-border bg-surface p-3 flex items-center justify-between text-xs">
           <span className="font-mono uppercase text-ink-muted">At The Helm Today</span>
           <span className="font-bold text-accent-2">
@@ -101,7 +114,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         </div>
       )}
 
-      {dayHist && dayHist.gossipPrinted.length > 0 && (
+      {features.gossip && dayHist && dayHist.gossipPrinted.length > 0 && (
         <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2">
             <MessageSquareQuote className="w-3.5 h-3.5" />
@@ -266,7 +279,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
             {mySubmissions.nightSubmitted ? (
               <div className="text-sm text-success font-medium">
-                Night check-in recorded. Sleep tight.
+                Night check-in recorded.
               </div>
             ) : (
               <>
@@ -323,7 +336,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                       </select>
                     </div>
 
-                    {myRole && myRole.singleUse && !secret?.powerUsed && !coverIdActive && (
+                    {features.specialists && myRole && myRole.singleUse && !secret?.powerUsed && !coverIdActive && (
                       <div className="rounded-lg border border-accent-2/50 bg-bg p-3 space-y-2">
                         <div className="text-xs font-mono uppercase text-accent-2 font-bold">
                           1x Power: {myRole.name}
@@ -375,7 +388,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                 )}
 
                 {/* Mafia Signature Mechanic: The Envelope */}
-                {config.theme === 'mafia' && config.preset !== 'casual' && (
+                {config.theme === 'mafia' && features.signatureMechanic && (
                   <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
                     <div className="flex items-center justify-between text-xs font-mono">
                       <span className="text-accent-2 uppercase font-bold">The Envelope (Blind Bid)</span>
@@ -430,7 +443,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
       </div>
 
       {/* Anonymous Gossip Submission */}
-      {config.gossipEnabled && isAlive && !mySubmissions.gossipSubmitted && pub.day >= 1 && (
+      {features.gossip && isAlive && !mySubmissions.gossipSubmitted && pub.day >= 1 && (
         <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
           <div className="text-xs font-mono uppercase text-ink-muted">
             Submit Anonymous {copy.gossipName} (100 chars)

@@ -19,11 +19,63 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
   const [tone, setTone] = useState<ToneId>(config.tone);
   const [playerCount, setPlayerCount] = useState<number>(Object.keys(pub.players).length || 8);
   const [title, setTitle] = useState<string>(pub.title || 'Borough 75');
+
+  const [progressiveUnlocks, setProgressiveUnlocks] = useState<boolean>(
+    config.progressiveUnlocks ?? true
+  );
+  const [specialistsEnabled, setSpecialistsEnabled] = useState<boolean>(
+    config.specialistsEnabled ?? config.preset !== 'casual'
+  );
+  const [wildcardsEnabled, setWildcardsEnabled] = useState<boolean>(
+    config.wildcardsEnabled ?? config.preset !== 'casual'
+  );
+  const [signatureMechanicEnabled, setSignatureMechanicEnabled] = useState<boolean>(
+    config.signatureMechanicEnabled ?? config.preset !== 'casual'
+  );
+  const [gossipEnabled, setGossipEnabled] = useState<boolean>(
+    config.gossipEnabled ?? config.preset !== 'casual'
+  );
+  const [dyingDeclarationsEnabled, setDyingDeclarationsEnabled] = useState<boolean>(
+    config.dyingDeclarationsEnabled ?? config.preset !== 'casual'
+  );
+  const [blindEliminations, setBlindEliminations] = useState<boolean>(
+    config.blindEliminations ?? config.preset === 'hardcore'
+  );
+
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPromptsText, setCustomPromptsText] = useState('');
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
 
   const previewScaling = computeScalingProfile(playerCount);
+
+  const handleSelectPreset = (next: PresetId) => {
+    setPreset(next);
+    if (next === 'casual') {
+      setProgressiveUnlocks(true);
+      setSpecialistsEnabled(false);
+      setWildcardsEnabled(false);
+      setSignatureMechanicEnabled(false);
+      setGossipEnabled(false);
+      setDyingDeclarationsEnabled(false);
+      setBlindEliminations(false);
+    } else if (next === 'standard') {
+      setProgressiveUnlocks(true);
+      setSpecialistsEnabled(true);
+      setWildcardsEnabled(true);
+      setSignatureMechanicEnabled(true);
+      setGossipEnabled(true);
+      setDyingDeclarationsEnabled(true);
+      setBlindEliminations(false);
+    } else {
+      setProgressiveUnlocks(false);
+      setSpecialistsEnabled(true);
+      setWildcardsEnabled(true);
+      setSignatureMechanicEnabled(true);
+      setGossipEnabled(true);
+      setDyingDeclarationsEnabled(true);
+      setBlindEliminations(true);
+    }
+  };
 
   const handleApplySetup = () => {
     const customPrompts = customPromptsText
@@ -38,6 +90,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
       playerCount,
       title,
       customPrompts,
+      progressiveUnlocks,
+      specialistsEnabled,
+      wildcardsEnabled,
+      signatureMechanicEnabled,
+      gossipEnabled,
+      dyingDeclarationsEnabled,
+      blindEliminations,
     });
   };
 
@@ -49,6 +108,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
     } catch {
       // ignore clipboard error
     }
+  };
+
+  const presetLabels: Record<PresetId, { name: string; hint: string }> = {
+    casual: { name: 'Basic', hint: 'Core loop only' },
+    standard: { name: 'Standard', hint: 'Unlocks Day 2–3' },
+    hardcore: { name: 'Full', hint: 'All active Day 1' },
   };
 
   return (
@@ -68,7 +133,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
         <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
           <h2 className="font-display text-lg font-bold flex items-center gap-2">
             <Settings2 className="w-4 h-4 text-accent-2" />
-            60-Second Lobby Setup
+            Game Setup
           </h2>
 
           <div className="space-y-1.5">
@@ -106,12 +171,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
               <button
                 key={p}
                 type="button"
-                onClick={() => setPreset(p)}
-                className={`rounded-lg border py-2 px-2 text-xs font-mono uppercase transition ${
-                  preset === p ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold' : 'border-border bg-bg text-ink-muted'
+                onClick={() => handleSelectPreset(p)}
+                className={`rounded-lg border py-2 px-2 text-center transition ${
+                  preset === p
+                    ? 'border-accent-2 bg-surface-alt text-accent-2'
+                    : 'border-border bg-bg text-ink-muted'
                 }`}
               >
-                {p}
+                <div className="text-xs font-mono uppercase font-bold">{presetLabels[p].name}</div>
+                <div className="text-[10px] opacity-80">{presetLabels[p].hint}</div>
               </button>
             ))}
           </div>
@@ -145,11 +213,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
 
           <div className="rounded-lg border border-border bg-bg p-3 text-xs font-mono grid grid-cols-2 gap-1.5 text-ink-muted">
             <div>Hidden: <span className="text-ink">{previewScaling.hiddenCount}</span></div>
-            <div>Specialists: <span className="text-ink">{previewScaling.loyalSpecialists}</span></div>
+            <div>Specialists: <span className="text-ink">{specialistsEnabled ? previewScaling.loyalSpecialists : 0}</span></div>
             <div>Squads/Day: <span className="text-ink">{previewScaling.dailySquads}</span></div>
             <div>Sabotage: <span className="text-ink">+{previewScaling.sabotageDelta}%</span></div>
             <div className="col-span-2 text-[11px] text-accent-2 mt-1">
-              {previewScaling.safetyNetNote}
+              {progressiveUnlocks
+                ? 'Progressive mode: Day 1 starts with core roles, missions, and voting; enabled extras unlock on Days 2–3.'
+                : 'All enabled features active from Day 1.'}
             </div>
           </div>
 
@@ -158,12 +228,94 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
             onClick={() => setShowAdvanced(!showAdvanced)}
             className="flex items-center justify-between w-full text-xs font-mono uppercase text-ink-muted py-1"
           >
-            <span>Advanced Rules & Custom Prompts</span>
+            <span>Customise Features & Prompts</span>
             {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
 
           {showAdvanced && (
             <div className="space-y-3 border-t border-border pt-3 text-xs">
+              <div className="space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    <strong className="text-ink">Progressive Ramp-Up</strong>
+                    <span className="block text-[11px] text-ink-muted">
+                      Start simple on Day 1; unlock extras on Days 2–3
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={progressiveUnlocks}
+                    onChange={(e) => setProgressiveUnlocks(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>Specialist Roles (Day 2+)</span>
+                  <input
+                    type="checkbox"
+                    checked={specialistsEnabled}
+                    onChange={(e) => setSpecialistsEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>Daily Wildcards (Day 2+)</span>
+                  <input
+                    type="checkbox"
+                    checked={wildcardsEnabled}
+                    onChange={(e) => setWildcardsEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    {theme === 'mafia' ? 'The Envelope (Bidding)' : 'The Helm (Rotating Captain)'}{' '}
+                    (Day 3+)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={signatureMechanicEnabled}
+                    onChange={(e) => setSignatureMechanicEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    {theme === 'mafia' ? 'Street Whispers' : 'Tavern Rumours'} (Day 3+)
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={gossipEnabled}
+                    onChange={(e) => setGossipEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>Dying Declarations</span>
+                  <input
+                    type="checkbox"
+                    checked={dyingDeclarationsEnabled}
+                    onChange={(e) => setDyingDeclarationsEnabled(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>Blind Eliminations (hide faction on exit)</span>
+                  <input
+                    type="checkbox"
+                    checked={blindEliminations}
+                    onChange={(e) => setBlindEliminations(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+              </div>
+
               <div>
                 <label className="font-mono uppercase text-ink-muted block mb-1">
                   Custom Day-0 Prompts (1 per line, max 5)

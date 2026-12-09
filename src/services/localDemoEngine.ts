@@ -2,6 +2,7 @@ import { pickWildcardEvent } from '../config/events.ts';
 import { pickDailyMission } from '../config/missions.ts';
 import { getThemeSpecialists, ROLES } from '../config/roles.ts';
 import { computeScalingProfile } from '../config/scaling.ts';
+import { getActiveFeatures } from '../config/unlocks.ts';
 import type {
   ChatMessage,
   DebriefData,
@@ -152,6 +153,13 @@ class LocalDemoEngine {
     playerCount: number;
     title: string;
     customPrompts?: string[];
+    progressiveUnlocks?: boolean;
+    specialistsEnabled?: boolean;
+    wildcardsEnabled?: boolean;
+    signatureMechanicEnabled?: boolean;
+    gossipEnabled?: boolean;
+    dyingDeclarationsEnabled?: boolean;
+    blindEliminations?: boolean;
   }): void {
     const count = Math.max(4, Math.min(30, opts.playerCount));
     const scaling = computeScalingProfile(count);
@@ -186,9 +194,13 @@ class LocalDemoEngine {
       theme: opts.theme,
       preset: opts.preset,
       tone: opts.tone,
-      blindEliminations: opts.preset === 'hardcore',
-      gossipEnabled: opts.preset !== 'casual',
-      dyingDeclarationsEnabled: true,
+      progressiveUnlocks: opts.progressiveUnlocks ?? true,
+      specialistsEnabled: opts.specialistsEnabled ?? (opts.preset !== 'casual'),
+      wildcardsEnabled: opts.wildcardsEnabled ?? (opts.preset !== 'casual'),
+      signatureMechanicEnabled: opts.signatureMechanicEnabled ?? (opts.preset !== 'casual'),
+      blindEliminations: opts.blindEliminations ?? (opts.preset === 'hardcore'),
+      gossipEnabled: opts.gossipEnabled ?? (opts.preset !== 'casual'),
+      dyingDeclarationsEnabled: opts.dyingDeclarationsEnabled ?? (opts.preset !== 'casual'),
       neutralEnabled: opts.preset === 'hardcore' && count >= 10,
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,
@@ -278,8 +290,10 @@ class LocalDemoEngine {
 
     const hiddenCount = scaling.hiddenCount;
     const specialistPool = shuffle(getThemeSpecialists(config.theme));
-    const activeSpecialists = specialistPool.slice(0, scaling.loyalSpecialists);
-    const manifestIds: RoleId[] = specialistPool.map((r) => r.id);
+    const activeSpecialists = config.specialistsEnabled
+      ? specialistPool.slice(0, scaling.loyalSpecialists)
+      : [];
+    const manifestIds: RoleId[] = config.specialistsEnabled ? specialistPool.map((r) => r.id) : [];
 
     const hiddenBase: RoleId = config.theme === 'mafia' ? 'undercover' : 'mole';
     const hiddenCounter: RoleId = config.theme === 'mafia' ? 'planted_evidence' : 'false_flag';
@@ -428,16 +442,18 @@ class LocalDemoEngine {
       s.delayedDangerPending = 0;
     }
 
-    // Daily wildcard starting Day 2
-    if (day >= 2 && s.bundle.config.preset !== 'casual') {
+    const features = getActiveFeatures(s.bundle.config, day);
+
+    // Daily wildcard
+    if (features.wildcards) {
       const ev = pickWildcardEvent(s.bundle.config.theme);
       pub.activeEventId = ev.id;
     } else {
       pub.activeEventId = null;
     }
 
-    // Pirates rotating Captain
-    if (s.bundle.config.theme === 'pirates') {
+    // Pirates rotating Captain (The Helm)
+    if (s.bundle.config.theme === 'pirates' && features.signatureMechanic) {
       const eligible = Object.values(pub.players).filter(
         (p) => (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && p.uid !== pub.lastCaptainUid
       );
@@ -446,6 +462,8 @@ class LocalDemoEngine {
         pub.lastCaptainUid = pub.captainUid;
         pub.captainUid = cap.uid;
       }
+    } else {
+      pub.captainUid = null;
     }
 
     // Build squads
@@ -1047,7 +1065,7 @@ class LocalDemoEngine {
                 Object.entries(s.voteAudit).sort((a, b) => b[1].friendlyVotes - a[1].friendlyVotes)[0][0]
               ]?.displayName ?? '—'
             : '—',
-        stat: 'Oops',
+        stat: 'Most friendly votes',
       },
     ];
 
