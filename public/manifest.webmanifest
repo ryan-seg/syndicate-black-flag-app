@@ -1,6 +1,6 @@
 {
-  "name": "The Syndicate / Black Flag",
-  "short_name": "Syndicate",
+  "name": "Social Deduction — Castle, Syndicate & Black Flag",
+  "short_name": "Deduction",
   "description": "Hybrid social deduction engine for WhatsApp groups",
   "start_url": "./",
   "display": "standalone",

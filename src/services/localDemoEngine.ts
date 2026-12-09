@@ -295,10 +295,30 @@ class LocalDemoEngine {
       : [];
     const manifestIds: RoleId[] = config.specialistsEnabled ? specialistPool.map((r) => r.id) : [];
 
-    const hiddenBase: RoleId = config.theme === 'mafia' ? 'undercover' : 'mole';
-    const hiddenCounter: RoleId = config.theme === 'mafia' ? 'planted_evidence' : 'false_flag';
-    const loyalBase: RoleId = config.theme === 'mafia' ? 'soldier' : 'corsair';
-    const neutralRole: RoleId = config.theme === 'mafia' ? 'freelancer' : 'stowaway';
+    const hiddenBase: RoleId =
+      config.theme === 'mafia'
+        ? 'undercover'
+        : config.theme === 'pirates'
+        ? 'mole'
+        : 'traitor';
+    const hiddenCounter: RoleId =
+      config.theme === 'mafia'
+        ? 'planted_evidence'
+        : config.theme === 'pirates'
+        ? 'false_flag'
+        : 'blackmail';
+    const loyalBase: RoleId =
+      config.theme === 'mafia'
+        ? 'soldier'
+        : config.theme === 'pirates'
+        ? 'corsair'
+        : 'faithful';
+    const neutralRole: RoleId =
+      config.theme === 'mafia'
+        ? 'freelancer'
+        : config.theme === 'pirates'
+        ? 'stowaway'
+        : 'double_agent';
 
     const secrets: Record<string, PlayerSecret> = {};
     uids.forEach((uid, idx) => {
@@ -480,7 +500,12 @@ class LocalDemoEngine {
       pub.recentMissionIds = [...pub.recentMissionIds.slice(-4), m.id];
       squads.push({
         squadId: `sq_${day}_${i + 1}`,
-        name: s.bundle.config.theme === 'mafia' ? `Crew ${String.fromCharCode(65 + i)}` : `Longboat ${i + 1}`,
+        name:
+          s.bundle.config.theme === 'mafia'
+            ? `Crew ${String.fromCharCode(65 + i)}`
+            : s.bundle.config.theme === 'pirates'
+            ? `Longboat ${i + 1}`
+            : `Team ${i + 1}`,
         memberUids: [],
         leadUid: null,
         missionId: m.id,
@@ -535,7 +560,10 @@ class LocalDemoEngine {
     const dayHist = pub.history.days[dayKey];
     const results: Record<string, SquadResult> = {};
     let totalSabotagesToday = 0;
-    const doubleStakes = pub.activeEventId === 'truce_night' || pub.activeEventId === 'calm_seas';
+    const doubleStakes =
+      pub.activeEventId === 'truce_night' ||
+      pub.activeEventId === 'calm_seas' ||
+      pub.activeEventId === 'truce_at_the_turret';
 
     pub.currentSquads.forEach((sq) => {
       let sabotaged = false;
@@ -787,8 +815,8 @@ class LocalDemoEngine {
       pub.dangerMeter = Math.min(100, pub.dangerMeter + scaling.passiveNightDanger);
     }
 
-    // Resolve Mafia Envelope blind auction (highest bidder per perk wins)
-    if (s.bundle.config.theme === 'mafia') {
+    // Resolve Mafia Envelope / Traitors Armoury blind auction (highest bidder per perk wins)
+    if (s.bundle.config.theme === 'mafia' || s.bundle.config.theme === 'traitors') {
       const perks: ('alibi' | 'extra_ballot' | 'leaked_tally')[] = [
         'alibi',
         'extra_ballot',
@@ -886,7 +914,10 @@ class LocalDemoEngine {
     s.spoofedUid = null;
 
     // Night Hit(s) or Recruit/Flip (unless Truce Night / Calm Seas)
-    const isTruce = pub.activeEventId === 'truce_night' || pub.activeEventId === 'calm_seas';
+    const isTruce =
+      pub.activeEventId === 'truce_night' ||
+      pub.activeEventId === 'calm_seas' ||
+      pub.activeEventId === 'truce_at_the_turret';
     const summaries: string[] = [];
 
     if (!isTruce && aliveHidden.length > 0) {

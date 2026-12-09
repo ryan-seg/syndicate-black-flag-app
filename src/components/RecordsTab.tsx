@@ -50,7 +50,9 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
                       .reverse()
                       .map((d) => {
                         const anonymous =
-                          d.eventId === 'citywide_blackout' || d.eventId === 'thick_fog';
+                          d.eventId === 'citywide_blackout' ||
+                          d.eventId === 'thick_fog' ||
+                          d.eventId === 'candlelit_table';
                         const entry = d.voteRevealOrder.find((v) => v.voterUid === p.uid);
                         return (
                           <td key={d.day} className="py-1.5 px-2 text-ink-muted">

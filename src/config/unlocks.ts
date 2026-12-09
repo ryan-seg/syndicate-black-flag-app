@@ -29,10 +29,22 @@ export function getActiveFeatures(config: GameConfig, day: number): ActiveFeatur
     if (wildEnabled) newlyUnlockedToday.push('Daily Wildcards');
   } else if (prog && day === 3) {
     if (sigEnabled) {
-      newlyUnlockedToday.push(config.theme === 'mafia' ? 'The Envelope' : 'The Helm');
+      newlyUnlockedToday.push(
+        config.theme === 'mafia'
+          ? 'The Envelope'
+          : config.theme === 'pirates'
+          ? 'The Helm'
+          : 'The Armoury'
+      );
     }
     if (gossipEnabled) {
-      newlyUnlockedToday.push(config.theme === 'mafia' ? 'Street Whispers' : 'Tavern Rumours');
+      newlyUnlockedToday.push(
+        config.theme === 'mafia'
+          ? 'Street Whispers'
+          : config.theme === 'pirates'
+          ? 'Tavern Rumours'
+          : 'Castle Whispers'
+      );
     }
   }
 

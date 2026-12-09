@@ -91,7 +91,15 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           )}
           <label className="cursor-pointer inline-flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono hover:bg-surface-alt">
             <Camera className="w-4 h-4 text-accent-2" />
-            <span>Upload Selfie ({config.theme === 'mafia' ? 'Halftone Mugshot' : 'Wanted Poster'})</span>
+            <span>
+              Upload Selfie (
+              {config.theme === 'mafia'
+                ? 'Halftone Mugshot'
+                : config.theme === 'pirates'
+                ? 'Wanted Poster'
+                : 'Castle Portrait'}
+              )
+            </span>
             <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
           </label>
         </div>

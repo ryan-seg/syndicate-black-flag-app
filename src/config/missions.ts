@@ -95,6 +95,48 @@ export const MISSIONS: MissionDefinition[] = [
     options: ['Two Amber, One Green', 'One Red, Two Amber'],
     cleanRewardCash: 120,
   },
+
+  // Traitors (The Castle) Deck
+  {
+    id: 'the_armoury_run',
+    theme: 'traitors',
+    title: 'The Armoury Run',
+    mechanicType: 'numeric_drop',
+    brief: 'Haul gold bars from the crypt back to the castle before dusk. Traitors can secretly drop a decoy weight.',
+    promptLabel: 'Choose your gold chest:',
+    options: ['Heavy Gold Chest (+100 Gold)', 'Light Satchel (Safe)'],
+    cleanRewardCash: 100,
+  },
+  {
+    id: 'breakfast_alibis',
+    theme: 'traitors',
+    title: 'Breakfast Alibis',
+    mechanicType: 'trivia_sync',
+    brief: 'Match your group’s Day-0 clues to prove you know your fellow Faithful.',
+    promptLabel: 'Lock in the Breakfast clue:',
+    options: ['Library Portrait', 'East Battlement', 'Cellar Wine Rack'],
+    cleanRewardCash: 100,
+  },
+  {
+    id: 'the_bell_tower',
+    theme: 'traitors',
+    title: 'The Bell Tower',
+    mechanicType: 'lantern_relay',
+    brief: 'Ring the exact chime sequence across the highland mist. Traitors can ring off-beat to sabotage.',
+    promptLabel: 'Select your chime sequence:',
+    options: ['Two Slow, One Fast', 'Three Steady Tolls'],
+    cleanRewardCash: 120,
+  },
+  {
+    id: 'the_gold_carriage',
+    theme: 'traitors',
+    title: 'The Gold Carriage',
+    mechanicType: 'dead_drop',
+    brief: 'Escort the prize pot across the highland bridge. Deliver intact to lower Traitor Control.',
+    promptLabel: 'Choose your carriage action:',
+    options: ['Bank Full Prize Pot', 'Hide Reserve Pouch'],
+    cleanRewardCash: 150,
+  },
 ];
 
 export function pickDailyMission(theme: ThemeId, recentIds: string[]): MissionDefinition {
