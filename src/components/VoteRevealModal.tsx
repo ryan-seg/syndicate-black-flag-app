@@ -66,7 +66,9 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
   const isDone = revealedCount >= ballots.length;
   const elimPlayer = dayHistory.eliminatedUid ? pub.players[dayHistory.eliminatedUid] : null;
   const anonymous =
-    dayHistory.eventId === 'citywide_blackout' || dayHistory.eventId === 'thick_fog';
+    dayHistory.eventId === 'citywide_blackout' ||
+    dayHistory.eventId === 'thick_fog' ||
+    dayHistory.eventId === 'candlelit_table';
 
   const currentStepDuration = revealedCount === 0 ? 600 : cadenceMs;
   const pct = isDone

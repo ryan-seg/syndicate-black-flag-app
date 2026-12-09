@@ -38,7 +38,12 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
     (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
   );
 
-  const decoyRole = config.theme === 'mafia' ? ROLES.soldier : ROLES.corsair;
+  const decoyRole =
+    config.theme === 'mafia'
+      ? ROLES.soldier
+      : config.theme === 'pirates'
+      ? ROLES.corsair
+      : ROLES.faithful;
   const displayedRole =
     coverIdActive && secret?.faction === 'HIDDEN'
       ? decoyRole
@@ -236,9 +241,20 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
           <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-danger uppercase font-bold">
-                {config.theme === 'mafia' ? 'Planted Evidence' : 'False Flag'} (Shared 1x)
+                {config.theme === 'mafia'
+                  ? 'Planted Evidence'
+                  : config.theme === 'pirates'
+                  ? 'False Flag'
+                  : 'The Blackmail'}{' '}
+                (Shared 1x)
                 <InfoTip
-                  title={config.theme === 'mafia' ? 'Planted Evidence' : 'False Flag'}
+                  title={
+                    config.theme === 'mafia'
+                      ? 'Planted Evidence'
+                      : config.theme === 'pirates'
+                      ? 'False Flag'
+                      : 'The Blackmail'
+                  }
                   text="A one-time trick shared by the Hidden team: either make a Loyal player scan as Hidden for 1 night, or delay a sabotage Danger Meter spike by 1 day."
                 />
               </span>

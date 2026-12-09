@@ -414,44 +414,65 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   </div>
                 )}
 
-                {/* Mafia Signature Mechanic: The Envelope */}
-                {config.theme === 'mafia' && features.signatureMechanic && (
-                  <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
-                    <div className="flex items-center justify-between text-xs font-mono">
-                      <span className="text-accent-2 uppercase font-bold">
-                        The Envelope (Blind Bid)
-                        <InfoTip
-                          title="The Envelope"
-                          text="Spend Dirty Cash earned from clean missions to bid blindly on a one-use perk. Highest bidder per perk wins; losing bids are refunded."
+                {/* Signature Bidding Mechanic: The Envelope (Mafia) / The Armoury (Traitors) */}
+                {(config.theme === 'mafia' || config.theme === 'traitors') &&
+                  features.signatureMechanic && (
+                    <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
+                      <div className="flex items-center justify-between text-xs font-mono">
+                        <span className="text-accent-2 uppercase font-bold">
+                          {config.theme === 'traitors'
+                            ? 'The Armoury (Blind Bid)'
+                            : 'The Envelope (Blind Bid)'}
+                          <InfoTip
+                            title={config.theme === 'traitors' ? 'The Armoury' : 'The Envelope'}
+                            text={
+                              config.theme === 'traitors'
+                                ? 'Spend Gold earned from clean Missions to bid blindly for a Shield, Dagger, or Seer’s Peek. Highest bidder per item wins.'
+                                : 'Spend Dirty Cash earned from clean missions to bid blindly on a one-use perk. Highest bidder per perk wins; losing bids are refunded.'
+                            }
+                          />
+                        </span>
+                        <span className="text-ink-muted">
+                          {config.theme === 'traitors' ? 'Gold' : 'Cash'}: ${me?.dirtyCash ?? 0}
+                        </span>
+                      </div>
+                      <select
+                        value={auctionPerk ?? ''}
+                        onChange={(e) =>
+                          setAuctionPerk((e.target.value as typeof auctionPerk) || null)
+                        }
+                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
+                      >
+                        <option value="">No bid tonight</option>
+                        <option value="alibi">
+                          {config.theme === 'traitors'
+                            ? 'Shield (Blocks Night Murder)'
+                            : 'Alibi (Night Protection)'}
+                        </option>
+                        <option value="extra_ballot">
+                          {config.theme === 'traitors'
+                            ? 'Dagger (+1 Round Table Vote)'
+                            : 'Extra Ballot (+1 Vote Weight)'}
+                        </option>
+                        <option value="leaked_tally">
+                          {config.theme === 'traitors'
+                            ? 'Seer’s Peek (Count Traitors in Squad 1)'
+                            : 'Leaked Squad Tally'}
+                        </option>
+                      </select>
+                      {auctionPerk && (
+                        <input
+                          type="number"
+                          min={10}
+                          max={me?.dirtyCash ?? 0}
+                          step={10}
+                          value={auctionBid}
+                          onChange={(e) => setAuctionBid(Number(e.target.value))}
+                          className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono"
                         />
-                      </span>
-                      <span className="text-ink-muted">Cash: ${me?.dirtyCash ?? 0}</span>
+                      )}
                     </div>
-                    <select
-                      value={auctionPerk ?? ''}
-                      onChange={(e) =>
-                        setAuctionPerk((e.target.value as typeof auctionPerk) || null)
-                      }
-                      className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
-                    >
-                      <option value="">No black-market bid</option>
-                      <option value="alibi">Alibi (Night Protection)</option>
-                      <option value="extra_ballot">Extra Ballot (+1 Vote Weight)</option>
-                      <option value="leaked_tally">Leaked Squad Tally</option>
-                    </select>
-                    {auctionPerk && (
-                      <input
-                        type="number"
-                        min={10}
-                        max={me?.dirtyCash ?? 0}
-                        step={10}
-                        value={auctionBid}
-                        onChange={(e) => setAuctionBid(Number(e.target.value))}
-                        className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono"
-                      />
-                    )}
-                  </div>
-                )}
+                  )}
 
                 <PressHoldButton
                   label="Lock Night Check-In"

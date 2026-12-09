@@ -147,21 +147,25 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            {(['mafia', 'pirates'] as ThemeId[]).map((t) => (
+          <div className="grid grid-cols-3 gap-2">
+            {(['traitors', 'mafia', 'pirates'] as ThemeId[]).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTheme(t)}
-                className={`rounded-lg border p-3 text-left transition ${
+                className={`rounded-lg border p-2.5 text-left transition ${
                   theme === t ? 'border-accent bg-surface-alt' : 'border-border bg-bg opacity-75'
                 }`}
               >
-                <div className="font-display font-bold text-sm">
-                  {t === 'mafia' ? 'The Syndicate' : 'Black Flag'}
+                <div className="font-display font-bold text-xs">
+                  {t === 'traitors' ? 'The Castle' : t === 'mafia' ? 'The Syndicate' : 'Black Flag'}
                 </div>
-                <div className="text-[11px] text-ink-muted">
-                  {t === 'mafia' ? '1970s NY Mafia' : 'Golden Age Pirates'}
+                <div className="text-[10px] text-ink-muted leading-tight mt-0.5">
+                  {t === 'traitors'
+                    ? 'Faithful & Traitors'
+                    : t === 'mafia'
+                    ? '1970s NY Mafia'
+                    : 'Golden Age Pirates'}
                 </div>
               </button>
             ))}
@@ -312,14 +316,26 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
-                    {theme === 'mafia' ? 'The Envelope (Bidding)' : 'The Helm (Rotating Captain)'}{' '}
+                    {theme === 'mafia'
+                      ? 'The Envelope (Bidding)'
+                      : theme === 'pirates'
+                      ? 'The Helm (Rotating Captain)'
+                      : 'The Armoury (Shield & Dagger)'}{' '}
                     (Day 3+)
                     <InfoTip
-                      title={theme === 'mafia' ? 'The Envelope' : 'The Helm'}
-                      text={
+                      title={
                         theme === 'mafia'
-                          ? 'Clean missions earn Dirty Cash. At night, players blindly bid for one-use perks: night protection, an extra vote, or a leaked squad count.'
-                          : 'Each morning a rotating Captain is chosen to rearrange mission squads and break tied votes at The Parley.'
+                          ? 'The Envelope'
+                          : theme === 'pirates'
+                          ? 'The Helm'
+                          : 'The Armoury'
+                      }
+                      text={
+                        theme === 'pirates'
+                          ? 'Each morning a rotating Captain is chosen to rearrange mission squads and break tied votes at The Parley.'
+                          : theme === 'traitors'
+                          ? 'Clean Missions earn Gold. At night, players blindly bid for a Shield (blocks Murder), Dagger (+1 Round Table vote), or Seer’s Peek.'
+                          : 'Clean missions earn Dirty Cash. At night, players blindly bid for one-use perks: night protection, an extra vote, or a leaked squad count.'
                       }
                     />
                   </span>
@@ -333,7 +349,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode }) => {
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
-                    {theme === 'mafia' ? 'Street Whispers' : 'Tavern Rumours'} (Day 3+)
+                    {theme === 'mafia'
+                      ? 'Street Whispers'
+                      : theme === 'pirates'
+                      ? 'Tavern Rumours'
+                      : 'Castle Whispers'}{' '}
+                    (Day 3+)
                     <InfoTip
                       title="Anonymous Gossip"
                       text="Players can submit a short 100-character anonymous tip each day. 2–3 random notes are published in the next morning's briefing."

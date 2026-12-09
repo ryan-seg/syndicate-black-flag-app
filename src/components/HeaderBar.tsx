@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, Compass, LogOut, Shield, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, LogOut, Volume2, VolumeX } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { GameBundle } from '../types/game';
 
@@ -43,17 +43,11 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           }`}
         >
           <span
-            className={`w-8 h-8 rounded-full flex items-center justify-center border ${
-              coverIdActive
-                ? 'border-accent-2 bg-surface-alt text-accent-2'
-                : 'border-accent bg-surface text-accent'
+            className={`w-8 h-8 rounded-lg overflow-hidden flex items-center justify-center border ${
+              coverIdActive ? 'border-accent-2' : 'border-border'
             }`}
           >
-            {config.theme === 'mafia' ? (
-              <Shield className="w-4 h-4" />
-            ) : (
-              <Compass className="w-4 h-4" />
-            )}
+            <img src="./icons/icon-192.svg" alt="Game Logo" className="w-8 h-8 object-cover" />
           </span>
           <div>
             <div className="font-display font-bold text-sm leading-tight flex items-center gap-1.5">

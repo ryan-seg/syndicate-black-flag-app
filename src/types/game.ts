@@ -1,4 +1,4 @@
-export type ThemeId = 'mafia' | 'pirates';
+export type ThemeId = 'mafia' | 'pirates' | 'traitors';
 export type PresetId = 'casual' | 'standard' | 'hardcore';
 export type ToneId = 'pg' | 'gritty';
 export type FactionId = 'LOYAL' | 'HIDDEN' | 'NEUTRAL';
@@ -41,7 +41,15 @@ export type RoleId =
   | 'false_flag'
   | 'stowaway'
   | 'corsair'
-  | 'mole';
+  | 'mole'
+  | 'seer'
+  | 'eavesdropper'
+  | 'guardian'
+  | 'silencer'
+  | 'blackmail'
+  | 'double_agent'
+  | 'faithful'
+  | 'traitor';
 
 export interface ScalingProfile {
   bracketLabel: string;

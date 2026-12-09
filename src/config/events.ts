@@ -67,6 +67,36 @@ export const WILDCARD_EVENTS: WildcardEvent[] = [
     description: 'Gale-force winds scramble the deck — Voyage squads are randomised, bypassing The Captain.',
     effectKey: 'random_squads',
   },
+
+  // Traitors (The Castle)
+  {
+    id: 'candlelit_table',
+    theme: 'traitors',
+    title: 'Candlelit Round Table',
+    description: 'A storm dims the hall. Tonight’s Round Table votes are revealed anonymously.',
+    effectKey: 'anonymous_votes',
+  },
+  {
+    id: 'high_stakes_table',
+    theme: 'traitors',
+    title: 'High Stakes Table',
+    description: 'If no majority emerges at the Round Table, the top 2 suspects face a runoff.',
+    effectKey: 'top2_runoff',
+  },
+  {
+    id: 'truce_at_the_turret',
+    theme: 'traitors',
+    title: 'Truce at the Turret',
+    description: 'No Night Murder tonight, but today’s Missions carry double Traitor Control stakes.',
+    effectKey: 'truce_double_stakes',
+  },
+  {
+    id: 'whisper_in_the_hall',
+    theme: 'traitors',
+    title: 'Whisper in the Hall',
+    description: 'One random Mission submission from today is leaked at tomorrow’s Breakfast.',
+    effectKey: 'leaked_submission',
+  },
 ];
 
 export function pickWildcardEvent(theme: ThemeId): WildcardEvent {
