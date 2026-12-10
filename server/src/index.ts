@@ -890,7 +890,8 @@ app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Res
 // Public summary is readable; hidden roles/sabotages/night targets are Base64-sealed
 // in `geminiSealedAnalysis` so the host isn't spoiled when downloading/copying.
 app.get('/api/admin/export/:gameId', requireAdminPassword, async (req: Request, res: Response) => {
-  const { gameId } = req.params;
+  const rawGameId = req.params.gameId;
+  const gameId = Array.isArray(rawGameId) ? rawGameId[0] : String(rawGameId || '').trim();
   if (!gameId) {
     res.status(400).json({ error: 'gameId is required' });
     return;
