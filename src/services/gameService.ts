@@ -15,7 +15,12 @@ import type {
 import { auth, db, ensureAnonymousAuth, functions, isFirebaseConfigured } from './firebase';
 import { localDemoEngine } from './localDemoEngine';
 
-const BACKEND_URL = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.replace(/\/$/, '') || '';
+const rawBackendUrl = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.trim().replace(/\/+$/, '') || '';
+const BACKEND_URL = rawBackendUrl
+  ? /^https?:\/\//i.test(rawBackendUrl)
+    ? rawBackendUrl
+    : `https://${rawBackendUrl}`
+  : '';
 
 async function callBackend<T = unknown>(name: string, payload: Record<string, unknown>): Promise<T> {
   if (BACKEND_URL) {
