@@ -7,8 +7,11 @@ interface JoinGameViewProps {
   gameId: string;
   joinCode: string;
   gameTitle?: string;
+  hostName?: string;
+  joinedNames?: string[];
   joinClosesAt?: number | null;
   isClosed?: boolean;
+  isDemoLink?: boolean;
   onJoined: (gameId: string) => void;
 }
 
@@ -16,8 +19,11 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
   gameId,
   joinCode,
   gameTitle,
+  hostName,
+  joinedNames = [],
   joinClosesAt,
   isClosed = false,
+  isDemoLink = false,
   onJoined,
 }) => {
   const [name, setName] = useState('');
@@ -56,8 +62,38 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
             <div className="text-xs font-mono text-accent-2 mt-1">
               {gameTitle || 'You’ve been invited to play'}
             </div>
+            {hostName && (
+              <div className="text-[11px] font-mono text-ink-muted">Hosted by {hostName}</div>
+            )}
           </div>
         </div>
+
+        {isDemoLink && (
+          <div className="rounded-xl border border-danger/60 bg-danger/10 p-3 text-xs text-danger space-y-1">
+            <div className="font-bold">Local Demo Link</div>
+            <p className="text-ink-muted">
+              This link points to a local staging preview that only exists on the host’s device. Ask the host to tap <strong>Create Live Game &amp; Get Link</strong> and share the new link.
+            </p>
+          </div>
+        )}
+
+        {joinedNames.length > 0 && (
+          <div className="rounded-lg border border-border bg-bg p-3 space-y-1.5">
+            <div className="text-[11px] font-mono uppercase text-ink-muted">
+              Already Joined ({joinedNames.length})
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {joinedNames.map((n, i) => (
+                <span
+                  key={`${n}_${i}`}
+                  className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs text-ink"
+                >
+                  {n}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {joinClosesAt && !closed && (
           <div className="rounded-lg border border-border bg-bg px-3 py-2 flex items-center justify-between text-xs font-mono">
@@ -76,7 +112,7 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
               The join deadline for this game has passed or the game has already started.
             </p>
           </div>
-        ) : (
+        ) : !isDemoLink ? (
           <form onSubmit={handleJoin} className="space-y-3">
             <div className="space-y-1">
               <label className="text-xs font-mono uppercase text-ink-muted block">
@@ -107,7 +143,7 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
               Your seat will lock to this device. Once the timer closes, roles and rules scale automatically to everyone who joined.
             </p>
           </form>
-        )}
+        ) : null}
       </div>
     </div>
   );

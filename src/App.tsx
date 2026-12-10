@@ -136,16 +136,21 @@ export const App: React.FC = () => {
 
   // Show the Name-entry Join Screen when arriving via ?game=...&join=...
   if (urlGameId && pendingJoinCode) {
-    const alreadyInGame = Boolean(bundle && bundle.public.players[bundle.myUid]);
+    const isSameGame = Boolean(bundle && bundle.public.gameId === urlGameId);
+    const alreadyInGame = Boolean(isSameGame && bundle && bundle.public.players[bundle.myUid]);
     if (!alreadyInGame) {
+      const lobbyPlayers = isSameGame && bundle ? Object.values(bundle.public.players) : [];
       return (
         <div className="min-h-screen bg-bg text-ink theme-canvas">
           <JoinGameView
             gameId={urlGameId}
             joinCode={pendingJoinCode}
-            gameTitle={bundle?.public.title}
-            joinClosesAt={bundle?.public.joinClosesAt}
-            isClosed={Boolean(bundle && bundle.public.phase !== 'LOBBY')}
+            gameTitle={isSameGame ? bundle?.public.title : undefined}
+            hostName={lobbyPlayers[0]?.displayName}
+            joinedNames={lobbyPlayers.map((p) => p.displayName)}
+            joinClosesAt={isSameGame ? bundle?.public.joinClosesAt : undefined}
+            isClosed={Boolean(isSameGame && bundle && bundle.public.phase !== 'LOBBY')}
+            isDemoLink={urlGameId.startsWith('demo_') && !isSameGame}
             onJoined={(gid) => {
               setPendingJoinCode(null);
               setActiveGameId(gid);

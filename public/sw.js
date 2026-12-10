@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alibi-v1.6.0';
+const CACHE_NAME = 'alibi-v1.6.1';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

@@ -111,7 +111,16 @@ export class GameService {
       );
       unsubs.push(
         onValue(ref(db, `games/${gameId}/public`), (snap) => {
-          state.public = snap.val() as PublicGameState;
+          const raw = snap.val() as Partial<PublicGameState> | null;
+          if (!raw) return;
+          state.public = {
+            ...(raw as PublicGameState),
+            players: raw.players ?? {},
+            currentSquads: Array.isArray(raw.currentSquads) ? raw.currentSquads : [],
+            recentMissionIds: Array.isArray(raw.recentMissionIds) ? raw.recentMissionIds : [],
+            manifestRoleIds: Array.isArray(raw.manifestRoleIds) ? raw.manifestRoleIds : [],
+            history: { days: raw.history?.days ?? {} },
+          };
           emitIfReady();
         })
       );
