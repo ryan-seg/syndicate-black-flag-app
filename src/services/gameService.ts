@@ -21,7 +21,8 @@ async function callBackend<T = unknown>(name: string, payload: Record<string, un
   if (BACKEND_URL) {
     await ensureAnonymousAuth();
     const token = await auth?.currentUser?.getIdToken();
-    const res = await fetch(`${BACKEND_URL}/api/${name}`, {
+    const url = `${BACKEND_URL}/api/${name}`;
+    const res = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -29,10 +30,13 @@ async function callBackend<T = unknown>(name: string, payload: Record<string, un
       },
       body: JSON.stringify(payload),
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) {
+      const body = (await res.text()).trim();
+      throw new Error(body || `HTTP ${res.status} ${res.statusText || ''} from ${url}`.trim());
+    }
     return (await res.json()) as T;
   }
-  if (!functions) throw new Error('Firebase Functions not initialized');
+  if (!functions) throw new Error('VITE_BACKEND_URL is not set and Firebase Functions is not initialized');
   const fn = httpsCallable<Record<string, unknown>, T>(functions, name);
   const res = await fn(payload);
   return res.data;
