@@ -424,4 +424,84 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
       }
     }
   });
+
+  it('maintains fair role counts, specialist counts (up to 6), non-parity starts, and full Day-1 cycles for EVERY player count n = 4..30', () => {
+    const themes = ['traitors', 'mafia', 'pirates'] as const;
+    for (let n = 4; n <= 30; n++) {
+      memStorage.clear();
+      const theme = themes[n % themes.length];
+      localDemoEngine.createNewGame({
+        theme,
+        preset: 'standard',
+        tone: 'pg',
+        playerCount: n,
+        title: `Balance Audit ${n}P`,
+        progressiveUnlocks: false,
+      });
+
+      localDemoEngine.advancePhase(); // DAY_0
+      localDemoEngine.advancePhase(); // MORNING Day 1
+
+      const b = localDemoEngine.getBundle();
+      const secrets = localDemoEngine._getTestSecrets();
+      const expected = getScalingProfile(n);
+
+      const hiddenCount = Object.values(secrets).filter((s) => s.faction === 'HIDDEN').length;
+      const loyalCount = Object.values(secrets).filter((s) => s.faction === 'LOYAL').length;
+      const specialistCount = Object.values(secrets).filter(
+        (s) => s.faction === 'LOYAL' && !['soldier', 'corsair', 'faithful'].includes(s.roleId)
+      ).length;
+
+      assert.equal(hiddenCount, expected.hiddenCount, `n=${n}: wrong hiddenCount`);
+      assert.ok(hiddenCount < loyalCount, `n=${n}: game must never start at parity`);
+      assert.equal(specialistCount, expected.loyalSpecialists, `n=${n}: wrong specialistCount`);
+      assert.equal(b.public.phase, 'MORNING', `n=${n}: should reach MORNING`);
+      assert.ok(b.public.currentSquads.length >= 1, `n=${n}: must have at least 1 squad`);
+
+      // Verify busyToday resets on next Morning & sabotage never exceeds 45% in 1 day
+      localDemoEngine.toggleBusyToday();
+      assert.equal(localDemoEngine.getBundle().public.players['demo_p_1'].busyToday, true);
+      localDemoEngine.advancePhase(); // MIDDAY
+      const dangerBefore = localDemoEngine.getBundle().public.dangerMeter;
+      localDemoEngine.advancePhase(); // EVENING or DEBRIEF
+      const dangerAfter = localDemoEngine.getBundle().public.dangerMeter;
+      assert.ok(
+        dangerAfter - dangerBefore <= 45,
+        `n=${n}: single-day sabotage jumped +${dangerAfter - dangerBefore}% (exceeded 45% cap)`
+      );
+    }
+  });
+
+  it('resets busyToday each Morning and never assigns the same Pirates Captain two days in a row', () => {
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'pirates',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 8,
+      title: 'Captain & Busy Check',
+      progressiveUnlocks: false,
+    });
+    localDemoEngine.advancePhase(); // DAY_0
+    localDemoEngine.advancePhase(); // MORNING Day 1
+    const cap1 = localDemoEngine.getBundle().public.captainUid;
+    assert.ok(cap1);
+    localDemoEngine.toggleBusyToday();
+    assert.equal(localDemoEngine.getBundle().public.players['demo_p_1'].busyToday, true);
+
+    localDemoEngine.advancePhase(); // MIDDAY
+    localDemoEngine.advancePhase(); // EVENING
+    if (localDemoEngine.getBundle().public.phase === 'EVENING') {
+      localDemoEngine.advancePhase(); // REVEAL
+      localDemoEngine.advancePhase(); // NIGHT
+      if (localDemoEngine.getBundle().public.phase === 'NIGHT') {
+        localDemoEngine.advancePhase(); // MORNING Day 2
+        const b2 = localDemoEngine.getBundle();
+        if (b2.public.phase === 'MORNING') {
+          assert.equal(b2.public.players['demo_p_1'].busyToday, false, 'busyToday must reset on new Morning');
+          assert.notEqual(b2.public.captainUid, cap1, 'Captain must not serve two consecutive days');
+        }
+      }
+    }
+  });
 });

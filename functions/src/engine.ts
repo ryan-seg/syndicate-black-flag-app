@@ -99,6 +99,51 @@ const TRIVIA_MISSION_IDS = new Set([
   'masquerade_notes',
 ]);
 
+const TWO_TRUTHS_MISSION_IDS = new Set([
+  'two_truths_parlour',
+  'two_truths_speakeasy',
+  'two_truths_galley',
+]);
+
+const SECRET_DILEMMA_IDS = new Set([
+  'the_gold_carriage',
+  'the_wine_cellar',
+  'the_treasury_vault',
+  'dead_drop',
+  'union_ballot_box',
+  'penthouse_safe',
+  'powder_keg_watch',
+  'midnight_longboat',
+  'treasure_cove_cache',
+]);
+
+const THRESHOLD_MISSION_IDS = new Set([
+  'hot_potato_cauldron',
+  'hot_potato_briefcase',
+  'hot_potato_cannon',
+]);
+
+function isSafeDilemmaChoice(choice: unknown): boolean {
+  const s = String(choice || '').toLowerCase();
+  return (
+    s.includes('safe') ||
+    s.includes('standard') ||
+    s.includes('single') ||
+    s.includes('seal') ||
+    s.includes('intact') ||
+    s.includes('bury')
+  );
+}
+
+function isSkillSolvedChoice(choice: unknown): boolean {
+  const s = String(choice || '');
+  return (
+    s.startsWith('SOLVED:') ||
+    s === 'SOLVED_3_OF_3' ||
+    ['1632', '312', '482', '975', '531', '120'].includes(s.trim())
+  );
+}
+
 function resolveTheme(raw: unknown): ServerThemeId {
   if (raw === 'pirates' || raw === 'traitors') return raw;
   return 'mafia';
@@ -204,7 +249,13 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
       : ['seer', 'eavesdropper', 'guardian', 'silencer'];
 
   const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
-  const activeSpecs = specEnabled ? shuffle(specialistPool).slice(0, scaling.loyalSpecialists) : [];
+  const activeSpecs: string[] = [];
+  if (specEnabled) {
+    while (activeSpecs.length < scaling.loyalSpecialists) {
+      activeSpecs.push(...shuffle(specialistPool));
+    }
+    activeSpecs.length = scaling.loyalSpecialists;
+  }
 
   const hiddenBase = theme === 'mafia' ? 'undercover' : theme === 'pirates' ? 'mole' : 'traitor';
   const hiddenCounter =
@@ -324,8 +375,12 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     const recentMissions: string[] = latest.public.recentMissionIds || [];
     const missionPool = MISSION_IDS[theme];
 
-    // Build real Day-0 trivia clues if available
+    // Build real Day-0 trivia clues and Two Truths & a Lie clues if available
     const intakeSubs = latest.submissions?.day_0?.intake || {};
+    const configuredPrompts: string[] = [
+      ...(Array.isArray(latest.config?.day0Prompts) ? latest.config.day0Prompts : []),
+      ...(Array.isArray(latest.config?.customPrompts) ? latest.config.customPrompts : []),
+    ];
     const buildTriviaClue = () => {
       const entries: Array<{ uid: string; prompt: string; answer: string }> = [];
       Object.entries(intakeSubs).forEach(([uid, prof]: [string, any]) => {
@@ -333,7 +388,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
           if (String(ans || '').trim()) {
             entries.push({
               uid,
-              prompt: `Day-0 Dossier Question #${Number(idx) + 1}`,
+              prompt: configuredPrompts[Number(idx)] || `Day-0 Dossier Question #${Number(idx) + 1}`,
               answer: String(ans).trim(),
             });
           }
@@ -351,6 +406,23 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
         prompt: pick.prompt,
         answer: pick.answer,
         candidateNames: shuffle([ownerName, ...decoys]),
+      };
+    };
+
+    const buildTwoTruthsClue = () => {
+      const entries = Object.entries(intakeSubs).filter(
+        ([, prof]: [string, any]) =>
+          prof?.twoTruths?.truths?.[0] &&
+          prof?.twoTruths?.truths?.[1] &&
+          prof?.twoTruths?.lie
+      );
+      if (entries.length === 0) return null;
+      const [uid, prof] = entries[Math.floor(Math.random() * entries.length)] as [string, any];
+      const ownerName = latest.public.players?.[uid]?.displayName || 'A Player';
+      const tt = prof.twoTruths;
+      return {
+        playerName: ownerName,
+        statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
       };
     };
 
@@ -372,6 +444,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
         leadUid: null as string | null,
         missionId: picked,
         triviaClue: TRIVIA_MISSION_IDS.has(picked) ? buildTriviaClue() : null,
+        twoTruthsClue: TWO_TRUTHS_MISSION_IDS.has(picked) ? buildTwoTruthsClue() : null,
       };
     });
 
@@ -427,8 +500,10 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       },
     };
 
+    // Reset daily flags (including busyToday so it's a 1-day pass, not permanent AFK immunity)
     Object.keys(latest.public.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
+      updates[`public/players/${u}/busyToday`] = false;
     });
 
     await gameRef.update(updates);
@@ -452,22 +527,58 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     const missionSubs = game.submissions?.[`day_${pub.day}`]?.mission || {};
     let danger = pub.dangerMeter || 0;
     let sabCount = 0;
+    let dailySabotageDangerAdded = 0;
+    const MAX_DAILY_SABOTAGE_DANGER = 45;
     let delayedPending = serverMeta.delayedDangerPending || 0;
     let delayActive = Boolean(serverMeta.delaySabotageActive);
     const doubleStakes =
       pub.activeEventId === 'truce_night' ||
       pub.activeEventId === 'calm_seas' ||
       pub.activeEventId === 'truce_at_the_turret';
+    const leakActive =
+      pub.activeEventId === 'rat_on_the_wire' ||
+      pub.activeEventId === 'whisper_in_the_hall';
+    let leakUsed = false;
     const squadResults: Record<string, any> = {};
     const updates: Record<string, any> = {};
 
     for (const sq of pub.currentSquads || []) {
-      const hasSab = (sq.memberUids || []).some(
+      const members: string[] = sq.memberUids || [];
+      const hasSab = members.some(
         (uid: string) => missionSubs[uid]?.sabotage && secrets[uid]?.faction === 'HIDDEN'
       );
+      const isDilemma = SECRET_DILEMMA_IDS.has(sq.missionId);
+      const isThreshold = THRESHOLD_MISSION_IDS.has(sq.missionId);
+
+      // Optional Wildcard leak of 1 random player's mission choice
+      let leakNote = '';
+      if (leakActive && !leakUsed) {
+        const submittedMembers = members.filter((u) => missionSubs[u]?.choice);
+        if (submittedMembers.length > 0) {
+          const leakedUid = submittedMembers[Math.floor(Math.random() * submittedMembers.length)];
+          const leakedName = pub.players?.[leakedUid]?.displayName || 'Someone';
+          leakNote = ` [Leaked tip: ${leakedName} chose "${String(missionSubs[leakedUid].choice).slice(0, 32)}"]`;
+          leakUsed = true;
+        }
+      }
+
       if (hasSab && sabCount < (config.scaling?.sabotageCapPerDay || 2)) {
         sabCount++;
-        const delta = (config.scaling?.sabotageDelta || 20) * (doubleStakes ? 2 : 1);
+        const rawDelta = (config.scaling?.sabotageDelta || 20) * (doubleStakes ? 2 : 1);
+        const remainingCap = Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded);
+        const delta = Math.min(rawDelta, remainingCap);
+        dailySabotageDangerAdded += delta;
+
+        // Safe dilemma players still keep their guaranteed $50 even on sabotaged squads
+        if (isDilemma) {
+          for (const uid of members) {
+            const pl = pub.players?.[uid];
+            if (pl && isSafeDilemmaChoice(missionSubs[uid]?.choice)) {
+              updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + 50;
+            }
+          }
+        }
+
         if (delayActive) {
           delayedPending += delta;
           delayActive = false;
@@ -477,7 +588,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
             missionId: sq.missionId,
             outcome: 'CLEAN',
             dangerDelta: 0,
-            summary: `${sq.name} reported clean.`,
+            summary: `${sq.name} reported clean.${leakNote}`,
           };
         } else {
           danger = Math.min(100, danger + delta);
@@ -487,16 +598,43 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
             missionId: sq.missionId,
             outcome: 'SABOTAGED',
             dangerDelta: delta,
-            summary: `${sq.name} returned compromised (+${delta}% Danger).`,
+            summary: `${sq.name} returned compromised (+${delta}% Danger).${leakNote}`,
           };
         }
       } else {
-        const cool = -5 * (doubleStakes ? 2 : 1);
+        let cool = -5 * (doubleStakes ? 2 : 1);
+        let extraSummary = '';
+
+        if (isThreshold) {
+          const nums = members.map((uid) => {
+            const m = String(missionSubs[uid]?.choice || '').match(/^NUM:(\d+)/);
+            return m ? Math.max(1, Math.min(10, Number(m[1]))) : 5;
+          });
+          const sum = nums.reduce((a, b) => a + b, 0);
+          const low = 4 * Math.max(1, members.length);
+          const high = 6 * Math.max(1, members.length);
+          if (sum >= low && sum <= high) {
+            cool -= 5;
+            extraSummary = ` Hit threshold (${sum} in ${low}–${high}, +$40 bonus!).`;
+          } else {
+            cool = 0;
+            extraSummary = ` Missed threshold (${sum} outside ${low}–${high}).`;
+          }
+        }
+
         danger = Math.max(0, danger + cool);
-        for (const uid of sq.memberUids || []) {
+        for (const uid of members) {
           const pl = pub.players?.[uid];
           if (pl) {
-            updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + 100;
+            let reward = 100;
+            if (isDilemma) {
+              reward = isSafeDilemmaChoice(missionSubs[uid]?.choice) ? 50 : 180;
+            } else if (isThreshold) {
+              reward = extraSummary.includes('Hit threshold') ? 140 : 60;
+            } else if (isSkillSolvedChoice(missionSubs[uid]?.choice)) {
+              reward = 130;
+            }
+            updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
             if (pl.status === 'COMPROMISED') {
               updates[`public/players/${uid}/status`] = 'ACTIVE';
             }
@@ -508,7 +646,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
           missionId: sq.missionId,
           outcome: 'CLEAN',
           dangerDelta: cool,
-          summary: `${sq.name} executed cleanly (${cool}% Danger).`,
+          summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
         };
       }
     }
@@ -564,7 +702,15 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       return;
     }
 
-    const topUid = Object.entries(tallies).sort((a, b) => b[1] - a[1])[0]?.[0];
+    const maxFireVotes = Math.max(...Object.values(tallies));
+    const tiedTop = Object.entries(tallies)
+      .filter(([, cnt]) => cnt === maxFireVotes)
+      .map(([uid]) => uid);
+    let topUid = tiedTop[Math.floor(Math.random() * tiedTop.length)];
+    if (tiedTop.length > 1 && theme === 'pirates' && pub.captainUid && !tiedTop.includes(pub.captainUid)) {
+      const capPick = voteSubs[pub.captainUid]?.targetUid;
+      if (capPick && tiedTop.includes(capPick)) topUid = capPick;
+    }
     if (topUid && pub.players?.[topUid]) {
       await gameRef.update({
         [`public/players/${topUid}/status`]: 'ELIMINATED',
@@ -606,9 +752,13 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     const isFinale = pub.phase === 'FINALE';
     const voteSubs = game.submissions?.[`day_${pub.day}`]?.vote || {};
     const suppressedUid = serverMeta.suppressedUid || null;
-    const activePlayers = Object.values(pub.players || {}).filter(
-      (p: any) => p.status === 'ACTIVE'
+    const aliveAll = Object.values(pub.players || {}).filter(
+      (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
     ) as Array<any>;
+    const allowCompromisedVote = isFinale || aliveAll.length <= 3;
+    const activePlayers = aliveAll.filter(
+      (p: any) => p.status === 'ACTIVE' || allowCompromisedVote
+    );
 
     const tallies: Record<string, number> = {};
     const revealOrder: any[] = [];
@@ -900,13 +1050,24 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
           (totalPlayers >= 24 && aliveHidden.length >= 4));
       const maxHits = allowTwin ? 2 : 1;
 
-      const targets: string[] = [];
+      const targetVotes: Record<string, number> = {};
+      const addValidVote = (candidateUid: unknown) => {
+        const uid = typeof candidateUid === 'string' ? candidateUid : '';
+        if (!uid) return;
+        const p = pub.players?.[uid];
+        if (!p || (p.status !== 'ACTIVE' && p.status !== 'COMPROMISED')) return;
+        if (secrets[uid]?.faction === 'HIDDEN') return;
+        targetVotes[uid] = (targetVotes[uid] || 0) + 1;
+      };
       aliveHidden.forEach((h) => {
         const sub = nightSubs[h.uid];
-        if (sub?.targetUid && !targets.includes(sub.targetUid)) targets.push(sub.targetUid);
-        if (sub?.secondTargetUid && !targets.includes(sub.secondTargetUid))
-          targets.push(sub.secondTargetUid);
+        addValidVote(sub?.targetUid);
+        if (allowTwin) addValidVote(sub?.secondTargetUid);
       });
+
+      const targets = shuffle(Object.entries(targetVotes))
+        .sort((a, b) => b[1] - a[1])
+        .map(([uid]) => uid);
 
       for (const targetUid of targets.slice(0, maxHits)) {
         const target = pub.players[targetUid];
@@ -952,7 +1113,10 @@ async function enterDebriefServer(
   winReason: string
 ): Promise<void> {
   const pub = game.public || {};
+  const config = game.config || {};
+  const theme = resolveTheme(config.theme);
   const secrets = game.secrets || {};
+  const players = Object.values(pub.players || {}) as Array<any>;
   const trueRoles: Record<string, any> = {};
   const updates: Record<string, any> = {
     'public/phase': 'DEBRIEF',
@@ -960,7 +1124,7 @@ async function enterDebriefServer(
     'public/winReason': winReason,
   };
 
-  Object.values(pub.players || {}).forEach((p: any) => {
+  players.forEach((p: any) => {
     const sec = secrets[p.uid];
     updates[`public/players/${p.uid}/revealedFaction`] = sec?.faction || 'LOYAL';
     trueRoles[p.uid] = {
@@ -970,11 +1134,136 @@ async function enterDebriefServer(
     };
   });
 
+  // Build chronological debrief timeline from recorded daily history
+  const timeline: Array<{ day: number; phase: string; timestamp: number; text: string; category: string }> = [];
+  const daysObj = pub.history?.days || {};
+  Object.keys(daysObj)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .forEach((d) => {
+      const dh = daysObj[String(d)];
+      if (!dh) return;
+      Object.values(dh.squadResults || {}).forEach((r: any) => {
+        timeline.push({
+          day: d,
+          phase: 'MIDDAY',
+          timestamp: Date.now(),
+          text: r.summary,
+          category: r.outcome === 'SABOTAGED' ? 'sabotage' : 'system',
+        });
+      });
+      if (dh.eliminatedUid) {
+        timeline.push({
+          day: d,
+          phase: 'REVEAL',
+          timestamp: Date.now(),
+          text: dh.eliminatedReason || `${pub.players?.[dh.eliminatedUid]?.displayName} was eliminated.`,
+          category: 'vote',
+        });
+      }
+      if (dh.nightSummary) {
+        timeline.push({
+          day: d,
+          phase: 'NIGHT',
+          timestamp: Date.now(),
+          text: dh.nightSummary,
+          category: 'night',
+        });
+      }
+    });
+
+  // Compute automated End-Game Awards
+  const hiddenPlayers = players.filter((p) => secrets[p.uid]?.faction === 'HIDDEN');
+  const smooth = [...hiddenPlayers].sort(
+    (a, b) => (b.eliminatedDay ?? 99) - (a.eliminatedDay ?? 99)
+  )[0];
+
+  const suspectHits: Record<string, number> = {};
+  const voteChanges: Record<string, number> = {};
+  const friendlyFire: Record<string, number> = {};
+
+  Object.entries(game.submissions || {}).forEach(([, daySubs]: [string, any]) => {
+    Object.entries(daySubs?.night || {}).forEach(([uid, sub]: [string, any]) => {
+      if (sub?.suspectPick && secrets[sub.suspectPick]?.faction === 'HIDDEN') {
+        suspectHits[uid] = (suspectHits[uid] || 0) + 1;
+      }
+    });
+    Object.entries(daySubs?.vote || {}).forEach(([uid, sub]: [string, any]) => {
+      if (typeof sub?.changesCount === 'number') {
+        voteChanges[uid] = (voteChanges[uid] || 0) + sub.changesCount;
+      }
+      if (
+        secrets[uid]?.faction === 'LOYAL' &&
+        sub?.targetUid &&
+        secrets[sub.targetUid]?.faction === 'LOYAL'
+      ) {
+        friendlyFire[uid] = (friendlyFire[uid] || 0) + 1;
+      }
+    });
+  });
+
+  const topBy = (map: Record<string, number>) =>
+    Object.entries(map).sort((a, b) => b[1] - a[1])[0];
+
+  const topDetective = topBy(suspectHits);
+  const topTrigger = topBy(voteChanges);
+  const topFriendly = topBy(friendlyFire);
+
+  const awards = [
+    {
+      id: 'smooth',
+      title: theme === 'mafia' ? 'Smooth Operator' : theme === 'pirates' ? 'Silver Tongue' : 'Master Deceiver',
+      winnerName: smooth?.displayName || 'None',
+      detail: smooth ? 'Longest surviving Hidden operative.' : 'No Hidden operatives.',
+    },
+    {
+      id: 'bloodhound',
+      title: theme === 'mafia' ? 'Bloodhound' : theme === 'pirates' ? 'Master Navigator' : 'Sharpest Faithful',
+      winnerName: topDetective ? pub.players?.[topDetective[0]]?.displayName || 'TBD' : 'TBD',
+      detail: topDetective ? `${topDetective[1]} accurate Suspect Ledger pick(s).` : 'No Suspect Ledger hits logged.',
+    },
+    {
+      id: 'trigger',
+      title: 'Trigger Happy',
+      winnerName: topTrigger ? pub.players?.[topTrigger[0]]?.displayName || 'None' : 'None',
+      detail: topTrigger ? `${topTrigger[1]} ballot lock(s)/change(s) across the game.` : 'Steady ballots all game.',
+    },
+    {
+      id: 'friendly',
+      title: 'Friendly Fire',
+      winnerName: topFriendly ? pub.players?.[topFriendly[0]]?.displayName || 'None' : 'None',
+      detail: topFriendly ? `${topFriendly[1]} vote(s) cast against Loyal teammates.` : 'Zero friendly fire!',
+    },
+  ];
+
   updates['debrief'] = {
     trueRoles,
-    timeline: [],
-    awards: [],
+    timeline,
+    awards,
   };
 
   await gameRef.update(updates);
+
+  // Persist server-side player win stats for live Win-Rate Handicaps
+  const db = admin.database();
+  await Promise.all(
+    players.map(async (p) => {
+      const key = String(p.displayName || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[.#$\[\]\/]/g, '_');
+      if (!key) return;
+      const faction = secrets[p.uid]?.faction || 'LOYAL';
+      const won = Boolean(winner && faction === winner);
+      const statRef = db.ref(`groupStats/players/${key}`);
+      const snap = await statRef.get();
+      const cur = snap.val() || { displayName: p.displayName, gamesPlayed: 0, wins: 0 };
+      await statRef.set({
+        displayName: p.displayName,
+        gamesPlayed: (cur.gamesPlayed || 0) + 1,
+        wins: (cur.wins || 0) + (won ? 1 : 0),
+        updatedAt: Date.now(),
+      });
+    })
+  );
 }
