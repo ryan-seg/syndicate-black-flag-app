@@ -3,11 +3,11 @@
     "games": {
       "$gid": {
         "config": {
-          ".read": "auth != null && (root.child('games/' + $gid + '/public/players/' + auth.uid).exists() || root.child('games/' + $gid + '/organisers/' + auth.uid).exists())",
+          ".read": "auth != null && (root.child('games/' + $gid + '/public/phase').val() === 'LOBBY' || root.child('games/' + $gid + '/public/players/' + auth.uid).exists() || root.child('games/' + $gid + '/organisers/' + auth.uid).exists())",
           ".write": false
         },
         "public": {
-          ".read": "auth != null && (root.child('games/' + $gid + '/public/players/' + auth.uid).exists() || root.child('games/' + $gid + '/organisers/' + auth.uid).exists())",
+          ".read": "auth != null && (root.child('games/' + $gid + '/public/phase').val() === 'LOBBY' || root.child('games/' + $gid + '/public/players/' + auth.uid).exists() || root.child('games/' + $gid + '/organisers/' + auth.uid).exists())",
           ".write": false
         },
         "secrets": {
@@ -17,10 +17,10 @@
           }
         },
         "covert": {
-          ".read": "auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE'",
+          ".read": "auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED')",
           "messages": {
             "$msgId": {
-              ".write": "auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' && newData.child('uid').val() === auth.uid"
+              ".write": "auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && newData.child('uid').val() === auth.uid"
             }
           },
           "counterIntelUsed": {

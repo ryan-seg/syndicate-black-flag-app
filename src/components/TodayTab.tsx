@@ -190,7 +190,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
           <MissionRunner bundle={bundle} squad={mySquad} coverIdActive={coverIdActive} />
         )}
 
-        {(pub.phase === 'EVENING' || pub.phase === 'FINALE') && me?.status === 'ACTIVE' && (
+        {(pub.phase === 'EVENING' || pub.phase === 'FINALE') &&
+          (me?.status === 'ACTIVE' ||
+            (me?.status === 'COMPROMISED' &&
+              (pub.phase === 'FINALE' ||
+                Object.values(pub.players).filter(
+                  (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+                ).length <= 3))) && (
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">

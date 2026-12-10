@@ -108,6 +108,54 @@ export class GameService {
     };
 
     const unsubs: (() => void)[] = [];
+    let daySubUnsubs: (() => void)[] = [];
+    let subscribedDay: number | null = null;
+
+    const syncDaySubscriptions = (uid: string, day: number) => {
+      if (!db || subscribedDay === day) return;
+      subscribedDay = day;
+      daySubUnsubs.forEach((u) => u());
+      daySubUnsubs = [];
+      state.mySubmissions = {
+        missionSubmitted: false,
+        voteTargetUid: null,
+        voteChangesCount: 0,
+        nightSubmitted: false,
+        gossipSubmitted: false,
+        auctionBidAmount: 0,
+        auctionPerk: null,
+      };
+      daySubUnsubs.push(
+        onValue(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), (snap) => {
+          state.mySubmissions = { ...state.mySubmissions!, missionSubmitted: snap.exists() };
+          emitIfReady();
+        })
+      );
+      daySubUnsubs.push(
+        onValue(ref(db, `games/${gameId}/submissions/day_${day}/vote/${uid}`), (snap) => {
+          const val = snap.val() as { targetUid?: string | null; changesCount?: number } | null;
+          state.mySubmissions = {
+            ...state.mySubmissions!,
+            voteTargetUid: val?.targetUid ?? null,
+            voteChangesCount: val?.changesCount ?? 0,
+          };
+          emitIfReady();
+        })
+      );
+      daySubUnsubs.push(
+        onValue(ref(db, `games/${gameId}/submissions/day_${day}/night/${uid}`), (snap) => {
+          state.mySubmissions = { ...state.mySubmissions!, nightSubmitted: snap.exists() };
+          emitIfReady();
+        })
+      );
+      daySubUnsubs.push(
+        onValue(ref(db, `games/${gameId}/submissions/day_${day}/gossip/${uid}`), (snap) => {
+          state.mySubmissions = { ...state.mySubmissions!, gossipSubmitted: snap.exists() };
+          emitIfReady();
+        })
+      );
+    };
+
     ensureAnonymousAuth().then((uid) => {
       if (!uid || !db) return;
       currentUid = uid;
@@ -130,6 +178,7 @@ export class GameService {
             manifestRoleIds: Array.isArray(raw.manifestRoleIds) ? raw.manifestRoleIds : [],
             history: { days: raw.history?.days ?? {} },
           };
+          syncDaySubscriptions(uid, state.public.day || 0);
           emitIfReady();
         })
       );
@@ -179,7 +228,10 @@ export class GameService {
       );
     });
 
-    return () => unsubs.forEach((u) => u());
+    return () => {
+      unsubs.forEach((u) => u());
+      daySubUnsubs.forEach((u) => u());
+    };
   }
 
   public createDemoGame(opts: {
@@ -281,6 +333,9 @@ export class GameService {
       twoTruths: twoTruths ?? null,
       completedAt: Date.now(),
     });
+    await callBackend('syncSubmissionFlag', { gameId, day: 0, type: 'intake', avatarUrl }).catch(
+      () => undefined
+    );
   }
 
   public async submitMission(
@@ -299,6 +354,7 @@ export class GameService {
       sabotage,
       updatedAt: Date.now(),
     });
+    await callBackend('syncSubmissionFlag', { gameId, day, type: 'mission' }).catch(() => undefined);
   }
 
   public async submitVote(
@@ -317,6 +373,7 @@ export class GameService {
       changesCount: changesCount + 1,
       updatedAt: Date.now(),
     });
+    await callBackend('syncSubmissionFlag', { gameId, day, type: 'vote' }).catch(() => undefined);
   }
 
   public async submitCollectiveVote(
@@ -380,6 +437,7 @@ export class GameService {
         updatedAt: Date.now(),
       });
     }
+    await callBackend('syncSubmissionFlag', { gameId, day, type: 'night' }).catch(() => undefined);
   }
 
   public async submitGossip(gameId: string, day: number, uid: string, text: string): Promise<void> {

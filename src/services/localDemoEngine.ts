@@ -386,9 +386,13 @@ class LocalDemoEngine {
     const orderedUids = [...hiddenUids, ...remainingUids];
 
     const specialistPool = shuffle(getThemeSpecialists(config.theme));
-    const activeSpecialists = config.specialistsEnabled
-      ? specialistPool.slice(0, scaling.loyalSpecialists)
-      : [];
+    const activeSpecialists: typeof specialistPool = [];
+    if (config.specialistsEnabled && specialistPool.length > 0) {
+      while (activeSpecialists.length < scaling.loyalSpecialists) {
+        activeSpecialists.push(...shuffle(specialistPool));
+      }
+      activeSpecialists.length = scaling.loyalSpecialists;
+    }
     const manifestIds: RoleId[] = config.specialistsEnabled ? specialistPool.map((r) => r.id) : [];
 
     const hiddenBase: RoleId =
@@ -563,6 +567,9 @@ class LocalDemoEngine {
     pub.day = day;
     pub.phaseEndsAt = Date.now() + 2 * 3600_000;
     this.resetPhaseFlags();
+    Object.values(pub.players).forEach((p) => {
+      p.busyToday = false;
+    });
 
     // Apply any delayed sabotage Danger Meter spike from Counter-Intel
     if (s.delayedDangerPending > 0) {
@@ -587,10 +594,10 @@ class LocalDemoEngine {
       pub.activeEventId = null;
     }
 
-    // Pirates rotating Captain (The Helm)
+    // Pirates rotating Captain (The Helm) — never two consecutive days
     if (s.bundle.config.theme === 'pirates' && features.signatureMechanic) {
       const eligible = Object.values(pub.players).filter(
-        (p) => (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && p.uid !== pub.lastCaptainUid
+        (p) => (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && p.uid !== pub.captainUid
       );
       if (eligible.length > 0) {
         const cap = eligible[Math.floor(Math.random() * eligible.length)];
@@ -725,10 +732,52 @@ class LocalDemoEngine {
     const dayHist = pub.history.days[dayKey];
     const results: Record<string, SquadResult> = {};
     let totalSabotagesToday = 0;
+    let dailySabotageDangerAdded = 0;
+    const MAX_DAILY_SABOTAGE_DANGER = 45;
     const doubleStakes =
       pub.activeEventId === 'truce_night' ||
       pub.activeEventId === 'calm_seas' ||
       pub.activeEventId === 'truce_at_the_turret';
+    const leakActive =
+      pub.activeEventId === 'rat_on_the_wire' ||
+      pub.activeEventId === 'whisper_in_the_hall';
+    let leakUsed = false;
+
+    const isSafeChoice = (choice: string | undefined) => {
+      const txt = (choice ?? '').toLowerCase();
+      return (
+        txt.includes('safe') ||
+        txt.includes('standard') ||
+        txt.includes('single') ||
+        txt.includes('seal') ||
+        txt.includes('intact') ||
+        txt.includes('bury')
+      );
+    };
+    const isSolvedChoice = (choice: string | undefined) => {
+      const txt = (choice ?? '').trim();
+      return (
+        txt.startsWith('SOLVED:') ||
+        txt === 'SOLVED_3_OF_3' ||
+        ['1632', '312', '482', '975', '531', '120'].includes(txt)
+      );
+    };
+    const dilemmaIds = new Set([
+      'the_gold_carriage',
+      'the_wine_cellar',
+      'the_treasury_vault',
+      'dead_drop',
+      'union_ballot_box',
+      'penthouse_safe',
+      'powder_keg_watch',
+      'midnight_longboat',
+      'treasure_cove_cache',
+    ]);
+    const thresholdIds = new Set([
+      'hot_potato_cauldron',
+      'hot_potato_briefcase',
+      'hot_potato_cannon',
+    ]);
 
     pub.currentSquads.forEach((sq) => {
       let sabotaged = false;
@@ -742,9 +791,36 @@ class LocalDemoEngine {
         }
       });
 
+      const isDilemma = dilemmaIds.has(sq.missionId);
+      const isThreshold = thresholdIds.has(sq.missionId);
+
+      let leakNote = '';
+      if (leakActive && !leakUsed) {
+        const submitted = sq.memberUids.filter((u) => s.missionSubmissions[u]?.choice);
+        if (submitted.length > 0) {
+          const leakedUid = submitted[Math.floor(Math.random() * submitted.length)];
+          const leakedName = pub.players[leakedUid]?.displayName ?? 'Someone';
+          leakNote = ` [Leaked tip: ${leakedName} chose "${s.missionSubmissions[leakedUid].choice.slice(0, 32)}"]`;
+          leakUsed = true;
+        }
+      }
+
       if (sabotaged && totalSabotagesToday < s.bundle.config.scaling.sabotageCapPerDay) {
         totalSabotagesToday++;
-        const delta = s.bundle.config.scaling.sabotageDelta * (doubleStakes ? 2 : 1);
+        const rawDelta = s.bundle.config.scaling.sabotageDelta * (doubleStakes ? 2 : 1);
+        const remainingCap = Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded);
+        const delta = Math.min(rawDelta, remainingCap);
+        dailySabotageDangerAdded += delta;
+
+        if (isDilemma) {
+          sq.memberUids.forEach((uid) => {
+            const pl = pub.players[uid];
+            if (pl && isSafeChoice(s.missionSubmissions[uid]?.choice)) {
+              pl.dirtyCash += 50;
+            }
+          });
+        }
+
         if (s.delaySabotageActive) {
           s.delayedDangerPending += delta;
           s.delaySabotageActive = false;
@@ -754,7 +830,7 @@ class LocalDemoEngine {
             missionId: sq.missionId,
             outcome: 'CLEAN',
             dangerDelta: 0,
-            summary: `${sq.name} reported clean (Counter-Intel delayed spike!).`,
+            summary: `${sq.name} reported clean (Counter-Intel delayed spike!).${leakNote}`,
           };
         } else {
           pub.dangerMeter = Math.min(100, pub.dangerMeter + delta);
@@ -764,7 +840,7 @@ class LocalDemoEngine {
             missionId: sq.missionId,
             outcome: 'SABOTAGED',
             dangerDelta: delta,
-            summary: `${sq.name} returned compromised (+${delta}% Danger).`,
+            summary: `${sq.name} returned compromised (+${delta}% Danger).${leakNote}`,
           };
         }
         s.timeline.push({
@@ -775,12 +851,38 @@ class LocalDemoEngine {
           category: 'sabotage',
         });
       } else {
-        const cool = -5 * (doubleStakes ? 2 : 1);
+        let cool = -5 * (doubleStakes ? 2 : 1);
+        let extraSummary = '';
+        if (isThreshold) {
+          const nums = sq.memberUids.map((uid) => {
+            const m = (s.missionSubmissions[uid]?.choice ?? '').match(/^NUM:(\d+)/);
+            return m ? Math.max(1, Math.min(10, Number(m[1]))) : 4 + Math.floor(Math.random() * 3);
+          });
+          const sum = nums.reduce((a, b) => a + b, 0);
+          const low = 4 * Math.max(1, sq.memberUids.length);
+          const high = 6 * Math.max(1, sq.memberUids.length);
+          if (sum >= low && sum <= high) {
+            cool -= 5;
+            extraSummary = ` Hit threshold (${sum} in ${low}–${high}, +$40 bonus!).`;
+          } else {
+            cool = 0;
+            extraSummary = ` Missed threshold (${sum} outside ${low}–${high}).`;
+          }
+        }
+
         pub.dangerMeter = Math.max(0, pub.dangerMeter + cool);
         sq.memberUids.forEach((uid) => {
           const pl = pub.players[uid];
           if (pl) {
-            pl.dirtyCash += 100;
+            let reward = 100;
+            if (isDilemma) {
+              reward = isSafeChoice(s.missionSubmissions[uid]?.choice) ? 50 : 180;
+            } else if (isThreshold) {
+              reward = extraSummary.includes('Hit threshold') ? 140 : 60;
+            } else if (isSolvedChoice(s.missionSubmissions[uid]?.choice)) {
+              reward = 130;
+            }
+            pl.dirtyCash += reward;
             if (pl.status === 'COMPROMISED') pl.status = 'ACTIVE';
           }
         });
@@ -790,7 +892,7 @@ class LocalDemoEngine {
           missionId: sq.missionId,
           outcome: 'CLEAN',
           dangerDelta: cool,
-          summary: `${sq.name} executed cleanly (${cool}% Danger).`,
+          summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
         };
       }
     });
@@ -812,7 +914,11 @@ class LocalDemoEngine {
   private resolveEveningAndEnterReveal(): void {
     const s = this.store!;
     const pub = s.bundle.public;
-    const activePlayers = Object.values(pub.players).filter((p) => p.status === 'ACTIVE');
+    const aliveAll = Object.values(pub.players).filter(
+      (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+    );
+    const allowCompromisedVote = aliveAll.length <= 3;
+    const activePlayers = aliveAll.filter((p) => p.status === 'ACTIVE' || allowCompromisedVote);
     const tallies: Record<string, number> = {};
     const revealOrder: VoteRevealEntry[] = [];
     const captainVoteTarget = pub.captainUid ? s.voteSubmissions[pub.captainUid]?.targetUid ?? null : null;
@@ -988,9 +1094,22 @@ class LocalDemoEngine {
       return;
     }
 
-    const topEntry = Object.entries(tallies).sort((a, b) => b[1] - a[1])[0];
-    if (topEntry && pub.players[topEntry[0]]) {
-      const target = pub.players[topEntry[0]];
+    const maxFireVotes = Math.max(...Object.values(tallies));
+    const tiedTop = Object.entries(tallies)
+      .filter(([, cnt]) => cnt === maxFireVotes)
+      .map(([uid]) => uid);
+    let topUid = tiedTop[Math.floor(Math.random() * tiedTop.length)];
+    if (
+      tiedTop.length > 1 &&
+      s.bundle.config.theme === 'pirates' &&
+      pub.captainUid &&
+      !tiedTop.includes(pub.captainUid)
+    ) {
+      const capPick = s.voteSubmissions[pub.captainUid]?.targetUid;
+      if (capPick && tiedTop.includes(capPick)) topUid = capPick;
+    }
+    if (topUid && pub.players[topUid]) {
+      const target = pub.players[topUid];
       target.status = 'ELIMINATED';
       target.eliminatedDay = pub.day;
       target.revealedFaction = s.allSecrets[target.uid]?.faction ?? 'LOYAL';
@@ -998,7 +1117,7 @@ class LocalDemoEngine {
         day: pub.day,
         phase: 'FINALE',
         timestamp: Date.now(),
-        text: `Fire Pit Banishment: ${target.displayName} was banished (${topEntry[1]} votes).`,
+        text: `Fire Pit Banishment: ${target.displayName} was banished (${maxFireVotes} votes).`,
         category: 'vote',
       });
     }

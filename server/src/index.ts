@@ -39,8 +39,30 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
   }
 }
 
+async function getServerStartingCash(
+  displayName: string,
+  handicapsEnabled: boolean
+): Promise<number> {
+  if (!handicapsEnabled) return 100;
+  const key = String(displayName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[.#$\[\]\/]/g, '_');
+  if (!key) return 100;
+  const snap = await admin.database().ref(`groupStats/players/${key}`).get();
+  if (!snap.exists()) return 100;
+  const stat = snap.val();
+  const games = Number(stat.gamesPlayed || 0);
+  const wins = Number(stat.wins || 0);
+  if (games < 2) return 100;
+  const rate = Math.round((wins / games) * 100);
+  if (rate >= 60) return 50;
+  if (rate <= 35) return 150;
+  return 100;
+}
+
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.6.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.7.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -144,7 +166,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
           revealedFaction: null,
           hasSubmittedPhase: false,
           busyToday: false,
-          dirtyCash: 100,
+          dirtyCash: await getServerStartingCash(hostName, Boolean(winRateHandicapsEnabled)),
           afkMisses: 0,
           day0Completed: false,
         },
@@ -199,6 +221,10 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
 
   const newCount = players[uid] ? existingCount : existingCount + 1;
   const scaling = computeServerScaling(Math.max(4, newCount));
+  const startCash = await getServerStartingCash(
+    cleanName,
+    Boolean(game.config?.winRateHandicapsEnabled)
+  );
 
   await gameRef.update({
     [`public/players/${uid}`]: {
@@ -210,7 +236,7 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
       revealedFaction: null,
       hasSubmittedPhase: false,
       busyToday: false,
-      dirtyCash: 100,
+      dirtyCash: startCash,
       afkMisses: 0,
       day0Completed: false,
     },
@@ -324,11 +350,49 @@ app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, re
 
 app.post('/api/setBusyToday', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, busy } = req.body;
+  const uid = req.uid!;
+  const playerSnap = await admin.database().ref(`games/${gameId}/public/players/${uid}`).get();
+  if (!playerSnap.exists()) {
+    res.status(403).json({ error: 'Not a player in this game' });
+    return;
+  }
+  const st = playerSnap.val()?.status;
+  if (st !== 'ACTIVE' && st !== 'COMPROMISED') {
+    res.status(400).json({ error: 'Only active players can toggle Busy Today' });
+    return;
+  }
   await admin
     .database()
-    .ref(`games/${gameId}/public/players/${req.uid}/busyToday`)
+    .ref(`games/${gameId}/public/players/${uid}/busyToday`)
     .set(Boolean(busy));
   res.json({ busy: Boolean(busy) });
+});
+
+app.post('/api/syncSubmissionFlag', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, day, type, avatarUrl } = req.body;
+  const uid = req.uid!;
+  const allowedTypes = new Set(['intake', 'mission', 'vote', 'night']);
+  if (!allowedTypes.has(type)) {
+    res.status(400).json({ error: 'Invalid submission type' });
+    return;
+  }
+  const db = admin.database();
+  const subSnap = await db.ref(`games/${gameId}/submissions/day_${Number(day)}/${type}/${uid}`).get();
+  if (!subSnap.exists()) {
+    res.status(400).json({ error: 'Submission not found' });
+    return;
+  }
+  const updates: Record<string, any> = {
+    [`public/players/${uid}/hasSubmittedPhase`]: true,
+  };
+  if (type === 'intake') {
+    updates[`public/players/${uid}/day0Completed`] = true;
+    if (typeof avatarUrl === 'string' && avatarUrl.startsWith('data:image/') && avatarUrl.length < 250_000) {
+      updates[`public/players/${uid}/avatarUrl`] = avatarUrl;
+    }
+  }
+  await db.ref(`games/${gameId}`).update(updates);
+  res.json({ ok: true });
 });
 
 app.post('/api/submitDyingDeclaration', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -353,12 +417,19 @@ app.post('/api/useCounterIntel', requireAuth, async (req: AuthedRequest, res: Re
   const { gameId, mode, targetUid } = req.body;
   const uid = req.uid!;
   const db = admin.database();
-  const factionSnap = await db.ref(`games/${gameId}/secrets/${uid}/faction`).get();
+  const [factionSnap, statusSnap, usedSnap] = await Promise.all([
+    db.ref(`games/${gameId}/secrets/${uid}/faction`).get(),
+    db.ref(`games/${gameId}/public/players/${uid}/status`).get(),
+    db.ref(`games/${gameId}/covert/counterIntelUsed`).get(),
+  ]);
   if (factionSnap.val() !== 'HIDDEN') {
     res.status(403).json({ error: 'Hidden faction only' });
     return;
   }
-  const usedSnap = await db.ref(`games/${gameId}/covert/counterIntelUsed`).get();
+  if (statusSnap.val() !== 'ACTIVE' && statusSnap.val() !== 'COMPROMISED') {
+    res.status(403).json({ error: 'Only surviving Hidden operatives can deploy Counter-Intel' });
+    return;
+  }
   if (usedSnap.val()) {
     res.status(409).json({ error: 'Counter-Intel already used' });
     return;
@@ -382,7 +453,30 @@ app.post('/api/captainAssignSquads', requireAuth, async (req: AuthedRequest, res
     res.status(400).json({ error: 'Captain can only assign squads during Morning when Storm Surge is not active' });
     return;
   }
-  await admin.database().ref(`games/${gameId}/public/currentSquads`).set(squads);
+  const existing: Array<any> = Array.isArray(pub.currentSquads) ? pub.currentSquads : [];
+  if (!Array.isArray(squads) || squads.length !== existing.length) {
+    res.status(400).json({ error: 'Invalid squad structure' });
+    return;
+  }
+  // Enforce exact preservation of squadIds, missionIds, and active member set (anti-tamper)
+  const expectedMembers = existing
+    .flatMap((s) => (Array.isArray(s.memberUids) ? s.memberUids : []))
+    .sort();
+  const incomingMembers = squads
+    .flatMap((s) => (Array.isArray(s.memberUids) ? s.memberUids : []))
+    .sort();
+  const sameMembers =
+    expectedMembers.length === incomingMembers.length &&
+    expectedMembers.every((u, idx) => u === incomingMembers[idx]);
+  if (!sameMembers) {
+    res.status(400).json({ error: 'All active players must remain assigned across squads' });
+    return;
+  }
+  const sanitized = existing.map((orig, idx) => ({
+    ...orig,
+    memberUids: squads[idx].memberUids,
+  }));
+  await admin.database().ref(`games/${gameId}/public/currentSquads`).set(sanitized);
   res.json({ ok: true });
 });
 
@@ -433,12 +527,12 @@ async function runPhaseTick(): Promise<void> {
   await Promise.all(promises);
 }
 
-// Run authoritative phase tick every 5 minutes in-process
+// Run authoritative phase tick every 60 seconds in-process
 setInterval(() => {
   runPhaseTick().catch((err) => console.error('Phase tick error:', err));
-}, 5 * 60 * 1000);
+}, 60 * 1000);
 
 const port = Number(process.env.PORT || 8788);
 app.listen(port, '0.0.0.0', () => {
-  console.log(`Syndicate/Black Flag API listening on :${port}`);
+  console.log(`Alibi API listening on :${port}`);
 });
