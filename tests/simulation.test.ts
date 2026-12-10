@@ -401,7 +401,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     assert.equal(Object.keys(localDemoEngine.getBundle().public.players).length, 1);
   });
 
-  it('includes interactive quizzes, Wordle puzzles, ciphers, secret dilemmas, and group syncs in every theme', async () => {
+  it('includes all 10 interactive mission types across at least 20 unique missions per theme', async () => {
     const { MISSIONS } = await import('../src/config/missions.ts');
     const requiredKinds = [
       'player_quiz',
@@ -409,9 +409,16 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
       'cipher_puzzle',
       'secret_dilemma',
       'consensus_vote',
+      'connections_puzzle',
+      'threshold_sum',
+      'two_truths_lie',
+      'emoji_cryptogram',
+      'estimation_blitz',
     ] as const;
     for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
-      const kinds = new Set(MISSIONS.filter((m) => m.theme === theme).map((m) => m.gameKind));
+      const list = MISSIONS.filter((m) => m.theme === theme);
+      assert.ok(list.length >= 20, `Expected >=20 missions for ${theme}, got ${list.length}`);
+      const kinds = new Set(list.map((m) => m.gameKind));
       for (const k of requiredKinds) {
         assert.ok(kinds.has(k), `Theme ${theme} missing mission kind ${k}`);
       }

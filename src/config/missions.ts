@@ -6,7 +6,12 @@ export type MissionGameKind =
   | 'cipher_puzzle'
   | 'secret_dilemma'
   | 'consensus_vote'
-  | 'tactical_choice';
+  | 'tactical_choice'
+  | 'connections_puzzle'
+  | 'threshold_sum'
+  | 'two_truths_lie'
+  | 'emoji_cryptogram'
+  | 'estimation_blitz';
 
 export interface MissionDefinition {
   id: string;
@@ -31,6 +36,30 @@ export interface MissionDefinition {
     hint: string;
   };
   consensusPrompt?: string;
+  connectionsPuzzle?: {
+    categories: Array<{ title: string; words: string[] }>;
+  };
+  thresholdTarget?: {
+    minPerPlayer: number;
+    maxPerPlayer: number;
+  };
+  twoTruthsFallback?: {
+    playerName: string;
+    statements: [string, string, string];
+  };
+  emojiClue?: {
+    emojis: string;
+    prompt: string;
+    options: string[];
+    answer: string;
+  };
+  estimationQuestion?: {
+    question: string;
+    min: number;
+    max: number;
+    unit: string;
+    hint: string;
+  };
   cleanRewardCash: number;
 }
 
@@ -218,6 +247,89 @@ export const MISSIONS: MissionDefinition[] = [
     ],
     cleanRewardCash: 150,
   },
+  {
+    id: 'castle_connections',
+    theme: 'traitors',
+    title: 'Castle Connections',
+    mechanicType: 'wire_spot',
+    gameKind: 'connections_puzzle',
+    brief: 'Group the 12 castle words into 3 hidden categories of 4 words each.',
+    promptLabel: 'Find 3 groups of 4:',
+    connectionsPuzzle: {
+      categories: [
+        { title: 'Castle Rooms', words: ['TURRET', 'CRYPT', 'ARMOURY', 'DRAWBRIDGE'] },
+        { title: 'Armoury Perks', words: ['SHIELD', 'DAGGER', 'CLOAK', 'LANTERN'] },
+        { title: 'Highland Grounds', words: ['LOCH', 'MOOR', 'HEATHER', 'GLEN'] },
+      ],
+    },
+    cleanRewardCash: 130,
+  },
+  {
+    id: 'hot_potato_cauldron',
+    theme: 'traitors',
+    title: 'Threshold Trial',
+    mechanicType: 'numeric_drop',
+    gameKind: 'threshold_sum',
+    brief: 'Hot-Potato Threshold: everyone secretly submits a number from 1–10 so the squad total lands inside the target window.',
+    promptLabel: 'Pick your secret number (1–10):',
+    thresholdTarget: { minPerPlayer: 4, maxPerPlayer: 6 },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'two_truths_parlour',
+    theme: 'traitors',
+    title: 'Two Truths & a Lie',
+    mechanicType: 'trivia_sync',
+    gameKind: 'two_truths_lie',
+    brief: 'Spot the lie! One guest shared two true facts and one tall tale—pick out the lie.',
+    promptLabel: 'Which statement is the LIE?',
+    twoTruthsFallback: {
+      playerName: 'A Guest',
+      statements: [
+        'I once locked myself out of my house in my pyjamas.',
+        'I have been on a helicopter ride.',
+        'I am secretly terrified of butterflies.',
+      ],
+    },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'turret_emoji_scroll',
+    theme: 'traitors',
+    title: 'The Turret Scroll',
+    mechanicType: 'lantern_relay',
+    gameKind: 'emoji_cryptogram',
+    brief: 'Decode the 3-emoji castle scroll found outside the Round Table chamber.',
+    promptLabel: 'What does this scroll warn of?',
+    emojiClue: {
+      emojis: '🏰 + 🗡️ + 🕯️',
+      prompt: 'Decode this Highland scroll:',
+      options: [
+        'Midnight murder in the castle turret',
+        'Breakfast toast in the banquet hall',
+        'Rowing across the highland loch',
+      ],
+      answer: 'Midnight murder in the castle turret',
+    },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'castle_gold_estimate',
+    theme: 'traitors',
+    title: 'Crown Jewels Estimate',
+    mechanicType: 'bearing_drift',
+    gameKind: 'estimation_blitz',
+    brief: 'Estimate the weight of a standard royal gold bar in kilograms to balance the castle scales.',
+    promptLabel: 'Slide to your best estimate:',
+    estimationQuestion: {
+      question: 'Roughly how many kilograms does a standard Good Delivery gold bullion bar weigh?',
+      min: 2,
+      max: 30,
+      unit: 'kg',
+      hint: 'A standard Good Delivery gold bar weighs about 12.4 kg.',
+    },
+    cleanRewardCash: 120,
+  },
 
   // ================= THE SYNDICATE (MAFIA) — 15 MISSIONS =================
   {
@@ -402,6 +514,89 @@ export const MISSIONS: MissionDefinition[] = [
     ],
     cleanRewardCash: 150,
   },
+  {
+    id: 'syndicate_connections',
+    theme: 'mafia',
+    title: 'Borough Connections',
+    mechanicType: 'wire_spot',
+    gameKind: 'connections_puzzle',
+    brief: 'Group the 12 1970s New York terms into 3 hidden Syndicate categories of 4 words each.',
+    promptLabel: 'Find 3 groups of 4:',
+    connectionsPuzzle: {
+      categories: [
+        { title: 'NYC Landmarks', words: ['BROOKLYN', 'QUEENS', 'MULBERRY', 'MIDTOWN'] },
+        { title: 'Syndicate Gear', words: ['ENVELOPE', 'PAYPHONE', 'BRIEFCASE', 'LEDGER'] },
+        { title: 'Federal Threats', words: ['WIRETAP', 'SUBPOENA', 'WARRANT', 'RAID'] },
+      ],
+    },
+    cleanRewardCash: 130,
+  },
+  {
+    id: 'hot_potato_briefcase',
+    theme: 'mafia',
+    title: 'Drop Threshold',
+    mechanicType: 'numeric_drop',
+    gameKind: 'threshold_sum',
+    brief: 'Hot-Potato Threshold: everyone secretly submits a number from 1–10 so the squad total lands inside the target range.',
+    promptLabel: 'Pick your secret number (1–10):',
+    thresholdTarget: { minPerPlayer: 4, maxPerPlayer: 6 },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'two_truths_speakeasy',
+    theme: 'mafia',
+    title: 'Two Truths & a Lie',
+    mechanicType: 'trivia_sync',
+    gameKind: 'two_truths_lie',
+    brief: 'Spot the lie! One player shared two true facts and one bluff—pick out the lie.',
+    promptLabel: 'Which statement is the LIE?',
+    twoTruthsFallback: {
+      playerName: 'A Player',
+      statements: [
+        'I have broken a bone doing something completely mundane.',
+        'I once got lost in my own neighbourhood.',
+        'I have appeared on live national television.',
+      ],
+    },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'wire_emoji_tip',
+    theme: 'mafia',
+    title: 'Street Emoji Dispatch',
+    mechanicType: 'lantern_relay',
+    gameKind: 'emoji_cryptogram',
+    brief: 'Decode the 3-emoji street tip before the precinct sweeps the block.',
+    promptLabel: 'What does this street tip mean?',
+    emojiClue: {
+      emojis: '🚕 + ☎️ + 💼',
+      prompt: 'Decode this Syndicate message:',
+      options: [
+        'Take a cab to the payphone with the briefcase',
+        'Shred the ledger at the laundromat',
+        'Cancel tonight’s Sit-Down at the diner',
+      ],
+      answer: 'Take a cab to the payphone with the briefcase',
+    },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'nyc_blackout_estimate',
+    theme: 'mafia',
+    title: '1970s Blackout Trivia',
+    mechanicType: 'bearing_drift',
+    gameKind: 'estimation_blitz',
+    brief: 'Estimate the exact year of the famous 1970s New York City summer blackout to time the heist.',
+    promptLabel: 'Slide to your best estimate:',
+    estimationQuestion: {
+      question: 'In what year did the famous 1970s New York City summer blackout take place?',
+      min: 1970,
+      max: 1979,
+      unit: '',
+      hint: 'It happened in July 1977.',
+    },
+    cleanRewardCash: 120,
+  },
 
   // ================= BLACK FLAG (PIRATES) — 15 MISSIONS =================
   {
@@ -585,6 +780,89 @@ export const MISSIONS: MissionDefinition[] = [
       'Raid Navy Stash (+$220 if clean)',
     ],
     cleanRewardCash: 150,
+  },
+  {
+    id: 'fleet_connections',
+    theme: 'pirates',
+    title: 'Sea-Chest Connections',
+    mechanicType: 'wire_spot',
+    gameKind: 'connections_puzzle',
+    brief: 'Group the 12 nautical words into 3 hidden pirate categories of 4 words each.',
+    promptLabel: 'Find 3 groups of 4:',
+    connectionsPuzzle: {
+      categories: [
+        { title: 'Ship Parts', words: ['MAST', 'RUDDER', 'KEEL', 'CROW’S NEST'] },
+        { title: 'Pirate Loot', words: ['DOUBLOON', 'RUBY', 'CHEST', 'GOBLET'] },
+        { title: 'Sea Hazards', words: ['REEF', 'SQUALL', 'MAELSTROM', 'SHOAL'] },
+      ],
+    },
+    cleanRewardCash: 130,
+  },
+  {
+    id: 'hot_potato_cannon',
+    theme: 'pirates',
+    title: 'Powder Balance',
+    mechanicType: 'numeric_drop',
+    gameKind: 'threshold_sum',
+    brief: 'Hot-Potato Threshold: everyone secretly submits a number from 1–10 so the squad total lands inside the safe range.',
+    promptLabel: 'Pick your secret number (1–10):',
+    thresholdTarget: { minPerPlayer: 4, maxPerPlayer: 6 },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'two_truths_galley',
+    theme: 'pirates',
+    title: 'Two Truths & a Lie',
+    mechanicType: 'trivia_sync',
+    gameKind: 'two_truths_lie',
+    brief: 'Spot the lie! One crewmate shared two true stories and one tall tale—pick out the lie.',
+    promptLabel: 'Which statement is the LIE?',
+    twoTruthsFallback: {
+      playerName: 'A Crewmate',
+      statements: [
+        'I once missed a flight because I fell asleep at the gate.',
+        'I have met a famous film actor in a coffee shop.',
+        'I can speak four languages fluently.',
+      ],
+    },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'bottle_emoji_map',
+    theme: 'pirates',
+    title: 'Captain’s Emoji Chart',
+    mechanicType: 'lantern_relay',
+    gameKind: 'emoji_cryptogram',
+    brief: 'Decode the 3-emoji treasure chart before the Royal Navy intercepts our coordinates.',
+    promptLabel: 'What does this sea chart mean?',
+    emojiClue: {
+      emojis: '⛵ + 🧭 + 🪙',
+      prompt: 'Decode this Black Flag dispatch:',
+      options: [
+        'Sail by compass to the buried gold',
+        'Abandon ship in the harbour fog',
+        'Fire a warning shot across the bow',
+      ],
+      answer: 'Sail by compass to the buried gold',
+    },
+    cleanRewardCash: 110,
+  },
+  {
+    id: 'galleon_length_estimate',
+    theme: 'pirates',
+    title: 'Flagship Sizing',
+    mechanicType: 'bearing_drift',
+    gameKind: 'estimation_blitz',
+    brief: 'Estimate the length of Blackbeard’s flagship Queen Anne’s Revenge to calibrate the ambush.',
+    promptLabel: 'Slide to your best estimate:',
+    estimationQuestion: {
+      question: 'Roughly how many feet long was Blackbeard’s flagship Queen Anne’s Revenge?',
+      min: 40,
+      max: 180,
+      unit: 'ft',
+      hint: 'It was a large frigate, right around 103 feet.',
+    },
+    cleanRewardCash: 120,
   },
 ];
 

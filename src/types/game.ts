@@ -102,6 +102,10 @@ export interface GameConfig {
 export interface Day0Profile {
   answers: Record<string, string>;
   rolePreference: RolePreference;
+  twoTruths?: {
+    truths: [string, string];
+    lie: string;
+  };
   completedAt: number;
 }
 
@@ -109,6 +113,11 @@ export interface Day0TriviaClue {
   prompt: string;
   answer: string;
   candidateNames: string[];
+}
+
+export interface TwoTruthsClue {
+  playerName: string;
+  statements: string[];
 }
 
 export interface PublicPlayer {
@@ -133,6 +142,7 @@ export interface SquadAssignment {
   leadUid: string | null;
   missionId: string;
   triviaClue?: Day0TriviaClue | null;
+  twoTruthsClue?: TwoTruthsClue | null;
 }
 
 export interface SquadResult {

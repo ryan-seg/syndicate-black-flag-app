@@ -1,5 +1,16 @@
 import React, { useMemo, useState } from 'react';
-import { HelpCircle, KeyRound, Puzzle, Scale, Users } from 'lucide-react';
+import {
+  Flame,
+  Grid2x2,
+  HelpCircle,
+  KeyRound,
+  MessageSquareWarning,
+  Puzzle,
+  Scale,
+  SlidersHorizontal,
+  Smile,
+  Users,
+} from 'lucide-react';
 import { MISSIONS, MissionGameKind } from '../config/missions';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
@@ -42,6 +53,11 @@ const KIND_BADGE: Record<MissionGameKind, { label: string; icon: React.ReactNode
   secret_dilemma: { label: 'Risk vs. Reward', icon: <Scale className="w-3.5 h-3.5" /> },
   consensus_vote: { label: 'Group Sync', icon: <Users className="w-3.5 h-3.5" /> },
   tactical_choice: { label: 'Squad Mission', icon: <Users className="w-3.5 h-3.5" /> },
+  connections_puzzle: { label: 'Connections', icon: <Grid2x2 className="w-3.5 h-3.5" /> },
+  threshold_sum: { label: 'Hot Potato', icon: <Flame className="w-3.5 h-3.5" /> },
+  two_truths_lie: { label: '2 Truths 1 Lie', icon: <MessageSquareWarning className="w-3.5 h-3.5" /> },
+  emoji_cryptogram: { label: 'Emoji Clue', icon: <Smile className="w-3.5 h-3.5" /> },
+  estimation_blitz: { label: 'Estimation', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
 };
 
 export const MissionRunner: React.FC<MissionRunnerProps> = ({
@@ -70,6 +86,13 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
     [squad.memberUids, pub.players]
   );
 
+  const twoTruthsDisplay = useMemo(() => {
+    if (squad.twoTruthsClue && squad.twoTruthsClue.statements.length >= 3) {
+      return squad.twoTruthsClue;
+    }
+    return mission.twoTruthsFallback ?? null;
+  }, [squad.twoTruthsClue, mission.twoTruthsFallback]);
+
   const dynamicOptions =
     mission.gameKind === 'player_quiz' &&
     squad.triviaClue &&
@@ -77,6 +100,10 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
       ? squad.triviaClue.candidateNames
       : mission.gameKind === 'consensus_vote' && squadMemberNames.length > 0
       ? squadMemberNames
+      : mission.gameKind === 'two_truths_lie' && twoTruthsDisplay
+      ? twoTruthsDisplay.statements
+      : mission.gameKind === 'emoji_cryptogram' && mission.emojiClue
+      ? mission.emojiClue.options
       : mission.options ?? ['Complete Cleanly'];
 
   const [choice, setChoice] = useState<string>(dynamicOptions[0] ?? 'Execute');
@@ -95,6 +122,27 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
   const cipherSolved =
     Boolean(mission.cipherPuzzle) &&
     cipherInput.trim().toUpperCase() === mission.cipherPuzzle!.answer.toUpperCase();
+
+  // Connections state
+  const shuffledWords = useMemo(() => {
+    if (!mission.connectionsPuzzle) return [];
+    const all = mission.connectionsPuzzle.categories.flatMap((c) => c.words);
+    return [...all].sort((a, b) => a.localeCompare(b));
+  }, [mission.connectionsPuzzle]);
+
+  const [selectedWords, setSelectedWords] = useState<string[]>([]);
+  const [solvedCategories, setSolvedCategories] = useState<string[]>([]);
+  const [connMistakes, setConnMistakes] = useState(0);
+  const [connMessage, setConnMessage] = useState<string | null>(null);
+
+  // Hot Potato Threshold state
+  const [thresholdPick, setThresholdPick] = useState<number>(5);
+
+  // Estimation state
+  const estMin = mission.estimationQuestion?.min ?? 0;
+  const estMax = mission.estimationQuestion?.max ?? 100;
+  const [estValue, setEstValue] = useState<number>(Math.round((estMin + estMax) / 2));
+  const [showEstHint, setShowEstHint] = useState(false);
 
   if (mySubmissions.missionSubmitted) {
     return (
@@ -118,7 +166,38 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
     setChoice(clean === wordleTarget ? `SOLVED:${clean}` : `ATTEMPT:${clean}`);
   };
 
+  const handleToggleWord = (word: string) => {
+    setConnMessage(null);
+    setSelectedWords((prev) => {
+      if (prev.includes(word)) return prev.filter((w) => w !== word);
+      if (prev.length >= 4) return prev;
+      return [...prev, word];
+    });
+  };
+
+  const handleSubmitConnectionsGroup = () => {
+    if (!mission.connectionsPuzzle || selectedWords.length !== 4) return;
+    const match = mission.connectionsPuzzle.categories.find(
+      (cat) =>
+        !solvedCategories.includes(cat.title) &&
+        cat.words.every((w) => selectedWords.includes(w))
+    );
+    if (match) {
+      setSolvedCategories((prev) => [...prev, match.title]);
+      setSelectedWords([]);
+      setConnMessage(`Matched "${match.title}"!`);
+    } else {
+      setConnMistakes((m) => m + 1);
+      setSelectedWords([]);
+      setConnMessage('Not a matching group — try again.');
+    }
+  };
+
   const badge = KIND_BADGE[mission.gameKind];
+  const squadSize = Math.max(1, squad.memberUids.length);
+  const targetLow = (mission.thresholdTarget?.minPerPlayer ?? 4) * squadSize;
+  const targetHigh = (mission.thresholdTarget?.maxPerPlayer ?? 6) * squadSize;
+
   const submissionChoice =
     mission.gameKind === 'wordle_puzzle'
       ? wordleSolved
@@ -126,6 +205,12 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         : wordleGuesses[wordleGuesses.length - 1] ?? 'UNSOLVED'
       : mission.gameKind === 'cipher_puzzle'
       ? cipherInput.trim() || 'NO_CODE'
+      : mission.gameKind === 'connections_puzzle'
+      ? `SOLVED_${solvedCategories.length}_OF_${mission.connectionsPuzzle?.categories.length ?? 3}`
+      : mission.gameKind === 'threshold_sum'
+      ? `NUM:${thresholdPick}`
+      : mission.gameKind === 'estimation_blitz'
+      ? `EST:${estValue}`
       : choice;
 
   return (
@@ -252,7 +337,163 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         </div>
       )}
 
-      {/* 4. Group Sync Prompt */}
+      {/* 4. Connections / 4-Word Grouping */}
+      {mission.gameKind === 'connections_puzzle' && mission.connectionsPuzzle && (
+        <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
+          <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted">
+            <span>
+              Solved: {solvedCategories.length}/{mission.connectionsPuzzle.categories.length}
+            </span>
+            <span>Mistakes: {connMistakes}</span>
+          </div>
+
+          {mission.connectionsPuzzle.categories
+            .filter((c) => solvedCategories.includes(c.title))
+            .map((cat) => (
+              <div
+                key={cat.title}
+                className="rounded-lg border border-success/60 bg-success/15 p-2 text-center"
+              >
+                <div className="text-[11px] font-mono uppercase text-success font-bold">
+                  {cat.title}
+                </div>
+                <div className="text-xs font-semibold text-ink">{cat.words.join(' • ')}</div>
+              </div>
+            ))}
+
+          {solvedCategories.length < mission.connectionsPuzzle.categories.length && (
+            <>
+              <div className="grid grid-cols-3 gap-1.5">
+                {shuffledWords
+                  .filter(
+                    (w) =>
+                      !mission.connectionsPuzzle!.categories
+                        .filter((c) => solvedCategories.includes(c.title))
+                        .some((c) => c.words.includes(w))
+                  )
+                  .map((word) => {
+                    const active = selectedWords.includes(word);
+                    return (
+                      <button
+                        key={word}
+                        type="button"
+                        onClick={() => handleToggleWord(word)}
+                        className={`rounded-md border px-1.5 py-2 text-[11px] font-mono font-semibold text-center transition ${
+                          active
+                            ? 'border-accent-2 bg-accent-2 text-bg'
+                            : 'border-border bg-surface text-ink'
+                        }`}
+                      >
+                        {word}
+                      </button>
+                    );
+                  })}
+              </div>
+              <button
+                type="button"
+                disabled={selectedWords.length !== 4}
+                onClick={handleSubmitConnectionsGroup}
+                className="w-full rounded-lg bg-surface-alt border border-border py-2 text-xs font-semibold disabled:opacity-40"
+              >
+                Submit 4 Words ({selectedWords.length}/4)
+              </button>
+            </>
+          )}
+          {connMessage && <div className="text-xs font-mono text-accent-2">{connMessage}</div>}
+        </div>
+      )}
+
+      {/* 5. Hot-Potato Threshold (1–10 Blind Sum) */}
+      {mission.gameKind === 'threshold_sum' && (
+        <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
+          <div className="text-xs text-ink-muted">
+            Squad target sum:{' '}
+            <span className="font-mono font-bold text-accent-2">
+              {targetLow}–{targetHigh}
+            </span>{' '}
+            across {squadSize} {squadSize === 1 ? 'player' : 'players'}.
+          </div>
+          <div className="grid grid-cols-5 gap-1.5">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
+              <button
+                key={num}
+                type="button"
+                onClick={() => setThresholdPick(num)}
+                className={`rounded-lg border py-2 text-sm font-mono font-bold transition ${
+                  thresholdPick === num
+                    ? 'border-accent-2 bg-surface-alt text-accent-2'
+                    : 'border-border bg-surface text-ink-muted'
+                }`}
+              >
+                {num}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 6. Two Truths & a Lie */}
+      {mission.gameKind === 'two_truths_lie' && twoTruthsDisplay && (
+        <div className="rounded-lg border border-accent-2/40 bg-bg p-2.5 text-xs">
+          <span className="font-mono uppercase text-accent-2">Subject: </span>
+          <span className="font-semibold text-ink">{twoTruthsDisplay.playerName}</span>
+        </div>
+      )}
+
+      {/* 7. Emoji Cryptogram */}
+      {mission.gameKind === 'emoji_cryptogram' && mission.emojiClue && (
+        <div className="rounded-lg border border-border bg-bg p-3 text-center space-y-1.5">
+          <div className="text-[11px] font-mono uppercase text-accent-2">
+            {mission.emojiClue.prompt}
+          </div>
+          <div className="text-3xl tracking-widest py-1">{mission.emojiClue.emojis}</div>
+        </div>
+      )}
+
+      {/* 8. Estimation Blitz */}
+      {mission.gameKind === 'estimation_blitz' && mission.estimationQuestion && (
+        <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
+          <div className="text-xs text-ink leading-relaxed">
+            {mission.estimationQuestion.question}
+          </div>
+          <div className="flex items-center justify-between font-mono text-sm">
+            <span className="text-ink-muted">Your Estimate:</span>
+            <span className="font-bold text-accent-2">
+              {estValue} {mission.estimationQuestion.unit}
+            </span>
+          </div>
+          <input
+            type="range"
+            min={estMin}
+            max={estMax}
+            value={estValue}
+            onChange={(e) => setEstValue(Number(e.target.value))}
+            className="w-full accent-[var(--color-accent-2)]"
+          />
+          <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted">
+            <span>
+              {estMin} {mission.estimationQuestion.unit}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowEstHint((h) => !h)}
+              className="text-accent-2 underline"
+            >
+              {showEstHint ? 'Hide Hint' : 'Show Hint'}
+            </button>
+            <span>
+              {estMax} {mission.estimationQuestion.unit}
+            </span>
+          </div>
+          {showEstHint && (
+            <div className="text-[11px] font-mono text-accent-2">
+              {mission.estimationQuestion.hint}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 9. Group Sync Prompt */}
       {mission.gameKind === 'consensus_vote' && mission.consensusPrompt && (
         <div className="rounded-lg border border-accent-2/40 bg-bg p-3 text-xs text-ink">
           <span className="font-mono uppercase text-accent-2 block mb-0.5">Prompt:</span>
@@ -260,8 +501,13 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         </div>
       )}
 
-      {/* 5. Multiple-Choice Options (Quizzes, Secret Dilemmas, Group Sync, Tactical) */}
-      {mission.gameKind !== 'wordle_puzzle' && mission.gameKind !== 'cipher_puzzle' && (
+      {/* Multiple-Choice Options (Quizzes, Secret Dilemmas, Group Sync, Two Truths, Emoji, Tactical) */}
+      {(mission.gameKind === 'player_quiz' ||
+        mission.gameKind === 'secret_dilemma' ||
+        mission.gameKind === 'consensus_vote' ||
+        mission.gameKind === 'two_truths_lie' ||
+        mission.gameKind === 'emoji_cryptogram' ||
+        mission.gameKind === 'tactical_choice') && (
         <div className="space-y-2 pt-1">
           <div className="text-xs font-mono uppercase text-ink-muted">
             {mission.gameKind === 'player_quiz' && squad.triviaClue

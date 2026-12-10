@@ -249,16 +249,18 @@ export class GameService {
     uid: string,
     avatarUrl: string,
     answers?: Record<string, string>,
-    rolePreference: RolePreference = 'either'
+    rolePreference: RolePreference = 'either',
+    twoTruths?: { truths: [string, string]; lie: string }
   ): Promise<void> {
     if (!isFirebaseConfigured || !db) {
-      localDemoEngine.submitDay0(avatarUrl, answers, rolePreference);
+      localDemoEngine.submitDay0(avatarUrl, answers, rolePreference, twoTruths);
       return;
     }
     await set(ref(db, `games/${gameId}/submissions/day_0/intake/${uid}`), {
       avatarUrl,
       answers: answers ?? {},
       rolePreference,
+      twoTruths: twoTruths ?? null,
       completedAt: Date.now(),
     });
   }

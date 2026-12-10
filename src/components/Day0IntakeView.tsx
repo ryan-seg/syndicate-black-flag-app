@@ -18,6 +18,9 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
 
   const [slide, setSlide] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [truth1, setTruth1] = useState('');
+  const [truth2, setTruth2] = useState('');
+  const [lie1, setLie1] = useState('');
   const [rolePreference, setRolePreference] = useState<RolePreference>('either');
   const [avatarPreview, setAvatarPreview] = useState<string>(me?.avatarUrl ?? '');
 
@@ -50,7 +53,11 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   };
 
   const handleSubmit = async () => {
-    await gameService.submitDay0(pub.gameId, myUid, avatarPreview, answers, rolePreference);
+    const twoTruths =
+      truth1.trim() && truth2.trim() && lie1.trim()
+        ? { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() }
+        : undefined;
+    await gameService.submitDay0(pub.gameId, myUid, avatarPreview, answers, rolePreference, twoTruths);
   };
 
   return (
@@ -158,6 +165,36 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
               />
             </div>
           ))}
+        </div>
+
+        <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
+          <div className="text-xs font-mono uppercase text-accent-2 font-bold">
+            Two Truths & a Lie (Optional)
+          </div>
+          <p className="text-[11px] text-ink-muted">
+            Used in midday Two Truths & a Lie missions—your group will try to spot which one is false.
+          </p>
+          <input
+            type="text"
+            value={truth1}
+            onChange={(e) => setTruth1(e.target.value)}
+            placeholder="Truth #1..."
+            className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink"
+          />
+          <input
+            type="text"
+            value={truth2}
+            onChange={(e) => setTruth2(e.target.value)}
+            placeholder="Truth #2..."
+            className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink"
+          />
+          <input
+            type="text"
+            value={lie1}
+            onChange={(e) => setLie1(e.target.value)}
+            placeholder="The Lie..."
+            className="w-full rounded-lg border border-danger/50 bg-surface px-3 py-1.5 text-xs text-ink"
+          />
         </div>
 
         {me?.day0Completed ? (
