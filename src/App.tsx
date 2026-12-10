@@ -27,14 +27,47 @@ import {
 import { soundFX } from './services/soundEffects';
 import { recordCompletedGame } from './services/statsStore';
 
+const ACTIVE_GAME_STORAGE_KEY = 'alibi_active_game_id';
+
+function getSavedGameId(): string | null {
+  try {
+    const val = localStorage.getItem(ACTIVE_GAME_STORAGE_KEY);
+    if (!val || val.startsWith('demo_')) return null;
+    return val;
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveGameId(gameId: string | null): void {
+  try {
+    if (gameId && !gameId.startsWith('demo_')) {
+      localStorage.setItem(ACTIVE_GAME_STORAGE_KEY, gameId);
+    } else {
+      localStorage.removeItem(ACTIVE_GAME_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage quota / private mode errors
+  }
+}
+
 export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
   const urlGameId = params.get('game');
   const urlInvite = params.get('invite');
   const urlJoin = params.get('join');
+  const urlTransfer = params.get('transfer');
 
-  const [activeGameId, setActiveGameId] = useState<string | null>(urlGameId);
+  const [activeGameId, setActiveGameId] = useState<string | null>(() => {
+    if (urlGameId && urlTransfer) return null;
+    if (urlGameId) return urlGameId;
+    return !gameService.isDemoMode() ? getSavedGameId() : null;
+  });
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(urlJoin);
+  const [transferStatus, setTransferStatus] = useState<'idle' | 'claiming' | 'error'>(
+    urlGameId && urlTransfer ? 'claiming' : 'idle'
+  );
+  const [transferError, setTransferError] = useState<string | null>(null);
   const bundle = useGame(activeGameId);
   const {
     updateAvailable,
@@ -54,6 +87,44 @@ export const App: React.FC = () => {
   const lastPhaseRef = useRef<string | null>(null);
 
   const isDemoMode = gameService.isDemoMode() || !activeGameId;
+
+  // Claim one-time seat transfer link (?game=...&transfer=...)
+  useEffect(() => {
+    if (!urlGameId || !urlTransfer) return;
+    let cancelled = false;
+    setTransferStatus('claiming');
+    setTransferError(null);
+    gameService
+      .claimSeatTransfer(urlGameId, urlTransfer)
+      .then(() => {
+        if (cancelled) return;
+        saveActiveGameId(urlGameId);
+        window.history.replaceState(
+          {},
+          '',
+          `${window.location.pathname}?game=${encodeURIComponent(urlGameId)}`
+        );
+        setTransferStatus('idle');
+        setActiveGameId(urlGameId);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setTransferStatus('error');
+        setTransferError(
+          err instanceof Error ? err.message : 'Could not transfer seat to this browser.'
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [urlGameId, urlTransfer]);
+
+  // Persist active live game ID so tab changes, phone restarts, and installed PWA auto-reconnect
+  useEffect(() => {
+    if (activeGameId && !activeGameId.startsWith('demo_')) {
+      saveActiveGameId(activeGameId);
+    }
+  }, [activeGameId]);
 
   useEffect(() => {
     if (urlGameId && urlInvite) {
@@ -136,10 +207,43 @@ export const App: React.FC = () => {
   const handleLeaveGame = () => {
     setCoverIdActive(false);
     setActiveTab('today');
+    saveActiveGameId(null);
     setActiveGameId(null);
     setPendingJoinCode(null);
+    setTransferStatus('idle');
+    setTransferError(null);
+    window.history.replaceState({}, '', window.location.pathname);
     gameService.resetToLobby();
   };
+
+  if (transferStatus === 'claiming' || transferStatus === 'error') {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-bg text-ink px-4">
+        <div className="w-full max-w-sm rounded-xl border border-border bg-surface p-5 text-center space-y-3">
+          {transferStatus === 'claiming' ? (
+            <>
+              <div className="font-display text-lg font-bold">Transferring Your Seat…</div>
+              <p className="text-xs text-ink-muted">
+                Connecting your player profile and secret role to this browser.
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="font-display text-lg font-bold text-danger">Transfer Failed</div>
+              <p className="text-xs text-ink-muted">{transferError}</p>
+              <button
+                type="button"
+                onClick={handleLeaveGame}
+                className="rounded-lg bg-accent text-white px-4 py-2 text-xs font-semibold"
+              >
+                Return to Home
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // Show the Name-entry Join Screen when arriving via ?game=...&join=...
   if (urlGameId && pendingJoinCode) {
@@ -160,6 +264,7 @@ export const App: React.FC = () => {
             isDemoLink={urlGameId.startsWith('demo_') && !isSameGame}
             onJoined={(gid) => {
               setPendingJoinCode(null);
+              saveActiveGameId(gid);
               setActiveGameId(gid);
               window.history.replaceState({}, '', `${window.location.pathname}?game=${encodeURIComponent(gid)}`);
             }}
@@ -180,8 +285,17 @@ export const App: React.FC = () => {
 
   if (!bundle) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-bg text-ink font-mono text-sm">
-        Loading dossier...
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-bg text-ink font-mono text-sm px-4 text-center">
+        <div>Loading dossier...</div>
+        {activeGameId && (
+          <button
+            type="button"
+            onClick={handleLeaveGame}
+            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink-muted hover:text-ink"
+          >
+            Not loading? Return to Home
+          </button>
+        )}
       </div>
     );
   }
@@ -251,6 +365,7 @@ export const App: React.FC = () => {
             bundle={bundle}
             isDemoMode={isDemoMode}
             onGameCreated={(gid) => {
+              saveActiveGameId(gid);
               setActiveGameId(gid);
               window.history.replaceState({}, '', `${window.location.pathname}?game=${encodeURIComponent(gid)}`);
             }}
@@ -286,6 +401,7 @@ export const App: React.FC = () => {
         open={rulesOpen}
         onClose={() => setRulesOpen(false)}
         bundle={bundle}
+        isDemoMode={isDemoMode}
         updateAvailable={updateAvailable}
         latestVersion={latestVersion}
         checkingUpdate={checking}

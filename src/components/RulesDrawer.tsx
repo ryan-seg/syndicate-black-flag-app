@@ -1,14 +1,16 @@
-import React from 'react';
-import { X } from 'lucide-react';
+import React, { useState } from 'react';
+import { Copy, Share2, Smartphone, X } from 'lucide-react';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
+import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 
 interface RulesDrawerProps {
   open: boolean;
   onClose: () => void;
   bundle: GameBundle;
+  isDemoMode?: boolean;
   updateAvailable?: boolean;
   latestVersion?: string | null;
   checkingUpdate?: boolean;
@@ -21,6 +23,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   open,
   onClose,
   bundle,
+  isDemoMode,
   updateAvailable,
   latestVersion,
   checkingUpdate,
@@ -28,10 +31,51 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   onCheckUpdate,
   onApplyUpdate,
 }) => {
+  const [transferUrl, setTransferUrl] = useState<string | null>(null);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferErr, setTransferErr] = useState<string | null>(null);
+  const [transferCopied, setTransferCopied] = useState(false);
+
   if (!open) return null;
-  const { config } = bundle;
+  const { config, public: pub } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const themeRoles = Object.values(ROLES).filter((r) => r.theme === config.theme);
+
+  const handleGenerateTransfer = async () => {
+    setTransferBusy(true);
+    setTransferErr(null);
+    setTransferCopied(false);
+    try {
+      const res = await gameService.createSeatTransfer(pub.gameId);
+      setTransferUrl(res.url);
+    } catch (err) {
+      setTransferErr(
+        err instanceof Error ? err.message : 'Could not create transfer link.'
+      );
+    } finally {
+      setTransferBusy(false);
+    }
+  };
+
+  const handleCopyTransfer = async () => {
+    if (!transferUrl) return;
+    await navigator.clipboard?.writeText(transferUrl).catch(() => undefined);
+    setTransferCopied(true);
+    setTimeout(() => setTransferCopied(false), 2000);
+  };
+
+  const handleShareTransfer = async () => {
+    if (!transferUrl || !navigator.share) return;
+    try {
+      await navigator.share({
+        title: `${pub.title || 'Alibi'} — Personal Seat Transfer`,
+        text: 'Private one-time link to move my Alibi seat to another browser/device (do not share with others):',
+        url: transferUrl,
+      });
+    } catch {
+      // user cancelled
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex justify-end">
@@ -110,6 +154,62 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
         <div className="rounded-lg border border-border bg-surface-alt p-3 text-xs text-ink-muted">
           {copy.omertaReminder}
         </div>
+
+        {!isDemoMode && (
+          <section className="rounded-lg border border-border bg-surface p-3.5 space-y-2.5">
+            <div className="flex items-center gap-2">
+              <Smartphone className="w-4 h-4 text-accent-2 shrink-0" />
+              <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
+                Move to Another Browser / Device
+              </h3>
+            </div>
+            <p className="text-xs text-ink-muted">
+              Switching from WhatsApp&apos;s browser to Chrome/Safari, moving into the installed
+              Home Screen app, or switching devices? Generate a private one-time link to move your
+              seat and secret role over.
+            </p>
+            {transferErr && <div className="text-xs text-danger">{transferErr}</div>}
+            {!transferUrl ? (
+              <button
+                type="button"
+                disabled={transferBusy}
+                onClick={handleGenerateTransfer}
+                className="w-full rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink hover:bg-surface-alt disabled:opacity-50"
+              >
+                {transferBusy ? 'Generating link...' : 'Generate Transfer Link'}
+              </button>
+            ) : (
+              <div className="space-y-2">
+                <div className="rounded bg-bg border border-border p-2 font-mono text-[10px] text-ink-muted break-all select-all">
+                  {transferUrl}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyTransfer}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent text-white py-2 px-3 text-xs font-semibold"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    {transferCopied ? 'Copied!' : 'Copy Link'}
+                  </button>
+                  {typeof navigator !== 'undefined' && 'share' in navigator && (
+                    <button
+                      type="button"
+                      onClick={handleShareTransfer}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      Share
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-ink-muted">
+                  Keep this private — it works once and expires in 24 hours.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
 
         <div className="rounded-lg border border-border bg-surface p-3 space-y-2 text-center">
           <div className="text-[11px] font-mono text-ink-muted">
