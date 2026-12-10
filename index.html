@@ -17,6 +17,16 @@
       rel="stylesheet"
     />
     <title>Alibi — Social Deduction</title>
+    <script>
+      if (window.location.hostname === 'syndicate-black-flag.pages.dev') {
+        window.location.replace(
+          'https://play-alibi.pages.dev' +
+            window.location.pathname +
+            window.location.search +
+            window.location.hash
+        );
+      }
+    </script>
   </head>
   <body class="bg-bg text-ink antialiased selection:bg-accent selection:text-white">
     <div id="root"></div>
