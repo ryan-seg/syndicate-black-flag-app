@@ -89,6 +89,7 @@ export interface GameConfig {
   weekendPause: boolean;
   weekendBlitz: boolean;
   customPrompts: string[];
+  day0Prompts?: string[];
   schedule: {
     morning: string;
     midday: string;

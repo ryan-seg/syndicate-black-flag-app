@@ -10,11 +10,13 @@ import {
   Share2,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { computeScalingProfile } from '../config/scaling';
-import { THEMES } from '../config/themes';
+import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
+import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore';
 import { GameBundle, PresetId, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
 
@@ -139,6 +141,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
     if (!gameService.isDemoMode() && isDemoMode) {
       setCreatingLive(true);
       try {
+        const freshPrompts = pickFreshDay0Prompts(theme, getRecentDay0Prompts(theme), 4);
+        recordDay0Prompts(theme, freshPrompts);
         const res = await gameService.createLiveGame({
           theme,
           preset,
@@ -147,6 +151,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
           organiserName: organiserName.trim() || 'Host',
           joinClosesAt: deadlineMs,
           customPrompts,
+          day0Prompts: freshPrompts,
           progressiveUnlocks,
           specialistsEnabled,
           wildcardsEnabled,
@@ -366,30 +371,62 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
               className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-2.5 py-1 text-xs"
             >
               <span>{p.displayName}</span>
-              {idx === 0 && (
+              {idx === 0 ? (
                 <span className="text-[10px] font-mono text-accent-2 uppercase">Host</span>
+              ) : (
+                isOrganiser && (
+                  <button
+                    type="button"
+                    onClick={() => gameService.removeLobbyPlayer(pub.gameId, p.uid)}
+                    aria-label={`Remove ${p.displayName}`}
+                    title={`Remove ${p.displayName}`}
+                    className="rounded-full p-0.5 text-ink-muted hover:text-danger hover:bg-surface-alt transition"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )
               )}
             </span>
           ))}
         </div>
 
         {isDemoMode && (
-          <form onSubmit={handleSimulateJoin} className="flex gap-2 pt-1">
-            <input
-              type="text"
-              maxLength={24}
-              value={simPlayerName}
-              onChange={(e) => setSimPlayerName(e.target.value)}
-              placeholder="Test: add a player by name..."
-              className="flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-ink"
-            />
-            <button
-              type="submit"
-              className="rounded-lg border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold flex items-center gap-1"
-            >
-              <UserPlus className="w-3.5 h-3.5" /> Add
-            </button>
-          </form>
+          <div className="space-y-2 pt-1">
+            <form onSubmit={handleSimulateJoin} className="flex gap-2">
+              <input
+                type="text"
+                maxLength={24}
+                value={simPlayerName}
+                onChange={(e) => setSimPlayerName(e.target.value)}
+                placeholder="Add a player by name..."
+                className="flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-ink"
+              />
+              <button
+                type="submit"
+                className="rounded-lg border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold flex items-center gap-1"
+              >
+                <UserPlus className="w-3.5 h-3.5" /> Add
+              </button>
+            </form>
+            <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+              <button
+                type="button"
+                onClick={() => gameService.addDemoBots(8)}
+                className="rounded-lg border border-border bg-bg px-2.5 py-1 text-accent-2 hover:bg-surface-alt"
+              >
+                + Fill 8 Test Players
+              </button>
+              {joinedCount > 1 && (
+                <button
+                  type="button"
+                  onClick={() => gameService.clearDemoBots()}
+                  className="rounded-lg border border-border bg-bg px-2.5 py-1 text-ink-muted hover:text-danger"
+                >
+                  Clear to Host Only
+                </button>
+              )}
+            </div>
+          </div>
         )}
         {simError && <div className="text-xs text-danger">{simError}</div>}
 

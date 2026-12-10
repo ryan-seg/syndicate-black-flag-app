@@ -2,7 +2,7 @@ import { pickWildcardEvent } from '../config/events.ts';
 import { pickDailyMission } from '../config/missions.ts';
 import { getThemeSpecialists, ROLES } from '../config/roles.ts';
 import { computeScalingProfile } from '../config/scaling.ts';
-import { THEMES } from '../config/themes.ts';
+import { pickFreshDay0Prompts, THEMES } from '../config/themes.ts';
 import { getActiveFeatures } from '../config/unlocks.ts';
 import type {
   ChatMessage,
@@ -23,7 +23,12 @@ import type {
   VoteRevealEntry,
 } from '../types/game';
 import { generatePresetAvatar } from './avatarFilter.ts';
-import { getStartingCashForPlayer, recordCompletedGame } from './statsStore.ts';
+import {
+  getRecentDay0Prompts,
+  getStartingCashForPlayer,
+  recordCompletedGame,
+  recordDay0Prompts,
+} from './statsStore.ts';
 
 interface InternalDemoStore {
   bundle: GameBundle;
@@ -137,7 +142,7 @@ class LocalDemoEngine {
         theme: 'traitors',
         preset: 'standard',
         tone: 'pg',
-        playerCount: 8,
+        playerCount: 1,
         title: 'Highland Castle',
       });
     }
@@ -249,6 +254,13 @@ class LocalDemoEngine {
       }
     }
 
+    const drawnPrompts = pickFreshDay0Prompts(
+      opts.theme,
+      getRecentDay0Prompts(opts.theme),
+      4
+    );
+    recordDay0Prompts(opts.theme, drawnPrompts);
+
     const config: GameConfig = {
       theme: opts.theme,
       preset: opts.preset,
@@ -268,6 +280,7 @@ class LocalDemoEngine {
       weekendPause: false,
       weekendBlitz: false,
       customPrompts: opts.customPrompts ?? [],
+      day0Prompts: drawnPrompts,
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
       scaling,
     };
@@ -1505,6 +1518,55 @@ class LocalDemoEngine {
     return { ok: true, uid };
   }
 
+  public removeLobbyPlayer(uid: string): void {
+    if (!this.store || this.store.bundle.public.phase !== 'LOBBY') return;
+    const pub = this.store.bundle.public;
+    if (uid === 'demo_p_1' || uid === this.store.bundle.myUid) return;
+    if (!pub.players[uid]) return;
+
+    delete pub.players[uid];
+    delete this.store.day0Profiles[uid];
+    this.store.bundle.invites = this.store.bundle.invites.filter(
+      (i) => i.claimedByUid !== uid
+    );
+    const nextCount = Object.keys(pub.players).length;
+    this.store.bundle.config.scaling = computeScalingProfile(Math.max(4, nextCount));
+    pub.flipUnlocked = nextCount === 6;
+    this.save();
+  }
+
+  public clearDemoBots(): void {
+    if (!this.store || this.store.bundle.public.phase !== 'LOBBY') return;
+    const pub = this.store.bundle.public;
+    Object.keys(pub.players).forEach((uid) => {
+      if (uid !== 'demo_p_1' && uid !== this.store!.bundle.myUid) {
+        delete pub.players[uid];
+        delete this.store!.day0Profiles[uid];
+      }
+    });
+    this.store.bundle.invites = this.store.bundle.invites.filter(
+      (i) => i.isOrganiser || i.claimedByUid === this.store!.bundle.myUid
+    );
+    const nextCount = Object.keys(pub.players).length;
+    this.store.bundle.config.scaling = computeScalingProfile(Math.max(4, nextCount));
+    pub.flipUnlocked = false;
+    this.save();
+  }
+
+  public addDemoBots(targetTotal = 8): void {
+    if (!this.store || this.store.bundle.public.phase !== 'LOBBY') return;
+    const pub = this.store.bundle.public;
+    const existingNames = new Set(
+      Object.values(pub.players).map((p) => p.displayName.toLowerCase())
+    );
+    for (const candidate of DEMO_NAMES) {
+      if (Object.keys(pub.players).length >= targetTotal) break;
+      if (existingNames.has(candidate.toLowerCase())) continue;
+      this.joinOpenGame(candidate);
+      existingNames.add(candidate.toLowerCase());
+    }
+  }
+
   public setJoinDeadline(joinClosesAt: number): void {
     if (!this.store) return;
     this.store.bundle.public.joinClosesAt = joinClosesAt;
@@ -1516,12 +1578,14 @@ class LocalDemoEngine {
 
   public resetToLobby(): void {
     const prev = this.store?.bundle;
+    const hostPlayer = prev?.public.players['demo_p_1'] ?? Object.values(prev?.public.players ?? {})[0];
     this.createNewGame({
       theme: prev?.config.theme ?? 'traitors',
       preset: prev?.config.preset ?? 'standard',
       tone: prev?.config.tone ?? 'pg',
-      playerCount: prev ? Object.keys(prev.public.players).length : 8,
+      playerCount: 1,
       title: prev?.public.title ?? 'Alibi',
+      organiserName: hostPlayer?.displayName ?? 'Host',
       progressiveUnlocks: prev?.config.progressiveUnlocks ?? true,
       specialistsEnabled: prev?.config.specialistsEnabled ?? true,
       wildcardsEnabled: prev?.config.wildcardsEnabled ?? true,

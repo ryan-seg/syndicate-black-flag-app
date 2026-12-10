@@ -24,6 +24,7 @@ export const createGame = onCall(async (request) => {
     dyingDeclarationsEnabled,
     blindEliminations,
     winRateHandicapsEnabled,
+    day0Prompts,
   } = request.data as Record<string, any>;
 
   const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
@@ -62,6 +63,7 @@ export const createGame = onCall(async (request) => {
       weekendPause: false,
       weekendBlitz: false,
       customPrompts: [],
+      day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
       scaling,
     },
@@ -183,6 +185,26 @@ export const organiserKickAfk = onCall(async (request) => {
 
   await admin.database().ref(`games/${gameId}/public/players/${targetUid}/status`).set('AFK_REMOVED');
   return { ok: true };
+});
+
+export const organiserRemovePlayer = onCall(async (request) => {
+  if (!request.auth) throw new HttpsError('unauthenticated', 'Auth required');
+  const { gameId, targetUid } = request.data as { gameId: string; targetUid: string };
+  const orgSnap = await admin.database().ref(`games/${gameId}/organisers/${request.auth.uid}`).get();
+  if (!orgSnap.exists()) throw new HttpsError('permission-denied', 'Organiser only');
+  if (!targetUid || targetUid === request.auth.uid) {
+    throw new HttpsError('invalid-argument', 'Cannot remove host');
+  }
+  const db = admin.database();
+  const phaseSnap = await db.ref(`games/${gameId}/public/phase`).get();
+  if (phaseSnap.val() !== 'LOBBY') {
+    throw new HttpsError('failed-precondition', 'Players can only be removed in LOBBY');
+  }
+  await db.ref(`games/${gameId}/public/players/${targetUid}`).remove();
+  const playersSnap = await db.ref(`games/${gameId}/public/players`).get();
+  const newCount = playersSnap.exists() ? Object.keys(playersSnap.val()).length : 1;
+  await db.ref(`games/${gameId}/config/scaling`).set(computeServerScaling(Math.max(4, newCount)));
+  return { ok: true, playerCount: newCount };
 });
 
 export const setBusyToday = onCall(async (request) => {

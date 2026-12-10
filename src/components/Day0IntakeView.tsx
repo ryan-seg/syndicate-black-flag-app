@@ -21,7 +21,11 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const [rolePreference, setRolePreference] = useState<RolePreference>('either');
   const [avatarPreview, setAvatarPreview] = useState<string>(me?.avatarUrl ?? '');
 
-  const prompts = [...themeDef.day0Prompts, ...config.customPrompts].slice(0, 6);
+  const basePrompts =
+    config.day0Prompts && config.day0Prompts.length > 0
+      ? config.day0Prompts
+      : themeDef.day0Prompts.slice(0, 4);
+  const prompts = [...basePrompts, ...config.customPrompts].slice(0, 6);
 
   const slides = [
     {

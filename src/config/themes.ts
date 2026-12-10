@@ -127,6 +127,18 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
       'Which alibi would your friends never believe?',
       'What harmless habit makes you look suspicious?',
       'Pick a street alias for your dossier:',
+      'What is the pettiest reason you have ever held a grudge?',
+      'If your phone rang at 3 AM, what would your friends assume happened?',
+      'What is one guilty-pleasure song you would never admit to in public?',
+      'Which excuse have you used to get out of plans more than once?',
+      'What would be your signature move in a heist?',
+      'What is something surprisingly wholesome you do when nobody is watching?',
+      'If you had to hide a briefcase in your home, where would it go?',
+      'What is the worst lie you ever told that someone actually believed?',
+      'Which friend here would crack first under interrogation?',
+      'What is your irrational red flag in other people?',
+      'What would your mugshot charge most likely be?',
+      'Name a skill you claim to have that you definitely cannot back up:',
     ],
   },
   pirates: {
@@ -217,6 +229,18 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
       'Which sea shanty or karaoke song do you belt out?',
       'What is your worst excuse for missing a watch?',
       'Choose your shipboard nickname:',
+      'What luxury item would you refuse to leave behind on a deserted island?',
+      'Which member of this crew would you maroon first for hogging the snacks?',
+      'What is the most questionable meal you have ever cooked or eaten?',
+      'If you found a chest of gold, what is the very first silly thing you would buy?',
+      'What superstition or weird habit do you secretly follow?',
+      'What would get you thrown in the brig on day one?',
+      'What is one true story from your life that sounds completely made up?',
+      'Which friend here would accidentally sink the ship trying to park it?',
+      'What is your go-to drink order at the tavern?',
+      'If you had a ship’s parrot, what phrase would it accidentally repeat?',
+      'What is a rule you always bend when nobody is looking?',
+      'What would your pirate flag emblem be?',
     ],
   },
   traitors: {
@@ -254,7 +278,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         nightPhase: 'The Turret',
         covertTab: 'The Conclave',
         eliminatedZone: 'Banished Hall',
-        coverIdLabel: 'Mask Emblem',
+        coverIdLabel: 'Alibi Emblem',
         gossipName: 'Castle Whispers',
         finalWordsName: 'Parting Letter',
         signatureMechanicName: 'The Armoury',
@@ -307,9 +331,37 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
       'What tells give you away when you are bluffing?',
       'Who in this group would you never trust at Breakfast?',
       'Pick your castle title or nickname:',
+      'What is the most convincing lie you have ever told in a game?',
+      'Which item would you sneak into the castle for comfort?',
+      'What is a pet peeve that instantly winds you up?',
+      'If you won the castle prize pot, what is the first ridiculous thing you would buy?',
+      'Who in this group has the best poker face?',
+      'What is an embarrassing childhood story you don’t mind sharing?',
+      'What is your go-to strategy when everyone starts accusing you?',
+      'Which midnight snack would get you caught sneaking down the stairs?',
+      'What is a hobby or obsession you spent way too much time on?',
+      'If you had to form a secret Day-1 alliance with one person here, why would you pick them?',
+      'What is something people always misjudge about you on first impression?',
+      'What would your parting quote be if you were banished tonight?',
     ],
   },
 };
+
+export function pickFreshDay0Prompts(
+  themeId: ThemeId,
+  recentPrompts: string[] = [],
+  count = 4
+): string[] {
+  const pool = THEMES[themeId].day0Prompts;
+  const fresh = pool.filter((q) => !recentPrompts.includes(q));
+  const source = fresh.length >= count ? fresh : pool;
+  const copy = [...source];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, count);
+}
 
 export function applyThemeCssVars(themeId: ThemeId): void {
   const theme = THEMES[themeId];
