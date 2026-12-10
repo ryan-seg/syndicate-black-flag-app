@@ -312,7 +312,7 @@ export class GameService {
   }
 
   public async removeLobbyPlayer(gameId: string, targetUid: string): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.removeLobbyPlayer(targetUid);
       return;
     }
@@ -328,7 +328,7 @@ export class GameService {
   }
 
   public async advancePhase(gameId: string): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.advancePhase();
       return;
     }
@@ -336,7 +336,7 @@ export class GameService {
   }
 
   public async togglePause(gameId: string): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.togglePause();
       return;
     }
