@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { Bell, BellOff, BookOpen, Download, LogOut, Volume2, VolumeX } from 'lucide-react';
+import {
+  Bell,
+  BellOff,
+  BookOpen,
+  Download,
+  Flame,
+  LogOut,
+  Shield,
+  Sparkles,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { GameBundle } from '../types/game';
 
@@ -65,14 +76,22 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             {showRoleBadge && (
               <span
                 aria-hidden="true"
-                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-bg ${
+                className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border border-bg flex items-center justify-center shadow ${
                   effectiveHidden
-                    ? 'bg-danger'
+                    ? 'bg-danger text-white'
                     : effectiveNeutral
-                    ? 'bg-accent-2'
-                    : 'bg-success'
+                    ? 'bg-accent-2 text-bg'
+                    : 'bg-success text-white'
                 }`}
-              />
+              >
+                {effectiveHidden ? (
+                  <Flame className="w-2.5 h-2.5" />
+                ) : effectiveNeutral ? (
+                  <Sparkles className="w-2.5 h-2.5" />
+                ) : (
+                  <Shield className="w-2.5 h-2.5" />
+                )}
+              </span>
             )}
           </span>
           <div className="min-w-0">

@@ -25,6 +25,7 @@ import {
   setNotificationsEnabledPref,
 } from './services/notifications';
 import { soundFX } from './services/soundEffects';
+import { recordCompletedGame } from './services/statsStore';
 
 export const App: React.FC = () => {
   const params = new URLSearchParams(window.location.search);
@@ -52,6 +53,31 @@ export const App: React.FC = () => {
       gameService.claimInvite(urlGameId, urlInvite).catch(() => undefined);
     }
   }, [urlGameId, urlInvite]);
+
+  // Record finished games (both live and demo) into persistent game history & player win-rate stats
+  useEffect(() => {
+    if (!bundle || bundle.public.phase !== 'DEBRIEF' || !bundle.debrief) return;
+    const winner = bundle.public.winner;
+    const trueRoles = bundle.debrief.trueRoles || {};
+    recordCompletedGame({
+      gameId: bundle.public.gameId,
+      title: bundle.public.title,
+      theme: bundle.config.theme,
+      endedAt: Date.now(),
+      days: bundle.public.day,
+      playerCount: Object.keys(bundle.public.players).length,
+      winner,
+      winReason: bundle.public.winReason,
+      participants: Object.values(bundle.public.players).map((p) => {
+        const faction = trueRoles[p.uid]?.faction ?? 'LOYAL';
+        return {
+          displayName: p.displayName,
+          faction,
+          won: Boolean(winner && faction === winner),
+        };
+      }),
+    });
+  }, [bundle]);
 
   // Send a local PWA notification when the game advances to a new phase
   useEffect(() => {
