@@ -10,5 +10,6 @@ services:
       - FIREBASE_DATABASE_URL=${FIREBASE_DATABASE_URL}
       - GOOGLE_APPLICATION_CREDENTIALS=/app/serviceAccount.json
       - ALLOWED_ORIGIN=${ALLOWED_ORIGIN:-*}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
     volumes:
       - ./serviceAccount.json:/app/serviceAccount.json:ro

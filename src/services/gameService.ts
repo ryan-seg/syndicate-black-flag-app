@@ -596,6 +596,105 @@ export class GameService {
     const base = window.location.origin + window.location.pathname;
     return `${base}?game=${encodeURIComponent(gameId)}&invite=${encodeURIComponent(invite.token)}`;
   }
+
+  public async fetchAdminGames(password: string): Promise<{
+    games: AdminGameSummary[];
+    generatedAt: number;
+  }> {
+    if (!BACKEND_URL) {
+      throw new Error('VITE_BACKEND_URL is not configured on this build.');
+    }
+    const res = await fetch(`${BACKEND_URL}/api/admin/games`, {
+      method: 'GET',
+      headers: {
+        'X-Admin-Password': password,
+      },
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data?.error) msg = data.error;
+      } catch {
+        // ignore parse failure
+      }
+      throw new Error(msg);
+    }
+    return (await res.json()) as { games: AdminGameSummary[]; generatedAt: number };
+  }
+
+  public async exportAdminGame(
+    password: string,
+    gameId: string
+  ): Promise<Record<string, unknown>> {
+    if (!BACKEND_URL) {
+      throw new Error('VITE_BACKEND_URL is not configured on this build.');
+    }
+    const res = await fetch(`${BACKEND_URL}/api/admin/export/${encodeURIComponent(gameId)}`, {
+      method: 'GET',
+      headers: {
+        'X-Admin-Password': password,
+      },
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data?.error) msg = data.error;
+      } catch {
+        // ignore parse failure
+      }
+      throw new Error(msg);
+    }
+    return (await res.json()) as Record<string, unknown>;
+  }
+}
+
+export interface AdminGameSummary {
+  gameId: string;
+  title: string;
+  theme: ThemeId;
+  preset: string;
+  phase: string;
+  day: number;
+  paused: boolean;
+  dangerMeter: number;
+  winner: string | null;
+  winReason: string | null;
+  createdAt: number;
+  elapsedMs: number;
+  playerCount: number;
+  activeCount: number;
+  players: Array<{
+    uid: string;
+    displayName: string;
+    status: string;
+    eliminatedDay: number | null;
+    revealedFaction: string | null;
+    busyToday: boolean;
+    day0Completed: boolean;
+  }>;
+  currentSquads: Array<{
+    squadId: string;
+    missionId: string;
+    memberNames: string[];
+  }>;
+  missionLog: Array<{
+    day: number;
+    activeEventId: string | null;
+    dangerMeterAfter: number | null;
+    eliminatedName: string | null;
+    compromisedName: string | null;
+    nightHitNames: string[];
+    squads: Array<{
+      squadId: string;
+      missionId: string;
+      outcome: string;
+      dangerDelta: number;
+      memberNames: string[];
+    }>;
+    gossipCount: number;
+  }>;
 }
 
 export const gameService = new GameService();
