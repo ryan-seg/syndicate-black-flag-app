@@ -152,6 +152,7 @@ class LocalDemoEngine {
         tone: 'pg',
         playerCount: 1,
         title: 'Highland Castle',
+        organiserName: 'Host',
       });
     }
   }
@@ -1765,12 +1766,19 @@ class LocalDemoEngine {
       pub.joinClosesAt = opts.joinClosesAt;
       pub.phaseEndsAt = opts.joinClosesAt;
     }
-    const host = pub.players['demo_p_1'];
-    if (host && opts.organiserName?.trim()) {
-      host.displayName = opts.organiserName.trim().slice(0, 24);
+    const hostUid = pub.players[this.store.bundle.myUid] ? this.store.bundle.myUid : 'demo_p_1';
+    const host = pub.players[hostUid];
+    const cleanOrgName = opts.organiserName?.trim().slice(0, 24);
+    const hostRenamed = Boolean(host && cleanOrgName && host.displayName !== cleanOrgName);
+    if (host && cleanOrgName) {
+      host.displayName = cleanOrgName;
+      const hostInv = this.store.bundle.invites.find((i) => i.claimedByUid === hostUid);
+      if (hostInv) hostInv.seatName = cleanOrgName;
     }
     Object.values(pub.players).forEach((p) => {
-      if (themeChanged) p.avatarUrl = generatePresetAvatar(p.displayName, opts.theme);
+      if (themeChanged || (p.uid === hostUid && hostRenamed)) {
+        p.avatarUrl = generatePresetAvatar(p.displayName, opts.theme);
+      }
       p.dirtyCash = getStartingCashForPlayer(p.displayName, cfg.winRateHandicapsEnabled);
     });
     this.save();
