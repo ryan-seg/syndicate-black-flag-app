@@ -84,6 +84,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPromptsText, setCustomPromptsText] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedPitch, setCopiedPitch] = useState(false);
+  const [showPitchPreview, setShowPitchPreview] = useState(false);
   const [simPlayerName, setSimPlayerName] = useState('');
   const [simError, setSimError] = useState<string | null>(null);
   const [creatingLive, setCreatingLive] = useState(false);
@@ -283,6 +285,36 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
     }
   };
 
+  const whatsAppPitchText = [
+    `🕵️ *Fancy playing Alibi?*`,
+    ``,
+    `It's a social deduction game (like *The Traitors* / *Mafia*) that runs over a few days alongside our WhatsApp group — no app store download needed, just a quick mobile web app.`,
+    ``,
+    `*How it works:*`,
+    `• Everyone gets a secret role: most are *${copy.loyalFaction}*, while a hidden group of *${copy.hiddenFaction}* try to sabotage missions and blend in.`,
+    `• *All chatting, accusations, and theories happen in our WhatsApp group* whenever you're free.`,
+    `• The web app handles secret roles, daily mini-missions (word puzzles, trivia about each other, secret dilemmas), blind voting, and staggered vote reveals.`,
+    ``,
+    `*Daily time commitment (~2–5 mins/day):*`,
+    `1. *Morning (${copy.morningPhase}):* Read who survived the night & see the daily twist (30 secs).`,
+    `2. *Midday (${copy.middayPhase}):* Complete a quick squad mini-game — hidden players can secretly sabotage it (1–2 mins).`,
+    `3. *Evening (${copy.eveningPhase}):* Cast a secret vote to eliminate a suspect, then watch the live reveal (1 min).`,
+    `4. *Night (${copy.nightPhase}):* Everyone does a quick 1-minute private check-in (so nobody can tell who's who).`,
+    `• Busy one day? Tap *"Busy Today"* to safely pass without penalty.`,
+    ``,
+    `Reply if you're in!${!canCreateLive && !isOfflineDemoOnly ? `\n\nJoin link: ${joinUrl}` : ''}`,
+  ].join('\n');
+
+  const handleCopyPitch = async () => {
+    try {
+      await navigator.clipboard.writeText(whatsAppPitchText);
+      setCopiedPitch(true);
+      setTimeout(() => setCopiedPitch(false), 2000);
+    } catch {
+      // ignore clipboard error
+    }
+  };
+
   const handleSimulateJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!simPlayerName.trim()) return;
@@ -391,6 +423,36 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
             </div>
           </>
         )}
+
+        <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] text-ink-muted">
+              Gauging interest first? Copy a ready-to-send WhatsApp explainer.
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowPitchPreview((v) => !v)}
+              className="shrink-0 text-[11px] font-mono text-accent-2 underline"
+            >
+              {showPitchPreview ? 'Hide' : 'Preview'}
+            </button>
+          </div>
+          {showPitchPreview && (
+            <pre className="whitespace-pre-wrap font-sans text-[11px] text-ink-muted bg-surface rounded p-2.5 border border-border max-h-48 overflow-y-auto">
+              {whatsAppPitchText}
+            </pre>
+          )}
+          <button
+            type="button"
+            onClick={handleCopyPitch}
+            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-alt py-2 px-3 text-xs font-semibold text-ink hover:opacity-90"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            {copiedPitch
+              ? 'Copied Game Explanation for WhatsApp!'
+              : 'Copy Game Explanation for WhatsApp'}
+          </button>
+        </div>
 
         {isOrganiser && (
           <div className="space-y-1.5 pt-1 border-t border-border">

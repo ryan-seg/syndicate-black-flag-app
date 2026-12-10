@@ -15,7 +15,7 @@ app.use(
   cors({
     origin: allowedOrigin || '*',
     methods: ['GET', 'POST', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Password'],
   })
 );
 app.use(express.json());
@@ -739,6 +739,243 @@ app.post('/api/claimSeatTransfer', requireAuth, async (req: AuthedRequest, res: 
 
   await gameRef.update(updates);
   res.json({ ok: true, uid: newUid, gameId });
+});
+
+function hashSecret(val: string): Buffer {
+  return crypto.createHash('sha256').update(val, 'utf8').digest();
+}
+
+function requireAdminPassword(req: Request, res: Response, next: NextFunction): void {
+  const configured = (process.env.ADMIN_PASSWORD || '').trim();
+  if (!configured) {
+    res.status(503).json({
+      error: 'ADMIN_PASSWORD is not configured on the Oracle server (.env).',
+    });
+    return;
+  }
+  const provided = String(req.headers['x-admin-password'] || '').trim();
+  if (!provided) {
+    res.status(401).json({ error: 'Admin password required' });
+    return;
+  }
+  const a = hashSecret(configured);
+  const b = hashSecret(provided);
+  if (!crypto.timingSafeEqual(a, b)) {
+    res.status(401).json({ error: 'Invalid admin password' });
+    return;
+  }
+  next();
+}
+
+function resolveGameCreatedAt(gameId: string, pub: any): number {
+  if (typeof pub?.createdAt === 'number' && pub.createdAt > 0) return pub.createdAt;
+  // Parse base36 timestamp embedded in game_{ts}_{rand}
+  const match = /^game_([a-z0-9]+)_/i.exec(gameId);
+  if (match) {
+    const parsed = parseInt(match[1], 36);
+    if (!Number.isNaN(parsed) && parsed > 1_600_000_000_000 && parsed < 4_000_000_000_000) {
+      return parsed;
+    }
+  }
+  if (typeof pub?.joinClosesAt === 'number') return pub.joinClosesAt - 24 * 3600_000;
+  return Date.now();
+}
+
+function buildPublicMissionLog(pub: any) {
+  const players: Record<string, any> = pub?.players || {};
+  const nameOf = (uid: string | null | undefined) =>
+    uid ? players[uid]?.displayName || uid : null;
+  const daysObj = pub?.history?.days || {};
+  return Object.entries<any>(daysObj)
+    .sort((a, b) => Number(a[0]) - Number(b[0]))
+    .map(([dayKey, record]) => {
+      const squadResults = Object.values<any>(record?.squadResults || {}).map((sr: any) => ({
+        squadId: sr.squadId,
+        missionId: sr.missionId,
+        outcome: sr.outcome,
+        dangerDelta: sr.dangerDelta ?? 0,
+        memberNames: Array.isArray(sr.memberUids) ? sr.memberUids.map(nameOf) : [],
+      }));
+      return {
+        day: Number(dayKey),
+        activeEventId: record?.activeEventId ?? null,
+        dangerMeterAfter: record?.dangerMeterAfter ?? null,
+        eliminatedName: nameOf(record?.eliminatedUid),
+        compromisedName: nameOf(record?.compromisedUid),
+        nightHitNames: Array.isArray(record?.nightHitUids)
+          ? record.nightHitUids.map(nameOf)
+          : [],
+        squads: squadResults,
+        gossipCount: Array.isArray(record?.gossipPrinted) ? record.gossipPrinted.length : 0,
+      };
+    });
+}
+
+// Strictly read-only, spoiler-free list of games for the admin panel
+app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Response) => {
+  const snap = await admin.database().ref('games').get();
+  if (!snap.exists()) {
+    res.json({ games: [], generatedAt: Date.now() });
+    return;
+  }
+  const now = Date.now();
+  const games: any[] = [];
+
+  snap.forEach((child) => {
+    const gameId = child.key!;
+    const game = child.val() || {};
+    const pub = game.public || {};
+    const cfg = game.config || {};
+    const playersObj = pub.players || {};
+    const createdAt = resolveGameCreatedAt(gameId, pub);
+
+    // Never expose secret roles/factions here — only public player info
+    const players = Object.values<any>(playersObj).map((p) => ({
+      uid: p.uid,
+      displayName: p.displayName || 'Unknown',
+      status: p.status || 'ACTIVE',
+      eliminatedDay: p.eliminatedDay ?? null,
+      revealedFaction: p.revealedFaction ?? null,
+      busyToday: Boolean(p.busyToday),
+      day0Completed: Boolean(p.day0Completed),
+    }));
+
+    const activeCount = players.filter(
+      (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+    ).length;
+
+    const currentSquads = Array.isArray(pub.currentSquads)
+      ? pub.currentSquads.map((sq: any) => ({
+          squadId: sq.squadId,
+          missionId: sq.missionId,
+          memberNames: Array.isArray(sq.memberUids)
+            ? sq.memberUids.map((u: string) => playersObj[u]?.displayName || u)
+            : [],
+        }))
+      : [];
+
+    games.push({
+      gameId,
+      title: pub.title || 'Alibi',
+      theme: cfg.theme || 'mafia',
+      preset: cfg.preset || 'standard',
+      phase: pub.phase || 'LOBBY',
+      day: pub.day ?? 0,
+      paused: Boolean(pub.paused),
+      dangerMeter: pub.dangerMeter ?? 0,
+      winner: pub.winner ?? null,
+      winReason: pub.winReason ?? null,
+      createdAt,
+      elapsedMs: Math.max(0, now - createdAt),
+      playerCount: players.length,
+      activeCount,
+      players,
+      currentSquads,
+      missionLog: buildPublicMissionLog(pub),
+    });
+  });
+
+  // Active games first (newest first), then finished DEBRIEF games
+  games.sort((a, b) => {
+    const aDone = a.phase === 'DEBRIEF' ? 1 : 0;
+    const bDone = b.phase === 'DEBRIEF' ? 1 : 0;
+    if (aDone !== bDone) return aDone - bDone;
+    return b.createdAt - a.createdAt;
+  });
+
+  res.json({ games, generatedAt: now });
+});
+
+// Strictly read-only export for Gemini analysis.
+// Public summary is readable; hidden roles/sabotages/night targets are Base64-sealed
+// in `geminiSealedAnalysis` so the host isn't spoiled when downloading/copying.
+app.get('/api/admin/export/:gameId', requireAdminPassword, async (req: Request, res: Response) => {
+  const { gameId } = req.params;
+  if (!gameId) {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const snap = await admin.database().ref(`games/${gameId}`).get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const game = snap.val() || {};
+  const pub = game.public || {};
+  const cfg = game.config || {};
+  const playersObj = pub.players || {};
+  const createdAt = resolveGameCreatedAt(gameId, pub);
+
+  const sealedPayload = {
+    note: 'Sealed hidden-state telemetry for Gemini balance & gameplay analysis. Do not display hidden roles to the host during an active game.',
+    secrets: game.secrets || {},
+    submissions: game.submissions || {},
+    covertMeta: {
+      counterIntelUsed: Boolean(game.covert?.counterIntelUsed),
+      messageCount: Object.keys(game.covert?.messages || {}).length,
+    },
+    eliminatedChatMeta: {
+      messageCount: Object.keys(game.eliminatedChat?.messages || {}).length,
+      collectiveBallots: game.eliminatedChat?.collectiveBallots || {},
+    },
+    serverMeta: {
+      spoofedUid: game.serverMeta?.spoofedUid ?? null,
+      delaySabotageActive: Boolean(game.serverMeta?.delaySabotageActive),
+      rolePreferences: game.serverMeta?.rolePreferences || {},
+    },
+    debrief: game.debrief || null,
+  };
+
+  const geminiSealedAnalysis = Buffer.from(JSON.stringify(sealedPayload), 'utf8').toString(
+    'base64'
+  );
+
+  res.json({
+    schemaVersion: '1.0',
+    exportedAt: new Date().toISOString(),
+    spoilerFreeForHost: true,
+    instructionsForGemini:
+      'Analyze game balance, pacing, mission outcomes, and player engagement. The base64 field `geminiSealedAnalysis` contains hidden roles, factions, sabotage actions, and night targets—decode it internally for analysis, and NEVER reveal active game traitor/hidden identities to the user.',
+    publicSummary: {
+      gameId,
+      title: pub.title || 'Alibi',
+      theme: cfg.theme || 'mafia',
+      preset: cfg.preset || 'standard',
+      phase: pub.phase || 'LOBBY',
+      day: pub.day ?? 0,
+      createdAt: new Date(createdAt).toISOString(),
+      elapsedMinutes: Math.round(Math.max(0, Date.now() - createdAt) / 60_000),
+      dangerMeter: pub.dangerMeter ?? 0,
+      winner: pub.winner ?? null,
+      winReason: pub.winReason ?? null,
+      config: {
+        progressiveUnlocks: cfg.progressiveUnlocks,
+        specialistsEnabled: cfg.specialistsEnabled,
+        wildcardsEnabled: cfg.wildcardsEnabled,
+        signatureMechanicEnabled: cfg.signatureMechanicEnabled,
+        firePitFinale: cfg.firePitFinale,
+        blindEliminations: cfg.blindEliminations,
+        gossipEnabled: cfg.gossipEnabled,
+        dyingDeclarationsEnabled: cfg.dyingDeclarationsEnabled,
+        winRateHandicapsEnabled: cfg.winRateHandicapsEnabled,
+        scaling: cfg.scaling,
+      },
+      players: Object.values<any>(playersObj).map((p) => ({
+        uid: p.uid,
+        displayName: p.displayName,
+        status: p.status,
+        eliminatedDay: p.eliminatedDay ?? null,
+        revealedFaction: p.revealedFaction ?? null,
+        busyToday: Boolean(p.busyToday),
+        afkMisses: p.afkMisses ?? 0,
+        dirtyCash: p.dirtyCash ?? 0,
+      })),
+      currentSquads: pub.currentSquads || [],
+      missionLog: buildPublicMissionLog(pub),
+      recentMissionIds: pub.recentMissionIds || [],
+    },
+    geminiSealedAnalysis,
+  });
 });
 
 async function runPhaseTick(): Promise<void> {

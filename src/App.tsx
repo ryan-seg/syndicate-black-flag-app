@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
+import { AdminPanel } from './components/AdminPanel';
 import { BackroomTab } from './components/BackroomTab';
 import { BottomNav, NavTab } from './components/BottomNav';
 import { Day0IntakeView } from './components/Day0IntakeView';
@@ -57,7 +58,11 @@ export const App: React.FC = () => {
   const urlInvite = params.get('invite');
   const urlJoin = params.get('join');
   const urlTransfer = params.get('transfer');
+  const urlAdmin = params.get('admin');
 
+  const [adminMode, setAdminMode] = useState<boolean>(
+    urlAdmin === '1' || urlAdmin === 'true'
+  );
   const [activeGameId, setActiveGameId] = useState<string | null>(() => {
     if (urlGameId && urlTransfer) return null;
     if (urlGameId) return urlGameId;
@@ -68,7 +73,7 @@ export const App: React.FC = () => {
     urlGameId && urlTransfer ? 'claiming' : 'idle'
   );
   const [transferError, setTransferError] = useState<string | null>(null);
-  const bundle = useGame(activeGameId);
+  const bundle = useGame(adminMode ? null : activeGameId);
   const {
     updateAvailable,
     latestVersion,
@@ -215,6 +220,20 @@ export const App: React.FC = () => {
     window.history.replaceState({}, '', window.location.pathname);
     gameService.resetToLobby();
   };
+
+  if (adminMode) {
+    return (
+      <AdminPanel
+        onExit={() => {
+          setAdminMode(false);
+          const nextUrl = activeGameId
+            ? `${window.location.pathname}?game=${encodeURIComponent(activeGameId)}`
+            : window.location.pathname;
+          window.history.replaceState({}, '', nextUrl);
+        }}
+      />
+    );
+  }
 
   if (transferStatus === 'claiming' || transferStatus === 'error') {
     return (
