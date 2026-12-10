@@ -35,6 +35,11 @@ const MISSION_IDS: Record<ServerThemeId, string[]> = {
     'garment_truck',
     'precinct_scanner',
     'penthouse_safe',
+    'syndicate_connections',
+    'hot_potato_briefcase',
+    'two_truths_speakeasy',
+    'wire_emoji_tip',
+    'nyc_blackout_estimate',
   ],
   pirates: [
     'charting_the_reef',
@@ -52,6 +57,11 @@ const MISSION_IDS: Record<ServerThemeId, string[]> = {
     'compass_calibration',
     'bottle_dispatch',
     'treasure_cove_cache',
+    'fleet_connections',
+    'hot_potato_cannon',
+    'two_truths_galley',
+    'bottle_emoji_map',
+    'galleon_length_estimate',
   ],
   traitors: [
     'the_armoury_run',
@@ -69,6 +79,11 @@ const MISSION_IDS: Record<ServerThemeId, string[]> = {
     'drawbridge_winch',
     'masquerade_notes',
     'the_treasury_vault',
+    'castle_connections',
+    'hot_potato_cauldron',
+    'two_truths_parlour',
+    'turret_emoji_scroll',
+    'castle_gold_estimate',
   ],
 };
 

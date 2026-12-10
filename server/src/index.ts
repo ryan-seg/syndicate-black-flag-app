@@ -39,7 +39,7 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
 }
 
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.5.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.6.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {

@@ -20,6 +20,7 @@ import type {
   SquadAssignment,
   SquadResult,
   ThemeId,
+  TwoTruthsClue,
   VoteRevealEntry,
 } from '../types/game';
 import { generatePresetAvatar } from './avatarFilter.ts';
@@ -33,7 +34,14 @@ import {
 interface InternalDemoStore {
   bundle: GameBundle;
   allSecrets: Record<string, PlayerSecret>;
-  day0Profiles: Record<string, { answers: Record<string, string>; rolePreference: RolePreference }>;
+  day0Profiles: Record<
+    string,
+    {
+      answers: Record<string, string>;
+      rolePreference: RolePreference;
+      twoTruths?: { truths: [string, string]; lie: string };
+    }
+  >;
   missionSubmissions: Record<string, { choice: string; sabotage: boolean }>;
   voteSubmissions: Record<string, { targetUid: string | null; changesCount: number }>;
   nightSubmissions: Record<
@@ -455,7 +463,8 @@ class LocalDemoEngine {
   public submitDay0(
     avatarUrl: string,
     answers?: Record<string, string>,
-    rolePreference: RolePreference = 'either'
+    rolePreference: RolePreference = 'either',
+    twoTruths?: { truths: [string, string]; lie: string }
   ): void {
     if (!this.store) return;
     const myUid = this.store.bundle.myUid;
@@ -468,6 +477,7 @@ class LocalDemoEngine {
     this.store.day0Profiles[myUid] = {
       answers: answers ?? {},
       rolePreference,
+      twoTruths,
     };
     this.save();
   }
@@ -629,6 +639,24 @@ class LocalDemoEngine {
       };
     };
 
+    const buildTwoTruthsClue = (): TwoTruthsClue | null => {
+      const entries = Object.entries(s.day0Profiles).filter(
+        ([, prof]) =>
+          prof.twoTruths &&
+          prof.twoTruths.truths[0] &&
+          prof.twoTruths.truths[1] &&
+          prof.twoTruths.lie
+      );
+      if (entries.length === 0) return null;
+      const [uid, prof] = entries[Math.floor(Math.random() * entries.length)];
+      const ownerName = pub.players[uid]?.displayName ?? 'A Player';
+      const tt = prof.twoTruths!;
+      return {
+        playerName: ownerName,
+        statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
+      };
+    };
+
     const squads: SquadAssignment[] = [];
     for (let i = 0; i < squadCount; i++) {
       const m = pickDailyMission(s.bundle.config.theme, pub.recentMissionIds);
@@ -644,7 +672,8 @@ class LocalDemoEngine {
         memberUids: [],
         leadUid: null,
         missionId: m.id,
-        triviaClue: m.mechanicType === 'trivia_sync' ? buildTriviaClue() : null,
+        triviaClue: m.gameKind === 'player_quiz' ? buildTriviaClue() : null,
+        twoTruthsClue: m.gameKind === 'two_truths_lie' ? buildTwoTruthsClue() : null,
       });
     }
     active.forEach((p, idx) => {
