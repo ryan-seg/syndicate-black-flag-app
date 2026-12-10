@@ -400,4 +400,21 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     localDemoEngine.clearDemoBots();
     assert.equal(Object.keys(localDemoEngine.getBundle().public.players).length, 1);
   });
+
+  it('includes interactive quizzes, Wordle puzzles, ciphers, secret dilemmas, and group syncs in every theme', async () => {
+    const { MISSIONS } = await import('../src/config/missions.ts');
+    const requiredKinds = [
+      'player_quiz',
+      'wordle_puzzle',
+      'cipher_puzzle',
+      'secret_dilemma',
+      'consensus_vote',
+    ] as const;
+    for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
+      const kinds = new Set(MISSIONS.filter((m) => m.theme === theme).map((m) => m.gameKind));
+      for (const k of requiredKinds) {
+        assert.ok(kinds.has(k), `Theme ${theme} missing mission kind ${k}`);
+      }
+    }
+  });
 });
