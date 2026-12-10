@@ -352,7 +352,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
             <button
               type="button"
               disabled={creatingLive}
-              onClick={handleApplySetup}
+              onClick={handleCreateLiveGame}
               className="w-full rounded-lg bg-accent text-white font-semibold py-2.5 px-4 text-sm disabled:opacity-50"
             >
               {creatingLive ? 'Creating Live Lobby...' : 'Create Live Game & Get Link'}
