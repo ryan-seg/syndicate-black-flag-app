@@ -9,9 +9,25 @@ interface RulesDrawerProps {
   open: boolean;
   onClose: () => void;
   bundle: GameBundle;
+  updateAvailable?: boolean;
+  latestVersion?: string | null;
+  checkingUpdate?: boolean;
+  checkMessage?: string | null;
+  onCheckUpdate?: () => void;
+  onApplyUpdate?: () => void;
 }
 
-export const RulesDrawer: React.FC<RulesDrawerProps> = ({ open, onClose, bundle }) => {
+export const RulesDrawer: React.FC<RulesDrawerProps> = ({
+  open,
+  onClose,
+  bundle,
+  updateAvailable,
+  latestVersion,
+  checkingUpdate,
+  checkMessage,
+  onCheckUpdate,
+  onApplyUpdate,
+}) => {
   if (!open) return null;
   const { config } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
@@ -95,8 +111,35 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({ open, onClose, bundle 
           {copy.omertaReminder}
         </div>
 
-        <div className="text-center text-[11px] font-mono text-ink-muted/70 pt-1">
-          Alibi v{CURRENT_APP_VERSION}
+        <div className="rounded-lg border border-border bg-surface p-3 space-y-2 text-center">
+          <div className="text-[11px] font-mono text-ink-muted">
+            Alibi v{CURRENT_APP_VERSION}
+            {latestVersion && latestVersion !== CURRENT_APP_VERSION
+              ? ` → v${latestVersion} available`
+              : ''}
+          </div>
+          {checkMessage && <div className="text-[11px] text-accent-2">{checkMessage}</div>}
+          <div className="flex justify-center gap-2">
+            {onCheckUpdate && (
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={onCheckUpdate}
+                className="rounded-lg border border-border bg-bg px-3 py-1.5 text-[11px] font-mono text-ink hover:bg-surface-alt disabled:opacity-50"
+              >
+                {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+              </button>
+            )}
+            {updateAvailable && onApplyUpdate && (
+              <button
+                type="button"
+                onClick={onApplyUpdate}
+                className="rounded-lg bg-accent-2 text-bg px-3 py-1.5 text-[11px] font-mono font-bold"
+              >
+                Update Now
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

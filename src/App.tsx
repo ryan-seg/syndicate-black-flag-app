@@ -36,7 +36,14 @@ export const App: React.FC = () => {
   const [activeGameId, setActiveGameId] = useState<string | null>(urlGameId);
   const [pendingJoinCode, setPendingJoinCode] = useState<string | null>(urlJoin);
   const bundle = useGame(activeGameId);
-  const { updateAvailable, latestVersion, applyUpdate } = useVersionCheck();
+  const {
+    updateAvailable,
+    latestVersion,
+    checking,
+    checkMessage,
+    checkNow,
+    applyUpdate,
+  } = useVersionCheck();
   const pwa = usePwaInstall();
 
   const [activeTab, setActiveTab] = useState<NavTab>('today');
@@ -275,7 +282,17 @@ export const App: React.FC = () => {
         />
       )}
 
-      <RulesDrawer open={rulesOpen} onClose={() => setRulesOpen(false)} bundle={bundle} />
+      <RulesDrawer
+        open={rulesOpen}
+        onClose={() => setRulesOpen(false)}
+        bundle={bundle}
+        updateAvailable={updateAvailable}
+        latestVersion={latestVersion}
+        checkingUpdate={checking}
+        checkMessage={checkMessage}
+        onCheckUpdate={() => checkNow(true)}
+        onApplyUpdate={applyUpdate}
+      />
 
       <InstallAppModal
         open={pwa.modalOpen}
