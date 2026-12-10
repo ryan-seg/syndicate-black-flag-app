@@ -151,53 +151,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
     }
   };
 
-  const handleApplySetup = async () => {
-    const customPrompts = customPromptsText
+  const parseCustomPrompts = () =>
+    customPromptsText
       .split('\n')
       .map((s) => s.trim())
       .filter(Boolean)
       .slice(0, 5);
+
+  const handleSaveSettings = async () => {
+    const customPrompts = parseCustomPrompts();
     const deadlineMs = resolveSelectedDeadline();
     setLiveError(null);
     setSettingsSaved(false);
-
-    if (canCreateLive) {
-      setCreatingLive(true);
-      try {
-        const freshPrompts = pickFreshDay0Prompts(theme, getRecentDay0Prompts(theme), 4);
-        recordDay0Prompts(theme, freshPrompts);
-        const res = await gameService.createLiveGame({
-          theme,
-          preset,
-          tone,
-          title,
-          organiserName: organiserName.trim() || 'Host',
-          joinClosesAt: deadlineMs,
-          customPrompts,
-          day0Prompts: freshPrompts,
-          progressiveUnlocks,
-          specialistsEnabled,
-          wildcardsEnabled,
-          signatureMechanicEnabled,
-          firePitFinale,
-          gossipEnabled,
-          dyingDeclarationsEnabled,
-          blindEliminations,
-          winRateHandicapsEnabled,
-        });
-        onGameCreated?.(res.gameId);
-      } catch (err) {
-        setLiveError(
-          err instanceof Error
-            ? `Could not create live game: ${err.message}`
-            : 'Could not reach backend server. Check Oracle / Firebase config.'
-        );
-      } finally {
-        setCreatingLive(false);
-      }
-      return;
-    }
-
     setCreatingLive(true);
     try {
       const freshPrompts =
@@ -230,6 +195,46 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
     } catch (err) {
       setLiveError(
         err instanceof Error ? `Could not save settings: ${err.message}` : 'Could not save settings.'
+      );
+    } finally {
+      setCreatingLive(false);
+    }
+  };
+
+  const handleCreateLiveGame = async () => {
+    const customPrompts = parseCustomPrompts();
+    const deadlineMs = resolveSelectedDeadline();
+    setLiveError(null);
+    setSettingsSaved(false);
+    setCreatingLive(true);
+    try {
+      const freshPrompts = pickFreshDay0Prompts(theme, getRecentDay0Prompts(theme), 4);
+      recordDay0Prompts(theme, freshPrompts);
+      const res = await gameService.createLiveGame({
+        theme,
+        preset,
+        tone,
+        title,
+        organiserName: organiserName.trim() || 'Host',
+        joinClosesAt: deadlineMs,
+        customPrompts,
+        day0Prompts: freshPrompts,
+        progressiveUnlocks,
+        specialistsEnabled,
+        wildcardsEnabled,
+        signatureMechanicEnabled,
+        firePitFinale,
+        gossipEnabled,
+        dyingDeclarationsEnabled,
+        blindEliminations,
+        winRateHandicapsEnabled,
+      });
+      onGameCreated?.(res.gameId);
+    } catch (err) {
+      setLiveError(
+        err instanceof Error
+          ? `Could not create live game: ${err.message}`
+          : 'Could not reach backend server. Check Oracle / Firebase config.'
       );
     } finally {
       setCreatingLive(false);
@@ -853,31 +858,54 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={creatingLive}
-              onClick={handleApplySetup}
-              className="rounded-lg border border-border bg-surface-alt py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-            >
-              {creatingLive
-                ? 'Creating...'
-                : canCreateLive
-                ? 'Create Live Game'
-                : 'Save Settings'}
-            </button>
-            <button
-              type="button"
-              disabled={!canStart || creatingLive}
-              onClick={async () => {
-                await handleApplySetup();
-                await gameService.advancePhase(pub.gameId);
-              }}
-              className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
-            >
-              <Play className="w-3.5 h-3.5" />
-              {canStart ? 'Close & Start Now' : `Need ${4 - joinedCount} More`}
-            </button>
+          <div className="space-y-2">
+            <div className={`grid gap-2 ${canCreateLive ? 'grid-cols-2' : 'grid-cols-2'}`}>
+              <button
+                type="button"
+                disabled={creatingLive}
+                onClick={handleSaveSettings}
+                className="rounded-lg border border-border bg-surface-alt py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+              >
+                {creatingLive ? 'Saving...' : 'Save Settings'}
+              </button>
+              {canCreateLive ? (
+                <button
+                  type="button"
+                  disabled={creatingLive}
+                  onClick={handleCreateLiveGame}
+                  className="rounded-lg bg-accent-2 text-white py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                >
+                  {creatingLive ? 'Creating...' : 'Create Live Game'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={!canStart || creatingLive}
+                  onClick={async () => {
+                    await handleSaveSettings();
+                    await gameService.advancePhase(pub.gameId);
+                  }}
+                  className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  {canStart ? 'Close & Start Now' : `Need ${4 - joinedCount} More`}
+                </button>
+              )}
+            </div>
+            {canCreateLive && (
+              <button
+                type="button"
+                disabled={!canStart || creatingLive}
+                onClick={async () => {
+                  await handleSaveSettings();
+                  await gameService.advancePhase(pub.gameId);
+                }}
+                className="w-full rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
+              >
+                <Play className="w-3.5 h-3.5" />
+                {canStart ? 'Close & Start Local Demo' : `Need ${4 - joinedCount} More (Local Demo)`}
+              </button>
+            )}
           </div>
         </div>
       )}
