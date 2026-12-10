@@ -61,6 +61,36 @@ export class GameService {
     return res.uid ?? uid;
   }
 
+  public async createSeatTransfer(
+    gameId: string
+  ): Promise<{ token: string; url: string; expiresAt: number }> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      throw new Error('Seat transfer links are only available in Live Games.');
+    }
+    const res = await callBackend<{ token: string; expiresAt: number }>('createSeatTransfer', {
+      gameId,
+    });
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const url = `${base}?game=${encodeURIComponent(gameId)}&transfer=${encodeURIComponent(
+      res.token
+    )}`;
+    return { token: res.token, url, expiresAt: res.expiresAt };
+  }
+
+  public async claimSeatTransfer(
+    gameId: string,
+    token: string
+  ): Promise<{ ok: boolean; uid: string; gameId: string }> {
+    if (!isFirebaseConfigured) {
+      throw new Error('Firebase is not configured on this build.');
+    }
+    await ensureAnonymousAuth();
+    return callBackend<{ ok: boolean; uid: string; gameId: string }>('claimSeatTransfer', {
+      gameId,
+      token,
+    });
+  }
+
   public subscribeGame(
     gameId: string | null,
     onUpdate: (bundle: GameBundle) => void
