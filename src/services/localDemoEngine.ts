@@ -599,10 +599,11 @@ class LocalDemoEngine {
       s.bundle.config.scaling.dailySquads,
       Math.max(1, Math.floor(active.length / 3))
     );
-    const themePrompts = [
-      ...THEMES[s.bundle.config.theme].day0Prompts,
-      ...s.bundle.config.customPrompts,
-    ];
+    const baseDay0 =
+      s.bundle.config.day0Prompts && s.bundle.config.day0Prompts.length > 0
+        ? s.bundle.config.day0Prompts
+        : THEMES[s.bundle.config.theme].day0Prompts;
+    const themePrompts = [...baseDay0, ...s.bundle.config.customPrompts];
     const buildTriviaClue = (): Day0TriviaClue | null => {
       const entries = Object.entries(s.day0Profiles).flatMap(([uid, prof]) =>
         Object.entries(prof.answers)
