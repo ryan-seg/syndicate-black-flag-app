@@ -278,6 +278,35 @@ export class GameService {
     return callBackend<{ gameId: string; joinCode: string }>('createGame', opts);
   }
 
+  public async updateLobbySettings(
+    gameId: string,
+    opts: {
+      theme: ThemeId;
+      preset: 'casual' | 'standard' | 'hardcore';
+      tone: 'pg' | 'gritty';
+      title: string;
+      organiserName: string;
+      joinClosesAt: number;
+      customPrompts?: string[];
+      day0Prompts?: string[];
+      progressiveUnlocks?: boolean;
+      specialistsEnabled?: boolean;
+      wildcardsEnabled?: boolean;
+      signatureMechanicEnabled?: boolean;
+      firePitFinale?: boolean;
+      winRateHandicapsEnabled?: boolean;
+      gossipEnabled?: boolean;
+      dyingDeclarationsEnabled?: boolean;
+      blindEliminations?: boolean;
+    }
+  ): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      localDemoEngine.updateLobbySettings(opts);
+      return;
+    }
+    await callBackend('organiserUpdateSettings', { gameId, ...opts });
+  }
+
   public switchDemoPerspective(uid: string): void {
     localDemoEngine.switchDemoPerspective(uid);
   }

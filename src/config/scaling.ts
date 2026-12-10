@@ -124,4 +124,79 @@ export function computeScalingProfile(activePlayerCount: number): ScalingProfile
   return profile;
 }
 
+export interface RecommendedLobbySettings {
+  preset: 'casual' | 'standard' | 'hardcore';
+  summary: string;
+  progressiveUnlocks: boolean;
+  specialistsEnabled: boolean;
+  wildcardsEnabled: boolean;
+  signatureMechanicEnabled: boolean;
+  gossipEnabled: boolean;
+  dyingDeclarationsEnabled: boolean;
+  blindEliminations: boolean;
+  firePitFinale: boolean;
+}
+
+export function getRecommendedSettings(playerCount: number): RecommendedLobbySettings {
+  const n = Math.max(4, Math.min(30, playerCount));
+  if (n <= 5) {
+    return {
+      preset: 'standard',
+      summary:
+        'Small group (4–5): Progressive ramp-up on, Gossip off (too easy to spot authors), Blind Eliminations off, Fire-Pit Finale on.',
+      progressiveUnlocks: true,
+      specialistsEnabled: true,
+      wildcardsEnabled: true,
+      signatureMechanicEnabled: true,
+      gossipEnabled: false,
+      dyingDeclarationsEnabled: true,
+      blindEliminations: false,
+      firePitFinale: true,
+    };
+  }
+  if (n <= 11) {
+    return {
+      preset: 'standard',
+      summary:
+        'Sweet-spot group (6–11): Progressive ramp-up (Days 2–3 unlocks), Specialists, Wildcards, Signature Mechanic & Gossip on, roles revealed on exit.',
+      progressiveUnlocks: true,
+      specialistsEnabled: true,
+      wildcardsEnabled: true,
+      signatureMechanicEnabled: true,
+      gossipEnabled: true,
+      dyingDeclarationsEnabled: true,
+      blindEliminations: false,
+      firePitFinale: true,
+    };
+  }
+  if (n <= 16) {
+    return {
+      preset: 'standard',
+      summary:
+        'Large group (12–16): Progressive ramp-up on with all extras active and 3 daily squads for deeper forensics.',
+      progressiveUnlocks: true,
+      specialistsEnabled: true,
+      wildcardsEnabled: true,
+      signatureMechanicEnabled: true,
+      gossipEnabled: true,
+      dyingDeclarationsEnabled: true,
+      blindEliminations: false,
+      firePitFinale: true,
+    };
+  }
+  return {
+    preset: 'hardcore',
+    summary:
+      'Mega group (17–30): Full features active from Day 1, Blind Eliminations on to keep late-game suspense high, Twin-Hit nights enabled.',
+    progressiveUnlocks: false,
+    specialistsEnabled: true,
+    wildcardsEnabled: true,
+    signatureMechanicEnabled: true,
+    gossipEnabled: true,
+    dyingDeclarationsEnabled: true,
+    blindEliminations: true,
+    firePitFinale: true,
+  };
+}
+
 export const getScalingProfile = computeScalingProfile;

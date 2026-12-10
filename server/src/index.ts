@@ -62,7 +62,7 @@ async function getServerStartingCash(
 }
 
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.7.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.8.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -288,6 +288,89 @@ app.post('/api/organiserRemovePlayer', requireAuth, async (req: AuthedRequest, r
   const newCount = playersSnap.exists() ? Object.keys(playersSnap.val()).length : 1;
   await db.ref(`games/${gameId}/config/scaling`).set(computeServerScaling(Math.max(4, newCount)));
   res.json({ ok: true, playerCount: newCount });
+});
+
+app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const {
+    gameId,
+    title,
+    theme,
+    preset,
+    tone,
+    organiserName,
+    joinClosesAt,
+    customPrompts,
+    day0Prompts,
+    progressiveUnlocks,
+    specialistsEnabled,
+    wildcardsEnabled,
+    signatureMechanicEnabled,
+    firePitFinale,
+    gossipEnabled,
+    dyingDeclarationsEnabled,
+    blindEliminations,
+    winRateHandicapsEnabled,
+  } = req.body;
+  const uid = req.uid!;
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const gameSnap = await db.ref(`games/${gameId}`).get();
+  if (!gameSnap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const game = gameSnap.val();
+  if (game.public?.phase !== 'LOBBY') {
+    res.status(400).json({ error: 'Settings can only be changed while in LOBBY' });
+    return;
+  }
+
+  const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
+  const players = game.public?.players || {};
+  const playerCount = Object.keys(players).length;
+  const updates: Record<string, any> = {
+    'config/theme': resolvedTheme,
+    'config/preset': preset || game.config?.preset || 'standard',
+    'config/tone': tone || game.config?.tone || 'pg',
+    'config/progressiveUnlocks': Boolean(progressiveUnlocks),
+    'config/specialistsEnabled': Boolean(specialistsEnabled),
+    'config/wildcardsEnabled': Boolean(wildcardsEnabled),
+    'config/signatureMechanicEnabled': Boolean(signatureMechanicEnabled),
+    'config/firePitFinale': Boolean(firePitFinale),
+    'config/gossipEnabled': Boolean(gossipEnabled),
+    'config/dyingDeclarationsEnabled': Boolean(dyingDeclarationsEnabled),
+    'config/blindEliminations': Boolean(blindEliminations),
+    'config/winRateHandicapsEnabled': Boolean(winRateHandicapsEnabled),
+    'config/neutralEnabled': preset === 'hardcore' && playerCount >= 10,
+    'config/customPrompts': Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
+  };
+  if (Array.isArray(day0Prompts) && day0Prompts.length > 0) {
+    updates['config/day0Prompts'] = day0Prompts.slice(0, 6);
+  }
+  if (typeof title === 'string' && title.trim()) {
+    updates['public/title'] = title.trim().slice(0, 40);
+  }
+  if (typeof organiserName === 'string' && organiserName.trim() && players[uid]) {
+    updates[`public/players/${uid}/displayName`] = organiserName.trim().slice(0, 24);
+  }
+  const deadlineMs = Number(joinClosesAt);
+  if (!Number.isNaN(deadlineMs) && deadlineMs > Date.now()) {
+    updates['public/joinClosesAt'] = deadlineMs;
+    updates['public/phaseEndsAt'] = deadlineMs;
+  }
+  // Recompute starting cash for all joined players if handicap toggle changed
+  const handicapsOn = Boolean(winRateHandicapsEnabled);
+  for (const [pUid, pl] of Object.entries(players) as Array<[string, any]>) {
+    const name = pUid === uid && organiserName?.trim() ? organiserName.trim() : pl.displayName;
+    updates[`public/players/${pUid}/dirtyCash`] = await getServerStartingCash(name, handicapsOn);
+  }
+
+  await db.ref(`games/${gameId}`).update(updates);
+  res.json({ ok: true });
 });
 
 app.post('/api/claimInviteToken', requireAuth, async (req: AuthedRequest, res: Response) => {
