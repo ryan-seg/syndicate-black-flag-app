@@ -39,7 +39,7 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
 }
 
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.4.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.4.2' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -53,6 +53,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     joinClosesAt,
     seatNames,
     customPrompts,
+    day0Prompts,
     progressiveUnlocks,
     specialistsEnabled,
     wildcardsEnabled,
@@ -104,6 +105,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       weekendPause: false,
       weekendBlitz: false,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
+      day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
       scaling,
     },
@@ -235,6 +237,30 @@ app.post('/api/organiserSetJoinDeadline', requireAuth, async (req: AuthedRequest
     phaseEndsAt: deadlineMs,
   });
   res.json({ ok: true, joinClosesAt: deadlineMs });
+});
+
+app.post('/api/organiserRemovePlayer', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, targetUid } = req.body;
+  const orgSnap = await admin.database().ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  if (!targetUid || targetUid === req.uid) {
+    res.status(400).json({ error: 'Cannot remove host' });
+    return;
+  }
+  const db = admin.database();
+  const phaseSnap = await db.ref(`games/${gameId}/public/phase`).get();
+  if (phaseSnap.val() !== 'LOBBY') {
+    res.status(400).json({ error: 'Players can only be removed in LOBBY' });
+    return;
+  }
+  await db.ref(`games/${gameId}/public/players/${targetUid}`).remove();
+  const playersSnap = await db.ref(`games/${gameId}/public/players`).get();
+  const newCount = playersSnap.exists() ? Object.keys(playersSnap.val()).length : 1;
+  await db.ref(`games/${gameId}/config/scaling`).set(computeServerScaling(Math.max(4, newCount)));
+  res.json({ ok: true, playerCount: newCount });
 });
 
 app.post('/api/claimInviteToken', requireAuth, async (req: AuthedRequest, res: Response) => {

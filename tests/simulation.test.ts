@@ -357,4 +357,47 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     assert.equal(players.find((p) => p.displayName === 'Ryan')?.dirtyCash, 50);
     assert.equal(players.find((p) => p.displayName === 'Alex')?.dirtyCash, 150);
   });
+
+  it('rotates fresh Day-0 prompts across consecutive games for every theme', async () => {
+    const { THEMES, pickFreshDay0Prompts } = await import('../src/config/themes.ts');
+    for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
+      assert.ok(THEMES[theme].day0Prompts.length >= 16);
+      const game1 = pickFreshDay0Prompts(theme, [], 4);
+      const game2 = pickFreshDay0Prompts(theme, game1, 4);
+      assert.equal(game1.length, 4);
+      assert.equal(game2.length, 4);
+      for (const p of game2) {
+        assert.ok(!game1.includes(p), `Prompt repeated on consecutive ${theme} game`);
+      }
+    }
+  });
+
+  it('allows host to remove players, fill test bots, and clear back to host only in Lobby', () => {
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 1,
+      title: 'Lobby Trim Test',
+      organiserName: 'Ryan',
+    });
+    assert.equal(Object.keys(localDemoEngine.getBundle().public.players).length, 1);
+
+    localDemoEngine.addDemoBots(8);
+    assert.equal(Object.keys(localDemoEngine.getBundle().public.players).length, 8);
+
+    const nonHostUid = Object.keys(localDemoEngine.getBundle().public.players).find(
+      (u) => u !== 'demo_p_1'
+    )!;
+    localDemoEngine.removeLobbyPlayer(nonHostUid);
+    assert.equal(Object.keys(localDemoEngine.getBundle().public.players).length, 7);
+
+    // Host cannot be removed
+    localDemoEngine.removeLobbyPlayer('demo_p_1');
+    assert.ok(localDemoEngine.getBundle().public.players['demo_p_1']);
+
+    localDemoEngine.clearDemoBots();
+    assert.equal(Object.keys(localDemoEngine.getBundle().public.players).length, 1);
+  });
 });

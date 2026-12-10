@@ -112,3 +112,31 @@ export function getStartingCashForPlayer(displayName: string, handicapsEnabled: 
   if (stat.handicap === 'UNDERDOG_BOOST') return 150;
   return 100;
 }
+
+const RECENT_PROMPTS_KEY = 'alibi_recent_day0_prompts_v1';
+
+export function getRecentDay0Prompts(theme: ThemeId): string[] {
+  try {
+    const raw = localStorage.getItem(RECENT_PROMPTS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<Record<ThemeId, string[]>>;
+      return Array.isArray(parsed[theme]) ? parsed[theme]! : [];
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [];
+}
+
+export function recordDay0Prompts(theme: ThemeId, prompts: string[]): void {
+  try {
+    const raw = localStorage.getItem(RECENT_PROMPTS_KEY);
+    const parsed: Partial<Record<ThemeId, string[]>> = raw ? JSON.parse(raw) : {};
+    const existing = Array.isArray(parsed[theme]) ? parsed[theme]! : [];
+    const merged = [...existing, ...prompts].slice(-12);
+    parsed[theme] = merged;
+    localStorage.setItem(RECENT_PROMPTS_KEY, JSON.stringify(parsed));
+  } catch {
+    // ignore storage errors
+  }
+}

@@ -194,6 +194,7 @@ export class GameService {
     organiserName: string;
     joinClosesAt: number;
     customPrompts?: string[];
+    day0Prompts?: string[];
     progressiveUnlocks?: boolean;
     specialistsEnabled?: boolean;
     wildcardsEnabled?: boolean;
@@ -209,6 +210,22 @@ export class GameService {
 
   public switchDemoPerspective(uid: string): void {
     localDemoEngine.switchDemoPerspective(uid);
+  }
+
+  public async removeLobbyPlayer(gameId: string, targetUid: string): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.removeLobbyPlayer(targetUid);
+      return;
+    }
+    await callBackend('organiserRemovePlayer', { gameId, targetUid });
+  }
+
+  public clearDemoBots(): void {
+    localDemoEngine.clearDemoBots();
+  }
+
+  public addDemoBots(targetTotal = 8): void {
+    localDemoEngine.addDemoBots(targetTotal);
   }
 
   public async advancePhase(gameId: string): Promise<void> {
