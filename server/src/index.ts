@@ -8,10 +8,11 @@ admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
 });
 
+const allowedOrigin = (process.env.ALLOWED_ORIGIN || '*').trim().replace(/\/+$/, '');
 const app = express();
 app.use(
   cors({
-    origin: process.env.ALLOWED_ORIGIN || '*',
+    origin: allowedOrigin || '*',
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
