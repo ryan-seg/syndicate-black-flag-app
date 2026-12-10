@@ -504,4 +504,43 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
       }
     }
   });
+
+  it('recommends settings by player count and allows updating lobby settings without losing joined players', async () => {
+    const { getRecommendedSettings } = await import('../src/config/scaling.ts');
+    assert.equal(getRecommendedSettings(4).gossipEnabled, false);
+    assert.equal(getRecommendedSettings(8).gossipEnabled, true);
+    assert.equal(getRecommendedSettings(20).blindEliminations, true);
+    assert.equal(getRecommendedSettings(20).progressiveUnlocks, false);
+
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 1,
+      title: 'Initial Title',
+      organiserName: 'Ryan',
+    });
+    localDemoEngine.joinOpenGame('Sam');
+    localDemoEngine.joinOpenGame('Alex');
+    const gameIdBefore = localDemoEngine.getBundle().public.gameId;
+
+    localDemoEngine.updateLobbySettings({
+      theme: 'pirates',
+      preset: 'hardcore',
+      tone: 'gritty',
+      title: 'Updated Pirates Run',
+      organiserName: 'Captain Ryan',
+      blindEliminations: true,
+      gossipEnabled: false,
+    });
+
+    const after = localDemoEngine.getBundle();
+    assert.equal(after.public.gameId, gameIdBefore, 'gameId and join link must remain intact');
+    assert.equal(Object.keys(after.public.players).length, 3, 'Joined players must be preserved');
+    assert.equal(after.config.theme, 'pirates');
+    assert.equal(after.public.title, 'Updated Pirates Run');
+    assert.equal(after.config.blindEliminations, true);
+    assert.equal(after.config.gossipEnabled, false);
+  });
 });

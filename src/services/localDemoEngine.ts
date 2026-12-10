@@ -1716,6 +1716,66 @@ class LocalDemoEngine {
     }
   }
 
+  public updateLobbySettings(opts: {
+    theme: ThemeId;
+    preset: 'casual' | 'standard' | 'hardcore';
+    tone: 'pg' | 'gritty';
+    title: string;
+    organiserName?: string;
+    joinClosesAt?: number;
+    customPrompts?: string[];
+    progressiveUnlocks?: boolean;
+    specialistsEnabled?: boolean;
+    wildcardsEnabled?: boolean;
+    signatureMechanicEnabled?: boolean;
+    firePitFinale?: boolean;
+    winRateHandicapsEnabled?: boolean;
+    gossipEnabled?: boolean;
+    dyingDeclarationsEnabled?: boolean;
+    blindEliminations?: boolean;
+  }): void {
+    if (!this.store || this.store.bundle.public.phase !== 'LOBBY') return;
+    const pub = this.store.bundle.public;
+    const cfg = this.store.bundle.config;
+    const themeChanged = cfg.theme !== opts.theme;
+
+    cfg.theme = opts.theme;
+    cfg.preset = opts.preset;
+    cfg.tone = opts.tone;
+    cfg.progressiveUnlocks = opts.progressiveUnlocks ?? cfg.progressiveUnlocks;
+    cfg.specialistsEnabled = opts.specialistsEnabled ?? cfg.specialistsEnabled;
+    cfg.wildcardsEnabled = opts.wildcardsEnabled ?? cfg.wildcardsEnabled;
+    cfg.signatureMechanicEnabled = opts.signatureMechanicEnabled ?? cfg.signatureMechanicEnabled;
+    cfg.firePitFinale = opts.firePitFinale ?? cfg.firePitFinale;
+    cfg.winRateHandicapsEnabled = opts.winRateHandicapsEnabled ?? cfg.winRateHandicapsEnabled;
+    cfg.gossipEnabled = opts.gossipEnabled ?? cfg.gossipEnabled;
+    cfg.dyingDeclarationsEnabled = opts.dyingDeclarationsEnabled ?? cfg.dyingDeclarationsEnabled;
+    cfg.blindEliminations = opts.blindEliminations ?? cfg.blindEliminations;
+    cfg.neutralEnabled =
+      opts.preset === 'hardcore' && Object.keys(pub.players).length >= 10;
+    if (opts.customPrompts) cfg.customPrompts = opts.customPrompts.slice(0, 5);
+    if (themeChanged || !cfg.day0Prompts || cfg.day0Prompts.length === 0) {
+      const drawn = pickFreshDay0Prompts(opts.theme, getRecentDay0Prompts(opts.theme), 4);
+      recordDay0Prompts(opts.theme, drawn);
+      cfg.day0Prompts = drawn;
+    }
+
+    pub.title = opts.title.trim() || pub.title;
+    if (opts.joinClosesAt) {
+      pub.joinClosesAt = opts.joinClosesAt;
+      pub.phaseEndsAt = opts.joinClosesAt;
+    }
+    const host = pub.players['demo_p_1'];
+    if (host && opts.organiserName?.trim()) {
+      host.displayName = opts.organiserName.trim().slice(0, 24);
+    }
+    Object.values(pub.players).forEach((p) => {
+      if (themeChanged) p.avatarUrl = generatePresetAvatar(p.displayName, opts.theme);
+      p.dirtyCash = getStartingCashForPlayer(p.displayName, cfg.winRateHandicapsEnabled);
+    });
+    this.save();
+  }
+
   public setJoinDeadline(joinClosesAt: number): void {
     if (!this.store) return;
     this.store.bundle.public.joinClosesAt = joinClosesAt;

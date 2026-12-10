@@ -8,11 +8,12 @@ import {
   Play,
   Settings2,
   Share2,
+  Sparkles,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { computeScalingProfile } from '../config/scaling';
+import { computeScalingProfile, getRecommendedSettings } from '../config/scaling';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
@@ -85,14 +86,28 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
   const [simError, setSimError] = useState<string | null>(null);
   const [creatingLive, setCreatingLive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
+  const [settingsSaved, setSettingsSaved] = useState(false);
 
   const canCreateLive = !gameService.isDemoMode() && isDemoMode;
   const isOfflineDemoOnly = gameService.isDemoMode();
 
   const liveScaling = computeScalingProfile(Math.max(4, joinedCount));
+  const recommended = getRecommendedSettings(Math.max(4, joinedCount));
   const joinClosesAt = pub.joinClosesAt ?? Date.now() + joinHours * 3600_000;
   const countdown = useCountdown(joinClosesAt, pub.paused);
   const joinUrl = gameService.getGroupJoinUrl(pub.gameId, pub.joinCode || 'open');
+
+  const handleApplyRecommended = () => {
+    setPreset(recommended.preset);
+    setProgressiveUnlocks(recommended.progressiveUnlocks);
+    setSpecialistsEnabled(recommended.specialistsEnabled);
+    setWildcardsEnabled(recommended.wildcardsEnabled);
+    setSignatureMechanicEnabled(recommended.signatureMechanicEnabled);
+    setGossipEnabled(recommended.gossipEnabled);
+    setDyingDeclarationsEnabled(recommended.dyingDeclarationsEnabled);
+    setBlindEliminations(recommended.blindEliminations);
+    setFirePitFinale(recommended.firePitFinale);
+  };
 
   const resolveSelectedDeadline = (): number => {
     if (customDeadline) {
@@ -141,10 +156,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
       .filter(Boolean)
       .slice(0, 5);
     const deadlineMs = resolveSelectedDeadline();
+    setLiveError(null);
+    setSettingsSaved(false);
 
     if (canCreateLive) {
       setCreatingLive(true);
-      setLiveError(null);
       try {
         const freshPrompts = pickFreshDay0Prompts(theme, getRecentDay0Prompts(theme), 4);
         recordDay0Prompts(theme, freshPrompts);
@@ -180,25 +196,42 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
       return;
     }
 
-    gameService.createDemoGame({
-      theme,
-      preset,
-      tone,
-      playerCount: Math.max(1, joinedCount),
-      title,
-      organiserName: organiserName.trim() || 'Host',
-      joinClosesAt: deadlineMs,
-      customPrompts,
-      progressiveUnlocks,
-      specialistsEnabled,
-      wildcardsEnabled,
-      signatureMechanicEnabled,
-      firePitFinale,
-      gossipEnabled,
-      dyingDeclarationsEnabled,
-      blindEliminations,
-      winRateHandicapsEnabled,
-    });
+    setCreatingLive(true);
+    try {
+      const freshPrompts =
+        theme !== config.theme
+          ? pickFreshDay0Prompts(theme, getRecentDay0Prompts(theme), 4)
+          : undefined;
+      if (freshPrompts) recordDay0Prompts(theme, freshPrompts);
+
+      await gameService.updateLobbySettings(pub.gameId, {
+        theme,
+        preset,
+        tone,
+        title,
+        organiserName: organiserName.trim() || 'Host',
+        joinClosesAt: deadlineMs,
+        customPrompts,
+        day0Prompts: freshPrompts,
+        progressiveUnlocks,
+        specialistsEnabled,
+        wildcardsEnabled,
+        signatureMechanicEnabled,
+        firePitFinale,
+        gossipEnabled,
+        dyingDeclarationsEnabled,
+        blindEliminations,
+        winRateHandicapsEnabled,
+      });
+      setSettingsSaved(true);
+      setTimeout(() => setSettingsSaved(false), 2200);
+    } catch (err) {
+      setLiveError(
+        err instanceof Error ? `Could not save settings: ${err.message}` : 'Could not save settings.'
+      );
+    } finally {
+      setCreatingLive(false);
+    }
   };
 
   const handleUpdateDeadlineNow = async (hours: number) => {
@@ -506,10 +539,32 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
 
       {isOrganiser && (
         <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
-          <h2 className="font-display text-lg font-bold flex items-center gap-2">
-            <Settings2 className="w-4 h-4 text-accent-2" />
-            Game Settings
-          </h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-lg font-bold flex items-center gap-2">
+              <Settings2 className="w-4 h-4 text-accent-2" />
+              Game Settings
+            </h2>
+            <span className="text-[10px] font-mono uppercase text-ink-muted">
+              Editable until start
+            </span>
+          </div>
+
+          <div className="rounded-lg border border-accent-2/50 bg-bg p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-mono uppercase text-accent-2 font-bold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                Recommended for {Math.max(4, joinedCount)} Players
+              </span>
+              <button
+                type="button"
+                onClick={handleApplyRecommended}
+                className="rounded-md border border-accent-2 text-accent-2 px-2 py-0.5 text-[11px] font-mono hover:bg-surface-alt"
+              >
+                Apply Recommended
+              </button>
+            </div>
+            <p className="text-[11px] text-ink-muted leading-relaxed">{recommended.summary}</p>
+          </div>
 
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
@@ -790,6 +845,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
           )}
 
           {liveError && <div className="text-xs text-danger font-medium">{liveError}</div>}
+          {settingsSaved && (
+            <div className="text-xs text-success font-medium">
+              Settings updated! You can keep adjusting them anytime before signups close.
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2">
             <button
