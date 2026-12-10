@@ -36,7 +36,7 @@ const DEADLINE_OPTIONS = [
 ];
 
 export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGameCreated }) => {
-  const { config, public: pub, isOrganiser } = bundle;
+  const { config, public: pub, isOrganiser, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const joinedPlayers = Object.values(pub.players);
   const joinedCount = joinedPlayers.length;
@@ -46,7 +46,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
   const [tone, setTone] = useState<ToneId>(config.tone);
   const [title, setTitle] = useState<string>(pub.title || 'Alibi');
   const [organiserName, setOrganiserName] = useState<string>(
-    joinedPlayers[0]?.displayName || 'Host'
+    (isOrganiser ? pub.players[myUid]?.displayName : undefined) ||
+      joinedPlayers[0]?.displayName ||
+      'Host'
   );
   const [joinHours, setJoinHours] = useState<number>(24);
   const [customDeadline, setCustomDeadline] = useState<string>('');
@@ -866,8 +868,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
             </button>
             <button
               type="button"
-              disabled={!canStart}
-              onClick={() => gameService.advancePhase(pub.gameId)}
+              disabled={!canStart || creatingLive}
+              onClick={async () => {
+                await handleApplySetup();
+                await gameService.advancePhase(pub.gameId);
+              }}
               className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
             >
               <Play className="w-3.5 h-3.5" />
