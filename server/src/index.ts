@@ -63,7 +63,7 @@ async function getServerStartingCash(
 }
 
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.12.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.13.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -259,6 +259,7 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
       dirtyCash: startCash,
       afkMisses: 0,
       day0Completed: false,
+      hasPin: Boolean(cleanPin),
     },
     'config/scaling': scaling,
     'public/flipUnlocked': newCount === 6,
@@ -841,7 +842,10 @@ app.post('/api/setPlayerPin', requireAuth, async (req: AuthedRequest, res: Respo
     return;
   }
   const pinHash = crypto.createHash('sha256').update(cleanPin, 'utf8').digest('hex');
-  await db.ref(`games/${gameId}/serverMeta/playerPins/${uid}`).set(pinHash);
+  await db.ref(`games/${gameId}`).update({
+    [`serverMeta/playerPins/${uid}`]: pinHash,
+    [`public/players/${uid}/hasPin`]: true,
+  });
   res.json({ ok: true });
 });
 
@@ -1230,6 +1234,36 @@ app.post(
     res.json({ token, expiresAt });
   }
 );
+
+// Admin power: close an active game (moves to DEBRIEF while keeping exportable logs)
+// or permanently delete a test/abandoned game when deleteGame: true
+app.post('/api/admin/closeGame', requireAdminPassword, async (req: Request, res: Response) => {
+  const { gameId, deleteGame } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const snap = await gameRef.get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+
+  if (deleteGame) {
+    await gameRef.remove();
+    res.json({ ok: true, mode: 'deleted', gameId });
+    return;
+  }
+
+  await gameRef.update({
+    'public/phase': 'DEBRIEF',
+    'public/paused': true,
+    'public/winReason': 'Closed by Admin',
+  });
+  res.json({ ok: true, mode: 'closed', gameId });
+});
 
 // Strictly read-only export for Gemini analysis.
 // Public summary is readable; hidden roles/sabotages/night targets are Base64-sealed

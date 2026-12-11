@@ -208,6 +208,31 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
     }
   };
 
+  const handleCloseGame = async (game: AdminGameSummary, deleteGame = false) => {
+    const ok = window.confirm(
+      deleteGame
+        ? `Permanently DELETE "${game.title}" (${game.gameId}) and all its logs? This cannot be undone.`
+        : `Close "${game.title}"? It will move to Completed (DEBRIEF) and stay exportable for Gemini.`
+    );
+    if (!ok) return;
+    setExportingId(game.gameId);
+    setError(null);
+    setActionNotice(null);
+    try {
+      const res = await gameService.adminCloseGame(password.trim(), game.gameId, deleteGame);
+      setActionNotice(
+        res.mode === 'deleted'
+          ? `Deleted "${game.title}" (${game.gameId}).`
+          : `Closed "${game.title}" — moved to Completed (still exportable for Gemini).`
+      );
+      await loadGames(password.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not close game.');
+    } finally {
+      setExportingId(null);
+    }
+  };
+
   const activeGames = games.filter((g) => g.phase !== 'DEBRIEF');
   const finishedGames = games.filter((g) => g.phase === 'DEBRIEF');
   const totalPlayers = games.reduce((sum, g) => sum + g.playerCount, 0);
@@ -460,6 +485,27 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
                         >
                           <Copy className="w-3.5 h-3.5" />
                           {copiedId === game.gameId ? 'Copied!' : 'Copy JSON'}
+                        </button>
+
+                        {!isFinished && (
+                          <button
+                            type="button"
+                            disabled={exportingId === game.gameId}
+                            onClick={() => handleCloseGame(game, false)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-danger/60 bg-danger/10 px-2.5 py-1.5 text-xs font-semibold text-danger hover:opacity-90 disabled:opacity-50"
+                          >
+                            Close Game
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={exportingId === game.gameId}
+                          onClick={() => handleCloseGame(game, true)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:text-danger hover:border-danger/60 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
                         </button>
                       </div>
 

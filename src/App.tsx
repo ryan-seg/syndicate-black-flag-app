@@ -9,6 +9,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { InstallAppModal } from './components/InstallAppModal';
 import { JoinGameView } from './components/JoinGameView';
 import { LobbyView } from './components/LobbyView';
+import { PinPromptModal } from './components/PinPromptModal';
 import { RecordsTab } from './components/RecordsTab';
 import { RosterTab } from './components/RosterTab';
 import { RulesDrawer } from './components/RulesDrawer';
@@ -89,6 +90,7 @@ export const App: React.FC = () => {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [notificationsOn, setNotificationsOn] = useState<boolean>(isNotificationsEnabled);
+  const [pinPromptDismissed, setPinPromptDismissed] = useState(false);
   const lastPhaseRef = useRef<string | null>(null);
 
   const isDemoMode = gameService.isDemoMode() || !activeGameId;
@@ -442,6 +444,21 @@ export const App: React.FC = () => {
         canNativeInstall={pwa.canNativeInstall}
         onNativeInstall={pwa.triggerNativeInstall}
         onNotificationsChanged={() => setNotificationsOn(isNotificationsEnabled())}
+      />
+
+      <PinPromptModal
+        open={Boolean(
+          !isDemoMode &&
+            !pwa.modalOpen &&
+            !pinPromptDismissed &&
+            pub.phase !== 'DEBRIEF' &&
+            pub.players[bundle.myUid] &&
+            !pub.players[bundle.myUid].hasPin
+        )}
+        gameId={pub.gameId}
+        playerName={pub.players[bundle.myUid]?.displayName || 'Player'}
+        onSaved={() => setPinPromptDismissed(true)}
+        onDismiss={() => setPinPromptDismissed(true)}
       />
     </div>
   );

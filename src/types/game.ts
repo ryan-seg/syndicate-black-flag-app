@@ -133,6 +133,7 @@ export interface PublicPlayer {
   afkMisses: number;
   day0Completed: boolean;
   dyingDeclaration?: string;
+  hasPin?: boolean;
 }
 
 export interface SquadAssignment {
