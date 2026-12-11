@@ -279,7 +279,7 @@ export const App: React.FC = () => {
             hostName={
               isSameGame && bundle?.public.hostUid
                 ? bundle.public.players[bundle.public.hostUid]?.displayName
-                : lobbyPlayers[0]?.displayName
+                : undefined
             }
             joinedNames={lobbyPlayers.map((p) => p.displayName)}
             joinClosesAt={isSameGame ? bundle?.public.joinClosesAt : undefined}
@@ -392,6 +392,7 @@ export const App: React.FC = () => {
               setActiveGameId(gid);
               window.history.replaceState({}, '', `${window.location.pathname}?game=${encodeURIComponent(gid)}`);
             }}
+            onLeaveLobby={handleLeaveGame}
           />
         )}
         {pub.phase === 'DAY_0' && <Day0IntakeView bundle={bundle} />}

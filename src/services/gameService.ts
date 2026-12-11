@@ -552,7 +552,8 @@ export class GameService {
   public async joinOpenGame(
     gameId: string,
     joinCode: string,
-    displayName: string
+    displayName: string,
+    pin?: string
   ): Promise<{ ok: boolean; error?: string; uid?: string }> {
     if (!isFirebaseConfigured || !gameId || gameId.startsWith('game_')) {
       if (!isFirebaseConfigured) {
@@ -565,11 +566,47 @@ export class GameService {
         gameId,
         joinCode,
         displayName,
+        ...(pin ? { pin } : {}),
       });
       return { ok: true, uid: res.uid };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'Unable to join game' };
     }
+  }
+
+  public async reclaimSeatByPin(
+    gameId: string,
+    displayName: string,
+    pin: string
+  ): Promise<{ ok: boolean; error?: string; uid?: string }> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      return { ok: false, error: 'PIN reconnect is only available in Live Games.' };
+    }
+    try {
+      await ensureAnonymousAuth();
+      const res = await callBackend<{ ok: boolean; uid: string }>('reclaimSeatByPin', {
+        gameId,
+        displayName,
+        pin,
+      });
+      return { ok: true, uid: res.uid };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Could not reclaim seat' };
+    }
+  }
+
+  public async setPlayerPin(gameId: string, pin: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      throw new Error('PINs are only needed for Live Games.');
+    }
+    await callBackend('setPlayerPin', { gameId, pin });
+  }
+
+  public async leaveLobby(gameId: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      return;
+    }
+    await callBackend('leaveLobby', { gameId });
   }
 
   public async setJoinDeadline(gameId: string, joinClosesAt: number): Promise<void> {
