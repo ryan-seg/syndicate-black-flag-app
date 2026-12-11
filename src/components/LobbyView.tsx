@@ -505,29 +505,43 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
         </div>
 
         <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
-          {joinedPlayers.map((p, idx) => (
-            <span
-              key={p.uid}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-2.5 py-1 text-xs"
-            >
-              <span>{p.displayName}</span>
-              {idx === 0 ? (
-                <span className="text-[10px] font-mono text-accent-2 uppercase">Host</span>
-              ) : (
-                isOrganiser && (
-                  <button
-                    type="button"
-                    onClick={() => gameService.removeLobbyPlayer(pub.gameId, p.uid)}
-                    aria-label={`Remove ${p.displayName}`}
-                    title={`Remove ${p.displayName}`}
-                    className="rounded-full p-0.5 text-ink-muted hover:text-danger hover:bg-surface-alt transition"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                )
-              )}
-            </span>
-          ))}
+          {(() => {
+            const resolvedHostUid = pub.hostUid || (isOrganiser ? myUid : undefined);
+            const sortedPlayers = [...joinedPlayers].sort((a, b) => {
+              if (resolvedHostUid) {
+                if (a.uid === resolvedHostUid) return -1;
+                if (b.uid === resolvedHostUid) return 1;
+              }
+              return a.displayName.localeCompare(b.displayName);
+            });
+            return sortedPlayers.map((p, idx) => {
+              const isHostSeat = resolvedHostUid ? p.uid === resolvedHostUid : idx === 0;
+              return (
+                <span
+                  key={p.uid}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-2.5 py-1 text-xs"
+                >
+                  <span>{p.displayName}</span>
+                  {isHostSeat ? (
+                    <span className="text-[10px] font-mono text-accent-2 uppercase">Host</span>
+                  ) : (
+                    isOrganiser &&
+                    p.uid !== myUid && (
+                      <button
+                        type="button"
+                        onClick={() => gameService.removeLobbyPlayer(pub.gameId, p.uid)}
+                        aria-label={`Remove ${p.displayName}`}
+                        title={`Remove ${p.displayName}`}
+                        className="rounded-full p-0.5 text-ink-muted hover:text-danger hover:bg-surface-alt transition"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )
+                  )}
+                </span>
+              );
+            });
+          })()}
         </div>
 
         {isDemoMode && (

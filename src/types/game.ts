@@ -197,6 +197,7 @@ export interface PublicGameState {
   flipUnlocked?: boolean;
   recentMissionIds: string[];
   currentSquads: SquadAssignment[];
+  hostUid?: string;
   players: Record<string, PublicPlayer>;
   history: {
     days: Record<string, DayHistory>;

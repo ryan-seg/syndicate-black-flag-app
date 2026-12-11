@@ -5,11 +5,14 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  Crown,
   Download,
   EyeOff,
+  Link2,
   Lock,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { MISSIONS } from '../config/missions';
@@ -48,8 +51,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
   const [games, setGames] = useState<AdminGameSummary[]>([]);
   const [generatedAt, setGeneratedAt] = useState<number | null>(null);
   const [expandedGameId, setExpandedGameId] = useState<string | null>(null);
+  const [manageGameId, setManageGameId] = useState<string | null>(null);
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [actionBusyUid, setActionBusyUid] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const loadGames = async (pw: string) => {
     setLoading(true);
@@ -125,6 +131,80 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
       setError(err instanceof Error ? err.message : 'Copy failed.');
     } finally {
       setExportingId(null);
+    }
+  };
+
+  const handleRemovePlayer = async (
+    game: AdminGameSummary,
+    targetUid: string,
+    displayName: string
+  ) => {
+    const isLobby = game.phase === 'LOBBY';
+    const ok = window.confirm(
+      isLobby
+        ? `Remove "${displayName}" from "${game.title}" lobby? (Duplicate seat will be deleted and scaling updated.)`
+        : `Mark "${displayName}" as AFK_REMOVED in active game "${game.title}"?`
+    );
+    if (!ok) return;
+    setActionBusyUid(targetUid);
+    setError(null);
+    setActionNotice(null);
+    try {
+      const res = await gameService.adminRemovePlayer(password.trim(), game.gameId, targetUid);
+      setActionNotice(
+        res.mode === 'deleted'
+          ? `Removed "${displayName}" from "${game.title}".`
+          : `Marked "${displayName}" as AFK_REMOVED in "${game.title}".`
+      );
+      await loadGames(password.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove player.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handleSetHost = async (
+    game: AdminGameSummary,
+    hostUid: string,
+    displayName: string
+  ) => {
+    setActionBusyUid(hostUid);
+    setError(null);
+    setActionNotice(null);
+    try {
+      await gameService.adminSetHost(password.trim(), game.gameId, hostUid);
+      setActionNotice(`Set "${displayName}" as the Host / Organiser for "${game.title}".`);
+      await loadGames(password.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update host.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handlePlayerTransferLink = async (
+    game: AdminGameSummary,
+    targetUid: string,
+    displayName: string
+  ) => {
+    setActionBusyUid(targetUid);
+    setError(null);
+    setActionNotice(null);
+    try {
+      const res = await gameService.adminCreateTransferForPlayer(
+        password.trim(),
+        game.gameId,
+        targetUid
+      );
+      await navigator.clipboard?.writeText(res.url).catch(() => undefined);
+      setActionNotice(
+        `Copied 1-time transfer link for "${displayName}" (valid 24h): ${res.url}`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create transfer link.');
+    } finally {
+      setActionBusyUid(null);
     }
   };
 
@@ -227,6 +307,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
               </div>
             )}
 
+            {actionNotice && (
+              <div className="rounded-lg border border-success/50 bg-surface p-3 text-xs text-success break-all">
+                {actionNotice}
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-xl border border-border bg-surface p-3 text-center">
                 <div className="font-display text-xl font-bold text-accent-2">
@@ -252,6 +338,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
               <div className="space-y-3">
                 {games.map((game) => {
                   const isExpanded = expandedGameId === game.gameId;
+                  const isManaging = manageGameId === game.gameId;
                   const isFinished = game.phase === 'DEBRIEF';
                   return (
                     <div
@@ -300,25 +387,46 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
                           Participants ({game.activeCount}/{game.playerCount} active)
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {game.players.map((p) => (
-                            <span
-                              key={p.uid}
-                              className={`rounded-md border px-2 py-0.5 text-xs ${
-                                p.status === 'ELIMINATED' || p.status === 'AFK_REMOVED'
-                                  ? 'border-border bg-bg text-ink-muted line-through opacity-75'
-                                  : p.status === 'COMPROMISED'
-                                  ? 'border-accent-2/60 bg-surface-alt text-accent-2'
-                                  : 'border-border bg-bg text-ink'
-                              }`}
-                            >
-                              {p.displayName}
-                              {p.busyToday ? ' (Busy)' : ''}
-                            </span>
-                          ))}
+                          {game.players.map((p) => {
+                            const isHost =
+                              game.hostUid === p.uid ||
+                              Boolean(game.organiserUids?.includes(p.uid));
+                            return (
+                              <span
+                                key={p.uid}
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs ${
+                                  p.status === 'ELIMINATED' || p.status === 'AFK_REMOVED'
+                                    ? 'border-border bg-bg text-ink-muted line-through opacity-75'
+                                    : p.status === 'COMPROMISED'
+                                    ? 'border-accent-2/60 bg-surface-alt text-accent-2'
+                                    : 'border-border bg-bg text-ink'
+                                }`}
+                              >
+                                {p.displayName}
+                                {isHost && (
+                                  <span className="text-[9px] font-mono uppercase text-accent-2 font-bold">
+                                    HOST
+                                  </span>
+                                )}
+                                {p.busyToday ? ' (Busy)' : ''}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-border">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setManageGameId(isManaging ? null : game.gameId)
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-accent-2/60 bg-surface-alt px-2.5 py-1.5 text-xs font-semibold text-accent-2 hover:opacity-90"
+                        >
+                          <Users className="w-3.5 h-3.5" />
+                          {isManaging ? 'Hide Player Controls' : 'Manage Players'}
+                        </button>
+
                         <button
                           type="button"
                           onClick={() =>
@@ -354,6 +462,77 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
                           {copiedId === game.gameId ? 'Copied!' : 'Copy JSON'}
                         </button>
                       </div>
+
+                      {isManaging && (
+                        <div className="rounded-lg border border-border bg-bg p-3 space-y-2 text-xs">
+                          <div className="text-[11px] font-mono uppercase text-accent-2">
+                            Player Controls (Spoiler-Free)
+                          </div>
+                          <div className="space-y-1.5">
+                            {game.players.map((p) => {
+                              const isHost =
+                                game.hostUid === p.uid ||
+                                Boolean(game.organiserUids?.includes(p.uid));
+                              const busy = actionBusyUid === p.uid;
+                              return (
+                                <div
+                                  key={p.uid}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-border bg-surface px-2.5 py-2"
+                                >
+                                  <div>
+                                    <span className="font-semibold text-ink">
+                                      {p.displayName}
+                                    </span>{' '}
+                                    {isHost && (
+                                      <span className="text-[10px] font-mono uppercase text-accent-2 font-bold">
+                                        [HOST]
+                                      </span>
+                                    )}
+                                    <div className="text-[10px] font-mono text-ink-muted">
+                                      {p.status} • uid: {p.uid.slice(0, 8)}…
+                                    </div>
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {!isHost && (
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => handleSetHost(game, p.uid, p.displayName)}
+                                        className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-1 text-[11px] font-medium text-ink hover:bg-surface-alt disabled:opacity-50"
+                                      >
+                                        <Crown className="w-3 h-3 text-accent-2" />
+                                        Make Host
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        handlePlayerTransferLink(game, p.uid, p.displayName)
+                                      }
+                                      className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-1 text-[11px] font-medium text-ink hover:bg-surface-alt disabled:opacity-50"
+                                    >
+                                      <Link2 className="w-3 h-3" />
+                                      Transfer Link
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        handleRemovePlayer(game, p.uid, p.displayName)
+                                      }
+                                      className="inline-flex items-center gap-1 rounded border border-danger/60 bg-danger/10 px-2 py-1 text-[11px] font-medium text-danger hover:opacity-90 disabled:opacity-50"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                      {game.phase === 'LOBBY' ? 'Remove' : 'Mark AFK'}
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
 
                       {isExpanded && (
                         <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5 text-xs">
