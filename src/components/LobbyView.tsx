@@ -25,6 +25,7 @@ interface LobbyViewProps {
   bundle: GameBundle;
   isDemoMode: boolean;
   onGameCreated?: (gameId: string) => void;
+  onLeaveLobby?: () => void;
 }
 
 const DEADLINE_OPTIONS = [
@@ -35,7 +36,12 @@ const DEADLINE_OPTIONS = [
   { label: '48 hrs', hours: 48 },
 ];
 
-export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGameCreated }) => {
+export const LobbyView: React.FC<LobbyViewProps> = ({
+  bundle,
+  isDemoMode,
+  onGameCreated,
+  onLeaveLobby,
+}) => {
   const { config, public: pub, isOrganiser, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const joinedPlayers = Object.values(pub.players);
@@ -91,6 +97,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
   const [creatingLive, setCreatingLive] = useState(false);
   const [liveError, setLiveError] = useState<string | null>(null);
   const [settingsSaved, setSettingsSaved] = useState(false);
+  const [pinInput, setPinInput] = useState('');
+  const [pinSaved, setPinSaved] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [leavingLobby, setLeavingLobby] = useState(false);
 
   const canCreateLive = !gameService.isDemoMode() && isDemoMode;
   const isOfflineDemoOnly = gameService.isDemoMode();
@@ -515,7 +525,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
               return a.displayName.localeCompare(b.displayName);
             });
             return sortedPlayers.map((p, idx) => {
-              const isHostSeat = resolvedHostUid ? p.uid === resolvedHostUid : idx === 0;
+              const isHostSeat = resolvedHostUid
+                ? p.uid === resolvedHostUid
+                : isDemoMode && idx === 0;
               return (
                 <span
                   key={p.uid}
@@ -543,6 +555,90 @@ export const LobbyView: React.FC<LobbyViewProps> = ({ bundle, isDemoMode, onGame
             });
           })()}
         </div>
+
+        {!isDemoMode && pub.players[myUid] && (
+          <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs">
+                <span className="text-ink-muted">Seated as </span>
+                <strong className="text-ink">{pub.players[myUid].displayName}</strong>
+              </div>
+              {!isOrganiser && (
+                <button
+                  type="button"
+                  disabled={leavingLobby}
+                  onClick={async () => {
+                    const ok = window.confirm(
+                      'Leave this lobby and remove your seat before the game starts?'
+                    );
+                    if (!ok) return;
+                    setLeavingLobby(true);
+                    try {
+                      await gameService.leaveLobby(pub.gameId);
+                      onLeaveLobby?.();
+                    } catch (err) {
+                      setPinError(
+                        err instanceof Error ? err.message : 'Could not leave lobby.'
+                      );
+                    } finally {
+                      setLeavingLobby(false);
+                    }
+                  }}
+                  className="rounded-lg border border-danger/60 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger hover:opacity-90 disabled:opacity-50"
+                >
+                  {leavingLobby ? 'Leaving...' : 'Leave Lobby'}
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-1.5 pt-2 border-t border-border">
+              <div className="text-[11px] text-ink-muted">
+                Set a 4-digit PIN so you can switch browsers (e.g. WhatsApp → Chrome/Safari or the installed app) without joining again:
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pinInput}
+                  onChange={(e) => {
+                    setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
+                    setPinSaved(false);
+                    setPinError(null);
+                  }}
+                  placeholder="4-digit PIN"
+                  className="w-28 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono tracking-widest text-ink"
+                />
+                <button
+                  type="button"
+                  disabled={pinInput.length !== 4}
+                  onClick={async () => {
+                    setPinError(null);
+                    setPinSaved(false);
+                    try {
+                      await gameService.setPlayerPin(pub.gameId, pinInput);
+                      setPinSaved(true);
+                      setPinInput('');
+                    } catch (err) {
+                      setPinError(
+                        err instanceof Error ? err.message : 'Could not save PIN.'
+                      );
+                    }
+                  }}
+                  className="rounded-lg border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold text-ink hover:opacity-90 disabled:opacity-45"
+                >
+                  Save PIN
+                </button>
+              </div>
+              {pinSaved && (
+                <div className="text-[11px] text-success font-medium">
+                  PIN saved! You can now tap &ldquo;Already Joined?&rdquo; in any browser to switch your seat over.
+                </div>
+              )}
+              {pinError && <div className="text-[11px] text-danger">{pinError}</div>}
+            </div>
+          </div>
+        )}
 
         {isDemoMode && (
           <div className="space-y-2 pt-1">

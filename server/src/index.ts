@@ -63,7 +63,7 @@ async function getServerStartingCash(
 }
 
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.11.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.12.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -184,10 +184,15 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
 
 app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Response) => {
   const uid = req.uid!;
-  const { gameId, joinCode, displayName } = req.body;
+  const { gameId, joinCode, displayName, pin } = req.body;
   const cleanName = String(displayName || '').trim().slice(0, 24);
+  const cleanPin = typeof pin === 'string' ? pin.trim() : '';
   if (!cleanName) {
     res.status(400).json({ error: 'Name is required' });
+    return;
+  }
+  if (cleanPin && !/^\d{4}$/.test(cleanPin)) {
+    res.status(400).json({ error: 'PIN must be exactly 4 digits' });
     return;
   }
 
@@ -229,7 +234,7 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
   );
   if (duplicate) {
     res.status(409).json({
-      error: `"${cleanName}" has already joined this lobby. If you switched browsers or devices, ask the host for a personal Transfer Link instead of joining again.`,
+      error: `"${cleanName}" has already joined this lobby. Tap "Already Joined? Switch Browser" above and enter your 4-digit PIN (or ask the host for a Transfer Link).`,
     });
     return;
   }
@@ -241,7 +246,7 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
     Boolean(game.config?.winRateHandicapsEnabled)
   );
 
-  await gameRef.update({
+  const updates: Record<string, any> = {
     [`public/players/${uid}`]: {
       uid,
       displayName: cleanName,
@@ -257,9 +262,68 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
     },
     'config/scaling': scaling,
     'public/flipUnlocked': newCount === 6,
-  });
+  };
+  if (cleanPin) {
+    updates[`serverMeta/playerPins/${uid}`] = crypto
+      .createHash('sha256')
+      .update(cleanPin, 'utf8')
+      .digest('hex');
+  }
+  // Auto-backfill hostUid on older lobbies created before v1.11.0
+  if (!pub.hostUid && game.organisers) {
+    const firstOrg = Object.keys(game.organisers).find((k) => Boolean(game.organisers[k]));
+    if (firstOrg) updates['public/hostUid'] = firstOrg;
+  }
+
+  await gameRef.update(updates);
 
   res.json({ uid, playerCount: newCount });
+});
+
+// Self-service: leave a lobby before the game starts (frees up your name & updates scaling)
+app.post('/api/leaveLobby', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const { gameId } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const snap = await gameRef.get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const game = snap.val() || {};
+  const pub = game.public || {};
+  if (pub.phase !== 'LOBBY') {
+    res.status(400).json({ error: 'You can only leave a lobby before the game starts.' });
+    return;
+  }
+  const players = pub.players || {};
+  if (!players[uid]) {
+    res.json({ ok: true, alreadyLeft: true });
+    return;
+  }
+  const orgs = Object.keys(game.organisers || {}).filter((k) => Boolean(game.organisers?.[k]));
+  if (orgs.includes(uid) && orgs.length <= 1) {
+    res.status(400).json({
+      error: 'You are the Host of this lobby. Assign another Host first if you want to leave.',
+    });
+    return;
+  }
+
+  const remainingKeys = Object.keys(players).filter((k) => k !== uid);
+  await gameRef.update({
+    [`public/players/${uid}`]: null,
+    [`secrets/${uid}`]: null,
+    [`serverMeta/playerPins/${uid}`]: null,
+    'config/scaling': computeServerScaling(Math.max(4, remainingKeys.length)),
+    'public/flipUnlocked': remainingKeys.length === 6,
+  });
+
+  res.json({ ok: true, remainingCount: remainingKeys.length });
 });
 
 app.post('/api/organiserSetJoinDeadline', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -747,7 +811,163 @@ app.post('/api/claimSeatTransfer', requireAuth, async (req: AuthedRequest, res: 
   if (game.serverMeta?.spoofedUid === fromUid) {
     updates['serverMeta/spoofedUid'] = newUid;
   }
-  for (const metaMap of ['day0Answers', 'twoTruths', 'rolePreferences'] as const) {
+  for (const metaMap of ['day0Answers', 'twoTruths', 'rolePreferences', 'playerPins'] as const) {
+    if (game.serverMeta?.[metaMap]?.[fromUid] !== undefined) {
+      updates[`serverMeta/${metaMap}/${newUid}`] = game.serverMeta[metaMap][fromUid];
+      updates[`serverMeta/${metaMap}/${fromUid}`] = null;
+    }
+  }
+
+  await gameRef.update(updates);
+  res.json({ ok: true, uid: newUid, gameId });
+});
+
+app.post('/api/setPlayerPin', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const { gameId, pin } = req.body;
+  const cleanPin = String(pin || '').trim();
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  if (!/^\d{4}$/.test(cleanPin)) {
+    res.status(400).json({ error: 'PIN must be exactly 4 digits' });
+    return;
+  }
+  const db = admin.database();
+  const playerSnap = await db.ref(`games/${gameId}/public/players/${uid}`).get();
+  if (!playerSnap.exists()) {
+    res.status(403).json({ error: 'You are not seated in this game' });
+    return;
+  }
+  const pinHash = crypto.createHash('sha256').update(cleanPin, 'utf8').digest('hex');
+  await db.ref(`games/${gameId}/serverMeta/playerPins/${uid}`).set(pinHash);
+  res.json({ ok: true });
+});
+
+// Self-service browser switch: reclaim an existing seat using Name + 4-digit PIN
+app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const newUid = req.uid!;
+  const { gameId, displayName, pin } = req.body;
+  const cleanName = String(displayName || '').trim();
+  const cleanPin = String(pin || '').trim();
+  if (!gameId || typeof gameId !== 'string' || !cleanName || !/^\d{4}$/.test(cleanPin)) {
+    res.status(400).json({ error: 'Enter your exact name and 4-digit PIN.' });
+    return;
+  }
+
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const snap = await gameRef.get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const game = snap.val() || {};
+  const players = game.public?.players || {};
+  const normalized = cleanName.toLowerCase();
+  const match = Object.values<any>(players).find(
+    (p) => String(p.displayName || '').trim().toLowerCase() === normalized
+  );
+  if (!match) {
+    res.status(404).json({ error: `No player named "${cleanName}" was found in this game.` });
+    return;
+  }
+
+  const fromUid = String(match.uid);
+  const storedHash = game.serverMeta?.playerPins?.[fromUid];
+  if (!storedHash || typeof storedHash !== 'string') {
+    res.status(400).json({
+      error: `"${match.displayName}" hasn't set a 4-digit PIN yet. Ask the host for a Transfer Link from the Admin Console, or set a PIN from your original browser.`,
+    });
+    return;
+  }
+  const providedHash = crypto.createHash('sha256').update(cleanPin, 'utf8').digest('hex');
+  if (
+    storedHash.length !== providedHash.length ||
+    !crypto.timingSafeEqual(Buffer.from(storedHash, 'utf8'), Buffer.from(providedHash, 'utf8'))
+  ) {
+    res.status(401).json({ error: 'Incorrect 4-digit PIN.' });
+    return;
+  }
+
+  if (fromUid === newUid) {
+    res.json({ ok: true, uid: newUid, gameId });
+    return;
+  }
+  if (players[newUid]) {
+    res.status(409).json({
+      error: 'This browser is already seated as another player in this game.',
+    });
+    return;
+  }
+
+  const updates: Record<string, any> = {};
+  if (players[fromUid]) {
+    updates[`public/players/${newUid}`] = { ...players[fromUid], uid: newUid };
+    updates[`public/players/${fromUid}`] = null;
+  }
+  if (game.secrets?.[fromUid]) {
+    updates[`secrets/${newUid}`] = game.secrets[fromUid];
+    updates[`secrets/${fromUid}`] = null;
+  }
+  if (game.organisers?.[fromUid]) {
+    updates[`organisers/${newUid}`] = true;
+    updates[`organisers/${fromUid}`] = null;
+  }
+  if (game.public?.hostUid === fromUid) {
+    updates['public/hostUid'] = newUid;
+  }
+  if (game.public?.captainUid === fromUid) {
+    updates['public/captainUid'] = newUid;
+  }
+  if (game.public?.lastCaptainUid === fromUid) {
+    updates['public/lastCaptainUid'] = newUid;
+  }
+  if (Array.isArray(game.public?.currentSquads)) {
+    let squadChanged = false;
+    const nextSquads = game.public.currentSquads.map((sq: any) => {
+      const members = Array.isArray(sq.memberUids)
+        ? sq.memberUids.map((u: string) => {
+            if (u === fromUid) {
+              squadChanged = true;
+              return newUid;
+            }
+            return u;
+          })
+        : [];
+      const leadUid = sq.leadUid === fromUid ? ((squadChanged = true), newUid) : sq.leadUid;
+      return { ...sq, memberUids: members, ...(leadUid !== undefined ? { leadUid } : {}) };
+    });
+    if (squadChanged) updates['public/currentSquads'] = nextSquads;
+  }
+  if (game.invites && typeof game.invites === 'object') {
+    for (const [invKey, inv] of Object.entries<any>(game.invites)) {
+      if (inv?.claimedByUid === fromUid) {
+        updates[`invites/${invKey}/claimedByUid`] = newUid;
+      }
+    }
+  }
+  if (game.submissions && typeof game.submissions === 'object') {
+    for (const [dayKey, buckets] of Object.entries<any>(game.submissions)) {
+      if (!buckets || typeof buckets !== 'object') continue;
+      for (const [bucketKey, entries] of Object.entries<any>(buckets)) {
+        if (entries && typeof entries === 'object' && entries[fromUid] !== undefined) {
+          updates[`submissions/${dayKey}/${bucketKey}/${newUid}`] = entries[fromUid];
+          updates[`submissions/${dayKey}/${bucketKey}/${fromUid}`] = null;
+        }
+      }
+    }
+  }
+  if (game.eliminatedChat?.collectiveBallots?.[fromUid] !== undefined) {
+    updates[`eliminatedChat/collectiveBallots/${newUid}`] =
+      game.eliminatedChat.collectiveBallots[fromUid];
+    updates[`eliminatedChat/collectiveBallots/${fromUid}`] = null;
+  }
+  if (game.serverMeta?.spoofedUid === fromUid) {
+    updates['serverMeta/spoofedUid'] = newUid;
+  }
+  for (const metaMap of ['day0Answers', 'twoTruths', 'rolePreferences', 'playerPins'] as const) {
     if (game.serverMeta?.[metaMap]?.[fromUid] !== undefined) {
       updates[`serverMeta/${metaMap}/${newUid}`] = game.serverMeta[metaMap][fromUid];
       updates[`serverMeta/${metaMap}/${fromUid}`] = null;
