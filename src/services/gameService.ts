@@ -648,6 +648,92 @@ export class GameService {
     }
     return (await res.json()) as Record<string, unknown>;
   }
+
+  public async adminRemovePlayer(
+    password: string,
+    gameId: string,
+    targetUid: string
+  ): Promise<{ ok: boolean; mode: string }> {
+    if (!BACKEND_URL) throw new Error('VITE_BACKEND_URL is not configured on this build.');
+    const res = await fetch(`${BACKEND_URL}/api/admin/removePlayer`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Password': password,
+      },
+      body: JSON.stringify({ gameId, targetUid }),
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data?.error) msg = data.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+    return (await res.json()) as { ok: boolean; mode: string };
+  }
+
+  public async adminSetHost(
+    password: string,
+    gameId: string,
+    hostUid: string
+  ): Promise<{ ok: boolean; hostUid: string }> {
+    if (!BACKEND_URL) throw new Error('VITE_BACKEND_URL is not configured on this build.');
+    const res = await fetch(`${BACKEND_URL}/api/admin/setHost`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Password': password,
+      },
+      body: JSON.stringify({ gameId, hostUid }),
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data?.error) msg = data.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+    return (await res.json()) as { ok: boolean; hostUid: string };
+  }
+
+  public async adminCreateTransferForPlayer(
+    password: string,
+    gameId: string,
+    targetUid: string
+  ): Promise<{ token: string; url: string; expiresAt: number }> {
+    if (!BACKEND_URL) throw new Error('VITE_BACKEND_URL is not configured on this build.');
+    const res = await fetch(`${BACKEND_URL}/api/admin/createTransferForPlayer`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Password': password,
+      },
+      body: JSON.stringify({ gameId, targetUid }),
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data?.error) msg = data.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+    const data = (await res.json()) as { token: string; expiresAt: number };
+    const base = `${window.location.origin}${window.location.pathname}`;
+    const url = `${base}?game=${encodeURIComponent(gameId)}&transfer=${encodeURIComponent(
+      data.token
+    )}`;
+    return { token: data.token, url, expiresAt: data.expiresAt };
+  }
 }
 
 export interface AdminGameSummary {
@@ -663,6 +749,8 @@ export interface AdminGameSummary {
   winReason: string | null;
   createdAt: number;
   elapsedMs: number;
+  hostUid?: string | null;
+  organiserUids?: string[];
   playerCount: number;
   activeCount: number;
   players: Array<{

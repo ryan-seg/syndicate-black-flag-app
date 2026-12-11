@@ -63,7 +63,7 @@ async function getServerStartingCash(
 }
 
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.9.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '1.11.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -157,6 +157,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       winReason: null,
       recentMissionIds: [],
       currentSquads: [],
+      hostUid: uid,
       players: {
         [uid]: {
           uid,
@@ -217,6 +218,19 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
   const existingCount = Object.keys(players).length;
   if (!players[uid] && existingCount >= 30) {
     res.status(409).json({ error: 'Lobby is full (max 30 players)' });
+    return;
+  }
+
+  const normalizedIncoming = cleanName.toLowerCase();
+  const duplicate = Object.values<any>(players).find(
+    (p) =>
+      p.uid !== uid &&
+      String(p.displayName || '').trim().toLowerCase() === normalizedIncoming
+  );
+  if (duplicate) {
+    res.status(409).json({
+      error: `"${cleanName}" has already joined this lobby. If you switched browsers or devices, ask the host for a personal Transfer Link instead of joining again.`,
+    });
     return;
   }
 
@@ -662,10 +676,13 @@ app.post('/api/claimSeatTransfer', requireAuth, async (req: AuthedRequest, res: 
     updates[`secrets/${fromUid}`] = null;
   }
 
-  // 3. Organiser flag
+  // 3. Organiser flag & hostUid
   if (game.organisers?.[fromUid]) {
     updates[`organisers/${newUid}`] = true;
     updates[`organisers/${fromUid}`] = null;
+  }
+  if (game.public?.hostUid === fromUid) {
+    updates['public/hostUid'] = newUid;
   }
 
   // 4. Captain pointers
@@ -854,6 +871,9 @@ app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Res
         }))
       : [];
 
+    const organiserUids = Object.keys(game.organisers || {}).filter((k) => Boolean(game.organisers?.[k]));
+    const hostUid = pub.hostUid || organiserUids[0] || null;
+
     games.push({
       gameId,
       title: pub.title || 'Alibi',
@@ -867,6 +887,8 @@ app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Res
       winReason: pub.winReason ?? null,
       createdAt,
       elapsedMs: Math.max(0, now - createdAt),
+      hostUid,
+      organiserUids,
       playerCount: players.length,
       activeCount,
       players,
@@ -885,6 +907,109 @@ app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Res
 
   res.json({ games, generatedAt: now });
 });
+
+// Admin power: remove a duplicate/errant player in LOBBY (deletes seat & recomputes scaling),
+// or mark AFK_REMOVED if game is already in progress. Spoiler-free response.
+app.post('/api/admin/removePlayer', requireAdminPassword, async (req: Request, res: Response) => {
+  const { gameId, targetUid } = req.body;
+  if (!gameId || !targetUid || typeof gameId !== 'string' || typeof targetUid !== 'string') {
+    res.status(400).json({ error: 'gameId and targetUid are required' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const snap = await gameRef.get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const game = snap.val() || {};
+  const pub = game.public || {};
+  const players = pub.players || {};
+  if (!players[targetUid]) {
+    res.status(404).json({ error: 'Player not found in this game' });
+    return;
+  }
+
+  if (pub.phase === 'LOBBY') {
+    const remainingKeys = Object.keys(players).filter((k) => k !== targetUid);
+    if (remainingKeys.length === 0) {
+      res.status(400).json({ error: 'Cannot remove the last remaining player in the lobby' });
+      return;
+    }
+    const updates: Record<string, any> = {
+      [`public/players/${targetUid}`]: null,
+      [`organisers/${targetUid}`]: null,
+      [`secrets/${targetUid}`]: null,
+      'config/scaling': computeServerScaling(Math.max(4, remainingKeys.length)),
+      'public/flipUnlocked': remainingKeys.length === 6,
+    };
+    if (pub.hostUid === targetUid) {
+      const nextOrg = Object.keys(game.organisers || {}).find((k) => k !== targetUid) || remainingKeys[0];
+      updates['public/hostUid'] = nextOrg;
+      updates[`organisers/${nextOrg}`] = true;
+    }
+    await gameRef.update(updates);
+    res.json({ ok: true, mode: 'deleted', remainingCount: remainingKeys.length });
+    return;
+  }
+
+  // Ongoing game: safely mark AFK_REMOVED without corrupting history/records
+  await gameRef.update({
+    [`public/players/${targetUid}/status`]: 'AFK_REMOVED',
+  });
+  res.json({ ok: true, mode: 'afk_removed' });
+});
+
+// Admin power: designate the true Host / Organiser (fixes misassigned host or organiser access)
+app.post('/api/admin/setHost', requireAdminPassword, async (req: Request, res: Response) => {
+  const { gameId, hostUid } = req.body;
+  if (!gameId || !hostUid || typeof gameId !== 'string' || typeof hostUid !== 'string') {
+    res.status(400).json({ error: 'gameId and hostUid are required' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const playerSnap = await gameRef.child(`public/players/${hostUid}`).get();
+  if (!playerSnap.exists()) {
+    res.status(404).json({ error: 'Player not found in this game' });
+    return;
+  }
+  await gameRef.update({
+    'public/hostUid': hostUid,
+    organisers: { [hostUid]: true },
+  });
+  res.json({ ok: true, hostUid });
+});
+
+// Admin power: generate a one-time transfer link for ANY player so they can reconnect on a new browser
+app.post(
+  '/api/admin/createTransferForPlayer',
+  requireAdminPassword,
+  async (req: Request, res: Response) => {
+    const { gameId, targetUid } = req.body;
+    if (!gameId || !targetUid || typeof gameId !== 'string' || typeof targetUid !== 'string') {
+      res.status(400).json({ error: 'gameId and targetUid are required' });
+      return;
+    }
+    const db = admin.database();
+    const playerSnap = await db.ref(`games/${gameId}/public/players/${targetUid}`).get();
+    if (!playerSnap.exists()) {
+      res.status(404).json({ error: 'Player not found in this game' });
+      return;
+    }
+    const token = crypto.randomBytes(12).toString('base64url');
+    const now = Date.now();
+    const expiresAt = now + 24 * 3600_000;
+    await db.ref(`games/${gameId}/serverMeta/seatTransfers/${token}`).set({
+      fromUid: targetUid,
+      createdAt: now,
+      expiresAt,
+      used: false,
+    });
+    res.json({ token, expiresAt });
+  }
+);
 
 // Strictly read-only export for Gemini analysis.
 // Public summary is readable; hidden roles/sabotages/night targets are Base64-sealed
