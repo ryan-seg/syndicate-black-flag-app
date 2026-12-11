@@ -287,6 +287,10 @@ export const App: React.FC = () => {
             joinClosesAt={isSameGame ? bundle?.public.joinClosesAt : undefined}
             isClosed={Boolean(isSameGame && bundle && bundle.public.phase !== 'LOBBY')}
             isDemoLink={urlGameId.startsWith('demo_') && !isSameGame}
+            isInstalled={pwa.isInstalled}
+            onOpenInstall={pwa.openModal}
+            notificationsOn={notificationsOn}
+            onEnableNotifications={handleToggleNotifications}
             onJoined={(gid) => {
               setPendingJoinCode(null);
               saveActiveGameId(gid);
