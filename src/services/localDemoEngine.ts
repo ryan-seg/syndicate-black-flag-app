@@ -685,7 +685,7 @@ class LocalDemoEngine {
     for (let i = 0; i < squadCount; i++) {
       const m = pickDailyMission(s.bundle.config.theme, pub.recentMissionIds, {
         lastBucket: pub.lastMissionBucket ?? null,
-        allowStrategy: features.dilemmas,
+        allowStrategy: features.signatureMechanic,
         forceBucket: i === 0 ? undefined : pickedBucket ?? undefined,
       });
       if (i === 0) pickedBucket = getMissionBucket(m);
