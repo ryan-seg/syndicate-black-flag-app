@@ -68,7 +68,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
                     }`}
                   />
                   <div>
-                    <div className="font-semibold text-sm flex items-center gap-1.5">
+                    <div className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
                       <span>{p.displayName}</span>
                       {p.hasSubmittedPhase && (
                         <span
@@ -76,6 +76,11 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
                           className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-success/20 text-success"
                         >
                           <Check className="w-3 h-3" />
+                        </span>
+                      )}
+                      {p.busyToday && (
+                        <span className="rounded-full border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-ink-muted">
+                          Away Today
                         </span>
                       )}
                     </div>
@@ -90,7 +95,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
                               : 'text-accent-2'
                           }
                         >
-                          [{note.tag}]
+                          [{note.tag === 'TRUST' ? '✓ TRUST' : note.tag === 'SUSPECT' ? '! SUSPECT' : '~ SHIFTY'}]
                         </span>
                       )}
                       {p.revealedFaction && <span>• {p.revealedFaction}</span>}
@@ -129,7 +134,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
                             : 'border-border bg-bg text-ink-muted'
                         }`}
                       >
-                        {t}
+                        {t === 'TRUST' ? '✓ TRUST' : t === 'SUSPECT' ? '! SUSPECT' : '~ SHIFTY'}
                       </button>
                     ))}
                   </div>

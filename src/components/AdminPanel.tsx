@@ -13,6 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
+  Unlock,
   Users,
 } from 'lucide-react';
 import { MISSIONS } from '../config/missions';
@@ -203,6 +204,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not create transfer link.');
+    } finally {
+      setActionBusyUid(null);
+    }
+  };
+
+  const handleUnlockPin = async (
+    game: AdminGameSummary,
+    targetUid: string,
+    displayName: string
+  ) => {
+    setActionBusyUid(targetUid);
+    setError(null);
+    setActionNotice(null);
+    try {
+      await gameService.adminUnlockPin(password.trim(), game.gameId, targetUid, false);
+      setActionNotice(`Unlocked PIN lockout for "${displayName}" in "${game.title}".`);
+      await loadGames(password.trim());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not unlock PIN.');
     } finally {
       setActionBusyUid(null);
     }
@@ -560,6 +580,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
                                     >
                                       <Link2 className="w-3 h-3" />
                                       Transfer Link
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => handleUnlockPin(game, p.uid, p.displayName)}
+                                      className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-1 text-[11px] font-medium text-ink hover:bg-surface-alt disabled:opacity-50"
+                                    >
+                                      <Unlock className="w-3 h-3" />
+                                      Unlock PIN
                                     </button>
                                     <button
                                       type="button"

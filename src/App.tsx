@@ -92,7 +92,23 @@ export const App: React.FC = () => {
   const [notificationsOn, setNotificationsOn] = useState<boolean>(isNotificationsEnabled);
   const [pinPromptDismissed, setPinPromptDismissed] = useState(false);
   const [notifPromptDismissed, setNotifPromptDismissed] = useState(false);
+  const [plainMode, setPlainMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('alibi_plain_mode') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const lastPhaseRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-plain-mode', plainMode ? 'true' : 'false');
+    try {
+      localStorage.setItem('alibi_plain_mode', plainMode ? 'true' : 'false');
+    } catch {
+      // ignore
+    }
+  }, [plainMode]);
 
   const isDemoMode = gameService.isDemoMode() || !activeGameId;
 
@@ -359,6 +375,8 @@ export const App: React.FC = () => {
         onOpenRules={() => setRulesOpen(true)}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
+        plainMode={plainMode}
+        onTogglePlainMode={() => setPlainMode((v) => !v)}
         isInstalled={pwa.isInstalled}
         onOpenInstall={pwa.openModal}
         notificationsOn={notificationsOn}
@@ -372,6 +390,22 @@ export const App: React.FC = () => {
       />
 
       <main className="max-w-lg mx-auto px-3 pt-4">
+        {!isDemoMode && pub.players[bundle.myUid]?.newDeviceAlert && (
+          <div className="mb-3 rounded-xl border border-accent-2/60 bg-surface px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+            <div className="text-ink-muted">
+              <strong className="text-ink">New browser/device sign-in:</strong> Your seat was
+              recently accessed from another browser.
+            </div>
+            <button
+              type="button"
+              onClick={() => gameService.dismissDeviceAlert(pub.gameId).catch(() => undefined)}
+              className="shrink-0 rounded border border-border bg-bg px-2 py-1 text-[11px] font-mono text-ink-muted hover:text-ink"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {!pwa.isInstalled && (
           <div className="mb-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="text-xs">

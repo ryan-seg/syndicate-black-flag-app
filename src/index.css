@@ -63,3 +63,19 @@ body {
     box-shadow: 0 0 18px 2px rgba(214, 56, 52, 0.65);
   }
 }
+
+[data-plain-mode='true'] {
+  --color-bg: #0b0d10 !important;
+  --color-surface: #151921 !important;
+  --color-surface-alt: #1f2633 !important;
+  --color-ink: #ffffff !important;
+  --color-ink-muted: #d1d5db !important;
+  --color-border: #64748b !important;
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif !important;
+}
+
+[data-plain-mode='true'] body,
+[data-plain-mode='true'] .theme-canvas {
+  background-image: none !important;
+}
+

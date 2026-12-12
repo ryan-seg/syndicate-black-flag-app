@@ -62,8 +62,56 @@ async function getServerStartingCash(
   return 100;
 }
 
+const TRIVIAL_PINS = new Set([
+  '0123', '1234', '2345', '3456', '4567', '5678', '6789',
+  '9876', '8765', '7654', '6543', '5432', '4321', '3210',
+  '2580', '0852', '1470', '0741', '3690', '0963', '1590',
+  '0951', '3570', '0753', '1230', '4560', '7890',
+]);
+
+function validateHardenedPinServer(pin: string): { valid: boolean; reason?: string } {
+  const clean = String(pin || '').trim();
+  if (!/^\d{4}$/.test(clean)) return { valid: false, reason: 'PIN must be exactly 4 digits' };
+  if (/^(\d)\1{3}$/.test(clean)) {
+    return { valid: false, reason: 'Avoid repeating digits (like 0000 or 7777)' };
+  }
+  if (TRIVIAL_PINS.has(clean)) {
+    return { valid: false, reason: 'Avoid easy sequences or keypad lines (like 1234 or 2580)' };
+  }
+  return { valid: true };
+}
+
+function hashPinWithSalt(pin: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.createHash('sha256').update(`${salt}:${pin}`, 'utf8').digest('hex');
+  return `${salt}:${hash}`;
+}
+
+function verifySaltedOrLegacyPin(pin: string, stored: string): boolean {
+  if (stored.includes(':')) {
+    const [salt, expectedHex] = stored.split(':');
+    if (!salt || !expectedHex) return false;
+    const actualHex = crypto.createHash('sha256').update(`${salt}:${pin}`, 'utf8').digest('hex');
+    return (
+      expectedHex.length === actualHex.length &&
+      crypto.timingSafeEqual(Buffer.from(expectedHex, 'utf8'), Buffer.from(actualHex, 'utf8'))
+    );
+  }
+  const legacyHex = crypto.createHash('sha256').update(pin, 'utf8').digest('hex');
+  return (
+    stored.length === legacyHex.length &&
+    crypto.timingSafeEqual(Buffer.from(stored, 'utf8'), Buffer.from(legacyHex, 'utf8'))
+  );
+}
+
+function getDeviceFingerprint(req: Request): string {
+  const ua = String(req.headers['user-agent'] || 'unknown');
+  const lang = String(req.headers['accept-language'] || '');
+  return crypto.createHash('sha256').update(`${ua}|${lang}`, 'utf8').digest('hex').slice(0, 24);
+}
+
 app.get('/healthz', (_req, res) => {
-  res.json({ status: 'ok', service: 'alibi', version: '1.13.0' });
+  res.json({ status: 'ok', service: 'alibi', version: '2.0.0' });
 });
 
 app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -191,9 +239,12 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
     res.status(400).json({ error: 'Name is required' });
     return;
   }
-  if (cleanPin && !/^\d{4}$/.test(cleanPin)) {
-    res.status(400).json({ error: 'PIN must be exactly 4 digits' });
-    return;
+  if (cleanPin) {
+    const check = validateHardenedPinServer(cleanPin);
+    if (!check.valid) {
+      res.status(400).json({ error: check.reason || 'Choose a stronger 4-digit PIN' });
+      return;
+    }
   }
 
   const db = admin.database();
@@ -256,19 +307,18 @@ app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Respo
       revealedFaction: null,
       hasSubmittedPhase: false,
       busyToday: false,
+      busyUsesCount: 0,
       dirtyCash: startCash,
       afkMisses: 0,
       day0Completed: false,
       hasPin: Boolean(cleanPin),
     },
+    [`serverMeta/deviceFingerprints/${uid}`]: getDeviceFingerprint(req),
     'config/scaling': scaling,
     'public/flipUnlocked': newCount === 6,
   };
   if (cleanPin) {
-    updates[`serverMeta/playerPins/${uid}`] = crypto
-      .createHash('sha256')
-      .update(cleanPin, 'utf8')
-      .digest('hex');
+    updates[`serverMeta/playerPins/${uid}`] = hashPinWithSalt(cleanPin);
   }
   // Auto-backfill hostUid on older lobbies created before v1.11.0
   if (!pub.hostUid && game.organisers) {
@@ -514,21 +564,40 @@ app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, re
 app.post('/api/setBusyToday', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, busy } = req.body;
   const uid = req.uid!;
-  const playerSnap = await admin.database().ref(`games/${gameId}/public/players/${uid}`).get();
+  const db = admin.database();
+  const [playerSnap, maxSnap] = await Promise.all([
+    db.ref(`games/${gameId}/public/players/${uid}`).get(),
+    db.ref(`games/${gameId}/config/maxBusyUses`).get(),
+  ]);
   if (!playerSnap.exists()) {
     res.status(403).json({ error: 'Not a player in this game' });
     return;
   }
-  const st = playerSnap.val()?.status;
+  const player = playerSnap.val();
+  const st = player?.status;
   if (st !== 'ACTIVE' && st !== 'COMPROMISED') {
     res.status(400).json({ error: 'Only active players can toggle Busy Today' });
     return;
   }
-  await admin
-    .database()
-    .ref(`games/${gameId}/public/players/${uid}/busyToday`)
-    .set(Boolean(busy));
-  res.json({ busy: Boolean(busy) });
+  const maxUses = typeof maxSnap.val() === 'number' ? maxSnap.val() : 2;
+  const used = Number(player?.busyUsesCount || 0);
+  const wantBusy = Boolean(busy);
+  if (wantBusy && !player?.busyToday) {
+    if (used >= maxUses) {
+      res.status(400).json({ error: `Busy Today limit reached (${maxUses} uses per game)` });
+      return;
+    }
+    await db.ref(`games/${gameId}/public/players/${uid}`).update({
+      busyToday: true,
+      busyUsesCount: used + 1,
+    });
+  } else if (!wantBusy && player?.busyToday) {
+    await db.ref(`games/${gameId}/public/players/${uid}`).update({
+      busyToday: false,
+      busyUsesCount: Math.max(0, used - 1),
+    });
+  }
+  res.json({ busy: wantBusy });
 });
 
 app.post('/api/syncSubmissionFlag', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -831,8 +900,9 @@ app.post('/api/setPlayerPin', requireAuth, async (req: AuthedRequest, res: Respo
     res.status(400).json({ error: 'gameId is required' });
     return;
   }
-  if (!/^\d{4}$/.test(cleanPin)) {
-    res.status(400).json({ error: 'PIN must be exactly 4 digits' });
+  const check = validateHardenedPinServer(cleanPin);
+  if (!check.valid) {
+    res.status(400).json({ error: check.reason || 'Choose a stronger 4-digit PIN' });
     return;
   }
   const db = admin.database();
@@ -841,15 +911,50 @@ app.post('/api/setPlayerPin', requireAuth, async (req: AuthedRequest, res: Respo
     res.status(403).json({ error: 'You are not seated in this game' });
     return;
   }
-  const pinHash = crypto.createHash('sha256').update(cleanPin, 'utf8').digest('hex');
   await db.ref(`games/${gameId}`).update({
-    [`serverMeta/playerPins/${uid}`]: pinHash,
+    [`serverMeta/playerPins/${uid}`]: hashPinWithSalt(cleanPin),
+    [`serverMeta/pinAttempts/${uid}`]: null,
+    [`serverMeta/deviceFingerprints/${uid}`]: getDeviceFingerprint(req),
     [`public/players/${uid}/hasPin`]: true,
   });
   res.json({ ok: true });
 });
 
+app.post('/api/dismissDeviceAlert', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const { gameId } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  await admin
+    .database()
+    .ref(`games/${gameId}/public/players/${uid}/newDeviceAlert`)
+    .remove();
+  res.json({ ok: true });
+});
+
+app.post('/api/submitGhostPrediction', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const { gameId, targetUid } = req.body;
+  if (!gameId || !targetUid || typeof gameId !== 'string' || typeof targetUid !== 'string') {
+    res.status(400).json({ error: 'gameId and targetUid are required' });
+    return;
+  }
+  const db = admin.database();
+  const playerSnap = await db.ref(`games/${gameId}/public/players/${uid}`).get();
+  if (!playerSnap.exists() || playerSnap.val()?.status !== 'ELIMINATED') {
+    res.status(403).json({ error: 'Only eliminated players can lock a Ghost Detective prediction' });
+    return;
+  }
+  await db
+    .ref(`games/${gameId}/public/players/${uid}/ghostPredictionUid`)
+    .set(targetUid);
+  res.json({ ok: true });
+});
+
 // Self-service browser switch: reclaim an existing seat using Name + 4-digit PIN
+// Enforces 4-attempt brute-force lockout (15 mins) & records new-device alert
 app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: Response) => {
   const newUid = req.uid!;
   const { gameId, displayName, pin } = req.body;
@@ -879,6 +984,16 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
   }
 
   const fromUid = String(match.uid);
+  const now = Date.now();
+  const attemptState = game.serverMeta?.pinAttempts?.[fromUid] || { count: 0, lockedUntil: 0 };
+  if (typeof attemptState.lockedUntil === 'number' && now < attemptState.lockedUntil) {
+    const minsLeft = Math.max(1, Math.ceil((attemptState.lockedUntil - now) / 60_000));
+    res.status(429).json({
+      error: `PIN locked after 4 failed attempts. Try again in ${minsLeft} min(s), or ask the host to unlock your PIN.`,
+    });
+    return;
+  }
+
   const storedHash = game.serverMeta?.playerPins?.[fromUid];
   if (!storedHash || typeof storedHash !== 'string') {
     res.status(400).json({
@@ -886,16 +1001,31 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
     });
     return;
   }
-  const providedHash = crypto.createHash('sha256').update(cleanPin, 'utf8').digest('hex');
-  if (
-    storedHash.length !== providedHash.length ||
-    !crypto.timingSafeEqual(Buffer.from(storedHash, 'utf8'), Buffer.from(providedHash, 'utf8'))
-  ) {
-    res.status(401).json({ error: 'Incorrect 4-digit PIN.' });
+
+  if (!verifySaltedOrLegacyPin(cleanPin, storedHash)) {
+    const nextCount = Number(attemptState.count || 0) + 1;
+    const lockedUntil = nextCount >= 4 ? now + 15 * 60_000 : 0;
+    await gameRef.child(`serverMeta/pinAttempts/${fromUid}`).set({
+      count: nextCount,
+      lockedUntil,
+    });
+    res.status(lockedUntil ? 429 : 401).json({
+      error: lockedUntil
+        ? '4 incorrect PIN attempts — seat locked for 15 minutes. Ask the host to unlock it if needed.'
+        : `Incorrect 4-digit PIN (${4 - nextCount} attempts remaining).`,
+    });
     return;
   }
 
+  const currentFp = getDeviceFingerprint(req);
+  const prevFp = game.serverMeta?.deviceFingerprints?.[fromUid];
+  const isDifferentDevice = Boolean(prevFp && prevFp !== currentFp);
+
   if (fromUid === newUid) {
+    await gameRef.update({
+      [`serverMeta/pinAttempts/${fromUid}`]: null,
+      [`serverMeta/deviceFingerprints/${fromUid}`]: currentFp,
+    });
     res.json({ ok: true, uid: newUid, gameId });
     return;
   }
@@ -906,9 +1036,17 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
     return;
   }
 
-  const updates: Record<string, any> = {};
+  const updates: Record<string, any> = {
+    [`serverMeta/pinAttempts/${fromUid}`]: null,
+    [`serverMeta/deviceFingerprints/${newUid}`]: currentFp,
+    [`serverMeta/deviceFingerprints/${fromUid}`]: null,
+  };
   if (players[fromUid]) {
-    updates[`public/players/${newUid}`] = { ...players[fromUid], uid: newUid };
+    updates[`public/players/${newUid}`] = {
+      ...players[fromUid],
+      uid: newUid,
+      ...(isDifferentDevice ? { newDeviceAlert: now } : {}),
+    };
     updates[`public/players/${fromUid}`] = null;
   }
   if (game.secrets?.[fromUid]) {
@@ -1265,6 +1403,25 @@ app.post('/api/admin/closeGame', requireAdminPassword, async (req: Request, res:
   res.json({ ok: true, mode: 'closed', gameId });
 });
 
+// Admin power: unlock a brute-force locked PIN or reset it so the player can set a new one
+app.post('/api/admin/unlockPin', requireAdminPassword, async (req: Request, res: Response) => {
+  const { gameId, targetUid, resetPin } = req.body;
+  if (!gameId || !targetUid || typeof gameId !== 'string' || typeof targetUid !== 'string') {
+    res.status(400).json({ error: 'gameId and targetUid are required' });
+    return;
+  }
+  const db = admin.database();
+  const updates: Record<string, any> = {
+    [`serverMeta/pinAttempts/${targetUid}`]: null,
+  };
+  if (resetPin) {
+    updates[`serverMeta/playerPins/${targetUid}`]: null;
+    updates[`public/players/${targetUid}/hasPin`] = false;
+  }
+  await db.ref(`games/${gameId}`).update(updates);
+  res.json({ ok: true, resetPin: Boolean(resetPin) });
+});
+
 // Strictly read-only export for Gemini analysis.
 // Public summary is readable; hidden roles/sabotages/night targets are Base64-sealed
 // in `geminiSealedAnalysis` so the host isn't spoiled when downloading/copying.
@@ -1389,7 +1546,7 @@ async function runPhaseTick(): Promise<void> {
         const jitteredEnd = Math.min(pub.phaseEndsAt, now + computeEarlyAdvanceJitterMs());
         promises.push(
           child.ref.update({
-            'public/phaseEndsAt': jitteredEnd,
+            'serverMeta/earlyAdvanceAt': jitteredEnd,
             'serverMeta/jitterScheduledForPhase': `${pub.day}_${pub.phase}`,
           })
         );
@@ -1397,7 +1554,11 @@ async function runPhaseTick(): Promise<void> {
       }
     }
 
-    if (pub.phaseEndsAt && now >= pub.phaseEndsAt) {
+    const effectiveEnd = Math.min(
+      pub.phaseEndsAt || Infinity,
+      game.serverMeta?.earlyAdvanceAt || Infinity
+    );
+    if (Number.isFinite(effectiveEnd) && now >= effectiveEnd) {
       promises.push(advanceGamePhaseServer(child.key!));
     }
   });

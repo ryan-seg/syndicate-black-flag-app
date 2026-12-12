@@ -123,6 +123,63 @@ const THRESHOLD_MISSION_IDS = new Set([
   'hot_potato_cannon',
 ]);
 
+const PUZZLE_MISSION_IDS = new Set([
+  'the_wire',
+  'the_vault_code',
+  'subway_cipher',
+  'precinct_scanner',
+  'syndicate_connections',
+  'wire_emoji_tip',
+  'signal_lanterns',
+  'tavern_cipher',
+  'fleet_connections',
+  'bottle_emoji_map',
+  'the_bell_tower',
+  'the_crypt_riddle',
+  'clocktower_gears',
+  'the_library_cipher',
+  'castle_connections',
+  'turret_emoji_scroll',
+]);
+
+const STRATEGY_MISSION_IDS = new Set([
+  'the_laundry',
+  'dead_drop',
+  'harbor_manifest',
+  'union_ballot_box',
+  'garment_truck',
+  'penthouse_safe',
+  'hot_potato_briefcase',
+  'nyc_blackout_estimate',
+  'charting_the_reef',
+  'powder_keg_watch',
+  'sunken_galleon',
+  'harbour_blockade',
+  'bilge_pump_race',
+  'cannon_ballast',
+  'midnight_longboat',
+  'compass_calibration',
+  'treasure_cove_cache',
+  'hot_potato_cannon',
+  'galleon_length_estimate',
+  'the_armoury_run',
+  'the_gold_carriage',
+  'torchlight_march',
+  'highland_raft',
+  'the_wine_cellar',
+  'courtyard_archery',
+  'drawbridge_winch',
+  'the_treasury_vault',
+  'hot_potato_cauldron',
+  'castle_gold_estimate',
+]);
+
+function getServerMissionBucket(missionId: string): 'SOCIAL' | 'PUZZLE' | 'STRATEGY' {
+  if (PUZZLE_MISSION_IDS.has(missionId)) return 'PUZZLE';
+  if (STRATEGY_MISSION_IDS.has(missionId)) return 'STRATEGY';
+  return 'SOCIAL';
+}
+
 function isSafeDilemmaChoice(choice: unknown): boolean {
   const s = String(choice || '').toLowerCase();
   return (
@@ -426,11 +483,27 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       };
     };
 
+    let pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null = null;
+    const lastBucket = latest.public.lastMissionBucket || null;
     const squads = Array.from({ length: squadCount }, (_, i) => {
-      const fresh = missionPool.filter((m) => !recentMissions.includes(m));
-      const picked = (fresh.length > 0 ? fresh : missionPool)[
-        Math.floor(Math.random() * (fresh.length > 0 ? fresh.length : missionPool.length))
-      ];
+      let poolForPick = missionPool;
+      if (i > 0 && pickedBucket) {
+        const sameBucket = poolForPick.filter((m) => getServerMissionBucket(m) === pickedBucket);
+        if (sameBucket.length > 0) poolForPick = sameBucket;
+      } else {
+        if (lastBucket === 'PUZZLE') {
+          const nonPuzzle = poolForPick.filter((m) => getServerMissionBucket(m) !== 'PUZZLE');
+          if (nonPuzzle.length > 0) poolForPick = nonPuzzle;
+        }
+        if (!features.dilemmas) {
+          const noStrategy = poolForPick.filter((m) => getServerMissionBucket(m) !== 'STRATEGY');
+          if (noStrategy.length > 0) poolForPick = noStrategy;
+        }
+      }
+      const fresh = poolForPick.filter((m) => !recentMissions.includes(m));
+      const candidates = fresh.length > 0 ? fresh : poolForPick;
+      const picked = candidates[Math.floor(Math.random() * candidates.length)];
+      if (i === 0) pickedBucket = getServerMissionBucket(picked);
       recentMissions.push(picked);
       return {
         squadId: `sq_${nextDay}_${i + 1}`,
@@ -483,8 +556,10 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       'public/lastCaptainUid': lastCaptainUid,
       'public/currentSquads': squads,
       'public/recentMissionIds': recentMissions,
+      'public/lastMissionBucket': pickedBucket,
       'serverMeta/delayedDangerPending': 0,
       'serverMeta/jitterScheduledForPhase': null,
+      'serverMeta/earlyAdvanceAt': null,
       [`public/history/days/${nextDay}`]: {
         day: nextDay,
         eventId: activeEventId,
@@ -500,10 +575,13 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       },
     };
 
-    // Reset daily flags (including busyToday so it's a 1-day pass, not permanent AFK immunity)
+    // Reset daily flags & Day-0 drop-off protection
     Object.keys(latest.public.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
       updates[`public/players/${u}/busyToday`] = false;
+      if (nextDay === 1 && !latest.public.players[u]?.day0Completed) {
+        updates[`public/players/${u}/day0Completed`] = true;
+      }
     });
 
     await gameRef.update(updates);
@@ -863,8 +941,8 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       }
 
       if (secrets[eliminatedUid]?.faction === 'NEUTRAL' && pub.day >= 2 && pub.day <= 4) {
-        updates['public/winner'] = 'NEUTRAL';
-        updates['public/winReason'] = `${pub.players[eliminatedUid].displayName} got voted out on Day ${pub.day} and stole the win!`;
+        updates['public/neutralWinnerUid'] = eliminatedUid;
+        updates['public/neutralWinnerReason'] = `${pub.players[eliminatedUid].displayName} completed their Neutral Wildcard objective on Day ${pub.day} and earned the Bonus Trophy!`;
       }
     }
 
@@ -928,8 +1006,8 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
     );
   }
 
-  // Blind auction (The Envelope / The Armoury) with fair random tie-breaking on equal bids
-  if (features.signatureMechanic && (theme === 'mafia' || theme === 'traitors')) {
+  // Blind auction (The Armoury / The Envelope / Smuggler's Cove) with fair random tie-breaking on equal bids
+  if (features.signatureMechanic) {
     for (const perk of ['alibi', 'extra_ballot', 'leaked_tally'] as const) {
       const bids = shuffle(
         Object.entries(auctionSubs).filter(

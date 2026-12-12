@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Lock, Send, ShieldCheck } from 'lucide-react';
+import { Lock, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { MISSIONS } from '../config/missions';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
@@ -28,6 +29,22 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
   const [msgText, setMsgText] = useState('');
   const [finalWords, setFinalWords] = useState('');
   const [counterMode, setCounterMode] = useState<'spoof' | 'delay_spike'>('delay_spike');
+  const [ghostPick, setGhostPick] = useState<string>(me?.ghostPredictionUid || '');
+  const [ghostSaved, setGhostSaved] = useState(false);
+  const [shadowScore, setShadowScore] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem(`alibi_shadow_score_${pub.gameId}_${myUid}`) || 0);
+    } catch {
+      return 0;
+    }
+  });
+  const [shadowPlayedDay, setShadowPlayedDay] = useState<number>(() => {
+    try {
+      return Number(localStorage.getItem(`alibi_shadow_day_${pub.gameId}_${myUid}`) || 0);
+    } catch {
+      return 0;
+    }
+  });
   const [spoofTargetUid, setSpoofTargetUid] = useState<string>('');
 
   const isEliminated = me?.status === 'ELIMINATED';
@@ -129,6 +146,94 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                 </select>
               </div>
             )}
+
+            <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+              <div className="text-xs font-mono uppercase text-accent-2 font-bold flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                Ghost Detective Prediction
+              </div>
+              <p className="text-[11px] text-ink-muted">
+                Lock in who you think is on the {copy.hiddenFaction} team for the Ghost Detective
+                award on the Debrief screen.
+              </p>
+              <div className="flex gap-2">
+                <select
+                  value={ghostPick}
+                  onChange={(e) => {
+                    setGhostPick(e.target.value);
+                    setGhostSaved(false);
+                  }}
+                  className="flex-1 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
+                >
+                  <option value="">Pick a suspect...</option>
+                  {activePlayers.map((p) => (
+                    <option key={p.uid} value={p.uid}>
+                      {p.displayName}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  disabled={!ghostPick}
+                  onClick={async () => {
+                    await gameService.submitGhostPrediction(pub.gameId, ghostPick);
+                    setGhostSaved(true);
+                  }}
+                  className="rounded-lg bg-accent-2 text-bg px-3 py-1.5 text-xs font-semibold disabled:opacity-45"
+                >
+                  {ghostSaved || me?.ghostPredictionUid ? 'Locked' : 'Lock'}
+                </button>
+              </div>
+            </div>
+
+            {pub.currentSquads.length > 0 && (() => {
+              const shadowMission =
+                MISSIONS.find((m) => m.id === pub.currentSquads[0].missionId) ?? MISSIONS[0];
+              const playedToday = shadowPlayedDay === pub.day;
+              return (
+                <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+                  <div className="flex items-center justify-between text-xs font-mono">
+                    <span className="text-accent-2 uppercase font-bold">
+                      Shadow Leaderboard (Day {pub.day})
+                    </span>
+                    <span className="text-ink-muted">Score: {shadowScore} pts</span>
+                  </div>
+                  <p className="text-[11px] text-ink-muted">
+                    Play today&apos;s mission ({shadowMission.title}) for fun — isolated from live{' '}
+                    {copy.dangerMeterName} and active squad tallies.
+                  </p>
+                  {playedToday ? (
+                    <div className="text-xs text-success font-medium">
+                      Shadow attempt logged for Day {pub.day}!
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextScore = shadowScore + 100;
+                        setShadowScore(nextScore);
+                        setShadowPlayedDay(pub.day);
+                        try {
+                          localStorage.setItem(
+                            `alibi_shadow_score_${pub.gameId}_${myUid}`,
+                            String(nextScore)
+                          );
+                          localStorage.setItem(
+                            `alibi_shadow_day_${pub.gameId}_${myUid}`,
+                            String(pub.day)
+                          );
+                        } catch {
+                          // ignore
+                        }
+                      }}
+                      className="w-full rounded-lg border border-border bg-bg py-2 text-xs font-semibold text-ink hover:bg-surface-alt"
+                    >
+                      Play Today&apos;s Shadow Challenge (+100 pts)
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
 
             <div className="rounded-xl border border-border bg-surface p-3 space-y-3">
               {me?.dyingDeclaration && (

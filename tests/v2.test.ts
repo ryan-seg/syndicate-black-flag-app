@@ -1,0 +1,278 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { validateHardenedPin } from '../src/config/pinSecurity.ts';
+import { getMissionBucket, pickDailyMission } from '../src/config/missions.ts';
+
+// Minimal localStorage polyfill for Node test environment
+const memStorage = new Map<string, string>();
+(globalThis as unknown as { localStorage: Storage }).localStorage = {
+  getItem: (k: string) => memStorage.get(k) ?? null,
+  setItem: (k: string, v: string) => {
+    memStorage.set(k, v);
+  },
+  removeItem: (k: string) => {
+    memStorage.delete(k);
+  },
+  clear: () => memStorage.clear(),
+  key: (i: number) => Array.from(memStorage.keys())[i] ?? null,
+  get length() {
+    return memStorage.size;
+  },
+};
+
+(globalThis as unknown as { document: unknown }).document = {
+  createElement: () => ({
+    width: 160,
+    height: 160,
+    getContext: () => null,
+    toDataURL: () => '',
+  }),
+};
+
+const { localDemoEngine } = await import('../src/services/localDemoEngine.ts');
+
+describe('Alibi v2.0.0 Refinements & Acceptance Tests', () => {
+  it('rejects trivial PINs (1234, 0000, 2580) and accepts strong PINs (4829)', () => {
+    assert.equal(validateHardenedPin('1234').valid, false);
+    assert.equal(validateHardenedPin('0000').valid, false);
+    assert.equal(validateHardenedPin('7777').valid, false);
+    assert.equal(validateHardenedPin('2580').valid, false);
+    assert.equal(validateHardenedPin('4321').valid, false);
+    assert.equal(validateHardenedPin('12').valid, false);
+
+    assert.equal(validateHardenedPin('4829').valid, true);
+    assert.equal(validateHardenedPin('9153').valid, true);
+  });
+
+  it('enforces mission bucket rotation: no consecutive PUZZLE days and supports SOCIAL on Day 1', () => {
+    for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
+      const day1 = pickDailyMission(theme, [], { forceBucket: 'SOCIAL' });
+      assert.equal(getMissionBucket(day1), 'SOCIAL');
+
+      for (let i = 0; i < 30; i++) {
+        const nextAfterPuzzle = pickDailyMission(theme, [], {
+          lastBucket: 'PUZZLE',
+          allowStrategy: true,
+        });
+        assert.notEqual(
+          getMissionBucket(nextAfterPuzzle),
+          'PUZZLE',
+          `Theme ${theme} returned PUZZLE right after PUZZLE`
+        );
+      }
+    }
+  });
+
+  it('caps Busy Today at maxBusyUses (default 2 uses per game)', () => {
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 8,
+      title: 'Busy Cap Test',
+    });
+    localDemoEngine.advancePhase(); // DAY_0
+    localDemoEngine.advancePhase(); // MORNING D1
+
+    // Use 1 on Day 1
+    localDemoEngine.toggleBusyToday();
+    let me = localDemoEngine.getBundle().public.players['demo_p_1'];
+    assert.equal(me.busyToday, true);
+    assert.equal(me.busyUsesCount, 1);
+
+    // Advance to Day 2 Morning (resets busyToday, preserves busyUsesCount)
+    localDemoEngine.advancePhase(); // MIDDAY D1
+    localDemoEngine.advancePhase(); // EVENING D1
+    localDemoEngine.advancePhase(); // REVEAL D1
+    localDemoEngine.advancePhase(); // NIGHT D1
+    localDemoEngine.advancePhase(); // MORNING D2
+    me = localDemoEngine.getBundle().public.players['demo_p_1'];
+    if (me.status === 'ACTIVE') {
+      assert.equal(me.busyToday, false);
+      assert.equal(me.busyUsesCount, 1);
+
+      // Use 2 on Day 2
+      localDemoEngine.toggleBusyToday();
+      me = localDemoEngine.getBundle().public.players['demo_p_1'];
+      assert.equal(me.busyToday, true);
+      assert.equal(me.busyUsesCount, 2);
+
+      // Advance to Day 3 Morning
+      localDemoEngine.advancePhase(); // MIDDAY D2
+      localDemoEngine.advancePhase(); // EVENING D2
+      localDemoEngine.advancePhase(); // REVEAL D2
+      localDemoEngine.advancePhase(); // NIGHT D2
+      localDemoEngine.advancePhase(); // MORNING D3
+      me = localDemoEngine.getBundle().public.players['demo_p_1'];
+      if (me.status === 'ACTIVE' && localDemoEngine.getBundle().public.phase === 'MORNING') {
+        // Attempt Use 3 -> blocked by 2-use cap
+        localDemoEngine.toggleBusyToday();
+        me = localDemoEngine.getBundle().public.players['demo_p_1'];
+        assert.equal(me.busyToday, false);
+        assert.equal(me.busyUsesCount, 2);
+      }
+    }
+  });
+
+  it('logs non-game-ending Neutral Wildcard victory without terminating the main match', () => {
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'hardcore',
+      tone: 'pg',
+      playerCount: 10,
+      title: 'Neutral Continuation Test',
+      neutralEnabled: true,
+    });
+    localDemoEngine.advancePhase(); // DAY_0
+    localDemoEngine.advancePhase(); // MORNING D1
+    localDemoEngine.advancePhase(); // MIDDAY D1
+    localDemoEngine.advancePhase(); // EVENING D1
+    localDemoEngine.advancePhase(); // REVEAL D1
+    localDemoEngine.advancePhase(); // NIGHT D1
+    localDemoEngine.advancePhase(); // MORNING D2
+
+    const store = (localDemoEngine as unknown as {
+      store: {
+        allSecrets: Record<string, { faction: string }>;
+        voteSubmissions: Record<string, { targetUid: string | null; changesCount: number }>;
+      };
+    }).store;
+
+    const neutralEntry = Object.entries(store.allSecrets).find(
+      ([, s]) => s.faction === 'NEUTRAL'
+    );
+    assert.ok(neutralEntry, '10-player hardcore game should have a NEUTRAL player');
+    const [neutralUid] = neutralEntry!;
+
+    // Vote out the Neutral player on Day 2
+    localDemoEngine.advancePhase(); // MIDDAY D2
+    localDemoEngine.advancePhase(); // EVENING D2
+    const bundleBefore = localDemoEngine.getBundle();
+    for (const p of Object.values(bundleBefore.public.players)) {
+      if (p.status === 'ACTIVE' && p.uid !== neutralUid) {
+        store.voteSubmissions[p.uid] = { targetUid: neutralUid, changesCount: 1 };
+      }
+    }
+    localDemoEngine.advancePhase(); // REVEAL D2
+
+    const bundleAfter = localDemoEngine.getBundle();
+    assert.equal(bundleAfter.public.neutralWinnerUid, neutralUid);
+    assert.ok(bundleAfter.public.neutralWinnerReason);
+    assert.notEqual(
+      bundleAfter.public.phase,
+      'DEBRIEF',
+      'Main game must continue after Neutral Wildcard hits objective on Day 2'
+    );
+    assert.equal(bundleAfter.public.winner, null);
+  });
+
+  it('supports Ghost Detective prediction for eliminated players and awards it at Debrief', () => {
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'mafia',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 8,
+      title: 'Ghost Detective Test',
+    });
+    localDemoEngine.advancePhase(); // DAY_0
+    localDemoEngine.advancePhase(); // MORNING D1
+
+    const store = (localDemoEngine as unknown as {
+      store: {
+        allSecrets: Record<string, { faction: string }>;
+      };
+    }).store;
+    const b = localDemoEngine.getBundle();
+    const hiddenEntry = Object.entries(store.allSecrets).find(([, s]) => s.faction === 'HIDDEN');
+    assert.ok(hiddenEntry);
+    const [hiddenUid] = hiddenEntry!;
+
+    // Eliminate demo_p_1
+    b.public.players['demo_p_1'].status = 'ELIMINATED';
+    b.public.players['demo_p_1'].eliminatedDay = 1;
+    localDemoEngine.submitGhostPrediction(hiddenUid);
+
+    assert.equal(
+      localDemoEngine.getBundle().public.players['demo_p_1'].ghostPredictionUid,
+      hiddenUid
+    );
+
+    // Finish game by eliminating remaining hidden players
+    for (const [uid, sec] of Object.entries(store.allSecrets)) {
+      if (sec.faction === 'HIDDEN') {
+        localDemoEngine.getBundle().public.players[uid].status = 'ELIMINATED';
+      }
+    }
+    // Advance through REVEAL to trigger win check -> DEBRIEF
+    localDemoEngine.advancePhase(); // MIDDAY
+    localDemoEngine.advancePhase(); // EVENING
+    localDemoEngine.advancePhase(); // REVEAL -> DEBRIEF
+    if (localDemoEngine.getBundle().public.phase === 'REVEAL') {
+      localDemoEngine.advancePhase();
+    }
+    if (localDemoEngine.getBundle().public.phase === 'FINALE') {
+      localDemoEngine.advancePhase();
+    }
+    const awards = localDemoEngine.getBundle().debrief?.awards ?? [];
+    const ghostAward = awards.find((a) => a.id === 'ghost_detective');
+    assert.ok(
+      ghostAward,
+      'Debrief should include Ghost Detective award when an eliminated player guesses right'
+    );
+    assert.equal(ghostAward?.winnerName, b.public.players['demo_p_1'].displayName);
+  });
+
+  it('caps same-squad double-sabotage at 1 x sabotageDelta', () => {
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'pirates',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 8,
+      title: 'Double Sabotage Cap Test',
+    });
+    localDemoEngine.advancePhase(); // DAY_0
+    localDemoEngine.advancePhase(); // MORNING D1
+    localDemoEngine.advancePhase(); // MIDDAY D1
+
+    const store = (localDemoEngine as unknown as {
+      store: {
+        allSecrets: Record<string, { faction: string }>;
+        missionSubmissions: Record<string, { choice: string; sabotage: boolean }>;
+      };
+    }).store;
+    const b = localDemoEngine.getBundle();
+    const hiddenUids = Object.entries(store.allSecrets)
+      .filter(([, s]) => s.faction === 'HIDDEN')
+      .map(([uid]) => uid);
+    assert.ok(hiddenUids.length >= 2);
+
+    // Put both hidden players in squad 1 for this test
+    const sq1 = b.public.currentSquads[0];
+    for (const sq of b.public.currentSquads) {
+      sq.memberUids = sq.memberUids.filter((u) => !hiddenUids.includes(u));
+    }
+    sq1.memberUids.push(...hiddenUids);
+
+    const meterBefore = b.public.dangerMeter;
+    const delta = b.config.scaling.sabotageDelta;
+    for (const p of Object.values(b.public.players)) {
+      if (p.status === 'ACTIVE') {
+        store.missionSubmissions[p.uid] = {
+          choice: 'Safe',
+          sabotage: hiddenUids.includes(p.uid),
+        };
+      }
+    }
+    localDemoEngine.advancePhase(); // EVENING D1 (resolves mission)
+
+    const after = localDemoEngine.getBundle();
+    assert.ok(
+      after.public.dangerMeter <= meterBefore + delta,
+      `Danger meter (${after.public.dangerMeter}) exceeded single sabotageDelta (${meterBefore} + ${delta})`
+    );
+  });
+});

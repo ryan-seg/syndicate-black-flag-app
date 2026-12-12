@@ -824,6 +824,34 @@ export class GameService {
     }
     return (await res.json()) as { ok: boolean; mode: string; gameId: string };
   }
+
+  public async adminUnlockPin(
+    password: string,
+    gameId: string,
+    targetUid: string,
+    resetPin = false
+  ): Promise<{ ok: boolean; resetPin: boolean }> {
+    if (!BACKEND_URL) throw new Error('VITE_BACKEND_URL is not configured on this build.');
+    const res = await fetch(`${BACKEND_URL}/api/admin/unlockPin`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Admin-Password': password,
+      },
+      body: JSON.stringify({ gameId, targetUid, resetPin }),
+    });
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data?.error) msg = data.error;
+      } catch {
+        // ignore
+      }
+      throw new Error(msg);
+    }
+    return (await res.json()) as { ok: boolean; resetPin: boolean };
+  }
 }
 
 export interface AdminGameSummary {

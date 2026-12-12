@@ -88,6 +88,7 @@ export interface GameConfig {
   earlyAutoAdvance: boolean;
   weekendPause: boolean;
   weekendBlitz: boolean;
+  maxBusyUses?: number;
   customPrompts: string[];
   day0Prompts?: string[];
   schedule: {
@@ -134,6 +135,9 @@ export interface PublicPlayer {
   day0Completed: boolean;
   dyingDeclaration?: string;
   hasPin?: boolean;
+  busyUsesCount?: number;
+  ghostPredictionUid?: string | null;
+  newDeviceAlert?: number;
 }
 
 export interface SquadAssignment {
@@ -195,8 +199,10 @@ export interface PublicGameState {
   winner: FactionId | null;
   winReason: string | null;
   neutralWinnerUid?: string | null;
+  neutralWinnerReason?: string | null;
   flipUnlocked?: boolean;
   recentMissionIds: string[];
+  lastMissionBucket?: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null;
   currentSquads: SquadAssignment[];
   hostUid?: string;
   players: Record<string, PublicPlayer>;
