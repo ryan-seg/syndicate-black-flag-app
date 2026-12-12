@@ -14,7 +14,6 @@ import { RecordsTab } from './components/RecordsTab';
 import { RosterTab } from './components/RosterTab';
 import { RulesDrawer } from './components/RulesDrawer';
 import { TodayTab } from './components/TodayTab';
-import { THEMES } from './config/themes';
 import { useGame } from './hooks/useGame';
 import { usePwaInstall } from './hooks/usePwaInstall';
 import { useVersionCheck } from './hooks/useVersionCheck';
