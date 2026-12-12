@@ -212,17 +212,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
   const handleUnlockPin = async (
     game: AdminGameSummary,
     targetUid: string,
-    displayName: string
+    displayName: string,
+    resetPin = false
   ) => {
+    if (resetPin) {
+      const ok = window.confirm(
+        `Reset ${displayName}'s 4-digit PIN to unset? They will be asked to set a new PIN next time they rejoin.`
+      );
+      if (!ok) return;
+    }
     setActionBusyUid(targetUid);
     setError(null);
     setActionNotice(null);
     try {
-      await gameService.adminUnlockPin(password.trim(), game.gameId, targetUid, false);
-      setActionNotice(`Unlocked PIN lockout for "${displayName}" in "${game.title}".`);
+      await gameService.adminUnlockPin(password.trim(), game.gameId, targetUid, resetPin);
+      setActionNotice(
+        resetPin
+          ? `Reset PIN to unset for "${displayName}" in "${game.title}".`
+          : `Unlocked PIN lockout for "${displayName}" in "${game.title}".`
+      );
       await loadGames(password.trim());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not unlock PIN.');
+      setError(err instanceof Error ? err.message : 'Could not update PIN.');
     } finally {
       setActionBusyUid(null);
     }
@@ -427,6 +438,24 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
                       </div>
 
                       <div className="space-y-1">
+                        {game.roomCode && (
+                          <div className="flex items-center justify-between gap-2 rounded-lg border border-accent-2/50 bg-bg px-2.5 py-1.5 text-xs">
+                            <span className="font-mono">
+                              <span className="text-ink-muted">3-Word Code: </span>
+                              <strong className="text-accent-2">{game.roomCode}</strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(game.roomCode!).catch(() => undefined);
+                                setActionNotice(`Copied 3-word code: ${game.roomCode}`);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-mono text-ink-muted hover:text-ink"
+                            >
+                              <Copy className="w-3 h-3" /> Copy
+                            </button>
+                          </div>
+                        )}
                         <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase text-ink-muted">
                           <Users className="w-3.5 h-3.5" />
                           Participants ({game.activeCount}/{game.playerCount} active)
@@ -584,11 +613,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
                                     <button
                                       type="button"
                                       disabled={busy}
-                                      onClick={() => handleUnlockPin(game, p.uid, p.displayName)}
+                                      onClick={() => handleUnlockPin(game, p.uid, p.displayName, false)}
                                       className="inline-flex items-center gap-1 rounded border border-border bg-bg px-2 py-1 text-[11px] font-medium text-ink hover:bg-surface-alt disabled:opacity-50"
                                     >
                                       <Unlock className="w-3 h-3" />
                                       Unlock PIN
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => handleUnlockPin(game, p.uid, p.displayName, true)}
+                                      className="inline-flex items-center gap-1 rounded border border-accent-2/60 bg-bg px-2 py-1 text-[11px] font-medium text-accent-2 hover:bg-surface-alt disabled:opacity-50"
+                                    >
+                                      <RefreshCw className="w-3 h-3" />
+                                      Reset PIN
                                     </button>
                                     <button
                                       type="button"

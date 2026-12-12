@@ -157,6 +157,23 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
             {submittedCount}/{playersList.length} ready
           </span>
         </div>
+        {pub.roomCode && (
+          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border text-[11px] font-mono">
+            <span className="text-ink-muted">
+              3-Word Game Code: <strong className="text-accent-2">{pub.roomCode}</strong>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard?.writeText(pub.roomCode!).catch(() => undefined);
+                setSavedNotice(`Copied 3-word code: ${pub.roomCode}`);
+              }}
+              className="rounded border border-border bg-bg px-2 py-0.5 text-[10px] text-ink hover:bg-surface-alt"
+            >
+              Copy Code
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Time Commitment Callout */}

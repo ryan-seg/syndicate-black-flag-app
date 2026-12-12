@@ -206,6 +206,7 @@ export interface PublicGameState {
   lastMissionBucket?: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null;
   currentSquads: SquadAssignment[];
   hostUid?: string;
+  roomCode?: string;
   players: Record<string, PublicPlayer>;
   history: {
     days: Record<string, DayHistory>;
