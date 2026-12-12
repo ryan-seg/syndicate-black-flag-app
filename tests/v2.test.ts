@@ -301,4 +301,74 @@ describe('Alibi v2.0.0 Refinements & Acceptance Tests', () => {
     assert.equal(b.public.phase, 'DAY_0');
     assert.ok(b.public.phaseEndsAt - before >= 23.9 * 3600_000, 'Day 0 should default to 24 hours');
   });
+
+  it('enforces lock-screen stealth notifications, auto-suppression, and ghost cadence', async () => {
+    const { getStealthPhaseNotification, getSmartDeadlineNudge } = await import(
+      '../src/services/notifications.ts'
+    );
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 8,
+      title: 'Stealth Alert Test',
+    });
+    localDemoEngine.advancePhase(); // DAY_0
+    localDemoEngine.advancePhase(); // MORNING D1
+    localDemoEngine.advancePhase(); // MIDDAY D1
+
+    const b = localDemoEngine.getBundle();
+    assert.equal(getStealthPhaseNotification(b, 'all_key'), null, 'MIDDAY should not trigger phase push');
+
+    // Smart deadline nudge when <60 mins left and not submitted
+    const nearDeadlineBundle = {
+      ...b,
+      public: { ...b.public, phaseEndsAt: Date.now() + 30 * 60_000 },
+    };
+    assert.ok(getSmartDeadlineNudge(nearDeadlineBundle, 'all_key'));
+    assert.ok(getSmartDeadlineNudge(nearDeadlineBundle, 'deadlines_only'));
+    assert.equal(getSmartDeadlineNudge(nearDeadlineBundle, 'off'), null);
+
+    // Auto-suppress when submitted or Busy Today
+    const submittedBundle = {
+      ...nearDeadlineBundle,
+      public: {
+        ...nearDeadlineBundle.public,
+        players: {
+          ...nearDeadlineBundle.public.players,
+          [b.myUid]: { ...nearDeadlineBundle.public.players[b.myUid], hasSubmittedPhase: true },
+        },
+      },
+    };
+    assert.equal(getSmartDeadlineNudge(submittedBundle, 'all_key'), null);
+
+    // Identical Nightfall copy regardless of secret faction
+    const nightLoyal = {
+      ...b,
+      public: { ...b.public, phase: 'NIGHT' as const },
+      secret: { faction: 'LOYAL' as const, roleId: 'faithful', powerUsed: false, powerResults: [], isRecruited: false },
+    };
+    const nightHidden = {
+      ...nightLoyal,
+      secret: { faction: 'HIDDEN' as const, roleId: 'traitor', powerUsed: false, powerResults: [], isRecruited: false },
+    };
+    assert.deepEqual(
+      getStealthPhaseNotification(nightLoyal, 'all_key'),
+      getStealthPhaseNotification(nightHidden, 'all_key')
+    );
+
+    // Ghost cadence: eliminated players do not receive Nightfall push
+    const nightEliminated = {
+      ...nightLoyal,
+      public: {
+        ...nightLoyal.public,
+        players: {
+          ...nightLoyal.public.players,
+          [b.myUid]: { ...nightLoyal.public.players[b.myUid], status: 'ELIMINATED' as const },
+        },
+      },
+    };
+    assert.equal(getStealthPhaseNotification(nightEliminated, 'all_key'), null);
+  });
 });

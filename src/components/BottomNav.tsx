@@ -10,6 +10,7 @@ interface BottomNavProps {
   onSelect: (tab: NavTab) => void;
   bundle: GameBundle;
   coverIdActive: boolean;
+  hasUnreadCovert?: boolean;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -17,6 +18,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onSelect,
   bundle,
   coverIdActive,
+  hasUnreadCovert = false,
 }) => {
   const { config, public: pub, secret, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
@@ -29,11 +31,16 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     backroomLabel = copy.covertTab;
   }
 
-  const tabs: { id: NavTab; label: string; icon: React.ReactNode }[] = [
+  const tabs: { id: NavTab; label: string; icon: React.ReactNode; showDot?: boolean }[] = [
     { id: 'today', label: 'Today', icon: <Newspaper className="w-5 h-5" /> },
     { id: 'roster', label: 'Roster', icon: <Users className="w-5 h-5" /> },
     { id: 'records', label: 'Records', icon: <ClipboardList className="w-5 h-5" /> },
-    { id: 'backroom', label: backroomLabel, icon: <FileText className="w-5 h-5" /> },
+    {
+      id: 'backroom',
+      label: backroomLabel,
+      icon: <FileText className="w-5 h-5" />,
+      showDot: Boolean(hasUnreadCovert && !coverIdActive && secret?.faction === 'HIDDEN'),
+    },
   ];
 
   return (
@@ -50,7 +57,15 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 active ? 'text-accent-2' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              {t.icon}
+              <span className="relative">
+                {t.icon}
+                {t.showDot && (
+                  <span
+                    aria-label="Unread covert message"
+                    className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-accent-2"
+                  />
+                )}
+              </span>
               <span className="mt-1 truncate max-w-full">{t.label}</span>
             </button>
           );

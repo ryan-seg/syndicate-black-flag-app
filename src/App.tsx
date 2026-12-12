@@ -21,9 +21,14 @@ import { useVersionCheck } from './hooks/useVersionCheck';
 import { gameService } from './services/gameService';
 import {
   getNotificationPermission,
+  getNotificationPreset,
+  getSmartDeadlineNudge,
+  getStealthPhaseNotification,
   isNotificationsEnabled,
+  NotificationPreset,
   requestAppNotifications,
   sendAppNotification,
+  setNotificationPreset,
   setNotificationsEnabledPref,
 } from './services/notifications';
 import { soundFX } from './services/soundEffects';
@@ -90,6 +95,10 @@ export const App: React.FC = () => {
   const [rulesOpen, setRulesOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [notificationsOn, setNotificationsOn] = useState<boolean>(isNotificationsEnabled);
+  const [notificationPreset, setNotificationPresetState] = useState<NotificationPreset>(
+    getNotificationPreset
+  );
+  const [covertSeenCount, setCovertSeenCount] = useState<number>(0);
   const [pinPromptDismissed, setPinPromptDismissed] = useState(false);
   const [notifPromptDismissed, setNotifPromptDismissed] = useState(false);
   const [plainMode, setPlainMode] = useState<boolean>(() => {
@@ -100,6 +109,7 @@ export const App: React.FC = () => {
     }
   });
   const lastPhaseRef = useRef<string | null>(null);
+  const sentNudgesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     document.documentElement.setAttribute('data-plain-mode', plainMode ? 'true' : 'false');
@@ -181,29 +191,45 @@ export const App: React.FC = () => {
     });
   }, [bundle]);
 
-  // Send a local PWA notification when the game advances to a new phase
+  // High-signal, lock-screen stealth phase notifications (zero role leaks)
   useEffect(() => {
     if (!bundle) return;
     const phaseKey = `${bundle.public.day}_${bundle.public.phase}`;
     if (lastPhaseRef.current && lastPhaseRef.current !== phaseKey) {
-      const copy = THEMES[bundle.config.theme].copy[bundle.config.tone];
-      const phaseLabels: Record<string, string> = {
-        DAY_0: 'Day 0 Intake is open — submit your profile.',
-        MORNING: `Day ${bundle.public.day}: ${copy.morningPhase} is ready.`,
-        MIDDAY: `Day ${bundle.public.day}: ${copy.middayPhase} is open.`,
-        EVENING: `Day ${bundle.public.day}: ${copy.eveningPhase} voting is open.`,
-        REVEAL: `Day ${bundle.public.day}: Vote reveal is ready to watch.`,
-        NIGHT: `Day ${bundle.public.day}: ${copy.nightPhase} check-in is open.`,
-        FINALE: 'Final Tribunal / Fire-Pit Finale has begun!',
-        DEBRIEF: 'Game complete — open Alibi for the final reveal and awards.',
-      };
-      const body = phaseLabels[bundle.public.phase];
-      if (body) {
-        sendAppNotification(bundle.public.title || 'Alibi', body);
+      const payload = getStealthPhaseNotification(bundle, notificationPreset);
+      if (payload) {
+        sendAppNotification(payload.title, payload.body, payload.tag);
       }
     }
     lastPhaseRef.current = phaseKey;
-  }, [bundle]);
+  }, [bundle, notificationPreset]);
+
+  // Smart deadline nudge (45–60 mins before lock, auto-suppressed once submitted or Busy Today)
+  useEffect(() => {
+    if (!bundle) return;
+    const checkNudge = () => {
+      const nudge = getSmartDeadlineNudge(bundle, notificationPreset);
+      if (nudge && !sentNudgesRef.current.has(nudge.tag)) {
+        sentNudgesRef.current.add(nudge.tag);
+        sendAppNotification(nudge.title, nudge.body, nudge.tag);
+      }
+    };
+    checkNudge();
+    const timer = window.setInterval(checkNudge, 60_000);
+    return () => window.clearInterval(timer);
+  }, [bundle, notificationPreset]);
+
+  // Mark covert messages as read only when Backroom is open without Cover ID
+  useEffect(() => {
+    if (
+      bundle &&
+      activeTab === 'backroom' &&
+      !coverIdActive &&
+      bundle.secret?.faction === 'HIDDEN'
+    ) {
+      setCovertSeenCount(bundle.covertMessages.length);
+    }
+  }, [bundle, activeTab, coverIdActive]);
 
   const handleToggleSound = () => {
     const next = !soundEnabled;
@@ -211,16 +237,24 @@ export const App: React.FC = () => {
     setSoundEnabled(next);
   };
 
+  const handleChangeNotificationPreset = (nextPreset: NotificationPreset) => {
+    setNotificationPreset(nextPreset);
+    setNotificationPresetState(nextPreset);
+    setNotificationsOn(nextPreset !== 'off' && getNotificationPermission() === 'granted');
+  };
+
   const handleToggleNotifications = async () => {
     const perm = getNotificationPermission();
     if (perm === 'granted') {
       const next = !notificationsOn;
       setNotificationsEnabledPref(next);
+      setNotificationPresetState(next ? 'all_key' : 'off');
       setNotificationsOn(next);
       return;
     }
     if (perm === 'default') {
       const res = await requestAppNotifications();
+      setNotificationPresetState('all_key');
       setNotificationsOn(res === 'granted');
       return;
     }
@@ -380,6 +414,8 @@ export const App: React.FC = () => {
         isInstalled={pwa.isInstalled}
         onOpenInstall={pwa.openModal}
         notificationsOn={notificationsOn}
+        notificationPreset={notificationPreset}
+        onChangeNotificationPreset={handleChangeNotificationPreset}
         onToggleNotifications={handleToggleNotifications}
         isDemoMode={isDemoMode}
         onSwitchPerspective={(uid) => {
@@ -490,6 +526,11 @@ export const App: React.FC = () => {
           onSelect={setActiveTab}
           bundle={bundle}
           coverIdActive={coverIdActive}
+          hasUnreadCovert={
+            bundle.secret?.faction === 'HIDDEN' &&
+            !coverIdActive &&
+            bundle.covertMessages.length > covertSeenCount
+          }
         />
       )}
 

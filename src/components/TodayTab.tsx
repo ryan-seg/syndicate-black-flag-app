@@ -81,6 +81,17 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
+      {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (
+        <button
+          type="button"
+          onClick={() => setShowDispatch(true)}
+          className="w-full rounded-xl border border-accent-2/60 bg-surface-alt py-2.5 px-4 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 text-accent-2 hover:opacity-90"
+        >
+          <Share2 className="w-4 h-4" />
+          Share {pub.phase === 'MORNING' ? copy.morningPhase : 'Reveal'} Dispatch to WhatsApp
+        </button>
+      )}
+
       {pub.phase === 'MORNING' && (() => {
         const prevHist = pub.day > 1 ? pub.history.days[String(pub.day - 1)] : undefined;
         const failedSquads = prevHist

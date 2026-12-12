@@ -80,18 +80,36 @@ export function generatePresetAvatar(name: string, theme: ThemeId): string {
   return canvas.toDataURL('image/png');
 }
 
-export async function stylizeUploadedAvatar(file: File, theme: ThemeId): Promise<string> {
-  const bitmap = await createImageBitmap(file);
+export interface SelfieCropParams {
+  zoom: number; // 1.0 to 3.0
+  panX: number; // -1.0 to 1.0
+  panY: number; // -1.0 to 1.0
+}
+
+export function stylizeCroppedAvatar(
+  bitmap: ImageBitmap,
+  crop: SelfieCropParams,
+  theme: ThemeId
+): string {
   const canvas = document.createElement('canvas');
   canvas.width = 200;
   canvas.height = 200;
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
 
+  const zoom = Math.max(1, Math.min(3, crop.zoom || 1));
+  const panX = Math.max(-1, Math.min(1, crop.panX || 0));
+  const panY = Math.max(-1, Math.min(1, crop.panY || 0));
+
   const minSide = Math.min(bitmap.width, bitmap.height);
-  const sx = (bitmap.width - minSide) / 2;
-  const sy = (bitmap.height - minSide) / 2;
-  ctx.drawImage(bitmap, sx, sy, minSide, minSide, 0, 0, 200, 200);
+  const cropSize = minSide / zoom;
+  const maxPanX = Math.max(0, (bitmap.width - cropSize) / 2);
+  const maxPanY = Math.max(0, (bitmap.height - cropSize) / 2);
+
+  const sx = Math.max(0, Math.min(bitmap.width - cropSize, (bitmap.width - cropSize) / 2 - panX * maxPanX));
+  const sy = Math.max(0, Math.min(bitmap.height - cropSize, (bitmap.height - cropSize) / 2 - panY * maxPanY));
+
+  ctx.drawImage(bitmap, sx, sy, cropSize, cropSize, 0, 0, 200, 200);
 
   const imgData = ctx.getImageData(0, 0, 200, 200);
   const data = imgData.data;
@@ -105,7 +123,7 @@ export async function stylizeUploadedAvatar(file: File, theme: ThemeId): Promise
       data[i + 1] = contrast * 0.96;
       data[i + 2] = contrast * 0.88;
     } else {
-      // Sepia ink wanted poster
+      // Sepia ink wanted poster / Castle portrait
       data[i] = Math.min(255, lum * 1.08 + 22);
       data[i + 1] = Math.min(255, lum * 0.92 + 12);
       data[i + 2] = Math.min(255, lum * 0.68);
@@ -124,4 +142,9 @@ export async function stylizeUploadedAvatar(file: File, theme: ThemeId): Promise
   }
 
   return canvas.toDataURL('image/jpeg', 0.86);
+}
+
+export async function stylizeUploadedAvatar(file: File, theme: ThemeId): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  return stylizeCroppedAvatar(bitmap, { zoom: 1, panX: 0, panY: 0 }, theme);
 }

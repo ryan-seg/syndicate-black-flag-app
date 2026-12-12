@@ -2,10 +2,10 @@ import React, { useEffect, useState } from 'react';
 import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Pencil, RefreshCw } from 'lucide-react';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
-import { stylizeUploadedAvatar } from '../services/avatarFilter';
 import { gameService } from '../services/gameService';
 import { GameBundle, RolePreference } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { SelfieCropModal } from './SelfieCropModal';
 
 interface Day0IntakeViewProps {
   bundle: GameBundle;
@@ -27,6 +27,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [cropFile, setCropFile] = useState<File | null>(null);
 
   const countdown = useCountdown(pub.phaseEndsAt, pub.paused);
   const closesAtLabel =
@@ -93,11 +94,11 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     },
   ];
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const styled = await stylizeUploadedAvatar(file, config.theme);
-    if (styled) setAvatarPreview(styled);
+    setCropFile(file);
+    e.target.value = '';
   };
 
   const handleSubmit = async () => {
@@ -451,6 +452,16 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           </div>
         )}
       </div>
+
+      <SelfieCropModal
+        file={cropFile}
+        theme={config.theme}
+        onCancel={() => setCropFile(null)}
+        onConfirm={(dataUrl) => {
+          setAvatarPreview(dataUrl);
+          setCropFile(null);
+        }}
+      />
     </div>
   );
 };
