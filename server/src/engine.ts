@@ -495,7 +495,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
           const nonPuzzle = poolForPick.filter((m) => getServerMissionBucket(m) !== 'PUZZLE');
           if (nonPuzzle.length > 0) poolForPick = nonPuzzle;
         }
-        if (!features.dilemmas) {
+        if (!features.signatureMechanic) {
           const noStrategy = poolForPick.filter((m) => getServerMissionBucket(m) !== 'STRATEGY');
           if (noStrategy.length > 0) poolForPick = noStrategy;
         }
