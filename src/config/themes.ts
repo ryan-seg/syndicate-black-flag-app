@@ -32,11 +32,20 @@ export interface ThemeCopy {
   omertaReminder: string;
 }
 
+export interface Day0PromptMeta {
+  id: string;
+  label: string;
+  question: string;
+  category: 'confession_match' | 'quiz_fact';
+  tone: ToneId;
+}
+
 export interface ThemeDefinition {
   id: ThemeId;
   cssVars: Record<string, string>;
   copy: Record<ToneId, ThemeCopy>;
   day0Prompts: string[];
+  day0PromptDeck: Day0PromptMeta[];
 }
 
 export const THEMES: Record<ThemeId, ThemeDefinition> = {
@@ -125,23 +134,29 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
           'Omertà: No side-channel WhatsApp DMs and no screenshots. Talk it out in the main group.',
       },
     },
+    day0PromptDeck: [
+      { id: 'mafia_rap_sheet', label: 'The Rap Sheet', question: 'What is the pettiest rule or minor law you broke and got away with?', category: 'confession_match', tone: 'gritty' },
+      { id: 'mafia_wiretap', label: 'The Wiretap', question: 'What catchphrase or habit would immediately give you away on a secret recording?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'mafia_laundromat', label: 'The Laundromat', question: '£10,000 in unmarked cash lands on your doormat—you have 24 hours to blow it on pure fun. What is purchase #1?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'mafia_heist_role', label: 'The Heist Role', question: 'In a classic heist crew, what is the one job nobody should ever trust you with?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'mafia_cover_story', label: 'The Cover Story', question: 'What is the most creative sick-day or lateness excuse you have ever used (or kept in reserve)?', category: 'confession_match', tone: 'gritty' },
+      { id: 'mafia_getaway_driver', label: 'The Getaway Driver', question: 'What is your worst travel, navigation, or public-transport blunder?', category: 'confession_match', tone: 'pg' },
+      { id: 'mafia_backroom_deal', label: 'The Backroom Deal', question: 'What is the best bargain, freebie, or cheeky hustle you have ever pulled off?', category: 'confession_match', tone: 'gritty' },
+      { id: 'mafia_hidden_asset', label: 'The Hidden Asset', question: 'What odd party trick or hidden talent do most people here not know you have?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'mafia_interrogation', label: 'The Interrogation', question: 'What harmless topic could get you ranting for ten minutes straight without stopping?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'mafia_safe_house', label: 'The Safe House', question: 'You have to lay low for a month with only one snack and one TV box set—what are they?', category: 'quiz_fact', tone: 'pg' },
+    ],
     day0Prompts: [
-      'What is your go-to 1970s NYC diner order at 2 AM?',
-      'Which alibi would your friends never believe?',
-      'What harmless habit makes you look suspicious?',
-      'Pick a street alias for your dossier:',
-      'What is the pettiest reason you have ever held a grudge?',
-      'If your phone rang at 3 AM, what would your friends assume happened?',
-      'What is one guilty-pleasure song you would never admit to in public?',
-      'Which excuse have you used to get out of plans more than once?',
-      'What would be your signature move in a heist?',
-      'What is something surprisingly wholesome you do when nobody is watching?',
-      'If you had to hide a briefcase in your home, where would it go?',
-      'What is the worst lie you ever told that someone actually believed?',
-      'Which friend here would crack first under interrogation?',
-      'What is your irrational red flag in other people?',
-      'What would your mugshot charge most likely be?',
-      'Name a skill you claim to have that you definitely cannot back up:',
+      'What is the pettiest rule or minor law you broke and got away with?',
+      'What catchphrase or habit would immediately give you away on a secret recording?',
+      '£10,000 in unmarked cash lands on your doormat—you have 24 hours to blow it on pure fun. What is purchase #1?',
+      'In a classic heist crew, what is the one job nobody should ever trust you with?',
+      'What is the most creative sick-day or lateness excuse you have ever used (or kept in reserve)?',
+      'What is your worst travel, navigation, or public-transport blunder?',
+      'What is the best bargain, freebie, or cheeky hustle you have ever pulled off?',
+      'What odd party trick or hidden talent do most people here not know you have?',
+      'What harmless topic could get you ranting for ten minutes straight without stopping?',
+      'You have to lay low for a month with only one snack and one TV box set—what are they?',
     ],
   },
   pirates: {
@@ -229,23 +244,29 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
           'Dead men tell no tales: No 1-on-1 WhatsApp DMs and no app screenshots.',
       },
     },
+    day0PromptDeck: [
+      { id: 'pirates_marooned', label: 'Marooned', question: 'You are stranded on a desert island with one non-essential luxury item (no phones or boats). What are you bringing?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'pirates_walk_plank', label: 'Walk the Plank', question: 'What everyday habit in other people makes you instantly want to throw them overboard?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'pirates_treasure_chest', label: 'The Treasure Chest', question: 'What cheap or ordinary thing do you own that you guard like solid gold?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'pirates_mutiny', label: 'The Mutiny', question: 'What wildly unpopular opinion do you hold about a beloved film, band, or celebrity?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'pirates_rough_waters', label: 'Rough Waters', question: 'What is your funniest holiday, camping, or weather disaster?', category: 'confession_match', tone: 'pg' },
+      { id: 'pirates_tavern_tale', label: 'The Tavern Tale', question: 'What is the weirdest coincidence or unbelievable true story that actually happened to you?', category: 'confession_match', tone: 'pg' },
+      { id: 'pirates_below_decks', label: 'Below Decks', question: 'What household chore or piece of life admin do you put off until it becomes an absolute crisis?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'pirates_rum_ration', label: 'The Rum Ration', question: 'What is your exact comfort order from a pub, café, or takeaway?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'pirates_parrot_secret', label: "The Parrot's Secret", question: "If a parrot followed you around all week repeating what you say when you're alone, what would it squawk?", category: 'confession_match', tone: 'gritty' },
+      { id: 'pirates_alias', label: 'The Pirate Alias', question: 'Give yourself a two-word pirate nickname based on your actual everyday personality or flaws.', category: 'quiz_fact', tone: 'pg' },
+    ],
     day0Prompts: [
-      'What would you smuggle past the Royal Navy?',
-      'Which sea shanty or karaoke song do you belt out?',
-      'What is your worst excuse for missing a watch?',
-      'Choose your shipboard nickname:',
-      'What luxury item would you refuse to leave behind on a deserted island?',
-      'Which member of this crew would you maroon first for hogging the snacks?',
-      'What is the most questionable meal you have ever cooked or eaten?',
-      'If you found a chest of gold, what is the very first silly thing you would buy?',
-      'What superstition or weird habit do you secretly follow?',
-      'What would get you thrown in the brig on day one?',
-      'What is one true story from your life that sounds completely made up?',
-      'Which friend here would accidentally sink the ship trying to park it?',
-      'What is your go-to drink order at the tavern?',
-      'If you had a ship’s parrot, what phrase would it accidentally repeat?',
-      'What is a rule you always bend when nobody is looking?',
-      'What would your pirate flag emblem be?',
+      'You are stranded on a desert island with one non-essential luxury item (no phones or boats). What are you bringing?',
+      'What everyday habit in other people makes you instantly want to throw them overboard?',
+      'What cheap or ordinary thing do you own that you guard like solid gold?',
+      'What wildly unpopular opinion do you hold about a beloved film, band, or celebrity?',
+      'What is your funniest holiday, camping, or weather disaster?',
+      'What is the weirdest coincidence or unbelievable true story that actually happened to you?',
+      'What household chore or piece of life admin do you put off until it becomes an absolute crisis?',
+      'What is your exact comfort order from a pub, café, or takeaway?',
+      "If a parrot followed you around all week repeating what you say when you're alone, what would it squawk?",
+      'Give yourself a two-word pirate nickname based on your actual everyday personality or flaws.',
     ],
   },
   traitors: {
@@ -333,23 +354,29 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
           'Oath of the Table: No side-channel WhatsApp DMs and no app screenshots.',
       },
     },
+    day0PromptDeck: [
+      { id: 'castle_poisoned_chalice', label: 'The Poisoned Chalice', question: 'What is one food or drink you would refuse to touch, even if your life depended on it?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'castle_dungeon_grudge', label: 'The Dungeon Grudge', question: 'What is the pettiest grudge you are still quietly holding onto?', category: 'confession_match', tone: 'gritty' },
+      { id: 'castle_banquet_sin', label: 'The Banquet Sin', question: 'What controversial food opinion would get you instantly banished from the dinner table?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'castle_crown_jewels', label: 'The Crown Jewels', question: 'What is the most ridiculous or overpriced thing you have ever impulse-bought?', category: 'confession_match', tone: 'pg' },
+      { id: 'castle_secret_passage', label: 'The Secret Passage', question: 'When you want to leave a party early, what is your go-to excuse?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'castle_royal_decree', label: 'The Royal Decree', question: 'If you ruled for a day, what minor everyday annoyance would you immediately outlaw?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'castle_haunted_portrait', label: 'The Haunted Portrait', question: 'What completely irrational fear or superstition do you still secretly have?', category: 'confession_match', tone: 'pg' },
+      { id: 'castle_court_jester', label: 'The Court Jester', question: 'What is an embarrassing song, show, or guilty pleasure you unironically love?', category: 'quiz_fact', tone: 'pg' },
+      { id: 'castle_white_lie', label: 'The White Lie', question: 'What harmless lie do you tell people far too often?', category: 'confession_match', tone: 'gritty' },
+      { id: 'castle_siege_skill', label: 'The Siege Skill', question: 'If the castle were under siege, what completely useless real-life skill would you try to pass off as helpful?', category: 'quiz_fact', tone: 'pg' },
+    ],
     day0Prompts: [
-      'What is one surprising fact or hidden talent most people here don’t know about you?',
-      'What tells give you away when you are bluffing?',
-      'Who in this group would you never trust at Breakfast?',
-      'Pick your castle title or nickname:',
-      'What is the most convincing lie you have ever told in a game?',
-      'Which item would you sneak into the castle for comfort?',
-      'What is a pet peeve that instantly winds you up?',
-      'If you won the castle prize pot, what is the first ridiculous thing you would buy?',
-      'Who in this group has the best poker face?',
-      'What is an embarrassing childhood story you don’t mind sharing?',
-      'What is your go-to strategy when everyone starts accusing you?',
-      'Which midnight snack would get you caught sneaking down the stairs?',
-      'What is a hobby or obsession you spent way too much time on?',
-      'If you had to form a secret Day-1 alliance with one person here, why would you pick them?',
-      'What is something people always misjudge about you on first impression?',
-      'What would your parting quote be if you were banished tonight?',
+      'What is one food or drink you would refuse to touch, even if your life depended on it?',
+      'What is the pettiest grudge you are still quietly holding onto?',
+      'What controversial food opinion would get you instantly banished from the dinner table?',
+      'What is the most ridiculous or overpriced thing you have ever impulse-bought?',
+      'When you want to leave a party early, what is your go-to excuse?',
+      'If you ruled for a day, what minor everyday annoyance would you immediately outlaw?',
+      'What completely irrational fear or superstition do you still secretly have?',
+      'What is an embarrassing song, show, or guilty pleasure you unironically love?',
+      'What harmless lie do you tell people far too often?',
+      'If the castle were under siege, what completely useless real-life skill would you try to pass off as helpful?',
     ],
   },
 };

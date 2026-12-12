@@ -86,6 +86,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
     config.winRateHandicapsEnabled ?? false
   );
+  const [day0Hours, setDay0Hours] = useState<number>(config.schedule?.day0Hours ?? 24);
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPromptsText, setCustomPromptsText] = useState('');
@@ -201,6 +202,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         dyingDeclarationsEnabled,
         blindEliminations,
         winRateHandicapsEnabled,
+        day0Hours,
       });
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 2200);
@@ -240,6 +242,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         dyingDeclarationsEnabled,
         blindEliminations,
         winRateHandicapsEnabled,
+        day0Hours,
       });
       onGameCreated?.(res.gameId);
     } catch (err) {
@@ -820,6 +823,25 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </select>
           </div>
 
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-xs font-mono uppercase text-ink-muted">
+              Day 0 Prep Window
+              <InfoTip
+                title="Day 0 Prep Window"
+                text="How long players have to fill in their Day 0 answers before Day 1 automatically begins. Default is 24 hours so you can start Day 0 today and begin Day 1 tomorrow."
+              />
+            </span>
+            <select
+              value={day0Hours}
+              onChange={(e) => setDay0Hours(Number(e.target.value))}
+              className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono"
+            >
+              <option value={24}>24 Hours (Start Day 1 tomorrow)</option>
+              <option value={12}>12 Hours</option>
+              <option value={2}>2 Hours (Quick)</option>
+            </select>
+          </div>
+
           <button
             type="button"
             onClick={() => setShowAdvanced(!showAdvanced)}
@@ -1010,13 +1032,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
               <div>
                 <label className="font-mono uppercase text-ink-muted block mb-1">
-                  Custom Day-0 Prompts (1 per line, max 5)
+                  Host Bonus Question (Optional — replaces 1 of 4 rotating prompts)
                 </label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={customPromptsText}
                   onChange={(e) => setCustomPromptsText(e.target.value)}
-                  placeholder="Who in the group is most likely to double-park a getaway car?"
+                  placeholder="Optional group-specific question (1 per line, max 120 chars)..."
                   className="w-full rounded-lg border border-border bg-bg p-2 text-xs text-ink"
                 />
               </div>

@@ -377,9 +377,10 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
 
   if (pub.phase === 'LOBBY') {
     await dealRolesServer(gameRef, game);
+    const day0Hours = Math.max(1, Math.min(48, Number(config?.schedule?.day0Hours ?? 24)));
     await gameRef.update({
       'public/phase': 'DAY_0',
-      'public/phaseEndsAt': now + 2 * 3600_000,
+      'public/phaseEndsAt': now + day0Hours * 3600_000,
     });
     return;
   }

@@ -310,6 +310,7 @@ export class GameService {
     gossipEnabled?: boolean;
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
+    day0Hours?: number;
   }): Promise<{ gameId: string; joinCode: string }> {
     return callBackend<{ gameId: string; joinCode: string }>('createGame', opts);
   }
@@ -334,6 +335,7 @@ export class GameService {
       gossipEnabled?: boolean;
       dyingDeclarationsEnabled?: boolean;
       blindEliminations?: boolean;
+      day0Hours?: number;
     }
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {

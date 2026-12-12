@@ -96,6 +96,7 @@ export interface GameConfig {
     midday: string;
     evening: string;
     night: string;
+    day0Hours?: number;
   };
   scaling: ScalingProfile;
 }

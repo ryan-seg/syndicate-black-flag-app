@@ -29,20 +29,29 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const countdown = useCountdown(pub.phaseEndsAt, pub.paused);
-  const closesAtLabel = new Date(pub.phaseEndsAt).toLocaleTimeString([], {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const closesAtLabel =
+    pub.phaseEndsAt - Date.now() > 12 * 3600_000
+      ? new Date(pub.phaseEndsAt).toLocaleString([], {
+          weekday: 'short',
+          hour: '2-digit',
+          minute: '2-digit',
+        })
+      : new Date(pub.phaseEndsAt).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
   const isClosed = Date.now() >= pub.phaseEndsAt;
 
   const playersList = Object.values(pub.players);
   const submittedCount = playersList.filter((p) => p.day0Completed).length;
 
+  const customList = (config.customPrompts ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 3);
   const basePrompts =
     config.day0Prompts && config.day0Prompts.length > 0
       ? config.day0Prompts
       : themeDef.day0Prompts.slice(0, 4);
-  const prompts = [...basePrompts, ...(config.customPrompts ?? [])].slice(0, 6);
+  const rotatingCount = Math.max(1, 4 - customList.length);
+  const prompts = [...basePrompts.slice(0, rotatingCount), ...customList].slice(0, 4);
 
   // Pre-load previously submitted Day 0 answers so players can edit them until Day 0 closes
   useEffect(() => {
@@ -264,8 +273,8 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
 
         <div className="space-y-3">
           <div className="text-[11px] font-mono text-ink-muted">
-            All {prompts.length} questions below are required — your answers may appear anonymously in
-            midday quiz missions.
+            All {prompts.length} questions below are required (under 120 chars each) — your answers
+            may appear anonymously in midday quiz missions.
           </div>
           {prompts.map((q, idx) => {
             const val = answers[String(idx)] ?? '';
@@ -278,14 +287,15 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   disabled={isClosed}
                   value={val}
                   onChange={(e) => {
-                    setAnswers({ ...answers, [String(idx)]: e.target.value });
+                    setAnswers({ ...answers, [String(idx)]: e.target.value.slice(0, 120) });
                     setValidationError(null);
                     setSavedNotice(null);
                   }}
-                  placeholder="Your answer..."
+                  placeholder="Keep it short & punchy..."
                   className={`w-full rounded-lg border bg-bg px-3 py-2 text-sm text-ink disabled:opacity-60 ${
                     missing ? 'border-danger' : 'border-border'
                   }`}
@@ -293,36 +303,42 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
               </div>
             );
           })}
+          <p className="text-[11px] text-accent-2/90 italic">
+            Keep it punchy—avoid naming your job, pets, or partner so you&apos;re harder to spot in missions!
+          </p>
         </div>
 
         <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
           <div className="text-xs font-mono uppercase text-accent-2 font-bold">
-            Two Truths & a Lie (Optional)
+            Universal Prompt: Two Truths &amp; a Lie
           </div>
           <p className="text-[11px] text-ink-muted">
-            Used in midday Two Truths & a Lie missions—your group will try to spot which one is false.
+            Included in every game—enter two true facts and one believable lie to power the Two Truths &amp; a Lie Midday mission.
           </p>
           <input
             type="text"
+            maxLength={120}
             disabled={isClosed}
             value={truth1}
-            onChange={(e) => setTruth1(e.target.value)}
+            onChange={(e) => setTruth1(e.target.value.slice(0, 120))}
             placeholder="Truth #1..."
             className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink"
           />
           <input
             type="text"
+            maxLength={120}
             disabled={isClosed}
             value={truth2}
-            onChange={(e) => setTruth2(e.target.value)}
+            onChange={(e) => setTruth2(e.target.value.slice(0, 120))}
             placeholder="Truth #2..."
             className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink"
           />
           <input
             type="text"
+            maxLength={120}
             disabled={isClosed}
             value={lie1}
-            onChange={(e) => setLie1(e.target.value)}
+            onChange={(e) => setLie1(e.target.value.slice(0, 120))}
             placeholder="The Lie..."
             className="w-full rounded-lg border border-danger/50 bg-surface px-3 py-1.5 text-xs text-ink"
           />

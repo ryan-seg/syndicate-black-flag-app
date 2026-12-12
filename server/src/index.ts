@@ -135,7 +135,9 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     dyingDeclarationsEnabled,
     blindEliminations,
     winRateHandicapsEnabled,
+    day0Hours,
   } = req.body;
+  const resolvedDay0Hours = Math.max(1, Math.min(48, Number(day0Hours ?? 24) || 24));
   const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
   const hostName = String(organiserName || seatNames?.[0] || 'Host').trim().slice(0, 24);
   const scaling = computeServerScaling(Math.max(4, seatNames?.length || 4));
@@ -178,7 +180,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       weekendBlitz: false,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
-      schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
+      schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30', day0Hours: resolvedDay0Hours },
       scaling,
     },
     public: {
@@ -440,6 +442,7 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     dyingDeclarationsEnabled,
     blindEliminations,
     winRateHandicapsEnabled,
+    day0Hours,
   } = req.body;
   const uid = req.uid!;
   const db = admin.database();
@@ -478,6 +481,9 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     'config/neutralEnabled': preset === 'hardcore' && playerCount >= 10,
     'config/customPrompts': Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
   };
+  if (typeof day0Hours === 'number' && day0Hours >= 1 && day0Hours <= 48) {
+    updates['config/schedule/day0Hours'] = day0Hours;
+  }
   if (Array.isArray(day0Prompts) && day0Prompts.length > 0) {
     updates['config/day0Prompts'] = day0Prompts.slice(0, 6);
   }

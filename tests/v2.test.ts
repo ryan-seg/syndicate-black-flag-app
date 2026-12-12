@@ -275,4 +275,30 @@ describe('Alibi v2.0.0 Refinements & Acceptance Tests', () => {
       `Danger meter (${after.public.dangerMeter}) exceeded single sabotageDelta (${meterBefore} + ${delta})`
     );
   });
+
+  it('provides 10 tagged Day-0 prompts per theme and defaults Day 0 prep window to 24 hours', async () => {
+    const { THEMES } = await import('../src/config/themes.ts');
+    for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
+      assert.equal(THEMES[theme].day0PromptDeck.length, 10);
+      assert.equal(THEMES[theme].day0Prompts.length, 10);
+      for (const item of THEMES[theme].day0PromptDeck) {
+        assert.ok(item.category === 'quiz_fact' || item.category === 'confession_match');
+        assert.ok(item.tone === 'pg' || item.tone === 'gritty');
+      }
+    }
+
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 6,
+      title: 'Day 0 24h Window Test',
+    });
+    const before = Date.now();
+    localDemoEngine.advancePhase(); // DAY_0
+    const b = localDemoEngine.getBundle();
+    assert.equal(b.public.phase, 'DAY_0');
+    assert.ok(b.public.phaseEndsAt - before >= 23.9 * 3600_000, 'Day 0 should default to 24 hours');
+  });
 });
