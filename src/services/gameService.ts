@@ -1,4 +1,4 @@
-import { onValue, push, ref, set } from 'firebase/database';
+import { get, onValue, push, ref, set } from 'firebase/database';
 import { httpsCallable } from 'firebase/functions';
 import type {
   ChatMessage,
@@ -395,6 +395,32 @@ export class GameService {
     await callBackend('syncSubmissionFlag', { gameId, day: 0, type: 'intake', avatarUrl }).catch(
       () => undefined
     );
+  }
+
+  public async getMyDay0Submission(
+    gameId: string,
+    uid: string
+  ): Promise<{
+    avatarUrl?: string;
+    answers?: Record<string, string>;
+    rolePreference?: RolePreference;
+    twoTruths?: { truths: [string, string]; lie: string } | null;
+  } | null> {
+    if (!isFirebaseConfigured || !db || gameId.startsWith('demo_')) {
+      return null;
+    }
+    try {
+      const snap = await get(ref(db, `games/${gameId}/submissions/day_0/intake/${uid}`));
+      if (!snap.exists()) return null;
+      return snap.val() as {
+        avatarUrl?: string;
+        answers?: Record<string, string>;
+        rolePreference?: RolePreference;
+        twoTruths?: { truths: [string, string]; lie: string } | null;
+      };
+    } catch {
+      return null;
+    }
   }
 
   public async submitMission(

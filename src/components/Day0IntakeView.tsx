@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Camera, ChevronLeft, ChevronRight, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Pencil } from 'lucide-react';
 import { THEMES } from '../config/themes';
+import { useCountdown } from '../hooks/useCountdown';
 import { stylizeUploadedAvatar } from '../services/avatarFilter';
 import { gameService } from '../services/gameService';
 import { GameBundle, RolePreference } from '../types/game';
@@ -23,12 +24,50 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const [lie1, setLie1] = useState('');
   const [rolePreference, setRolePreference] = useState<RolePreference>('either');
   const [avatarPreview, setAvatarPreview] = useState<string>(me?.avatarUrl ?? '');
+  const [saving, setSaving] = useState(false);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  const countdown = useCountdown(pub.phaseEndsAt, pub.paused);
+  const closesAtLabel = new Date(pub.phaseEndsAt).toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const isClosed = Date.now() >= pub.phaseEndsAt;
+
+  const playersList = Object.values(pub.players);
+  const submittedCount = playersList.filter((p) => p.day0Completed).length;
 
   const basePrompts =
     config.day0Prompts && config.day0Prompts.length > 0
       ? config.day0Prompts
       : themeDef.day0Prompts.slice(0, 4);
   const prompts = [...basePrompts, ...config.customPrompts].slice(0, 6);
+
+  // Pre-load previously submitted Day 0 answers so players can edit them until Day 0 closes
+  useEffect(() => {
+    let cancelled = false;
+    gameService
+      .getMyDay0Submission(pub.gameId, myUid)
+      .then((existing) => {
+        if (cancelled || !existing) return;
+        if (existing.answers) setAnswers(existing.answers);
+        if (existing.rolePreference) setRolePreference(existing.rolePreference);
+        if (existing.avatarUrl) setAvatarPreview(existing.avatarUrl);
+        if (existing.twoTruths) {
+          setTruth1(existing.twoTruths.truths?.[0] ?? '');
+          setTruth2(existing.twoTruths.truths?.[1] ?? '');
+          setLie1(existing.twoTruths.lie ?? '');
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [pub.gameId, myUid]);
+
+  const answeredCount = prompts.filter((_, idx) => Boolean((answers[String(idx)] || '').trim())).length;
+  const allPromptsAnswered = answeredCount === prompts.length;
 
   const slides = [
     {
@@ -53,15 +92,70 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   };
 
   const handleSubmit = async () => {
-    const twoTruths =
-      truth1.trim() && truth2.trim() && lie1.trim()
-        ? { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() }
-        : undefined;
-    await gameService.submitDay0(pub.gameId, myUid, avatarPreview, answers, rolePreference, twoTruths);
+    setValidationError(null);
+    setSavedNotice(null);
+    if (!allPromptsAnswered) {
+      setValidationError(
+        `Please answer all ${prompts.length} Day 0 questions (${answeredCount}/${prompts.length} completed).`
+      );
+      return;
+    }
+    setSaving(true);
+    try {
+      const twoTruths =
+        truth1.trim() && truth2.trim() && lie1.trim()
+          ? { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() }
+          : undefined;
+      await gameService.submitDay0(
+        pub.gameId,
+        myUid,
+        avatarPreview,
+        answers,
+        rolePreference,
+        twoTruths
+      );
+      setSavedNotice(
+        me?.day0Completed
+          ? 'Answers updated! You can keep editing until Day 0 closes.'
+          : 'Dossier submitted! You can still edit your answers anytime before Day 0 closes.'
+      );
+    } catch (err) {
+      setValidationError(err instanceof Error ? err.message : 'Could not save dossier.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
     <div className="space-y-4 pb-8">
+      {/* Stage Countdown Banner */}
+      <div className="rounded-xl border-2 border-accent bg-surface p-3.5 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
+            Day 0 • Pre-Game Dossier
+          </span>
+          <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-ink">
+            <Clock className="w-3.5 h-3.5 text-accent-2" />
+            {pub.paused ? 'PAUSED' : countdown}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-[11px] text-ink-muted">
+          <span>
+            Next stage ({copy.morningPhase}) starts at <strong className="text-ink">{closesAtLabel}</strong>
+          </span>
+          <span className="font-mono">
+            {submittedCount}/{playersList.length} ready
+          </span>
+        </div>
+      </div>
+
+      {/* Time Commitment Callout */}
+      <div className="rounded-xl border border-accent-2/50 bg-surface-alt px-3.5 py-2.5 text-xs text-ink-muted leading-relaxed">
+        <strong className="text-ink">Heads up — biggest step of the game (~3–5 mins):</strong>{' '}
+        Answering these Day 0 questions is the longest part of Alibi. Once Day 1 begins, daily
+        check-ins only take 1–2 minutes.
+      </div>
+
       <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
         <div className="flex items-center justify-between text-xs font-mono text-accent-2 uppercase">
           <span>Onboarding Briefing</span>
@@ -92,7 +186,26 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       </div>
 
       <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
-        <h3 className="font-display text-base font-bold">Dossier Photo, Role Preference & Clues</h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-base font-bold">Dossier Photo, Role Preference & Clues</h3>
+          <span
+            className={`text-[11px] font-mono ${
+              allPromptsAnswered ? 'text-success font-bold' : 'text-accent-2'
+            }`}
+          >
+            {answeredCount}/{prompts.length} answered
+          </span>
+        </div>
+
+        {me?.day0Completed && (
+          <div className="rounded-lg border border-success/50 bg-bg p-2.5 flex items-center gap-2 text-xs text-success">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>
+              Dossier submitted! You can still edit and re-save your answers below until{' '}
+              <strong>{closesAtLabel}</strong>.
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center gap-4">
           {avatarPreview && (
@@ -151,20 +264,35 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
 
         <div className="space-y-3">
           <div className="text-[11px] font-mono text-ink-muted">
-            Your answers below may appear anonymously in midday missions.
+            All {prompts.length} questions below are required — your answers may appear anonymously in
+            midday quiz missions.
           </div>
-          {prompts.map((q, idx) => (
-            <div key={idx} className="space-y-1">
-              <label className="text-xs text-ink-muted block">{q}</label>
-              <input
-                type="text"
-                value={answers[String(idx)] ?? ''}
-                onChange={(e) => setAnswers({ ...answers, [String(idx)]: e.target.value })}
-                placeholder="Your answer..."
-                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
-              />
-            </div>
-          ))}
+          {prompts.map((q, idx) => {
+            const val = answers[String(idx)] ?? '';
+            const missing = Boolean(validationError && !val.trim());
+            return (
+              <div key={idx} className="space-y-1">
+                <label className="text-xs text-ink-muted block">
+                  {idx + 1}. {q} <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  disabled={isClosed}
+                  value={val}
+                  onChange={(e) => {
+                    setAnswers({ ...answers, [String(idx)]: e.target.value });
+                    setValidationError(null);
+                    setSavedNotice(null);
+                  }}
+                  placeholder="Your answer..."
+                  className={`w-full rounded-lg border bg-bg px-3 py-2 text-sm text-ink disabled:opacity-60 ${
+                    missing ? 'border-danger' : 'border-border'
+                  }`}
+                />
+              </div>
+            );
+          })}
         </div>
 
         <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
@@ -176,6 +304,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           </p>
           <input
             type="text"
+            disabled={isClosed}
             value={truth1}
             onChange={(e) => setTruth1(e.target.value)}
             placeholder="Truth #1..."
@@ -183,6 +312,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           />
           <input
             type="text"
+            disabled={isClosed}
             value={truth2}
             onChange={(e) => setTruth2(e.target.value)}
             placeholder="Truth #2..."
@@ -190,6 +320,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           />
           <input
             type="text"
+            disabled={isClosed}
             value={lie1}
             onChange={(e) => setLie1(e.target.value)}
             placeholder="The Lie..."
@@ -197,20 +328,24 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           />
         </div>
 
-        {me?.day0Completed ? (
-          <div className="flex items-center gap-2 text-sm text-success font-medium">
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Dossier locked. Waiting for Day 1 Dawn.</span>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={handleSubmit}
-            className="w-full rounded-lg bg-accent text-white font-semibold py-2.5 text-sm"
-          >
-            Submit Dossier
-          </button>
-        )}
+        {validationError && <div className="text-xs text-danger font-medium">{validationError}</div>}
+        {savedNotice && <div className="text-xs text-success font-medium">{savedNotice}</div>}
+
+        <button
+          type="button"
+          disabled={saving || isClosed}
+          onClick={handleSubmit}
+          className="w-full rounded-lg bg-accent text-white font-semibold py-2.5 text-sm flex items-center justify-center gap-1.5 disabled:opacity-45"
+        >
+          {me?.day0Completed ? (
+            <>
+              <Pencil className="w-4 h-4" />
+              {saving ? 'Updating...' : 'Update My Answers'}
+            </>
+          ) : (
+            <>{saving ? 'Submitting...' : 'Submit Dossier'}</>
+          )}
+        </button>
 
         {isOrganiser && (
           <button

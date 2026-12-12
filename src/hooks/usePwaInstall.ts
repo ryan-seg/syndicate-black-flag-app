@@ -5,7 +5,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
 }
 
-const SEEN_KEY = 'alibi_install_prompt_seen_v1';
+const DONT_ASK_KEY = 'alibi_install_dont_ask_v1';
 
 function detectStandalone(): boolean {
   if (typeof window === 'undefined') return false;
@@ -40,10 +40,10 @@ export function usePwaInstall() {
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onAppInstalled);
 
-    // Show first-visit install prompt automatically if not installed & not dismissed before
+    // Show install prompt automatically on open unless installed or "Do not ask again" was chosen
     if (!detectStandalone()) {
       try {
-        if (!localStorage.getItem(SEEN_KEY)) {
+        if (!localStorage.getItem(DONT_ASK_KEY)) {
           setModalOpen(true);
         }
       } catch {
@@ -59,8 +59,12 @@ export function usePwaInstall() {
 
   const dismissModal = () => {
     setModalOpen(false);
+  };
+
+  const dontAskAgain = () => {
+    setModalOpen(false);
     try {
-      localStorage.setItem(SEEN_KEY, '1');
+      localStorage.setItem(DONT_ASK_KEY, '1');
     } catch {
       // ignore
     }
@@ -75,7 +79,7 @@ export function usePwaInstall() {
     if (choice.outcome === 'accepted') {
       setDeferredPrompt(null);
       setIsInstalled(true);
-      dismissModal();
+      setModalOpen(false);
     }
     return choice.outcome;
   };
@@ -87,6 +91,7 @@ export function usePwaInstall() {
     modalOpen,
     openModal,
     dismissModal,
+    dontAskAgain,
     triggerNativeInstall,
   };
 }
