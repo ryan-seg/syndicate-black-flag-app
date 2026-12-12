@@ -27,6 +27,8 @@ interface HeaderBarProps {
   isInstalled: boolean;
   onOpenInstall: () => void;
   notificationsOn: boolean;
+  notificationPreset?: 'all_key' | 'deadlines_only' | 'off';
+  onChangeNotificationPreset?: (preset: 'all_key' | 'deadlines_only' | 'off') => void;
   onToggleNotifications: () => void;
   isDemoMode: boolean;
   onSwitchPerspective: (uid: string) => void;
@@ -45,11 +47,14 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   isInstalled,
   onOpenInstall,
   notificationsOn,
+  notificationPreset = 'all_key',
+  onChangeNotificationPreset,
   onToggleNotifications,
   isDemoMode,
   onSwitchPerspective,
   onLeaveGame,
 }) => {
+  const [notifMenuOpen, setNotifMenuOpen] = React.useState(false);
   const { config, public: pub, secret, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const isHidden = secret?.faction === 'HIDDEN';
@@ -202,17 +207,60 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             </select>
           )}
 
-          <button
-            type="button"
-            onClick={onToggleNotifications}
-            aria-label={notificationsOn ? 'Disable notifications' : 'Enable notifications'}
-            title={notificationsOn ? 'Notifications On' : 'Enable Notifications'}
-            className={`p-2 rounded-lg border border-border bg-surface ${
-              notificationsOn ? 'text-accent-2' : 'text-ink-muted hover:text-ink'
-            }`}
-          >
-            {notificationsOn ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && onChangeNotificationPreset) {
+                  setNotifMenuOpen((v) => !v);
+                } else {
+                  onToggleNotifications();
+                }
+              }}
+              aria-label={notificationsOn ? 'Notification settings' : 'Enable notifications'}
+              title={
+                notificationsOn
+                  ? `Alerts: ${notificationPreset === 'deadlines_only' ? 'Deadlines Only' : 'All Key Phases'}`
+                  : 'Enable Notifications'
+              }
+              className={`p-2 rounded-lg border border-border bg-surface ${
+                notificationsOn ? 'text-accent-2' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              {notificationsOn ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+            </button>
+            {notifMenuOpen && onChangeNotificationPreset && (
+              <div className="absolute right-0 mt-1.5 w-52 rounded-xl border border-border bg-surface p-2 shadow-xl z-50 space-y-1 text-xs">
+                <div className="px-2 py-1 text-[10px] font-mono uppercase text-ink-muted">
+                  Alert Presets (Role-Blind)
+                </div>
+                {(
+                  [
+                    { id: 'all_key', label: 'All Key Phases', hint: 'Morning, Reveal, Night + nudges' },
+                    { id: 'deadlines_only', label: 'Deadlines Only', hint: 'Only <1h before lock' },
+                    { id: 'off', label: 'Off (WhatsApp Only)', hint: 'Zero push alerts' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      onChangeNotificationPreset(opt.id);
+                      setNotifMenuOpen(false);
+                    }}
+                    className={`w-full text-left rounded-lg px-2.5 py-1.5 transition ${
+                      notificationPreset === opt.id
+                        ? 'bg-surface-alt text-accent-2 font-semibold'
+                        : 'text-ink hover:bg-bg'
+                    }`}
+                  >
+                    <div>{opt.label}</div>
+                    <div className="text-[10px] text-ink-muted font-normal">{opt.hint}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {onTogglePlainMode && (
             <button
