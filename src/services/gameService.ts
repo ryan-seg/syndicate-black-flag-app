@@ -345,6 +345,17 @@ export class GameService {
     await callBackend('organiserUpdateSettings', { gameId, ...opts });
   }
 
+  public async updateDay0Options(
+    gameId: string,
+    opts: { day0Prompts?: string[]; phaseEndsAt?: number }
+  ): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      localDemoEngine.updateDay0Options(opts);
+      return;
+    }
+    await callBackend('organiserUpdateDay0', { gameId, ...opts });
+  }
+
   public switchDemoPerspective(uid: string): void {
     localDemoEngine.switchDemoPerspective(uid);
   }

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Pencil } from 'lucide-react';
-import { THEMES } from '../config/themes';
+import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Pencil, RefreshCw } from 'lucide-react';
+import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { stylizeUploadedAvatar } from '../services/avatarFilter';
 import { gameService } from '../services/gameService';
@@ -364,13 +364,91 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         </button>
 
         {isOrganiser && (
-          <button
-            type="button"
-            onClick={() => gameService.advancePhase(pub.gameId)}
-            className="w-full rounded-lg border border-accent-2 text-accent-2 font-mono text-xs py-2 uppercase tracking-wider"
-          >
-            Organiser: Launch Day 1 ({copy.morningPhase})
-          </button>
+          <div className="pt-2 border-t border-border space-y-2">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
+              Organiser Controls
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setValidationError(null);
+                  setSavedNotice(null);
+                  setSaving(true);
+                  try {
+                    const fresh = pickFreshDay0Prompts(
+                      config.theme,
+                      config.day0Prompts ?? [],
+                      4
+                    );
+                    await gameService.updateDay0Options(pub.gameId, { day0Prompts: fresh });
+                    setAnswers({});
+                    setSavedNotice('Day 0 questions refreshed for everyone!');
+                  } catch (err) {
+                    setValidationError(
+                      err instanceof Error ? err.message : 'Could not refresh questions.'
+                    );
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono text-ink hover:bg-surface-alt disabled:opacity-45"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-accent-2" />
+                Refresh Day 0 Questions
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={async () => {
+                  setValidationError(null);
+                  setSavedNotice(null);
+                  setSaving(true);
+                  try {
+                    const [hh, mm] = (config.schedule?.morning || '07:30')
+                      .split(':')
+                      .map(Number);
+                    const target = new Date();
+                    target.setDate(target.getDate() + 1);
+                    target.setHours(
+                      Number.isFinite(hh) ? hh : 7,
+                      Number.isFinite(mm) ? mm : 30,
+                      0,
+                      0
+                    );
+                    await gameService.updateDay0Options(pub.gameId, {
+                      phaseEndsAt: target.getTime(),
+                    });
+                    setSavedNotice(
+                      `Start delayed until tomorrow's ${copy.morningPhase} (${target.toLocaleString([], {
+                        weekday: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}).`
+                    );
+                  } catch (err) {
+                    setValidationError(
+                      err instanceof Error ? err.message : 'Could not delay start.'
+                    );
+                  } finally {
+                    setSaving(false);
+                  }
+                }}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono text-ink hover:bg-surface-alt disabled:opacity-45"
+              >
+                <Clock className="w-3.5 h-3.5 text-accent-2" />
+                Delay to Tomorrow&apos;s {copy.morningPhase}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => gameService.advancePhase(pub.gameId)}
+              className="w-full rounded-lg border border-accent-2 text-accent-2 font-mono text-xs py-2 uppercase tracking-wider"
+            >
+              Organiser: Launch Day 1 ({copy.morningPhase}) Now
+            </button>
+          </div>
         )}
       </div>
     </div>
