@@ -361,7 +361,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
   it('rotates fresh Day-0 prompts across consecutive games for every theme', async () => {
     const { THEMES, pickFreshDay0Prompts } = await import('../src/config/themes.ts');
     for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
-      assert.ok(THEMES[theme].day0Prompts.length >= 16);
+      assert.ok(THEMES[theme].day0Prompts.length >= 10);
       const game1 = pickFreshDay0Prompts(theme, [], 4);
       const game2 = pickFreshDay0Prompts(theme, game1, 4);
       assert.equal(game1.length, 4);

@@ -367,8 +367,12 @@ class LocalDemoEngine {
 
   public startDay0(): void {
     if (!this.store) return;
+    const day0Hours = Math.max(
+      1,
+      Math.min(48, Number(this.store.bundle.config.schedule?.day0Hours ?? 24))
+    );
     this.store.bundle.public.phase = 'DAY_0';
-    this.store.bundle.public.phaseEndsAt = Date.now() + 2 * 3600_000;
+    this.store.bundle.public.phaseEndsAt = Date.now() + day0Hours * 3600_000;
     this.dealRoles();
     this.save();
   }
@@ -665,20 +669,9 @@ class LocalDemoEngine {
       };
     };
 
-    // Day-0 Drop-Off Protection: auto-populate fallback prompts for any player who missed Day-0 deadline
-    if (day === 1) {
-      active.forEach((p) => {
-        if (!p.day0Completed) {
-          p.day0Completed = true;
-          if (!s.day0Profiles[p.uid]) {
-            s.day0Profiles[p.uid] = {
-              answers: { '0': 'Kept a low profile before Dawn' },
-              rolePreference: 'either',
-            };
-          }
-        }
-      });
-    }
+    // Graceful Day-0 Fallback: players who miss the Day 0 deadline are excluded from being
+    // the subject of Day-0 trivia questions (no robotic placeholder answers), while still
+    // remaining active to answer everyone else's questions normally.
 
     const squads: SquadAssignment[] = [];
     let pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null = null;
@@ -1810,6 +1803,7 @@ class LocalDemoEngine {
     gossipEnabled?: boolean;
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
+    day0Hours?: number;
   }): void {
     if (!this.store || this.store.bundle.public.phase !== 'LOBBY') return;
     const pub = this.store.bundle.public;
@@ -1828,6 +1822,9 @@ class LocalDemoEngine {
     cfg.gossipEnabled = opts.gossipEnabled ?? cfg.gossipEnabled;
     cfg.dyingDeclarationsEnabled = opts.dyingDeclarationsEnabled ?? cfg.dyingDeclarationsEnabled;
     cfg.blindEliminations = opts.blindEliminations ?? cfg.blindEliminations;
+    if (typeof opts.day0Hours === 'number') {
+      cfg.schedule = { ...cfg.schedule, day0Hours: opts.day0Hours };
+    }
     cfg.neutralEnabled =
       opts.preset === 'hardcore' && Object.keys(pub.players).length >= 10;
     if (opts.customPrompts) cfg.customPrompts = opts.customPrompts.slice(0, 5);
