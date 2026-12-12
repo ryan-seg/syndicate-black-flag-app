@@ -42,7 +42,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     config.day0Prompts && config.day0Prompts.length > 0
       ? config.day0Prompts
       : themeDef.day0Prompts.slice(0, 4);
-  const prompts = [...basePrompts, ...config.customPrompts].slice(0, 6);
+  const prompts = [...basePrompts, ...(config.customPrompts ?? [])].slice(0, 6);
 
   // Pre-load previously submitted Day 0 answers so players can edit them until Day 0 closes
   useEffect(() => {
