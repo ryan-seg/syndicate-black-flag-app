@@ -198,6 +198,9 @@ export class GameService {
             ...(rawCfg as GameConfig),
             customPrompts: Array.isArray(rawCfg.customPrompts) ? rawCfg.customPrompts : [],
             day0Prompts: Array.isArray(rawCfg.day0Prompts) ? rawCfg.day0Prompts : [],
+            allowedMissionBuckets: Array.isArray(rawCfg.allowedMissionBuckets)
+              ? rawCfg.allowedMissionBuckets
+              : ['SOCIAL', 'PUZZLE', 'STRATEGY'],
           };
           emitIfReady();
         })
@@ -311,6 +314,7 @@ export class GameService {
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
     day0Hours?: number;
+    allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   }): Promise<{ gameId: string; joinCode: string }> {
     return callBackend<{ gameId: string; joinCode: string }>('createGame', opts);
   }
@@ -336,6 +340,7 @@ export class GameService {
       dyingDeclarationsEnabled?: boolean;
       blindEliminations?: boolean;
       day0Hours?: number;
+      allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
     }
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
@@ -354,6 +359,18 @@ export class GameService {
       return;
     }
     await callBackend('organiserUpdateDay0', { gameId, ...opts });
+  }
+
+  public async swapTodaysMission(
+    gameId: string,
+    bucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL',
+    allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>
+  ): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      localDemoEngine.swapTodaysMission(bucket, allowedMissionBuckets);
+      return;
+    }
+    await callBackend('organiserSwapMission', { gameId, bucket, allowedMissionBuckets });
   }
 
   public switchDemoPerspective(uid: string): void {

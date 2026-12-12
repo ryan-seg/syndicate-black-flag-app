@@ -371,4 +371,33 @@ describe('Alibi v2.0.0 Refinements & Acceptance Tests', () => {
     };
     assert.equal(getStealthPhaseNotification(nightEliminated, 'all_key'), null);
   });
+
+  it('starts Day 1 with a SOCIAL mission, filters allowedMissionBuckets, and supports swapTodaysMission', () => {
+    for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
+      for (let i = 0; i < 15; i++) {
+        const d1 = pickDailyMission(theme, [], { day: 1 });
+        assert.equal(getMissionBucket(d1), 'SOCIAL', `Day 1 on ${theme} should pick SOCIAL`);
+
+        const filtered = pickDailyMission(theme, [], {
+          allowedBuckets: ['SOCIAL'],
+        });
+        assert.equal(getMissionBucket(filtered), 'SOCIAL');
+      }
+    }
+
+    memStorage.clear();
+    localDemoEngine.createNewGame({
+      theme: 'traitors',
+      preset: 'standard',
+      tone: 'pg',
+      playerCount: 6,
+      title: 'Swap Mission Test',
+    });
+    localDemoEngine.advancePhase(); // DAY_0
+    localDemoEngine.advancePhase(); // MORNING D1
+    localDemoEngine.swapTodaysMission('SOCIAL', ['SOCIAL', 'PUZZLE']);
+    const b = localDemoEngine.getBundle();
+    assert.deepEqual(b.config.allowedMissionBuckets, ['SOCIAL', 'PUZZLE']);
+    assert.equal(b.public.lastMissionBucket, 'SOCIAL');
+  });
 });

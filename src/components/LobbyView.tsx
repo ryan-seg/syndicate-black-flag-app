@@ -88,6 +88,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     config.winRateHandicapsEnabled ?? false
   );
   const [day0Hours, setDay0Hours] = useState<number>(config.schedule?.day0Hours ?? 24);
+  const [allowedMissionBuckets, setAllowedMissionBuckets] = useState<
+    Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>
+  >(
+    config.allowedMissionBuckets && config.allowedMissionBuckets.length > 0
+      ? config.allowedMissionBuckets
+      : ['SOCIAL', 'PUZZLE', 'STRATEGY']
+  );
 
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPromptsText, setCustomPromptsText] = useState('');
@@ -218,6 +225,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         blindEliminations,
         winRateHandicapsEnabled,
         day0Hours,
+        allowedMissionBuckets,
       });
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 2200);
@@ -258,6 +266,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         blindEliminations,
         winRateHandicapsEnabled,
         day0Hours,
+        allowedMissionBuckets,
       });
       onGameCreated?.(res.gameId);
     } catch (err) {
@@ -1239,6 +1248,46 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     Balance tip: Turning off Specialists while Blind Eliminations is ON makes it much harder for Loyal players to gather clues.
                   </div>
                 )}
+              </div>
+
+              <div className="space-y-1.5 pt-2 border-t border-border">
+                <div className="font-mono uppercase text-ink-muted">
+                  Mission Categories (Tailor to Your Group)
+                </div>
+                <p className="text-[11px] text-ink-muted">
+                  Day 1 always starts with a fun Social mission if enabled. Toggle which categories can appear on later days:
+                </p>
+                <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                  {(
+                    [
+                      { id: 'SOCIAL', label: 'Social & Quiz', hint: 'Quizzes, Two Truths, Consensus' },
+                      { id: 'PUZZLE', label: 'Word Puzzles', hint: 'Wordle, Connections, Ciphers' },
+                      { id: 'STRATEGY', label: 'Maths & Strategy', hint: 'Estimates, Sums, Dilemmas' },
+                    ] as const
+                  ).map((cat) => {
+                    const active = allowedMissionBuckets.includes(cat.id);
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          const next = active
+                            ? allowedMissionBuckets.filter((b) => b !== cat.id)
+                            : [...allowedMissionBuckets, cat.id];
+                          if (next.length > 0) setAllowedMissionBuckets(next);
+                        }}
+                        className={`rounded-lg border p-2 text-left transition ${
+                          active
+                            ? 'border-accent-2 bg-surface-alt text-accent-2'
+                            : 'border-border bg-bg text-ink-muted opacity-65'
+                        }`}
+                      >
+                        <div className="font-mono font-bold">{cat.label}</div>
+                        <div className="text-[10px] opacity-80">{cat.hint}</div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>

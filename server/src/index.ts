@@ -2,7 +2,7 @@ import express, { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import cors from 'cors';
 import * as admin from 'firebase-admin';
-import { advanceGamePhaseServer, computeEarlyAdvanceJitterMs } from './engine';
+import { advanceGamePhaseServer, computeEarlyAdvanceJitterMs, swapTodaysMissionServer } from './engine';
 import { computeServerScaling } from './scaling';
 
 admin.initializeApp({
@@ -188,7 +188,14 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     blindEliminations,
     winRateHandicapsEnabled,
     day0Hours,
+    allowedMissionBuckets,
   } = req.body;
+  const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
+  const resolvedAllowedBuckets = Array.isArray(allowedMissionBuckets)
+    ? allowedMissionBuckets.filter((b: any) => validBuckets.has(b))
+    : ['SOCIAL', 'PUZZLE', 'STRATEGY'];
+  const finalAllowedBuckets =
+    resolvedAllowedBuckets.length > 0 ? resolvedAllowedBuckets : ['SOCIAL', 'PUZZLE', 'STRATEGY'];
   const resolvedDay0Hours = Math.max(1, Math.min(48, Number(day0Hours ?? 24) || 24));
   const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
   const hostName = String(organiserName || seatNames?.[0] || 'Host').trim().slice(0, 24);
@@ -230,6 +237,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       earlyAutoAdvance: true,
       weekendPause: false,
       weekendBlitz: false,
+      allowedMissionBuckets: finalAllowedBuckets,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30', day0Hours: resolvedDay0Hours },
@@ -496,6 +504,7 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     blindEliminations,
     winRateHandicapsEnabled,
     day0Hours,
+    allowedMissionBuckets,
   } = req.body;
   const uid = req.uid!;
   const db = admin.database();
@@ -518,6 +527,10 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
   const players = game.public?.players || {};
   const playerCount = Object.keys(players).length;
+  const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
+  const cleanBuckets = Array.isArray(allowedMissionBuckets)
+    ? allowedMissionBuckets.filter((b: any) => validBuckets.has(b))
+    : null;
   const updates: Record<string, any> = {
     'config/theme': resolvedTheme,
     'config/preset': preset || game.config?.preset || 'standard',
@@ -534,6 +547,9 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     'config/neutralEnabled': preset === 'hardcore' && playerCount >= 10,
     'config/customPrompts': Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
   };
+  if (cleanBuckets && cleanBuckets.length > 0) {
+    updates['config/allowedMissionBuckets'] = cleanBuckets;
+  }
   if (typeof day0Hours === 'number' && day0Hours >= 1 && day0Hours <= 48) {
     updates['config/schedule/day0Hours'] = day0Hours;
   }
@@ -587,11 +603,44 @@ app.post('/api/organiserUpdateDay0', requireAuth, async (req: AuthedRequest, res
   const nextEndsAt = Number(phaseEndsAt);
   if (!Number.isNaN(nextEndsAt) && nextEndsAt > Date.now() + 60_000) {
     updates['public/phaseEndsAt'] = nextEndsAt;
+    updates['serverMeta/earlyAdvanceAt'] = null;
+    updates['serverMeta/jitterScheduledForPhase'] = null;
   }
   if (Object.keys(updates).length > 0) {
     await db.ref(`games/${gameId}`).update(updates);
   }
   res.json({ ok: true });
+});
+
+app.post('/api/organiserSwapMission', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, bucket, allowedMissionBuckets } = req.body;
+  const uid = req.uid!;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const targetBucket =
+    bucket === 'PUZZLE' || bucket === 'STRATEGY' || bucket === 'SOCIAL' ? bucket : 'SOCIAL';
+  const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
+  const cleanAllowed = Array.isArray(allowedMissionBuckets)
+    ? allowedMissionBuckets.filter((b: any) => validBuckets.has(b))
+    : undefined;
+  try {
+    const result = await swapTodaysMissionServer(
+      db.ref(`games/${gameId}`),
+      targetBucket,
+      cleanAllowed && cleanAllowed.length > 0 ? cleanAllowed : undefined
+    );
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not swap mission' });
+  }
 });
 
 app.post('/api/claimInviteToken', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -1710,7 +1759,11 @@ async function runPhaseTick(): Promise<void> {
       return;
     }
 
-    if (game.config?.earlyAutoAdvance && !game.serverMeta?.jitterScheduledForPhase) {
+    if (
+      pub.phase !== 'DAY_0' &&
+      game.config?.earlyAutoAdvance &&
+      !game.serverMeta?.jitterScheduledForPhase
+    ) {
       const active = Object.values(pub.players || {}).filter(
         (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
       ) as Array<any>;
