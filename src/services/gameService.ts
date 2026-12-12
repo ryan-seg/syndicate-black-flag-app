@@ -825,6 +825,19 @@ export class GameService {
     return (await res.json()) as { ok: boolean; mode: string; gameId: string };
   }
 
+  public async dismissDeviceAlert(gameId: string): Promise<void> {
+    if (!isFirebaseConfigured) return;
+    await callBackend('dismissDeviceAlert', { gameId });
+  }
+
+  public async submitGhostPrediction(gameId: string, targetUid: string): Promise<void> {
+    if (!isFirebaseConfigured) {
+      localDemoEngine.submitGhostPrediction(targetUid);
+      return;
+    }
+    await callBackend('submitGhostPrediction', { gameId, targetUid });
+  }
+
   public async adminUnlockPin(
     password: string,
     gameId: string,
