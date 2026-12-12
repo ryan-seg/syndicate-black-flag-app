@@ -1415,7 +1415,7 @@ app.post('/api/admin/unlockPin', requireAdminPassword, async (req: Request, res:
     [`serverMeta/pinAttempts/${targetUid}`]: null,
   };
   if (resetPin) {
-    updates[`serverMeta/playerPins/${targetUid}`]: null;
+    updates[`serverMeta/playerPins/${targetUid}`] = null;
     updates[`public/players/${targetUid}/hasPin`] = false;
   }
   await db.ref(`games/${gameId}`).update(updates);
