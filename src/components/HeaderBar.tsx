@@ -74,7 +74,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       : pub.title;
 
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur px-3 py-2.5">
+    <header
+      style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0px))' }}
+      className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur px-3 pb-2.5"
+    >
       <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
         <button
           type="button"
