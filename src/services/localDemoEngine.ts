@@ -680,6 +680,8 @@ class LocalDemoEngine {
         lastBucket: pub.lastMissionBucket ?? null,
         allowStrategy: features.signatureMechanic,
         forceBucket: i === 0 ? undefined : pickedBucket ?? undefined,
+        allowedBuckets: s.bundle.config.allowedMissionBuckets,
+        day,
       });
       if (i === 0) pickedBucket = getMissionBucket(m);
       pub.recentMissionIds = [...pub.recentMissionIds, m.id];
@@ -1874,6 +1876,27 @@ class LocalDemoEngine {
     if (typeof opts.phaseEndsAt === 'number' && opts.phaseEndsAt > Date.now() + 60_000) {
       this.store.bundle.public.phaseEndsAt = opts.phaseEndsAt;
     }
+    this.save();
+  }
+
+  public swapTodaysMission(
+    bucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL',
+    allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>
+  ): void {
+    if (!this.store) return;
+    const pub = this.store.bundle.public;
+    if (pub.phase !== 'MORNING' && pub.phase !== 'MIDDAY') return;
+    if (Array.isArray(allowedMissionBuckets) && allowedMissionBuckets.length > 0) {
+      this.store.bundle.config.allowedMissionBuckets = allowedMissionBuckets;
+    }
+    pub.currentSquads = pub.currentSquads.map((sq) => {
+      const m = pickDailyMission(this.store!.bundle.config.theme, pub.recentMissionIds, {
+        forceBucket: bucket,
+      });
+      pub.recentMissionIds = [...pub.recentMissionIds, m.id];
+      return { ...sq, missionId: m.id };
+    });
+    pub.lastMissionBucket = bucket;
     this.save();
   }
 

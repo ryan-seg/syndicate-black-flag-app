@@ -484,13 +484,29 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       };
     };
 
+    const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
+    const allowedBuckets: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'> = Array.isArray(
+      latest.config?.allowedMissionBuckets
+    )
+      ? latest.config.allowedMissionBuckets.filter((b: any) => validBuckets.has(b))
+      : ['SOCIAL', 'PUZZLE', 'STRATEGY'];
+    const effectiveAllowed =
+      allowedBuckets.length > 0 ? allowedBuckets : (['SOCIAL', 'PUZZLE', 'STRATEGY'] as const);
+    const filteredBasePool = missionPool.filter((m) =>
+      effectiveAllowed.includes(getServerMissionBucket(m))
+    );
+    const activePool = filteredBasePool.length > 0 ? filteredBasePool : missionPool;
+
     let pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null = null;
     const lastBucket = latest.public.lastMissionBucket || null;
     const squads = Array.from({ length: squadCount }, (_, i) => {
-      let poolForPick = missionPool;
+      let poolForPick = activePool;
       if (i > 0 && pickedBucket) {
         const sameBucket = poolForPick.filter((m) => getServerMissionBucket(m) === pickedBucket);
         if (sameBucket.length > 0) poolForPick = sameBucket;
+      } else if (nextDay === 1 && effectiveAllowed.includes('SOCIAL')) {
+        const socialOnly = poolForPick.filter((m) => getServerMissionBucket(m) === 'SOCIAL');
+        if (socialOnly.length > 0) poolForPick = socialOnly;
       } else {
         if (lastBucket === 'PUZZLE') {
           const nonPuzzle = poolForPick.filter((m) => getServerMissionBucket(m) !== 'PUZZLE');
@@ -1345,4 +1361,97 @@ async function enterDebriefServer(
       });
     })
   );
+}
+
+export async function swapTodaysMissionServer(
+  gameRef: admin.database.Reference,
+  targetBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL',
+  allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>
+): Promise<{ missionIds: string[] }> {
+  const snap = await gameRef.get();
+  if (!snap.exists()) throw new Error('Game not found');
+  const game = snap.val() || {};
+  const pub = game.public || {};
+  if (pub.phase !== 'MORNING' && pub.phase !== 'MIDDAY') {
+    throw new Error('Mission can only be swapped during Morning or Midday');
+  }
+  const theme = resolveTheme(game.config?.theme);
+  const missionPool = MISSION_IDS[theme];
+  const recent: string[] = Array.isArray(pub.recentMissionIds) ? [...pub.recentMissionIds] : [];
+  const squads: any[] = Array.isArray(pub.currentSquads) ? pub.currentSquads : [];
+  const bucketPool = missionPool.filter((m) => getServerMissionBucket(m) === targetBucket);
+  const pool = bucketPool.length > 0 ? bucketPool : missionPool;
+
+  const intakeSubs = game.submissions?.day_0?.intake || {};
+  const configuredPrompts: string[] = [
+    ...(Array.isArray(game.config?.day0Prompts) ? game.config.day0Prompts : []),
+    ...(Array.isArray(game.config?.customPrompts) ? game.config.customPrompts : []),
+  ];
+
+  const buildTriviaClue = () => {
+    const entries: Array<{ uid: string; prompt: string; answer: string }> = [];
+    Object.entries(intakeSubs).forEach(([uid, prof]: [string, any]) => {
+      Object.entries(prof?.answers || {}).forEach(([idx, ans]: [string, any]) => {
+        if (String(ans || '').trim()) {
+          entries.push({
+            uid,
+            prompt: configuredPrompts[Number(idx)] || `Day-0 Dossier Question #${Number(idx) + 1}`,
+            answer: String(ans).trim(),
+          });
+        }
+      });
+    });
+    if (entries.length === 0) return null;
+    const pick = entries[Math.floor(Math.random() * entries.length)];
+    const ownerName = pub.players?.[pick.uid]?.displayName || 'Unknown';
+    const decoys = shuffle(
+      Object.values(pub.players || {})
+        .filter((p: any) => p.uid !== pick.uid)
+        .map((p: any) => p.displayName)
+    ).slice(0, 2);
+    return {
+      prompt: pick.prompt,
+      answer: pick.answer,
+      candidateNames: shuffle([ownerName, ...decoys]),
+    };
+  };
+
+  const buildTwoTruthsClue = () => {
+    const entries = Object.entries(intakeSubs).filter(
+      ([, prof]: [string, any]) =>
+        prof?.twoTruths?.truths?.[0] && prof?.twoTruths?.truths?.[1] && prof?.twoTruths?.lie
+    ) as Array<[string, any]>;
+    if (entries.length === 0) return null;
+    const [uid, prof] = entries[Math.floor(Math.random() * entries.length)];
+    const ownerName = pub.players?.[uid]?.displayName || 'A Guest';
+    const tt = prof.twoTruths;
+    return {
+      playerName: ownerName,
+      statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
+    };
+  };
+
+  const nextSquads = squads.map((sq) => {
+    const fresh = pool.filter((m) => !recent.includes(m));
+    const candidates = fresh.length > 0 ? fresh : pool;
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    recent.push(picked);
+    return {
+      ...sq,
+      missionId: picked,
+      triviaClue: TRIVIA_MISSION_IDS.has(picked) ? buildTriviaClue() : null,
+      twoTruthsClue: TWO_TRUTHS_MISSION_IDS.has(picked) ? buildTwoTruthsClue() : null,
+    };
+  });
+
+  const updates: Record<string, any> = {
+    'public/currentSquads': nextSquads,
+    'public/recentMissionIds': recent.slice(-24),
+    'public/lastMissionBucket': targetBucket,
+  };
+  if (Array.isArray(allowedMissionBuckets) && allowedMissionBuckets.length > 0) {
+    updates['config/allowedMissionBuckets'] = allowedMissionBuckets;
+  }
+  await gameRef.update(updates);
+  return { missionIds: nextSquads.map((s) => s.missionId) };
 }

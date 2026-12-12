@@ -1,5 +1,5 @@
-import React from 'react';
-import { FastForward, Pause, Play, RotateCcw, ShieldAlert } from 'lucide-react';
+import React, { useState } from 'react';
+import { FastForward, Pause, Play, RefreshCw, RotateCcw, ShieldAlert } from 'lucide-react';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -8,9 +8,36 @@ interface OrganiserPanelProps {
   bundle: GameBundle;
 }
 
+type Bucket = 'SOCIAL' | 'PUZZLE' | 'STRATEGY';
+
 export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
+  const [swapping, setSwapping] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
   if (!bundle.isOrganiser) return null;
-  const { public: pub } = bundle;
+  const { public: pub, config } = bundle;
+  const allowed: Bucket[] =
+    config.allowedMissionBuckets && config.allowedMissionBuckets.length > 0
+      ? config.allowedMissionBuckets
+      : ['SOCIAL', 'PUZZLE', 'STRATEGY'];
+
+  const handleToggleBucket = async (b: Bucket) => {
+    const next = allowed.includes(b)
+      ? allowed.filter((x) => x !== b)
+      : [...allowed, b];
+    if (next.length === 0) return;
+    setSwapping(true);
+    setNotice(null);
+    try {
+      const targetBucket = next.includes('SOCIAL') ? 'SOCIAL' : next[0];
+      await gameService.swapTodaysMission(pub.gameId, targetBucket, next);
+      setNotice('Updated mission categories & refreshed today’s mission!');
+    } catch {
+      // ignore if outside Morning/Midday
+    } finally {
+      setSwapping(false);
+    }
+  };
 
   return (
     <div className="rounded-xl border border-accent-2/50 bg-surface p-4 space-y-3">
@@ -20,7 +47,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <span>Blind Organiser Controls</span>
           <InfoTip
             title="Blind Organiser Controls"
-            text="Lets you run the game clock, advance phases, or restart the lobby without seeing anyone's secret role or vote—so you can play fairly too."
+            text="Lets you run the game clock, advance phases, or swap mission types without seeing anyone's secret role or vote—so you can play fairly too."
           />
         </div>
       </div>
@@ -51,6 +78,62 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           Reset
         </button>
       </div>
+
+      {(pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && (
+        <div className="pt-2 border-t border-border space-y-2">
+          <button
+            type="button"
+            disabled={swapping}
+            onClick={async () => {
+              setSwapping(true);
+              setNotice(null);
+              try {
+                await gameService.swapTodaysMission(pub.gameId, 'SOCIAL', allowed);
+                setNotice("Swapped today's mission to a fun & easy Social mission!");
+              } finally {
+                setSwapping(false);
+              }
+            }}
+            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-accent-2/60 bg-bg py-2 px-3 text-xs font-semibold text-accent-2 hover:bg-surface-alt disabled:opacity-50"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            {swapping ? 'Swapping...' : "Swap Today's Mission (Fun & Easy Social)"}
+          </button>
+
+          <div className="space-y-1">
+            <div className="text-[10px] font-mono uppercase text-ink-muted">
+              Allowed Mission Categories
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+              {(
+                [
+                  { id: 'SOCIAL', label: 'Social & Quiz' },
+                  { id: 'PUZZLE', label: 'Word Puzzles' },
+                  { id: 'STRATEGY', label: 'Maths & Strategy' },
+                ] as const
+              ).map((cat) => {
+                const active = allowed.includes(cat.id);
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    disabled={swapping}
+                    onClick={() => handleToggleBucket(cat.id)}
+                    className={`rounded-lg border py-1.5 px-1.5 font-mono transition ${
+                      active
+                        ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
+                        : 'border-border bg-bg text-ink-muted opacity-65'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {notice && <div className="text-[11px] text-success font-medium">{notice}</div>}
+        </div>
+      )}
     </div>
   );
 };

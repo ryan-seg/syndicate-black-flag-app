@@ -89,6 +89,7 @@ export interface GameConfig {
   weekendPause: boolean;
   weekendBlitz: boolean;
   maxBusyUses?: number;
+  allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];
   day0Prompts?: string[];
   schedule: {

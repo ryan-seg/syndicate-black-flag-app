@@ -892,14 +892,31 @@ export function getMissionBucket(mission: MissionDefinition): MissionBucket {
 export function pickDailyMission(
   theme: ThemeId,
   usedMissionIds: string[],
-  opts?: { lastBucket?: MissionBucket | null; allowStrategy?: boolean; forceBucket?: MissionBucket }
+  opts?: {
+    lastBucket?: MissionBucket | null;
+    allowStrategy?: boolean;
+    forceBucket?: MissionBucket;
+    allowedBuckets?: MissionBucket[];
+    day?: number;
+  }
 ): MissionDefinition {
   const pool = MISSIONS.filter((m) => m.theme === theme);
   let filtered = pool;
 
+  const allowed =
+    opts?.allowedBuckets && opts.allowedBuckets.length > 0 ? opts.allowedBuckets : null;
+  if (allowed) {
+    const byAllowed = filtered.filter((m) => allowed.includes(getMissionBucket(m)));
+    if (byAllowed.length > 0) filtered = byAllowed;
+  }
+
   if (opts?.forceBucket) {
     const forced = filtered.filter((m) => getMissionBucket(m) === opts.forceBucket);
     if (forced.length > 0) filtered = forced;
+  } else if (opts?.day === 1 && (!allowed || allowed.includes('SOCIAL'))) {
+    // Always start Day 1 with a fun, accessible SOCIAL mission
+    const socialOnly = filtered.filter((m) => getMissionBucket(m) === 'SOCIAL');
+    if (socialOnly.length > 0) filtered = socialOnly;
   } else {
     if (opts?.lastBucket === 'PUZZLE') {
       const nonPuzzle = filtered.filter((m) => getMissionBucket(m) !== 'PUZZLE');
