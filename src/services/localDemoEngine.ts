@@ -1866,6 +1866,17 @@ class LocalDemoEngine {
     this.save();
   }
 
+  public updateDay0Options(opts: { day0Prompts?: string[]; phaseEndsAt?: number }): void {
+    if (!this.store || this.store.bundle.public.phase !== 'DAY_0') return;
+    if (Array.isArray(opts.day0Prompts) && opts.day0Prompts.length > 0) {
+      this.store.bundle.config.day0Prompts = opts.day0Prompts.slice(0, 6);
+    }
+    if (typeof opts.phaseEndsAt === 'number' && opts.phaseEndsAt > Date.now() + 60_000) {
+      this.store.bundle.public.phaseEndsAt = opts.phaseEndsAt;
+    }
+    this.save();
+  }
+
   public resetToLobby(): void {
     const prev = this.store?.bundle;
     const hostPlayer = prev?.public.players['demo_p_1'] ?? Object.values(prev?.public.players ?? {})[0];

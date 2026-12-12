@@ -509,6 +509,38 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   res.json({ ok: true });
 });
 
+app.post('/api/organiserUpdateDay0', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, day0Prompts, phaseEndsAt } = req.body;
+  const uid = req.uid!;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const phaseSnap = await db.ref(`games/${gameId}/public/phase`).get();
+  if (phaseSnap.val() !== 'DAY_0') {
+    res.status(400).json({ error: 'Day 0 options can only be updated during DAY_0' });
+    return;
+  }
+  const updates: Record<string, any> = {};
+  if (Array.isArray(day0Prompts) && day0Prompts.length > 0) {
+    updates['config/day0Prompts'] = day0Prompts.slice(0, 6);
+  }
+  const nextEndsAt = Number(phaseEndsAt);
+  if (!Number.isNaN(nextEndsAt) && nextEndsAt > Date.now() + 60_000) {
+    updates['public/phaseEndsAt'] = nextEndsAt;
+  }
+  if (Object.keys(updates).length > 0) {
+    await db.ref(`games/${gameId}`).update(updates);
+  }
+  res.json({ ok: true });
+});
+
 app.post('/api/claimInviteToken', requireAuth, async (req: AuthedRequest, res: Response) => {
   const uid = req.uid!;
   const { gameId, token } = req.body;
