@@ -884,10 +884,28 @@ export class GameService {
     }
     return (await res.json()) as { ok: boolean; resetPin: boolean };
   }
+  public async lookupGameByCode(codeOrId: string): Promise<{
+    gameId: string;
+    roomCode: string;
+    title: string;
+    phase: string;
+    joinCode: string;
+    players: Array<{ uid: string; displayName: string; hasPin: boolean }>;
+  }> {
+    if (!BACKEND_URL) throw new Error('VITE_BACKEND_URL is not configured on this build.');
+    const clean = codeOrId.trim().toLowerCase().replace(/\s+/g, '-');
+    const res = await fetch(`${BACKEND_URL}/api/lookupGame/${encodeURIComponent(clean)}`);
+    const data = (await res.json().catch(() => ({}))) as any;
+    if (!res.ok) {
+      throw new Error(data?.error || `HTTP ${res.status}`);
+    }
+    return data;
+  }
 }
 
 export interface AdminGameSummary {
   gameId: string;
+  roomCode?: string;
   title: string;
   theme: ThemeId;
   preset: string;

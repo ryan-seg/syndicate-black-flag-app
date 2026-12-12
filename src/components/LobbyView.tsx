@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { computeScalingProfile, getRecommendedSettings } from '../config/scaling';
+import { validateHardenedPin } from '../config/pinSecurity';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
@@ -108,6 +109,14 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [rejoinPin, setRejoinPin] = useState('');
   const [rejoinError, setRejoinError] = useState<string | null>(null);
   const [rejoining, setRejoining] = useState(false);
+  const [foundGame, setFoundGame] = useState<{
+    gameId: string;
+    roomCode: string;
+    title: string;
+    phase: string;
+    joinCode: string;
+    players: Array<{ uid: string; displayName: string; hasPin: boolean }>;
+  } | null>(null);
 
   const canCreateLive = !gameService.isDemoMode() && isDemoMode;
   const isOfflineDemoOnly = gameService.isDemoMode();
@@ -385,10 +394,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           >
             <div>
               <div className="font-display text-sm font-bold text-ink">
-                Already in a Game? Rejoin Here
+                Game Already Playing? Rejoin Here
               </div>
               <div className="text-[11px] text-ink-muted">
-                Just installed the app? Paste your game link + Name &amp; PIN to move your seat here.
+                Enter your 3-word game code (e.g. amber-castle-fox) or paste a link to pick your name &amp; PIN.
               </div>
             </div>
             {rejoinOpen ? (
@@ -398,104 +407,176 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             )}
           </button>
           {rejoinOpen && (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                setRejoinError(null);
-                const raw = rejoinGameInput.trim();
-                let targetGameId = raw;
-                let transferToken = '';
-                try {
-                  if (raw.includes('?')) {
-                    const parsed = new URL(raw.startsWith('http') ? raw : `https://x.com/${raw}`);
-                    targetGameId = parsed.searchParams.get('game') || raw;
-                    transferToken = parsed.searchParams.get('transfer') || '';
-                  }
-                } catch {
-                  const match = raw.match(/game=([^&\s]+)/);
-                  if (match) targetGameId = decodeURIComponent(match[1]);
-                  const tMatch = raw.match(/transfer=([^&\s]+)/);
-                  if (tMatch) transferToken = decodeURIComponent(tMatch[1]);
-                }
-                if (!targetGameId) {
-                  setRejoinError('Paste the game link or Game ID first.');
-                  return;
-                }
-                if (transferToken) {
-                  setRejoining(true);
-                  try {
-                    await gameService.claimSeatTransfer(targetGameId, transferToken);
-                    setRejoining(false);
-                    onGameCreated?.(targetGameId);
-                  } catch (err) {
-                    setRejoining(false);
-                    setRejoinError(
-                      err instanceof Error ? err.message : 'Could not claim transfer link.'
+            <div className="space-y-2.5 pt-2 border-t border-border">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={rejoinGameInput}
+                  onChange={(e) => {
+                    setRejoinGameInput(e.target.value);
+                    setFoundGame(null);
+                    setRejoinError(null);
+                  }}
+                  placeholder="3-word code (e.g. amber-castle-fox) or link..."
+                  className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
+                />
+                <button
+                  type="button"
+                  disabled={rejoining || !rejoinGameInput.trim()}
+                  onClick={async () => {
+                    setRejoinError(null);
+                    const raw = rejoinGameInput.trim();
+                    let targetCodeOrId = raw;
+                    let transferToken = '';
+                    try {
+                      if (raw.includes('?')) {
+                        const parsed = new URL(raw.startsWith('http') ? raw : `https://x.com/${raw}`);
+                        targetCodeOrId = parsed.searchParams.get('game') || raw;
+                        transferToken = parsed.searchParams.get('transfer') || '';
+                      }
+                    } catch {
+                      const match = raw.match(/game=([^&\s]+)/);
+                      if (match) targetCodeOrId = decodeURIComponent(match[1]);
+                      const tMatch = raw.match(/transfer=([^&\s]+)/);
+                      if (tMatch) transferToken = decodeURIComponent(tMatch[1]);
+                    }
+                    if (transferToken && targetCodeOrId) {
+                      setRejoining(true);
+                      try {
+                        await gameService.claimSeatTransfer(targetCodeOrId, transferToken);
+                        setRejoining(false);
+                        onGameCreated?.(targetCodeOrId);
+                      } catch (err) {
+                        setRejoining(false);
+                        setRejoinError(
+                          err instanceof Error ? err.message : 'Could not claim transfer link.'
+                        );
+                      }
+                      return;
+                    }
+                    setRejoining(true);
+                    try {
+                      const info = await gameService.lookupGameByCode(targetCodeOrId);
+                      setFoundGame(info);
+                      setRejoinName('');
+                      setRejoinPin('');
+                    } catch (err) {
+                      setRejoinError(
+                        err instanceof Error ? err.message : 'Could not find that game.'
+                      );
+                    } finally {
+                      setRejoining(false);
+                    }
+                  }}
+                  className="shrink-0 rounded-lg bg-surface-alt border border-accent-2/60 px-3 py-2 text-xs font-semibold text-accent-2 disabled:opacity-50"
+                >
+                  {rejoining ? '...' : rejoinGameInput.includes('transfer=') ? 'Claim' : 'Find Game'}
+                </button>
+              </div>
+
+              {foundGame && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setRejoinError(null);
+                    const selected = foundGame.players.find(
+                      (p) => p.displayName.toLowerCase() === rejoinName.trim().toLowerCase()
                     );
-                  }
-                  return;
-                }
-                if (!rejoinName.trim() || rejoinPin.length !== 4) {
-                  setRejoinError('Enter your name and 4-digit PIN (or paste a 1-time Transfer Link).');
-                  return;
-                }
-                setRejoining(true);
-                const res = await gameService.reclaimSeatByPin(
-                  targetGameId,
-                  rejoinName.trim(),
-                  rejoinPin
-                );
-                setRejoining(false);
-                if (!res.ok) {
-                  setRejoinError(res.error || 'Could not reconnect your seat.');
-                  return;
-                }
-                onGameCreated?.(targetGameId);
-              }}
-              className="space-y-2 pt-2 border-t border-border"
-            >
-              <input
-                type="text"
-                value={rejoinGameInput}
-                onChange={(e) => setRejoinGameInput(e.target.value)}
-                placeholder="Paste WhatsApp game link, Transfer Link, or Game ID..."
-                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
-              />
-              {!rejoinGameInput.includes('transfer=') && (
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    maxLength={24}
-                    value={rejoinName}
-                    onChange={(e) => setRejoinName(e.target.value)}
-                    placeholder="Your Name"
-                    className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
-                  />
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={rejoinPin}
-                    onChange={(e) => setRejoinPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="4-digit PIN"
-                    className="rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono tracking-widest text-ink"
-                  />
-                </div>
+                    if (!selected) {
+                      setRejoinError('Tap your name from the list above.');
+                      return;
+                    }
+                    if (!selected.hasPin) {
+                      const check = validateHardenedPin(rejoinPin);
+                      if (!check.valid) {
+                        setRejoinError(check.reason || 'Choose a stronger 4-digit PIN.');
+                        return;
+                      }
+                    }
+                    setRejoining(true);
+                    const res = await gameService.reclaimSeatByPin(
+                      foundGame.gameId,
+                      selected.displayName,
+                      rejoinPin
+                    );
+                    setRejoining(false);
+                    if (!res.ok) {
+                      setRejoinError(res.error || 'Could not reconnect your seat.');
+                      return;
+                    }
+                    onGameCreated?.(foundGame.gameId);
+                  }}
+                  className="space-y-2.5 rounded-lg border border-border bg-bg p-3"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <strong className="text-ink">{foundGame.title}</strong>
+                    <span className="font-mono text-[10px] text-accent-2">{foundGame.roomCode}</span>
+                  </div>
+                  <div className="text-[11px] text-ink-muted">Tap your name:</div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {foundGame.players.map((p) => {
+                      const isSel = rejoinName.toLowerCase() === p.displayName.toLowerCase();
+                      return (
+                        <button
+                          key={p.uid}
+                          type="button"
+                          onClick={() => {
+                            setRejoinName(p.displayName);
+                            setRejoinPin('');
+                            setRejoinError(null);
+                          }}
+                          className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                            isSel
+                              ? 'border-accent-2 bg-surface-alt text-accent-2 font-semibold'
+                              : 'border-border bg-surface text-ink hover:border-accent-2/60'
+                          }`}
+                        >
+                          {p.displayName}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {rejoinName && (() => {
+                    const selected = foundGame.players.find(
+                      (p) => p.displayName.toLowerCase() === rejoinName.toLowerCase()
+                    );
+                    const needsNewPin = selected && !selected.hasPin;
+                    return (
+                      <div className="space-y-1.5 pt-1 border-t border-border">
+                        <label className="text-[11px] font-mono text-ink-muted block">
+                          {needsNewPin
+                            ? `No PIN set for ${selected.displayName} — set a 4-digit PIN to join:`
+                            : `Enter ${selected?.displayName}'s 4-digit PIN:`}
+                        </label>
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={4}
+                          value={rejoinPin}
+                          onChange={(e) => setRejoinPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                          placeholder="••••"
+                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-mono tracking-widest text-ink"
+                        />
+                        <button
+                          type="submit"
+                          disabled={rejoining || rejoinPin.length !== 4}
+                          className="w-full rounded-lg bg-accent-2 text-bg font-semibold py-2 text-xs disabled:opacity-50"
+                        >
+                          {rejoining
+                            ? 'Connecting...'
+                            : needsNewPin
+                            ? 'Set PIN & Join Game'
+                            : 'Reconnect My Seat Here'}
+                        </button>
+                      </div>
+                    );
+                  })()}
+                </form>
               )}
+
               {rejoinError && <div className="text-xs text-danger font-medium">{rejoinError}</div>}
-              <button
-                type="submit"
-                disabled={
-                  rejoining ||
-                  !rejoinGameInput.trim() ||
-                  (!rejoinGameInput.includes('transfer=') &&
-                    (!rejoinName.trim() || rejoinPin.length !== 4))
-                }
-                className="w-full rounded-lg bg-accent-2 text-bg font-semibold py-2 text-xs disabled:opacity-50"
-              >
-                {rejoining ? 'Reconnecting...' : 'Reconnect My Seat Here'}
-              </button>
-            </form>
+            </div>
           )}
         </div>
       )}

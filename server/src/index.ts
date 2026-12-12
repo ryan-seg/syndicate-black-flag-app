@@ -62,6 +62,58 @@ async function getServerStartingCash(
   return 100;
 }
 
+const ROOM_CODE_WORDS = [
+  'amber', 'anchor', 'apple', 'arrow', 'ash', 'badge', 'barrel', 'beacon',
+  'birch', 'blade', 'cedar', 'chalk', 'cinder', 'cliff', 'clover', 'cobble',
+  'comet', 'copper', 'coral', 'crest', 'crow', 'crown', 'dagger', 'dawn',
+  'delta', 'drift', 'dusk', 'eagle', 'ember', 'falcon', 'fern', 'flint',
+  'fog', 'forge', 'frost', 'gale', 'garnet', 'harbor', 'hawk', 'hazel',
+  'heron', 'holly', 'iron', 'ivory', 'jade', 'juniper', 'keel', 'lantern',
+  'lark', 'maple', 'marsh', 'meadow', 'mist', 'moss', 'oak', 'olive',
+  'onyx', 'opal', 'otter', 'pearl', 'pebble', 'pine', 'plum', 'quartz',
+  'raven', 'reed', 'ridge', 'river', 'robin', 'ruby', 'sage', 'sail',
+  'seal', 'shadow', 'slate', 'spark', 'spruce', 'star', 'stone', 'storm',
+  'summit', 'swift', 'thorn', 'tide', 'timber', 'torch', 'trail', 'vale',
+  'velvet', 'viper', 'walnut', 'wave', 'willow', 'wind', 'wolf', 'wren',
+];
+
+function generateThreeWordCode(): string {
+  const pick = () => ROOM_CODE_WORDS[Math.floor(Math.random() * ROOM_CODE_WORDS.length)];
+  return `${pick()}-${pick()}-${pick()}`;
+}
+
+async function ensureRoomCode(
+  db: admin.database.Database,
+  gameId: string,
+  existingCode?: string | null
+): Promise<string> {
+  const cleanExisting = typeof existingCode === 'string' ? existingCode.trim().toLowerCase() : '';
+  if (cleanExisting && /^[a-z]+-[a-z]+-[a-z]+$/.test(cleanExisting)) {
+    const idxSnap = await db.ref(`roomCodes/${cleanExisting}`).get();
+    if (!idxSnap.exists()) {
+      await db.ref(`roomCodes/${cleanExisting}`).set(gameId);
+    }
+    return cleanExisting;
+  }
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate = generateThreeWordCode();
+    const taken = await db.ref(`roomCodes/${candidate}`).get();
+    if (!taken.exists()) {
+      await db.ref().update({
+        [`games/${gameId}/public/roomCode`]: candidate,
+        [`roomCodes/${candidate}`]: gameId,
+      });
+      return candidate;
+    }
+  }
+  const fallback = `${generateThreeWordCode()}-${Math.floor(10 + Math.random() * 89)}`;
+  await db.ref().update({
+    [`games/${gameId}/public/roomCode`]: fallback,
+    [`roomCodes/${fallback}`]: gameId,
+  });
+  return fallback;
+}
+
 const TRIVIAL_PINS = new Set([
   '0123', '1234', '2345', '3456', '4567', '5678', '6789',
   '9876', '8765', '7654', '6543', '5432', '4321', '3210',
@@ -229,7 +281,8 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     invites,
   });
 
-  res.json({ gameId, joinCode, joinClosesAt: deadlineMs, invites });
+  const roomCode = await ensureRoomCode(admin.database(), gameId);
+  res.json({ gameId, roomCode, joinCode, joinClosesAt: deadlineMs, invites });
 });
 
 app.post('/api/joinOpenGame', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -993,6 +1046,72 @@ app.post('/api/submitGhostPrediction', requireAuth, async (req: AuthedRequest, r
 
 // Self-service browser switch: reclaim an existing seat using Name + 4-digit PIN
 // Enforces 4-attempt brute-force lockout (15 mins) & records new-device alert
+app.get('/api/lookupGame/:codeOrId', async (req: Request, res: Response) => {
+  const raw = Array.isArray(req.params.codeOrId)
+    ? req.params.codeOrId[0]
+    : String(req.params.codeOrId || '');
+  const clean = raw.trim().toLowerCase().replace(/\s+/g, '-');
+  if (!clean) {
+    res.status(400).json({ error: 'Enter a 3-word game code or game ID.' });
+    return;
+  }
+
+  const db = admin.database();
+  let gameId = '';
+  if (clean.startsWith('game_')) {
+    gameId = raw.trim();
+  } else {
+    const idxSnap = await db.ref(`roomCodes/${clean}`).get();
+    if (idxSnap.exists() && typeof idxSnap.val() === 'string') {
+      gameId = idxSnap.val();
+    } else {
+      // Lazy backfill any existing games that do not have a 3-word roomCode yet
+      const allSnap = await db.ref('games').get();
+      if (allSnap.exists()) {
+        const entries: Array<[string, any]> = [];
+        allSnap.forEach((c) => {
+          entries.push([c.key!, c.val()]);
+        });
+        for (const [gid, g] of entries) {
+          const code = await ensureRoomCode(db, gid, g?.public?.roomCode);
+          if (code === clean) {
+            gameId = gid;
+          }
+        }
+      }
+    }
+  }
+
+  if (!gameId) {
+    res.status(404).json({ error: `No game found for code "${clean}". Check the 3 words and try again.` });
+    return;
+  }
+
+  const gameSnap = await db.ref(`games/${gameId}`).get();
+  if (!gameSnap.exists()) {
+    res.status(404).json({ error: 'Game not found.' });
+    return;
+  }
+  const game = gameSnap.val() || {};
+  const pub = game.public || {};
+  const roomCode = await ensureRoomCode(db, gameId, pub.roomCode);
+  const pins = game.serverMeta?.playerPins || {};
+  const players = Object.values<any>(pub.players || {}).map((p) => ({
+    uid: String(p.uid),
+    displayName: String(p.displayName || 'Player'),
+    hasPin: Boolean(pins[p.uid] || p.hasPin),
+  }));
+
+  res.json({
+    gameId,
+    roomCode,
+    title: pub.title || 'Alibi',
+    phase: pub.phase || 'LOBBY',
+    joinCode: pub.joinCode || 'open',
+    players,
+  });
+});
+
 app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: Response) => {
   const newUid = req.uid!;
   const { gameId, displayName, pin } = req.body;
@@ -1033,14 +1152,15 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
   }
 
   const storedHash = game.serverMeta?.playerPins?.[fromUid];
+  let newPinHashToSave: string | null = null;
   if (!storedHash || typeof storedHash !== 'string') {
-    res.status(400).json({
-      error: `"${match.displayName}" hasn't set a 4-digit PIN yet. Ask the host for a Transfer Link from the Admin Console, or set a PIN from your original browser.`,
-    });
-    return;
-  }
-
-  if (!verifySaltedOrLegacyPin(cleanPin, storedHash)) {
+    const pinCheck = validateHardenedPinServer(cleanPin);
+    if (!pinCheck.valid) {
+      res.status(400).json({ error: pinCheck.reason || 'Choose a stronger 4-digit PIN.' });
+      return;
+    }
+    newPinHashToSave = hashPinWithSalt(cleanPin);
+  } else if (!verifySaltedOrLegacyPin(cleanPin, storedHash)) {
     const nextCount = Number(attemptState.count || 0) + 1;
     const lockedUntil = nextCount >= 4 ? now + 15 * 60_000 : 0;
     await gameRef.child(`serverMeta/pinAttempts/${fromUid}`).set({
@@ -1060,10 +1180,15 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
   const isDifferentDevice = Boolean(prevFp && prevFp !== currentFp);
 
   if (fromUid === newUid) {
-    await gameRef.update({
+    const sameUidUpdates: Record<string, any> = {
       [`serverMeta/pinAttempts/${fromUid}`]: null,
       [`serverMeta/deviceFingerprints/${fromUid}`]: currentFp,
-    });
+    };
+    if (newPinHashToSave) {
+      sameUidUpdates[`serverMeta/playerPins/${fromUid}`] = newPinHashToSave;
+      sameUidUpdates[`public/players/${fromUid}/hasPin`] = true;
+    }
+    await gameRef.update(sameUidUpdates);
     res.json({ ok: true, uid: newUid, gameId });
     return;
   }
@@ -1079,10 +1204,14 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
     [`serverMeta/deviceFingerprints/${newUid}`]: currentFp,
     [`serverMeta/deviceFingerprints/${fromUid}`]: null,
   };
+  if (newPinHashToSave) {
+    updates[`serverMeta/playerPins/${newUid}`] = newPinHashToSave;
+  }
   if (players[fromUid]) {
     updates[`public/players/${newUid}`] = {
       ...players[fromUid],
       uid: newUid,
+      ...(newPinHashToSave ? { hasPin: true } : {}),
       ...(isDifferentDevice ? { newDeviceAlert: now } : {}),
     };
     updates[`public/players/${fromUid}`] = null;
@@ -1238,13 +1367,17 @@ app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Res
   const now = Date.now();
   const games: any[] = [];
 
+  const entries: Array<[string, any]> = [];
   snap.forEach((child) => {
-    const gameId = child.key!;
-    const game = child.val() || {};
+    entries.push([child.key!, child.val() || {}]);
+  });
+
+  for (const [gameId, game] of entries) {
     const pub = game.public || {};
     const cfg = game.config || {};
     const playersObj = pub.players || {};
     const createdAt = resolveGameCreatedAt(gameId, pub);
+    const roomCode = await ensureRoomCode(db, gameId, pub.roomCode);
 
     // Never expose secret roles/factions here — only public player info
     const players = Object.values<any>(playersObj).map((p) => ({
@@ -1276,6 +1409,7 @@ app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Res
 
     games.push({
       gameId,
+      roomCode,
       title: pub.title || 'Alibi',
       theme: cfg.theme || 'mafia',
       preset: cfg.preset || 'standard',
@@ -1612,4 +1746,21 @@ setInterval(() => {
 const port = Number(process.env.PORT || 8788);
 app.listen(port, '0.0.0.0', () => {
   console.log(`Alibi API listening on :${port}`);
+  // Backfill 3-word room codes for any already-active games
+  admin
+    .database()
+    .ref('games')
+    .get()
+    .then(async (snap) => {
+      if (!snap.exists()) return;
+      const jobs: Promise<string>[] = [];
+      snap.forEach((child) => {
+        const g = child.val();
+        if (g?.public?.phase && g.public.phase !== 'DEBRIEF') {
+          jobs.push(ensureRoomCode(admin.database(), child.key!, g.public.roomCode));
+        }
+      });
+      await Promise.all(jobs);
+    })
+    .catch(() => undefined);
 });
