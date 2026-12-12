@@ -1429,7 +1429,7 @@ app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Res
       currentSquads,
       missionLog: buildPublicMissionLog(pub),
     });
-  });
+  }
 
   // Active games first (newest first), then finished DEBRIEF games
   games.sort((a, b) => {
