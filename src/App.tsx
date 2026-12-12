@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download } from 'lucide-react';
+import { Bell, Download } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { BackroomTab } from './components/BackroomTab';
 import { BottomNav, NavTab } from './components/BottomNav';
@@ -91,6 +91,7 @@ export const App: React.FC = () => {
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [notificationsOn, setNotificationsOn] = useState<boolean>(isNotificationsEnabled);
   const [pinPromptDismissed, setPinPromptDismissed] = useState(false);
+  const [notifPromptDismissed, setNotifPromptDismissed] = useState(false);
   const lastPhaseRef = useRef<string | null>(null);
 
   const isDemoMode = gameService.isDemoMode() || !activeGameId;
@@ -301,6 +302,7 @@ export const App: React.FC = () => {
           <InstallAppModal
             open={pwa.modalOpen}
             onClose={pwa.dismissModal}
+            onDontAskAgain={pwa.dontAskAgain}
             isInstalled={pwa.isInstalled}
             isIos={pwa.isIos}
             canNativeInstall={pwa.canNativeInstall}
@@ -371,7 +373,7 @@ export const App: React.FC = () => {
 
       <main className="max-w-lg mx-auto px-3 pt-4">
         {!pwa.isInstalled && (
-          <div className="mb-4 rounded-xl border border-border bg-surface px-3.5 py-2.5 flex items-center justify-between gap-3">
+          <div className="mb-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="text-xs">
               <span className="font-semibold text-ink">Get the Alibi App</span>
               <span className="block text-[11px] text-ink-muted">
@@ -388,6 +390,36 @@ export const App: React.FC = () => {
             </button>
           </div>
         )}
+
+        {!notificationsOn &&
+          !notifPromptDismissed &&
+          getNotificationPermission() === 'default' && (
+            <div className="mb-4 rounded-xl border border-accent-2/50 bg-surface px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="text-xs">
+                <span className="font-semibold text-ink">Turn on Game Alerts</span>
+                <span className="block text-[11px] text-ink-muted">
+                  Get notified when new phases, missions, and vote reveals open
+                </span>
+              </div>
+              <div className="shrink-0 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleNotifications}
+                  className="inline-flex items-center gap-1 rounded-lg bg-accent text-white font-semibold text-xs px-2.5 py-1.5"
+                >
+                  <Bell className="w-3.5 h-3.5" />
+                  Enable
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setNotifPromptDismissed(true)}
+                  className="text-[11px] font-mono text-ink-muted hover:text-ink px-1"
+                >
+                  Later
+                </button>
+              </div>
+            </div>
+          )}
 
         {pub.phase === 'LOBBY' && (
           <LobbyView
@@ -443,6 +475,7 @@ export const App: React.FC = () => {
       <InstallAppModal
         open={pwa.modalOpen}
         onClose={pwa.dismissModal}
+        onDontAskAgain={pwa.dontAskAgain}
         isInstalled={pwa.isInstalled}
         isIos={pwa.isIos}
         canNativeInstall={pwa.canNativeInstall}

@@ -9,6 +9,7 @@ import {
 interface InstallAppModalProps {
   open: boolean;
   onClose: () => void;
+  onDontAskAgain?: () => void;
   isInstalled: boolean;
   isIos: boolean;
   canNativeInstall: boolean;
@@ -19,6 +20,7 @@ interface InstallAppModalProps {
 export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   open,
   onClose,
+  onDontAskAgain,
   isInstalled,
   isIos,
   canNativeInstall,
@@ -49,7 +51,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4">
-      <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 space-y-4 shadow-2xl">
+      <div className="w-full max-w-sm rounded-2xl border border-border bg-surface p-5 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
             <img
@@ -58,8 +60,8 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
               className="w-12 h-12 rounded-xl border border-border object-cover shrink-0"
             />
             <div>
-              <h2 className="font-display text-xl font-bold leading-tight">Install Alibi</h2>
-              <p className="text-xs text-ink-muted">Full-screen app + instant alerts</p>
+              <h2 className="font-display text-xl font-bold leading-tight">Install Alibi App</h2>
+              <p className="text-xs text-ink-muted">Faster check-ins, full-screen & alerts</p>
             </div>
           </div>
           <button
@@ -71,6 +73,32 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {!isInstalled && (
+          <div className="rounded-xl border border-border bg-bg p-3 space-y-1.5 text-xs">
+            <div className="font-mono text-[11px] uppercase text-accent-2 font-bold">
+              Why install the web app?
+            </div>
+            <ul className="list-disc list-inside space-y-1 text-ink-muted">
+              <li>
+                <strong className="text-ink">1-tap access</strong> straight from your Home Screen
+                (auto-reconnects to your live game)
+              </li>
+              <li>
+                <strong className="text-ink">Full-screen layout</strong> with no browser address bar
+                taking up space
+              </li>
+              <li>
+                <strong className="text-ink">Phase &amp; mission alerts</strong> (required on iPhone
+                / iPad to enable notifications)
+              </li>
+              <li>
+                <strong className="text-ink">Tiny footprint</strong> — installs in seconds with no
+                App Store download
+              </li>
+            </ul>
+          </div>
+        )}
 
         {!isInstalled ? (
           <div className="space-y-2.5">
@@ -155,13 +183,32 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="w-full text-center text-xs text-ink-muted hover:text-ink pt-1"
-        >
-          Continue in browser
-        </button>
+        {!isInstalled && (
+          <div className="rounded-lg border border-border bg-bg p-2.5 text-[11px] text-ink-muted leading-relaxed">
+            <strong className="text-ink">Change your mind later?</strong> Tap the{' '}
+            <strong className="text-ink">Download icon</strong> in the top header bar anytime, or
+            use your browser menu ({isIos ? 'Share → Add to Home Screen' : '⋮ → Install app'}).
+          </div>
+        )}
+
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-medium text-ink-muted hover:text-ink"
+          >
+            Not now
+          </button>
+          {!isInstalled && onDontAskAgain && (
+            <button
+              type="button"
+              onClick={onDontAskAgain}
+              className="flex-1 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-medium text-ink-muted hover:text-ink"
+            >
+              Do not ask again
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
