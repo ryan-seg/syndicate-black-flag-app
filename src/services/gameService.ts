@@ -192,7 +192,13 @@ export class GameService {
 
       unsubs.push(
         onValue(ref(db, `games/${gameId}/config`), (snap) => {
-          state.config = snap.val() as GameConfig;
+          const rawCfg = snap.val() as Partial<GameConfig> | null;
+          if (!rawCfg) return;
+          state.config = {
+            ...(rawCfg as GameConfig),
+            customPrompts: Array.isArray(rawCfg.customPrompts) ? rawCfg.customPrompts : [],
+            day0Prompts: Array.isArray(rawCfg.day0Prompts) ? rawCfg.day0Prompts : [],
+          };
           emitIfReady();
         })
       );
