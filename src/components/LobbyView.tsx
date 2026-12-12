@@ -102,6 +102,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [pinSaved, setPinSaved] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const [leavingLobby, setLeavingLobby] = useState(false);
+  const [rejoinOpen, setRejoinOpen] = useState(false);
+  const [rejoinGameInput, setRejoinGameInput] = useState('');
+  const [rejoinName, setRejoinName] = useState('');
+  const [rejoinPin, setRejoinPin] = useState('');
+  const [rejoinError, setRejoinError] = useState<string | null>(null);
+  const [rejoining, setRejoining] = useState(false);
 
   const canCreateLive = !gameService.isDemoMode() && isDemoMode;
   const isOfflineDemoOnly = gameService.isDemoMode();
@@ -369,6 +375,101 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
         <p className="text-xs text-ink-muted">{copy.omertaReminder}</p>
       </div>
+
+      {canCreateLive && (
+        <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-2.5">
+          <button
+            type="button"
+            onClick={() => setRejoinOpen((v) => !v)}
+            className="w-full flex items-center justify-between text-left"
+          >
+            <div>
+              <div className="font-display text-sm font-bold text-ink">
+                Already in a Game? Rejoin Here
+              </div>
+              <div className="text-[11px] text-ink-muted">
+                Just installed the app? Paste your game link + Name &amp; PIN to move your seat here.
+              </div>
+            </div>
+            {rejoinOpen ? (
+              <ChevronUp className="w-4 h-4 text-accent-2 shrink-0" />
+            ) : (
+              <ChevronDown className="w-4 h-4 text-accent-2 shrink-0" />
+            )}
+          </button>
+          {rejoinOpen && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setRejoinError(null);
+                const raw = rejoinGameInput.trim();
+                let targetGameId = raw;
+                try {
+                  if (raw.includes('?')) {
+                    const parsed = new URL(raw.startsWith('http') ? raw : `https://x.com/${raw}`);
+                    targetGameId = parsed.searchParams.get('game') || raw;
+                  }
+                } catch {
+                  const match = raw.match(/game=([^&\s]+)/);
+                  if (match) targetGameId = decodeURIComponent(match[1]);
+                }
+                if (!targetGameId || !rejoinName.trim() || rejoinPin.length !== 4) {
+                  setRejoinError('Enter the game link (or ID), your name, and 4-digit PIN.');
+                  return;
+                }
+                setRejoining(true);
+                const res = await gameService.reclaimSeatByPin(
+                  targetGameId,
+                  rejoinName.trim(),
+                  rejoinPin
+                );
+                setRejoining(false);
+                if (!res.ok) {
+                  setRejoinError(res.error || 'Could not reconnect your seat.');
+                  return;
+                }
+                onGameCreated?.(targetGameId);
+              }}
+              className="space-y-2 pt-2 border-t border-border"
+            >
+              <input
+                type="text"
+                value={rejoinGameInput}
+                onChange={(e) => setRejoinGameInput(e.target.value)}
+                placeholder="Paste WhatsApp game link or Game ID..."
+                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={rejoinName}
+                  onChange={(e) => setRejoinName(e.target.value)}
+                  placeholder="Your Name"
+                  className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
+                />
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={rejoinPin}
+                  onChange={(e) => setRejoinPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="4-digit PIN"
+                  className="rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono tracking-widest text-ink"
+                />
+              </div>
+              {rejoinError && <div className="text-xs text-danger font-medium">{rejoinError}</div>}
+              <button
+                type="submit"
+                disabled={rejoining || !rejoinGameInput.trim() || !rejoinName.trim() || rejoinPin.length !== 4}
+                className="w-full rounded-lg bg-accent-2 text-bg font-semibold py-2 text-xs disabled:opacity-50"
+              >
+                {rejoining ? 'Reconnecting...' : 'Reconnect My Seat Here'}
+              </button>
+            </form>
+          )}
+        </div>
+      )}
 
       {/* Shareable WhatsApp Join Link & Deadline */}
       <div className="rounded-xl border border-accent-2/60 bg-surface p-4 space-y-3">

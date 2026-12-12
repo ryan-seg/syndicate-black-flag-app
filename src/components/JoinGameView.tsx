@@ -48,6 +48,12 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
   const deadlinePassed = Boolean(joinClosesAt && Date.now() >= joinClosesAt);
   const closed = isClosed || deadlinePassed;
 
+  React.useEffect(() => {
+    if (isClosed) {
+      setMode('reclaim');
+    }
+  }, [isClosed]);
+
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || closed) return;

@@ -444,6 +444,19 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
             </div>
             <button
               type="button"
+              onClick={async () => {
+                const url = `${window.location.origin}${window.location.pathname}?game=${encodeURIComponent(
+                  pub.gameId
+                )}&join=${encodeURIComponent(pub.joinCode || 'open')}&rejoin=1`;
+                await navigator.clipboard?.writeText(url).catch(() => undefined);
+                setSavedNotice('Copied Rejoin Link — send it to anyone moving into the installed app!');
+              }}
+              className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono text-ink hover:bg-surface-alt"
+            >
+              Copy Rejoin Link (for Installed App / New Browser)
+            </button>
+            <button
+              type="button"
               onClick={() => gameService.advancePhase(pub.gameId)}
               className="w-full rounded-lg border border-accent-2 text-accent-2 font-mono text-xs py-2 uppercase tracking-wider"
             >

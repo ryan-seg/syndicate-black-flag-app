@@ -317,17 +317,26 @@ export const App: React.FC = () => {
     );
   }
 
-  // Show the Name-entry Join Screen when arriving via ?game=...&join=...
-  if (urlGameId && pendingJoinCode) {
-    const isSameGame = Boolean(bundle && bundle.public.gameId === urlGameId);
+  // Show the Name-entry Join / Reclaim Screen when arriving via ?game=...&join=...
+  // OR when opening a live ?game=... link in a fresh browser/installed app without a seated UID
+  const isUnseatedInLiveGame = Boolean(
+    !isDemoMode && bundle && !bundle.public.players[bundle.myUid]
+  );
+  if ((urlGameId && pendingJoinCode) || isUnseatedInLiveGame) {
+    const targetGameId = urlGameId || bundle?.public.gameId || '';
+    const isSameGame = Boolean(bundle && bundle.public.gameId === targetGameId);
     const alreadyInGame = Boolean(isSameGame && bundle && bundle.public.players[bundle.myUid]);
     if (!alreadyInGame) {
       const lobbyPlayers = isSameGame && bundle ? Object.values(bundle.public.players) : [];
+      const forceReclaim =
+        params.get('rejoin') === '1' ||
+        isUnseatedInLiveGame ||
+        Boolean(isSameGame && bundle && bundle.public.phase !== 'LOBBY');
       return (
         <div className="min-h-screen bg-bg text-ink theme-canvas">
           <JoinGameView
-            gameId={urlGameId}
-            joinCode={pendingJoinCode}
+            gameId={targetGameId}
+            joinCode={pendingJoinCode || (isSameGame ? bundle?.public.joinCode || 'open' : 'open')}
             gameTitle={isSameGame ? bundle?.public.title : undefined}
             hostName={
               isSameGame && bundle?.public.hostUid
@@ -337,7 +346,8 @@ export const App: React.FC = () => {
             joinedNames={lobbyPlayers.map((p) => p.displayName)}
             joinClosesAt={isSameGame ? bundle?.public.joinClosesAt : undefined}
             isClosed={Boolean(isSameGame && bundle && bundle.public.phase !== 'LOBBY')}
-            isDemoLink={urlGameId.startsWith('demo_') && !isSameGame}
+            isDemoLink={targetGameId.startsWith('demo_') && !isSameGame}
+            defaultMode={forceReclaim ? 'reclaim' : 'join'}
             isInstalled={pwa.isInstalled}
             onOpenInstall={pwa.openModal}
             notificationsOn={notificationsOn}
