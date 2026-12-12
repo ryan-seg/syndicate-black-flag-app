@@ -81,6 +81,46 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
+      {pub.phase === 'MORNING' && (() => {
+        const prevHist = pub.day > 1 ? pub.history.days[String(pub.day - 1)] : undefined;
+        const failedSquads = prevHist
+          ? Object.values(prevHist.squadResults || {})
+              .filter((r) => r.outcome === 'SABOTAGED')
+              .map((r) => r.name)
+          : [];
+        return (
+          <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-2 text-xs">
+            <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">
+              20-Second Morning Catch-Up (Day {pub.day})
+            </div>
+            <ul className="space-y-1 text-ink-muted">
+              <li>
+                <strong className="text-ink">Overnight:</strong>{' '}
+                {prevHist?.nightSummary || 'First dawn — everyone survived the night.'}
+              </li>
+              {prevHist?.eliminatedReason && (
+                <li>
+                  <strong className="text-ink">Yesterday&apos;s Vote:</strong>{' '}
+                  {prevHist.eliminatedReason}
+                </li>
+              )}
+              {prevHist && (
+                <li>
+                  <strong className="text-ink">Squad Outcomes:</strong>{' '}
+                  {failedSquads.length > 0
+                    ? `Sabotaged: ${failedSquads.join(', ')}`
+                    : 'All squads passed clean'}
+                </li>
+              )}
+              <li>
+                <strong className="text-ink">{copy.dangerMeterName}:</strong> {pub.dangerMeter}%
+                {activeEvent ? ` • Wildcard: ${activeEvent.title}` : ''}
+              </li>
+            </ul>
+          </div>
+        );
+      })()}
+
       {features.newlyUnlockedToday.length > 0 && pub.phase === 'MORNING' && (
         <div className="rounded-xl border border-accent-2 bg-surface-alt p-3 text-xs">
           <span className="font-mono uppercase text-accent-2 font-bold">
@@ -216,25 +256,35 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   }
                 />
               </h2>
-              {pub.phase === 'EVENING' && (
-                <div className="flex items-center">
-                  <button
-                    type="button"
-                    onClick={() => gameService.toggleBusyToday(pub.gameId, myUid, me.busyToday)}
-                    className={`text-[11px] font-mono px-2.5 py-1 rounded border ${
-                      me.busyToday
-                        ? 'border-accent-2 text-accent-2 bg-surface-alt'
-                        : 'border-border text-ink-muted'
-                    }`}
-                  >
-                    {me.busyToday ? 'Busy Today (Abstaining)' : 'Mark Busy Today'}
-                  </button>
-                  <InfoTip
-                    title="Busy Today"
-                    text="Tap this if you can't vote today. It logs an excused abstain so you won't be removed for being AFK."
-                  />
-                </div>
-              )}
+              {pub.phase === 'EVENING' && (() => {
+                const maxBusy = config.maxBusyUses ?? 2;
+                const usedBusy = me.busyUsesCount ?? 0;
+                const capReached = !me.busyToday && usedBusy >= maxBusy;
+                return (
+                  <div className="flex items-center">
+                    <button
+                      type="button"
+                      disabled={capReached}
+                      onClick={() => gameService.toggleBusyToday(pub.gameId, myUid, me.busyToday)}
+                      className={`text-[11px] font-mono px-2.5 py-1 rounded border disabled:opacity-45 ${
+                        me.busyToday
+                          ? 'border-accent-2 text-accent-2 bg-surface-alt'
+                          : 'border-border text-ink-muted'
+                      }`}
+                    >
+                      {me.busyToday
+                        ? 'Away Today (Abstaining)'
+                        : capReached
+                        ? `Away Cap (${usedBusy}/${maxBusy})`
+                        : `Mark Away Today (${maxBusy - usedBusy} left)`}
+                    </button>
+                    <InfoTip
+                      title="Busy Today (Away Today)"
+                      text={`Tap this if you can't vote today (up to ${maxBusy} uses per game). It logs an excused abstain and shows a neutral "Away Today" badge on the Roster.`}
+                    />
+                  </div>
+                );
+              })()}
             </div>
 
             {(!me.busyToday || pub.phase === 'FINALE') && (
@@ -445,26 +495,35 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   </div>
                 )}
 
-                {/* Signature Bidding Mechanic: The Envelope (Mafia) / The Armoury (Traitors) */}
-                {(config.theme === 'mafia' || config.theme === 'traitors') &&
-                  features.signatureMechanic && (
+                {/* Signature Currency Spend: The Armoury (Gold) / The Envelope (Dirty Cash) / Smuggler's Cove (Doubloons) */}
+                {features.signatureMechanic && (
                     <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
                       <div className="flex items-center justify-between text-xs font-mono">
                         <span className="text-accent-2 uppercase font-bold">
                           {config.theme === 'traitors'
                             ? 'The Armoury (Blind Bid)'
+                            : config.theme === 'pirates'
+                            ? "Smuggler's Cove (Spend)"
                             : 'The Envelope (Blind Bid)'}
                           <InfoTip
-                            title={config.theme === 'traitors' ? 'The Armoury' : 'The Envelope'}
+                            title={
+                              config.theme === 'traitors'
+                                ? 'The Armoury'
+                                : config.theme === 'pirates'
+                                ? "Smuggler's Cove"
+                                : 'The Envelope'
+                            }
                             text={
                               config.theme === 'traitors'
-                                ? 'Spend Gold earned from unsabotaged (clean) missions to bid blindly for a Shield, Dagger, or Seer’s Peek. Highest bidder per item wins.'
+                                ? 'Spend Gold earned from clean missions to bid blindly for a Shield, Dagger, or Whisper. Highest bidder per relic wins.'
+                                : config.theme === 'pirates'
+                                ? "Spend Doubloons at Smuggler's Cove on Extra Helm Votes, a Spyglass, or Safe Harbour. Highest bidder per item wins."
                                 : 'Spend Dirty Cash earned from unsabotaged (clean) missions to bid blindly on a one-use perk. Highest bidder per perk wins; losing bids are refunded.'
                             }
                           />
                         </span>
                         <span className="text-ink-muted">
-                          {config.theme === 'traitors' ? 'Gold' : 'Cash'}: ${me?.dirtyCash ?? 0}
+                          {copy.currencyName}: {me?.dirtyCash ?? 0}
                         </span>
                       </div>
                       <select
@@ -477,17 +536,23 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         <option value="">No bid tonight</option>
                         <option value="alibi">
                           {config.theme === 'traitors'
-                            ? 'Shield (Blocks Night Murder)'
+                            ? 'Shield (Blocks 1 Night Hit)'
+                            : config.theme === 'pirates'
+                            ? 'Safe Harbour (Personal Night Protection)'
                             : 'Alibi (Night Protection)'}
                         </option>
                         <option value="extra_ballot">
                           {config.theme === 'traitors'
                             ? 'Dagger (+1 Round Table Vote)'
+                            : config.theme === 'pirates'
+                            ? 'Extra Helm Votes (+1 Vote Weight)'
                             : 'Extra Ballot (+1 Vote Weight)'}
                         </option>
                         <option value="leaked_tally">
                           {config.theme === 'traitors'
-                            ? 'Seer’s Peek (Count Traitors in Squad 1)'
+                            ? 'Whisper (Count Traitors in Squad 1)'
+                            : config.theme === 'pirates'
+                            ? 'Spyglass (Count Spies in Squad 1)'
                             : 'Leaked Squad Tally'}
                         </option>
                       </select>

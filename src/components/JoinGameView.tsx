@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Bell, CheckCircle2, Clock, Download, KeyRound, Smartphone, UserPlus } from 'lucide-react';
+import { validateHardenedPin } from '../config/pinSecurity';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
 
@@ -50,8 +51,9 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || closed) return;
-    if (!/^\d{4}$/.test(pin.trim())) {
-      setError('Please set a 4-digit PIN so you can rejoin if you close the game or change devices.');
+    const pinCheck = validateHardenedPin(pin);
+    if (!pinCheck.valid) {
+      setError(pinCheck.reason || 'Choose a stronger 4-digit PIN.');
       return;
     }
     setSubmitting(true);

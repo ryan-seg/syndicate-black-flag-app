@@ -1,5 +1,5 @@
 import React from 'react';
-import { Anchor, Flame } from 'lucide-react';
+import { AlertTriangle, Anchor, Flame, ShieldCheck } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -14,6 +14,8 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone }) 
   const copy = THEMES[theme].copy[tone];
   const clamped = Math.max(0, Math.min(100, value));
   const isCritical = clamped >= 75;
+  const isRising = clamped >= 40 && clamped < 75;
+  const levelLabel = isCritical ? 'CRITICAL' : isRising ? 'RISING' : 'LOW';
   const meterHelp = `${copy.dangerMeterName} tracks how close the ${copy.hiddenFaction} are to winning. Missions completed without sabotage (clean missions) lower it; sabotaged missions raise it. If it hits 100%, ${copy.dangerLossState} triggers and ${copy.hiddenFaction} win immediately.`;
 
   if (theme === 'mafia' || theme === 'traitors') {
@@ -23,14 +25,20 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone }) 
           isCritical ? 'danger-pulse border-danger' : ''
         }`}
       >
-        <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider mb-2">
+        <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider mb-2 gap-2">
           <span className="flex items-center gap-1.5 text-ink-muted">
-            <Flame className={`w-4 h-4 ${isCritical ? 'text-danger' : 'text-accent-2'}`} />
+            {isCritical ? (
+              <AlertTriangle className="w-4 h-4 text-danger" />
+            ) : isRising ? (
+              <Flame className="w-4 h-4 text-accent-2" />
+            ) : (
+              <ShieldCheck className="w-4 h-4 text-success" />
+            )}
             <span>{copy.dangerMeterName}</span>
             <InfoTip title={copy.dangerMeterName} text={meterHelp} />
           </span>
-          <span className={`font-bold ${isCritical ? 'text-danger' : 'text-accent-2'}`}>
-            {clamped}% / 100% ({copy.dangerLossState})
+          <span className={`font-bold ${isCritical ? 'text-danger' : isRising ? 'text-accent-2' : 'text-success'}`}>
+            {clamped}% [{levelLabel}]
           </span>
         </div>
         <div className="h-3.5 w-full rounded-full bg-bg border border-border overflow-hidden">
@@ -54,14 +62,18 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone }) 
         isCritical ? 'danger-pulse border-danger' : ''
       }`}
     >
-      <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider mb-2">
+      <div className="flex items-center justify-between text-xs font-mono uppercase tracking-wider mb-2 gap-2">
         <span className="flex items-center gap-1.5 text-ink-muted">
-          <Anchor className="w-4 h-4 text-accent" />
+          {isCritical ? (
+            <AlertTriangle className="w-4 h-4 text-danger" />
+          ) : (
+            <Anchor className="w-4 h-4 text-accent" />
+          )}
           <span>{copy.dangerMeterName}</span>
           <InfoTip title={copy.dangerMeterName} text={meterHelp} />
         </span>
         <span className={`font-bold ${isCritical ? 'text-danger' : 'text-accent'}`}>
-          {clamped}% — {copy.dangerLossState}
+          {clamped}% [{levelLabel}]
         </span>
       </div>
       <div className="relative h-5 w-full rounded-full bg-bg border border-border overflow-hidden flex items-center px-1">

@@ -1,5 +1,7 @@
 import type { ThemeId } from '../types/game';
 
+export type MissionBucket = 'SOCIAL' | 'PUZZLE' | 'STRATEGY';
+
 export type MissionGameKind =
   | 'player_quiz'
   | 'wordle_puzzle'
@@ -17,6 +19,7 @@ export interface MissionDefinition {
   id: string;
   theme: ThemeId;
   title: string;
+  bucket?: MissionBucket;
   mechanicType:
     | 'numeric_drop'
     | 'trivia_sync'
@@ -866,9 +869,49 @@ export const MISSIONS: MissionDefinition[] = [
   },
 ];
 
-export function pickDailyMission(theme: ThemeId, usedMissionIds: string[]): MissionDefinition {
+export function getMissionBucket(mission: MissionDefinition): MissionBucket {
+  if (mission.bucket) return mission.bucket;
+  if (
+    mission.gameKind === 'wordle_puzzle' ||
+    mission.gameKind === 'connections_puzzle' ||
+    mission.gameKind === 'cipher_puzzle' ||
+    mission.gameKind === 'emoji_cryptogram'
+  ) {
+    return 'PUZZLE';
+  }
+  if (
+    mission.gameKind === 'player_quiz' ||
+    mission.gameKind === 'two_truths_lie' ||
+    mission.gameKind === 'consensus_vote'
+  ) {
+    return 'SOCIAL';
+  }
+  return 'STRATEGY';
+}
+
+export function pickDailyMission(
+  theme: ThemeId,
+  usedMissionIds: string[],
+  opts?: { lastBucket?: MissionBucket | null; allowStrategy?: boolean; forceBucket?: MissionBucket }
+): MissionDefinition {
   const pool = MISSIONS.filter((m) => m.theme === theme);
-  const fresh = pool.filter((m) => !usedMissionIds.includes(m.id));
-  const candidates = fresh.length > 0 ? fresh : pool;
+  let filtered = pool;
+
+  if (opts?.forceBucket) {
+    const forced = filtered.filter((m) => getMissionBucket(m) === opts.forceBucket);
+    if (forced.length > 0) filtered = forced;
+  } else {
+    if (opts?.lastBucket === 'PUZZLE') {
+      const nonPuzzle = filtered.filter((m) => getMissionBucket(m) !== 'PUZZLE');
+      if (nonPuzzle.length > 0) filtered = nonPuzzle;
+    }
+    if (opts?.allowStrategy === false) {
+      const noStrategy = filtered.filter((m) => getMissionBucket(m) !== 'STRATEGY');
+      if (noStrategy.length > 0) filtered = noStrategy;
+    }
+  }
+
+  const fresh = filtered.filter((m) => !usedMissionIds.includes(m.id));
+  const candidates = fresh.length > 0 ? fresh : filtered;
   return candidates[Math.floor(Math.random() * candidates.length)];
 }

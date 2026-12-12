@@ -3,6 +3,7 @@ import {
   Bell,
   BellOff,
   BookOpen,
+  Contrast,
   Download,
   Flame,
   LogOut,
@@ -21,6 +22,8 @@ interface HeaderBarProps {
   onOpenRules: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  plainMode?: boolean;
+  onTogglePlainMode?: () => void;
   isInstalled: boolean;
   onOpenInstall: () => void;
   notificationsOn: boolean;
@@ -37,6 +40,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenRules,
   soundEnabled,
   onToggleSound,
+  plainMode = false,
+  onTogglePlainMode,
   isInstalled,
   onOpenInstall,
   notificationsOn,
@@ -58,20 +63,61 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
     : copy.loyalRank;
   const [confirmExit, setConfirmExit] = useState(false);
 
+  const displayTitle =
+    !pub.title || pub.title === 'Alibi' || pub.title === copy.brandTitle
+      ? `Alibi: ${copy.brandTitle}`
+      : pub.title;
+
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-bg/95 backdrop-blur px-3 py-2.5">
       <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={isHidden ? onToggleCoverId : undefined}
-          title={copy.brandTitle}
-          className={`flex items-center gap-2 text-left rounded-lg px-1.5 py-1 transition min-w-0 ${
-            isHidden ? 'hover:bg-surface active:scale-95 cursor-pointer' : 'cursor-default'
+          title={displayTitle}
+          className={`flex items-center gap-2 text-left rounded-lg px-1.5 py-1 min-w-0 ${
+            isHidden ? 'cursor-pointer' : 'cursor-default'
           }`}
         >
           <span className="relative w-9 h-9 rounded-lg overflow-visible flex items-center justify-center shrink-0">
-            <span className="w-9 h-9 rounded-lg overflow-hidden flex items-center justify-center border border-border">
-              <img src="./icons/alibi-192.png" alt="Alibi" className="w-9 h-9 object-cover" />
+            <span className="w-9 h-9 rounded-lg flex items-center justify-center border border-border bg-[#0B3D0E] text-white relative">
+              {/* Simplified single-colour 28x28 inline SVG of the master mark */}
+              <svg
+                width="28"
+                height="28"
+                viewBox="0 0 512 512"
+                aria-label="Alibi"
+                className="shrink-0"
+              >
+                <g fill="currentColor">
+                  <circle cx="150" cy="212" r="34" />
+                  <path d="M98 312c0-29 23-52 52-52s52 23 52 52v14H98v-14z" />
+                  <circle cx="362" cy="212" r="34" />
+                  <path d="M310 312c0-29 23-52 52-52s52 23 52 52v14H310v-14z" />
+                  <circle cx="256" cy="172" r="44" />
+                  <path d="M182 326c0-42 33-74 74-74s74 32 74 74v10H182v-10z" />
+                </g>
+                {/* Dagger-lapel stroke: subtly dims when Cover ID is active (no loud flash) */}
+                <path
+                  d="M256 262l-13 24 8 28h10l8-28-13-24z"
+                  fill="#0B3D0E"
+                  style={{ opacity: coverIdActive ? 0.4 : 1 }}
+                />
+                <path
+                  d="M104 374c44-28 96-42 152-42s108 14 152 42"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="20"
+                  strokeLinecap="round"
+                />
+              </svg>
+              {/* Subtle 2px corner micro-indicator when Cover ID is active */}
+              {isHidden && coverIdActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1 right-1 w-[2px] h-[2px] rounded-full bg-white/80"
+                />
+              )}
             </span>
             {showRoleBadge && (
               <span
@@ -96,7 +142,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           </span>
           <div className="min-w-0">
             <div className="font-display font-bold text-sm leading-tight flex items-center gap-1.5 truncate">
-              <span className="truncate">{pub.title || copy.brandTitle}</span>
+              <span className="truncate">{displayTitle}</span>
             </div>
             <div className="text-[11px] font-mono text-ink-muted truncate flex items-center gap-1">
               {pub.phase === 'LOBBY' ? (
@@ -167,6 +213,20 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
           >
             {notificationsOn ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
           </button>
+
+          {onTogglePlainMode && (
+            <button
+              type="button"
+              onClick={onTogglePlainMode}
+              aria-label={plainMode ? 'Disable High-Contrast Plain Mode' : 'Enable High-Contrast Plain Mode'}
+              title={plainMode ? 'Plain Mode: ON' : 'High-Contrast / Plain Mode'}
+              className={`p-2 rounded-lg border border-border bg-surface ${
+                plainMode ? 'text-accent-2 border-accent-2' : 'text-ink-muted hover:text-ink'
+              }`}
+            >
+              <Contrast className="w-4 h-4" />
+            </button>
+          )}
 
           <button
             type="button"

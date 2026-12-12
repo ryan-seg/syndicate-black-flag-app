@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { KeyRound, X } from 'lucide-react';
+import { validateHardenedPin } from '../config/pinSecurity';
 import { gameService } from '../services/gameService';
 
 interface PinPromptModalProps {
@@ -25,8 +26,9 @@ export const PinPromptModal: React.FC<PinPromptModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{4}$/.test(pin)) {
-      setError('Enter a 4-digit number.');
+    const check = validateHardenedPin(pin);
+    if (!check.valid) {
+      setError(check.reason || 'Choose a stronger 4-digit PIN.');
       return;
     }
     setSaving(true);

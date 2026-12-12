@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Flame,
   Grid2x2,
   HelpCircle,
   KeyRound,
+  Lightbulb,
   MessageSquareWarning,
   Puzzle,
   Scale,
@@ -106,24 +107,46 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
       ? mission.emojiClue.options
       : mission.options ?? ['Complete Cleanly'];
 
-  const [choice, setChoice] = useState<string>(dynamicOptions[0] ?? 'Execute');
+  const draftKey = `alibi_mission_draft_${pub.gameId}_d${pub.day}_${squad.squadId}_${myUid}`;
+  const initialDraft = useMemo(() => {
+    try {
+      const raw = localStorage.getItem(draftKey);
+      return raw ? (JSON.parse(raw) as Record<string, any>) : null;
+    } catch {
+      return null;
+    }
+  }, [draftKey]);
+
+  const [choice, setChoice] = useState<string>(
+    typeof initialDraft?.choice === 'string' ? initialDraft.choice : dynamicOptions[0] ?? 'Execute'
+  );
   const [sabotage, setSabotage] = useState(false);
 
-  // Wordle state
-  const [wordleGuesses, setWordleGuesses] = useState<string[]>([]);
-  const [wordleInput, setWordleInput] = useState('');
+  // Wordle state (with 2 free hint reveals)
+  const [wordleGuesses, setWordleGuesses] = useState<string[]>(
+    Array.isArray(initialDraft?.wordleGuesses) ? initialDraft.wordleGuesses : []
+  );
+  const [wordleInput, setWordleInput] = useState(
+    typeof initialDraft?.wordleInput === 'string' ? initialDraft.wordleInput : ''
+  );
   const [wordleError, setWordleError] = useState<string | null>(null);
+  const [wordleHintsUsed, setWordleHintsUsed] = useState<number>(
+    typeof initialDraft?.wordleHintsUsed === 'number' ? initialDraft.wordleHintsUsed : 0
+  );
   const wordleSolved = wordleGuesses.includes(wordleTarget);
   const wordleDone = wordleSolved || wordleGuesses.length >= 5;
 
-  // Cipher state
-  const [cipherInput, setCipherInput] = useState('');
+  // Cipher state (with 2 free letter reveals)
+  const [cipherInput, setCipherInput] = useState(
+    typeof initialDraft?.cipherInput === 'string' ? initialDraft.cipherInput : ''
+  );
   const [showCipherHint, setShowCipherHint] = useState(false);
+  const [cipherReveals, setCipherReveals] = useState(0);
   const cipherSolved =
     Boolean(mission.cipherPuzzle) &&
     cipherInput.trim().toUpperCase() === mission.cipherPuzzle!.answer.toUpperCase();
 
-  // Connections state
+  // Connections state (with 1 free group hint)
   const shuffledWords = useMemo(() => {
     if (!mission.connectionsPuzzle) return [];
     const all = mission.connectionsPuzzle.categories.flatMap((c) => c.words);
@@ -131,18 +154,63 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
   }, [mission.connectionsPuzzle]);
 
   const [selectedWords, setSelectedWords] = useState<string[]>([]);
-  const [solvedCategories, setSolvedCategories] = useState<string[]>([]);
+  const [solvedCategories, setSolvedCategories] = useState<string[]>(
+    Array.isArray(initialDraft?.solvedCategories) ? initialDraft.solvedCategories : []
+  );
   const [connMistakes, setConnMistakes] = useState(0);
   const [connMessage, setConnMessage] = useState<string | null>(null);
+  const [connHintUsed, setConnHintUsed] = useState(false);
 
   // Hot Potato Threshold state
-  const [thresholdPick, setThresholdPick] = useState<number>(5);
+  const [thresholdPick, setThresholdPick] = useState<number>(
+    typeof initialDraft?.thresholdPick === 'number' ? initialDraft.thresholdPick : 5
+  );
+
+  // Emoji hint state
+  const [showEmojiHint, setShowEmojiHint] = useState(false);
 
   // Estimation state
   const estMin = mission.estimationQuestion?.min ?? 0;
   const estMax = mission.estimationQuestion?.max ?? 100;
-  const [estValue, setEstValue] = useState<number>(Math.round((estMin + estMax) / 2));
+  const [estValue, setEstValue] = useState<number>(
+    typeof initialDraft?.estValue === 'number'
+      ? initialDraft.estValue
+      : Math.round((estMin + estMax) / 2)
+  );
   const [showEstHint, setShowEstHint] = useState(false);
+
+  // Zero-Loss Auto-Save to localStorage
+  useEffect(() => {
+    if (mySubmissions.missionSubmitted) return;
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          choice,
+          wordleGuesses,
+          wordleInput,
+          wordleHintsUsed,
+          cipherInput,
+          solvedCategories,
+          thresholdPick,
+          estValue,
+        })
+      );
+    } catch {
+      // ignore quota errors
+    }
+  }, [
+    draftKey,
+    mySubmissions.missionSubmitted,
+    choice,
+    wordleGuesses,
+    wordleInput,
+    wordleHintsUsed,
+    cipherInput,
+    solvedCategories,
+    thresholdPick,
+    estValue,
+  ]);
 
   if (mySubmissions.missionSubmitted) {
     return (
@@ -246,8 +314,31 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         <div className="rounded-lg border border-border bg-bg p-3 space-y-3">
           <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted">
             <span>5-Letter Word Lock ({wordleGuesses.length}/5 tries)</span>
-            {wordleSolved && <span className="text-success font-bold">Unlocked!</span>}
+            <div className="flex items-center gap-2">
+              {!wordleDone && wordleHintsUsed < 2 && (
+                <button
+                  type="button"
+                  onClick={() => setWordleHintsUsed((h) => Math.min(2, h + 1))}
+                  className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 text-[10px] text-accent-2 hover:bg-surface-alt"
+                >
+                  <Lightbulb className="w-3 h-3" />
+                  Hint ({2 - wordleHintsUsed} left)
+                </button>
+              )}
+              {wordleSolved && <span className="text-success font-bold">Unlocked!</span>}
+            </div>
           </div>
+
+          {wordleHintsUsed > 0 && (
+            <div className="rounded border border-accent-2/40 bg-surface px-2.5 py-1.5 text-[11px] font-mono text-accent-2 text-center">
+              Free Hint: Starts with <strong>{wordleTarget[0]}</strong>
+              {wordleHintsUsed >= 2 ? (
+                <>
+                  {' '}• 3rd letter is <strong>{wordleTarget[2]}</strong>
+                </>
+              ) : null}
+            </div>
+          )}
 
           <div className="space-y-1.5">
             {Array.from({ length: 5 }).map((_, rowIdx) => {
@@ -266,12 +357,22 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
                         : st === 'absent'
                         ? 'bg-surface-alt border-border text-ink-muted'
                         : 'bg-surface border-border text-ink';
+                    const cbSymbol =
+                      st === 'correct' ? '✓' : st === 'present' ? '~' : st === 'absent' ? '·' : '';
                     return (
                       <div
                         key={colIdx}
-                        className={`h-10 rounded-md border flex items-center justify-center font-mono font-bold text-base ${tileClass}`}
+                        className={`relative h-10 rounded-md border flex items-center justify-center font-mono font-bold text-base ${tileClass}`}
                       >
                         {ch}
+                        {cbSymbol && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute bottom-0.5 right-1 text-[9px] leading-none opacity-85"
+                          >
+                            {cbSymbol}
+                          </span>
+                        )}
                       </div>
                     );
                   })}
@@ -308,18 +409,33 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         </div>
       )}
 
-      {/* 3. Code-Crack / Logic Puzzle */}
+      {/* 3. Code-Crack / Logic Puzzle (with visual decoder & free letter reveals) */}
       {mission.gameKind === 'cipher_puzzle' && mission.cipherPuzzle && (
         <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
           <div className="text-xs text-ink leading-relaxed">{mission.cipherPuzzle.clue}</div>
-          <div className="flex gap-2">
+          {cipherReveals > 0 && (
+            <div className="rounded border border-accent-2/40 bg-surface px-2.5 py-1.5 text-[11px] font-mono text-accent-2">
+              Decoder Reveal: {mission.cipherPuzzle.answer.slice(0, cipherReveals)}
+              {'_'.repeat(Math.max(0, mission.cipherPuzzle.answer.length - cipherReveals))}
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
             <input
               type="text"
               value={cipherInput}
               onChange={(e) => setCipherInput(e.target.value)}
               placeholder="Enter code..."
-              className="flex-1 rounded-lg border border-border bg-surface px-3 py-2 text-sm font-mono text-ink"
+              className="flex-1 min-w-[140px] rounded-lg border border-border bg-surface px-3 py-2 text-sm font-mono text-ink"
             />
+            {cipherReveals < 2 && (
+              <button
+                type="button"
+                onClick={() => setCipherReveals((r) => Math.min(2, r + 1))}
+                className="rounded-lg border border-border bg-surface px-2.5 py-2 text-xs font-mono text-accent-2"
+              >
+                Reveal ({2 - cipherReveals})
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setShowCipherHint((h) => !h)}
@@ -337,29 +453,55 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         </div>
       )}
 
-      {/* 4. Connections / 4-Word Grouping */}
+      {/* 4. Connections / 4-Word Grouping (with geometric icons + 1 free group hint) */}
       {mission.gameKind === 'connections_puzzle' && mission.connectionsPuzzle && (
         <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
           <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted">
             <span>
               Solved: {solvedCategories.length}/{mission.connectionsPuzzle.categories.length}
             </span>
-            <span>Mistakes: {connMistakes}</span>
+            <div className="flex items-center gap-2">
+              {!connHintUsed &&
+                solvedCategories.length < mission.connectionsPuzzle.categories.length && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextCat = mission.connectionsPuzzle!.categories.find(
+                        (c) => !solvedCategories.includes(c.title)
+                      );
+                      if (nextCat) {
+                        setConnHintUsed(true);
+                        setConnMessage(
+                          `Group Hint: Look for "${nextCat.title}" (includes ${nextCat.words[0]}).`
+                        );
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2 py-0.5 text-[10px] text-accent-2"
+                  >
+                    <Lightbulb className="w-3 h-3" />
+                    Group Hint
+                  </button>
+                )}
+              <span>Mistakes: {connMistakes}</span>
+            </div>
           </div>
 
           {mission.connectionsPuzzle.categories
             .filter((c) => solvedCategories.includes(c.title))
-            .map((cat) => (
-              <div
-                key={cat.title}
-                className="rounded-lg border border-success/60 bg-success/15 p-2 text-center"
-              >
-                <div className="text-[11px] font-mono uppercase text-success font-bold">
-                  {cat.title}
+            .map((cat, idx) => {
+              const shape = ['●', '▲', '■', '◆'][idx % 4];
+              return (
+                <div
+                  key={cat.title}
+                  className="rounded-lg border border-success/60 bg-success/15 p-2 text-center"
+                >
+                  <div className="text-[11px] font-mono uppercase text-success font-bold">
+                    {shape} {cat.title}
+                  </div>
+                  <div className="text-xs font-semibold text-ink">{cat.words.join(' • ')}</div>
                 </div>
-                <div className="text-xs font-semibold text-ink">{cat.words.join(' • ')}</div>
-              </div>
-            ))}
+              );
+            })}
 
           {solvedCategories.length < mission.connectionsPuzzle.categories.length && (
             <>
@@ -403,15 +545,19 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         </div>
       )}
 
-      {/* 5. Hot-Potato Threshold (1–10 Blind Sum) */}
+      {/* 5. Hot-Potato Threshold (1–10 Blind Sum with plain-English per-person target helper) */}
       {mission.gameKind === 'threshold_sum' && (
         <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
           <div className="text-xs text-ink-muted">
-            Squad target sum:{' '}
+            Target:{' '}
             <span className="font-mono font-bold text-accent-2">
-              {targetLow}–{targetHigh}
+              {targetLow}–{targetHigh} total
             </span>{' '}
-            across {squadSize} {squadSize === 1 ? 'player' : 'players'}.
+            · About{' '}
+            <span className="font-mono font-bold text-ink">
+              {Math.round((targetLow + targetHigh) / (2 * Math.max(1, squadSize)))} per person
+            </span>{' '}
+            ({squadSize} {squadSize === 1 ? 'player' : 'players'}).
           </div>
           <div className="grid grid-cols-5 gap-1.5">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((num) => (
@@ -440,13 +586,28 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         </div>
       )}
 
-      {/* 7. Emoji Cryptogram */}
+      {/* 7. Emoji Cryptogram (with 1 free clue reveal) */}
       {mission.gameKind === 'emoji_cryptogram' && mission.emojiClue && (
-        <div className="rounded-lg border border-border bg-bg p-3 text-center space-y-1.5">
+        <div className="rounded-lg border border-border bg-bg p-3 text-center space-y-2">
           <div className="text-[11px] font-mono uppercase text-accent-2">
             {mission.emojiClue.prompt}
           </div>
           <div className="text-3xl tracking-widest py-1">{mission.emojiClue.emojis}</div>
+          {!showEmojiHint ? (
+            <button
+              type="button"
+              onClick={() => setShowEmojiHint(true)}
+              className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2.5 py-1 text-[11px] font-mono text-accent-2"
+            >
+              <Lightbulb className="w-3 h-3" />
+              Free Clue Hint
+            </button>
+          ) : (
+            <div className="text-[11px] font-mono text-accent-2">
+              Hint: Starts with &ldquo;{mission.emojiClue.answer.slice(0, 1)}&rdquo; (
+              {mission.emojiClue.answer.split(' ').length} words)
+            </div>
+          )}
         </div>
       )}
 

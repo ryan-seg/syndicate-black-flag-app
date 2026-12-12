@@ -1,25 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">
-  <defs>
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#1b1f24"/>
-      <stop offset="100%" stop-color="#0d1014"/>
-    </linearGradient>
-    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#e4c272"/>
-      <stop offset="100%" stop-color="#a87c2d"/>
-    </linearGradient>
-  </defs>
-  <rect width="192" height="192" rx="40" fill="url(#bgGrad)"/>
-  <rect x="10" y="10" width="172" height="172" rx="32" fill="none" stroke="url(#goldGrad)" stroke-width="2.5" opacity="0.55"/>
-  <!-- Stylized two-tone social deduction mask -->
-  <path d="M96 48 C62 48 38 66 36 92 C35 112 50 132 72 132 C84 132 90 122 96 116 L96 48 Z" fill="#f2ead9"/>
-  <path d="M96 48 C130 48 154 66 156 92 C157 112 142 132 120 132 C108 132 102 122 96 116 L96 48 Z" fill="url(#goldGrad)"/>
-  <!-- Eye cutouts -->
-  <path d="M54 90 Q69 78 84 90 Q69 102 54 90 Z" fill="#111418"/>
-  <path d="M108 90 Q123 78 138 90 Q123 102 108 90 Z" fill="#111418"/>
-  <!-- Subtle gleam in eyes -->
-  <circle cx="69" cy="90" r="3.5" fill="#e4c272"/>
-  <circle cx="123" cy="90" r="3.5" fill="#f2ead9"/>
-  <!-- Center divider accent -->
-  <line x1="96" y1="44" x2="96" y2="146" stroke="#111418" stroke-width="2.5" opacity="0.35"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="192" height="192">
+  <rect width="512" height="512" fill="#0B3D0E" />
+  <g fill="#FFFFFF">
+    <!-- Left faithful silhouette (within inner 80% safe zone) -->
+    <circle cx="150" cy="212" r="34" />
+    <path d="M98 312c0-29 23-52 52-52s52 23 52 52v14H98v-14z" />
+
+    <!-- Right faithful silhouette -->
+    <circle cx="362" cy="212" r="34" />
+    <path d="M310 312c0-29 23-52 52-52s52 23 52 52v14H310v-14z" />
+
+    <!-- Central spy silhouette with dagger-lapel cutout -->
+    <circle cx="256" cy="172" r="44" />
+    <path fill-rule="evenodd" d="M182 326c0-42 33-74 74-74s74 32 74 74v10H182v-10zm74-64l-13 24 8 28h10l8-28-13-24z" />
+  </g>
+  <!-- Curved round-table arc -->
+  <path
+    d="M104 374c44-28 96-42 152-42s108 14 152 42"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="18"
+    stroke-linecap="round"
+  />
 </svg>

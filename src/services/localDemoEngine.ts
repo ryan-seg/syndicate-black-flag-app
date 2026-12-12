@@ -1,5 +1,5 @@
 import { pickWildcardEvent } from '../config/events.ts';
-import { pickDailyMission } from '../config/missions.ts';
+import { getMissionBucket, pickDailyMission } from '../config/missions.ts';
 import { getThemeSpecialists, ROLES } from '../config/roles.ts';
 import { computeScalingProfile } from '../config/scaling.ts';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes.ts';
@@ -665,9 +665,30 @@ class LocalDemoEngine {
       };
     };
 
+    // Day-0 Drop-Off Protection: auto-populate fallback prompts for any player who missed Day-0 deadline
+    if (day === 1) {
+      active.forEach((p) => {
+        if (!p.day0Completed) {
+          p.day0Completed = true;
+          if (!s.day0Profiles[p.uid]) {
+            s.day0Profiles[p.uid] = {
+              answers: { '0': 'Kept a low profile before Dawn' },
+              rolePreference: 'either',
+            };
+          }
+        }
+      });
+    }
+
     const squads: SquadAssignment[] = [];
+    let pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null = null;
     for (let i = 0; i < squadCount; i++) {
-      const m = pickDailyMission(s.bundle.config.theme, pub.recentMissionIds);
+      const m = pickDailyMission(s.bundle.config.theme, pub.recentMissionIds, {
+        lastBucket: pub.lastMissionBucket ?? null,
+        allowStrategy: features.dilemmas,
+        forceBucket: i === 0 ? undefined : pickedBucket ?? undefined,
+      });
+      if (i === 0) pickedBucket = getMissionBucket(m);
       pub.recentMissionIds = [...pub.recentMissionIds, m.id];
       squads.push({
         squadId: `sq_${day}_${i + 1}`,
@@ -684,6 +705,7 @@ class LocalDemoEngine {
         twoTruthsClue: m.gameKind === 'two_truths_lie' ? buildTwoTruthsClue() : null,
       });
     }
+    if (pickedBucket) pub.lastMissionBucket = pickedBucket;
     active.forEach((p, idx) => {
       const sq = squads[idx % squads.length];
       sq.memberUids.push(p.uid);
@@ -1037,11 +1059,19 @@ class LocalDemoEngine {
         pub.flipUnlocked = true;
       }
 
-      // Neutral Wildcard win condition: eliminated Days 2–4
+      // Non-Game-Ending Neutral Wildcard objective (eliminated Days 2–4):
+      // Logs Solo / Co-Victory Bonus Trophy while main Loyal vs. Hidden match continues
       if (targetSec?.faction === 'NEUTRAL' && pub.day >= 2 && pub.day <= 4) {
+        const reasonText = `${target.displayName} (${ROLES[targetSec.roleId].name}) completed their secret objective on Day ${pub.day} and earned the Bonus Trophy!`;
         pub.neutralWinnerUid = eliminatedUid;
-        pub.winner = 'NEUTRAL';
-        pub.winReason = `${target.displayName} (${ROLES[targetSec.roleId].name}) got voted out on Day ${pub.day} and stole the win!`;
+        pub.neutralWinnerReason = reasonText;
+        s.timeline.push({
+          day: pub.day,
+          phase: 'EVENING',
+          timestamp: Date.now(),
+          text: reasonText,
+          category: 'system',
+        });
       }
 
       s.timeline.push({
@@ -1167,11 +1197,8 @@ class LocalDemoEngine {
       pub.dangerMeter = Math.min(100, pub.dangerMeter + scaling.passiveNightDanger);
     }
 
-    // Resolve Mafia Envelope / Traitors Armoury blind auction (highest bidder per perk wins; equal bids break randomly)
-    if (
-      features.signatureMechanic &&
-      (s.bundle.config.theme === 'mafia' || s.bundle.config.theme === 'traitors')
-    ) {
+    // Resolve Nightfall currency spend (The Armoury / The Envelope / Smuggler's Cove)
+    if (features.signatureMechanic) {
       const perks: ('alibi' | 'extra_ballot' | 'leaked_tally')[] = [
         'alibi',
         'extra_ballot',
@@ -1458,6 +1485,37 @@ class LocalDemoEngine {
             : '—',
         stat: 'Most friendly votes',
       },
+      ...(s.bundle.public.neutralWinnerUid
+        ? [
+            {
+              id: 'neutral_trophy',
+              title: 'Solo Wildcard Trophy',
+              subtitle: 'Completed Neutral Wildcard objective mid-game',
+              winnerName:
+                s.bundle.public.players[s.bundle.public.neutralWinnerUid]?.displayName ?? '—',
+              stat: 'Bonus Trophy',
+            },
+          ]
+        : []),
+      ...(() => {
+        const ghostWinner = Object.values(s.bundle.public.players).find(
+          (p) =>
+            p.status === 'ELIMINATED' &&
+            p.ghostPredictionUid &&
+            s.allSecrets[p.ghostPredictionUid]?.faction === 'HIDDEN'
+        );
+        return ghostWinner
+          ? [
+              {
+                id: 'ghost_detective',
+                title: 'Ghost Detective',
+                subtitle: 'Correctly predicted a Hidden operative from the Eliminated Zone',
+                winnerName: ghostWinner.displayName,
+                stat: 'Locked from beyond',
+              },
+            ]
+          : [];
+      })(),
     ];
 
     s.bundle.debrief = {
@@ -1540,8 +1598,26 @@ class LocalDemoEngine {
     if (!this.store) return;
     const uid = this.store.bundle.myUid;
     const p = this.store.bundle.public.players[uid];
-    if (p) {
-      p.busyToday = !p.busyToday;
+    if (!p) return;
+    const maxUses = this.store.bundle.config.maxBusyUses ?? 2;
+    const used = p.busyUsesCount ?? 0;
+    if (!p.busyToday) {
+      if (used >= maxUses) return;
+      p.busyToday = true;
+      p.busyUsesCount = used + 1;
+    } else {
+      p.busyToday = false;
+      p.busyUsesCount = Math.max(0, used - 1);
+    }
+    this.save();
+  }
+
+  public submitGhostPrediction(targetUid: string): void {
+    if (!this.store) return;
+    const uid = this.store.bundle.myUid;
+    const p = this.store.bundle.public.players[uid];
+    if (p && p.status === 'ELIMINATED') {
+      p.ghostPredictionUid = targetUid;
       this.save();
     }
   }

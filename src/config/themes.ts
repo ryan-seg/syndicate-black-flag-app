@@ -22,6 +22,7 @@ export interface ThemeCopy {
   finalWordsName: string;
   signatureMechanicName: string;
   signatureMechanicDesc: string;
+  currencyName: string;
   loyalBadgeStamp: string;
   hiddenBadgeStamp: string;
   compromisedStamp: string;
@@ -80,12 +81,13 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         signatureMechanicName: 'The Envelope',
         signatureMechanicDesc:
           'Unsabotaged (clean) Jobs pay Dirty Cash. Bid blindly After Hours for an Alibi, Extra Ballot, or Leaked Squad Tally.',
+        currencyName: 'Dirty Cash',
         loyalBadgeStamp: 'MADE',
         hiddenBadgeStamp: 'WIRE',
         compromisedStamp: 'PINCHED',
         eliminatedStamp: 'WHACKED',
         clearedStamp: 'CLEARED',
-        dispatchHeader: 'NEW YORK CHRONICLE — SPECIAL EDITION',
+        dispatchHeader: 'ALIBI: THE SYNDICATE — SPECIAL EDITION',
         omertaReminder:
           'Omertà Rule: Keep all discussion in the main WhatsApp group. No 1-on-1 DMs about game state and no app screenshots.',
       },
@@ -112,12 +114,13 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         signatureMechanicName: 'The Envelope',
         signatureMechanicDesc:
           'Unsabotaged (clean) Jobs pay Dirty Cash. Slide an Envelope After Hours to bid on an Alibi, Extra Ballot, or Leaked Squad Tally.',
+        currencyName: 'Dirty Cash',
         loyalBadgeStamp: 'FAMILY',
         hiddenBadgeStamp: 'FED',
         compromisedStamp: 'PINCHED',
         eliminatedStamp: 'WHACKED',
         clearedStamp: 'CLEARED',
-        dispatchHeader: 'THE BOROUGH LEDGER — LATE EDITION',
+        dispatchHeader: 'ALIBI: THE SYNDICATE — LATE EDITION',
         omertaReminder:
           'Omertà: No side-channel WhatsApp DMs and no screenshots. Talk it out in the main group.',
       },
@@ -179,15 +182,16 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         coverIdLabel: 'Alibi Emblem',
         gossipName: 'Tavern Rumours',
         finalWordsName: 'Message in a Bottle',
-        signatureMechanicName: 'The Helm',
+        signatureMechanicName: "The Helm & Smuggler's Cove",
         signatureMechanicDesc:
-          'Each morning a rotating Captain takes The Helm, assigns Voyage squads, and breaks ties at The Parley.',
+          "Each morning a rotating Captain takes The Helm, assigns Voyage squads, and breaks ties at The Parley. Spend Doubloons at Smuggler's Cove during Night Watch on Extra Helm Votes, a Spyglass, or Safe Harbour.",
+        currencyName: 'Doubloons',
         loyalBadgeStamp: 'CREW',
         hiddenBadgeStamp: 'CROWN',
         compromisedStamp: 'MAROONED',
         eliminatedStamp: 'PLANKED',
         clearedStamp: 'MUTINY',
-        dispatchHeader: "THE CAPTAIN'S LOG — HIGH SEAS DISPATCH",
+        dispatchHeader: "ALIBI: BLACK FLAG — CAPTAIN'S LOG",
         omertaReminder:
           'Pirate Code: Keep all parley in the main WhatsApp group. No private DMs about roles and no screenshots.',
       },
@@ -211,15 +215,16 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         coverIdLabel: 'Alibi Emblem',
         gossipName: 'Tavern Rumours',
         finalWordsName: 'Message in a Bottle',
-        signatureMechanicName: 'The Helm',
+        signatureMechanicName: "The Helm & Smuggler's Cove",
         signatureMechanicDesc:
-          'A rotating Captain seizes The Helm each dawn to crew the Voyages and cast the decisive Parley blade.',
+          "A rotating Captain seizes The Helm each dawn to crew the Voyages and cast the decisive Parley blade. Spend Doubloons in Smuggler's Cove for Extra Helm Votes, a Spyglass, or Safe Harbour.",
+        currencyName: 'Doubloons',
         loyalBadgeStamp: 'CORSAIR',
         hiddenBadgeStamp: 'NAVY',
         compromisedStamp: 'MAROONED',
         eliminatedStamp: 'PLANKED',
         clearedStamp: 'MUTINY',
-        dispatchHeader: 'BLACK FLAG GAZETTE — BROADSHEET',
+        dispatchHeader: 'ALIBI: BLACK FLAG — BROADSHEET',
         omertaReminder:
           'Dead men tell no tales: No 1-on-1 WhatsApp DMs and no app screenshots.',
       },
@@ -283,13 +288,14 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         finalWordsName: 'Parting Letter',
         signatureMechanicName: 'The Armoury',
         signatureMechanicDesc:
-          'Missions completed without sabotage earn Gold. Bid blindly in the Armoury at night for a Shield (blocks Murder), Dagger (+1 Round Table vote), or Seer’s Peek.',
+          'Missions completed without sabotage earn Gold. Bid blindly in the Armoury at night for a Shield (blocks 1 hit), Dagger (+1 vote), or Whisper (counts Hidden players in 1 squad).',
+        currencyName: 'Gold',
         loyalBadgeStamp: 'FAITHFUL',
         hiddenBadgeStamp: 'TRAITOR',
         compromisedStamp: 'MARKED',
         eliminatedStamp: 'BANISHED',
         clearedStamp: 'SHIELDED',
-        dispatchHeader: 'HIGHLAND CASTLE — BREAKFAST LETTER',
+        dispatchHeader: 'ALIBI: THE CASTLE — BREAKFAST LETTER',
         omertaReminder:
           'House Rule: Keep all discussion in the main WhatsApp group. No 1-on-1 DMs about game state and no app screenshots.',
       },
@@ -315,13 +321,14 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         finalWordsName: 'Parting Letter',
         signatureMechanicName: 'The Armoury',
         signatureMechanicDesc:
-          'Missions completed without sabotage fill your purse with Gold. Bid blindly at night for a Shield (blocks Murder), Dagger (+1 vote), or Seer’s Peek.',
+          'Missions completed without sabotage fill your purse with Gold. Bid blindly at night for a Shield (blocks Murder), Dagger (+1 vote), or Whisper (counts Traitors in 1 squad).',
+        currencyName: 'Gold',
         loyalBadgeStamp: 'FAITHFUL',
         hiddenBadgeStamp: 'TRAITOR',
         compromisedStamp: 'MARKED',
         eliminatedStamp: 'BANISHED',
         clearedStamp: 'SHIELDED',
-        dispatchHeader: 'THE TURRET SEAL — OFFICIAL DISPATCH',
+        dispatchHeader: 'ALIBI: THE CASTLE — OFFICIAL DISPATCH',
         omertaReminder:
           'Oath of the Table: No side-channel WhatsApp DMs and no app screenshots.',
       },
