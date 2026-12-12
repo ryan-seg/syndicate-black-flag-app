@@ -404,17 +404,39 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 setRejoinError(null);
                 const raw = rejoinGameInput.trim();
                 let targetGameId = raw;
+                let transferToken = '';
                 try {
                   if (raw.includes('?')) {
                     const parsed = new URL(raw.startsWith('http') ? raw : `https://x.com/${raw}`);
                     targetGameId = parsed.searchParams.get('game') || raw;
+                    transferToken = parsed.searchParams.get('transfer') || '';
                   }
                 } catch {
                   const match = raw.match(/game=([^&\s]+)/);
                   if (match) targetGameId = decodeURIComponent(match[1]);
+                  const tMatch = raw.match(/transfer=([^&\s]+)/);
+                  if (tMatch) transferToken = decodeURIComponent(tMatch[1]);
                 }
-                if (!targetGameId || !rejoinName.trim() || rejoinPin.length !== 4) {
-                  setRejoinError('Enter the game link (or ID), your name, and 4-digit PIN.');
+                if (!targetGameId) {
+                  setRejoinError('Paste the game link or Game ID first.');
+                  return;
+                }
+                if (transferToken) {
+                  setRejoining(true);
+                  try {
+                    await gameService.claimSeatTransfer(targetGameId, transferToken);
+                    setRejoining(false);
+                    onGameCreated?.(targetGameId);
+                  } catch (err) {
+                    setRejoining(false);
+                    setRejoinError(
+                      err instanceof Error ? err.message : 'Could not claim transfer link.'
+                    );
+                  }
+                  return;
+                }
+                if (!rejoinName.trim() || rejoinPin.length !== 4) {
+                  setRejoinError('Enter your name and 4-digit PIN (or paste a 1-time Transfer Link).');
                   return;
                 }
                 setRejoining(true);
@@ -436,32 +458,39 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 type="text"
                 value={rejoinGameInput}
                 onChange={(e) => setRejoinGameInput(e.target.value)}
-                placeholder="Paste WhatsApp game link or Game ID..."
+                placeholder="Paste WhatsApp game link, Transfer Link, or Game ID..."
                 className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
               />
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  type="text"
-                  maxLength={24}
-                  value={rejoinName}
-                  onChange={(e) => setRejoinName(e.target.value)}
-                  placeholder="Your Name"
-                  className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
-                />
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={rejoinPin}
-                  onChange={(e) => setRejoinPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="4-digit PIN"
-                  className="rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono tracking-widest text-ink"
-                />
-              </div>
+              {!rejoinGameInput.includes('transfer=') && (
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    maxLength={24}
+                    value={rejoinName}
+                    onChange={(e) => setRejoinName(e.target.value)}
+                    placeholder="Your Name"
+                    className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
+                  />
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={rejoinPin}
+                    onChange={(e) => setRejoinPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="4-digit PIN"
+                    className="rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono tracking-widest text-ink"
+                  />
+                </div>
+              )}
               {rejoinError && <div className="text-xs text-danger font-medium">{rejoinError}</div>}
               <button
                 type="submit"
-                disabled={rejoining || !rejoinGameInput.trim() || !rejoinName.trim() || rejoinPin.length !== 4}
+                disabled={
+                  rejoining ||
+                  !rejoinGameInput.trim() ||
+                  (!rejoinGameInput.includes('transfer=') &&
+                    (!rejoinName.trim() || rejoinPin.length !== 4))
+                }
                 className="w-full rounded-lg bg-accent-2 text-bg font-semibold py-2 text-xs disabled:opacity-50"
               >
                 {rejoining ? 'Reconnecting...' : 'Reconnect My Seat Here'}
