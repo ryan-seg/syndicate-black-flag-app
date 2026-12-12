@@ -1359,7 +1359,8 @@ function buildPublicMissionLog(pub: any) {
 
 // Strictly read-only, spoiler-free list of games for the admin panel
 app.get('/api/admin/games', requireAdminPassword, async (_req: Request, res: Response) => {
-  const snap = await admin.database().ref('games').get();
+  const db = admin.database();
+  const snap = await db.ref('games').get();
   if (!snap.exists()) {
     res.json({ games: [], generatedAt: Date.now() });
     return;
