@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FastForward, Pause, Play, RefreshCw, RotateCcw, ShieldAlert } from 'lucide-react';
+import { FastForward, Pause, Play, RefreshCw, Rewind, RotateCcw, ShieldAlert } from 'lucide-react';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -47,12 +47,32 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <span>Blind Organiser Controls</span>
           <InfoTip
             title="Blind Organiser Controls"
-            text="Lets you run the game clock, advance phases, or swap mission types without seeing anyone's secret role or vote—so you can play fairly too."
+            text="Lets you run the game clock, move phases forward or back, or swap mission types without seeing anyone's secret role or vote—so you can play fairly too."
           />
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button
+          type="button"
+          disabled={swapping || pub.phase === 'LOBBY' || pub.phase === 'DAY_0' || pub.phase === 'DEBRIEF'}
+          onClick={async () => {
+            setSwapping(true);
+            setNotice(null);
+            try {
+              await gameService.rewindPhase(pub.gameId);
+              setNotice('Moved back one phase.');
+            } catch (err) {
+              setNotice(err instanceof Error ? err.message : 'Cannot move back phase');
+            } finally {
+              setSwapping(false);
+            }
+          }}
+          className="flex items-center justify-center gap-1 rounded-lg border border-border bg-bg text-ink font-semibold py-2 px-2 text-xs disabled:opacity-40"
+        >
+          <Rewind className="w-3.5 h-3.5" />
+          Back
+        </button>
         <button
           type="button"
           onClick={() => gameService.advancePhase(pub.gameId)}

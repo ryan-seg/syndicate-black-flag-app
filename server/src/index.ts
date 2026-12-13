@@ -6,6 +6,7 @@ import {
   advanceGamePhaseServer,
   computeEarlyAdvanceJitterMs,
   computeNextScheduledTimeMs,
+  rewindGamePhaseServer,
   swapTodaysMissionServer,
 } from './engine';
 import { computeServerScaling } from './scaling';
@@ -850,21 +851,63 @@ app.post('/api/organiserAdvancePhase', requireAuth, async (req: AuthedRequest, r
     res.status(403).json({ error: 'Organiser only' });
     return;
   }
-  await advanceGamePhaseServer(gameId);
+  await advanceGamePhaseServer(gameId, { force: true });
   res.json({ ok: true });
 });
 
-app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, res: Response) => {
+app.post('/api/organiserRewindPhase', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId } = req.body;
   const orgSnap = await admin.database().ref(`games/${gameId}/organisers/${req.uid}`).get();
   if (!orgSnap.exists()) {
     res.status(403).json({ error: 'Organiser only' });
     return;
   }
-  const pausedRef = admin.database().ref(`games/${gameId}/public/paused`);
-  const cur = (await pausedRef.get()).val();
-  await pausedRef.set(!cur);
-  res.json({ paused: !cur });
+  try {
+    const result = await rewindGamePhaseServer(gameId);
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Cannot move back phase' });
+  }
+});
+
+app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId } = req.body;
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const gameRef = db.ref(`games/${gameId}`);
+  const snap = await gameRef.get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const game = snap.val() || {};
+  const currentlyPaused = Boolean(game.public?.paused);
+  const nextPaused = !currentlyPaused;
+  const now = Date.now();
+  const updates: Record<string, any> = {
+    'public/paused': nextPaused,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  };
+  if (nextPaused) {
+    updates['serverMeta/pausedAt'] = now;
+  } else {
+    const pausedAt = Number(game.serverMeta?.pausedAt || 0);
+    const prevEndsAt = Number(game.public?.phaseEndsAt || 0);
+    if (pausedAt > 0 && prevEndsAt > 0) {
+      const pausedDuration = Math.max(0, now - pausedAt);
+      updates['public/phaseEndsAt'] = Math.max(now + 30 * 60_000, prevEndsAt + pausedDuration);
+    } else if (prevEndsAt > 0 && prevEndsAt < now + 15 * 60_000) {
+      updates['public/phaseEndsAt'] = now + 30 * 60_000;
+    }
+    updates['serverMeta/pausedAt'] = null;
+  }
+  await gameRef.update(updates);
+  res.json({ paused: nextPaused });
 });
 
 app.post('/api/setBusyToday', requireAuth, async (req: AuthedRequest, res: Response) => {

@@ -481,7 +481,7 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
   });
 }
 
-export async function advanceGamePhaseServer(gameId: string): Promise<void> {
+export async function rewindGamePhaseServer(gameId: string): Promise<{ phase: string; day: number }> {
   const db = admin.database();
   const gameRef = db.ref(`games/${gameId}`);
   const snap = await gameRef.get();
@@ -489,6 +489,73 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
 
   const game = snap.val();
   const pub = game.public || {};
+  const config = game.config || {};
+  const day = Number(pub.day || 1);
+  const now = Date.now();
+
+  const updates: Record<string, any> = {
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  };
+  Object.keys(pub.players || {}).forEach((u) => {
+    updates[`public/players/${u}/hasSubmittedPhase`] = false;
+  });
+
+  if (pub.phase === 'EVENING') {
+    updates['public/phase'] = 'MIDDAY';
+    updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'evening', now, 30 * 60_000);
+    updates[`submissions/day_${day}/vote`] = null;
+  } else if (pub.phase === 'MIDDAY') {
+    updates['public/phase'] = 'MORNING';
+    updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'midday', now, 15 * 60_000);
+    updates[`submissions/day_${day}/mission`] = null;
+  } else if (pub.phase === 'MORNING') {
+    if (day <= 1) {
+      updates['public/phase'] = 'DAY_0';
+      updates['public/day'] = 0;
+      updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'morning', now, 8 * 3600_000);
+    } else {
+      updates['public/phase'] = 'NIGHT';
+      updates['public/day'] = day - 1;
+      updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'morning', now, 60 * 60_000);
+    }
+  } else if (pub.phase === 'REVEAL' || pub.phase === 'NIGHT') {
+    const dayHist = pub.history?.days?.[String(day)];
+    if (dayHist?.eliminatedUid && pub.players?.[dayHist.eliminatedUid]) {
+      updates[`public/players/${dayHist.eliminatedUid}/status`] = 'ACTIVE';
+      updates[`public/players/${dayHist.eliminatedUid}/eliminatedDay`] = null;
+      updates[`public/players/${dayHist.eliminatedUid}/revealedFaction`] = null;
+      updates[`public/history/days/${day}/eliminatedUid`] = null;
+      updates[`public/history/days/${day}/eliminatedReason`] = null;
+    }
+    updates['public/phase'] = 'EVENING';
+    updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'night', now, 30 * 60_000);
+    updates[`submissions/day_${day}/vote`] = null;
+  } else {
+    throw new Error(`Cannot move back from ${pub.phase}`);
+  }
+
+  await gameRef.update(updates);
+  return {
+    phase: updates['public/phase'],
+    day: updates['public/day'] ?? day,
+  };
+}
+
+export async function advanceGamePhaseServer(
+  gameId: string,
+  options?: { force?: boolean }
+): Promise<void> {
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const snap = await gameRef.get();
+  if (!snap.exists()) throw new Error('Game not found');
+
+  const game = snap.val();
+  const pub = game.public || {};
+  if (pub.paused && !options?.force) {
+    return;
+  }
   const config = game.config || {};
   const secrets = game.secrets || {};
   const serverMeta = game.serverMeta || {};
