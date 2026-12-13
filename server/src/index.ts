@@ -2,7 +2,12 @@ import express, { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import cors from 'cors';
 import * as admin from 'firebase-admin';
-import { advanceGamePhaseServer, computeEarlyAdvanceJitterMs, swapTodaysMissionServer } from './engine';
+import {
+  advanceGamePhaseServer,
+  computeEarlyAdvanceJitterMs,
+  computeNextScheduledTimeMs,
+  swapTodaysMissionServer,
+} from './engine';
 import { computeServerScaling } from './scaling';
 
 admin.initializeApp({
@@ -11,6 +16,7 @@ admin.initializeApp({
 
 const allowedOrigin = (process.env.ALLOWED_ORIGIN || '*').trim().replace(/\/+$/, '');
 const app = express();
+app.set('trust proxy', 1);
 app.use(
   cors({
     origin: allowedOrigin || '*',
@@ -19,6 +25,57 @@ app.use(
   })
 );
 app.use(express.json());
+
+// Sliding-window in-memory rate limiter for brute-force prevention on game codes & PINs
+const rateLimitStore = new Map<string, { failures: number[]; lockedUntil: number }>();
+
+function getClientIp(req: Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
+function isRateLimited(bucket: string, key: string, windowMs = 15 * 60_000): { limited: boolean; retryAfterSecs: number } {
+  const fullKey = `${bucket}:${key}`;
+  const entry = rateLimitStore.get(fullKey);
+  if (!entry) return { limited: false, retryAfterSecs: 0 };
+  const now = Date.now();
+  if (entry.lockedUntil > now) {
+    return { limited: true, retryAfterSecs: Math.max(1, Math.ceil((entry.lockedUntil - now) / 1000)) };
+  }
+  entry.failures = entry.failures.filter((t) => now - t < windowMs);
+  if (entry.failures.length === 0) {
+    rateLimitStore.delete(fullKey);
+  }
+  return { limited: false, retryAfterSecs: 0 };
+}
+
+function recordRateFailure(
+  bucket: string,
+  key: string,
+  maxAttempts = 10,
+  windowMs = 15 * 60_000,
+  lockDurationMs = 15 * 60_000
+): { locked: boolean; remaining: number } {
+  const fullKey = `${bucket}:${key}`;
+  const now = Date.now();
+  const entry = rateLimitStore.get(fullKey) || { failures: [], lockedUntil: 0 };
+  entry.failures = entry.failures.filter((t) => now - t < windowMs);
+  entry.failures.push(now);
+  let locked = false;
+  if (entry.failures.length >= maxAttempts) {
+    entry.lockedUntil = now + lockDurationMs;
+    locked = true;
+  }
+  rateLimitStore.set(fullKey, entry);
+  return { locked, remaining: Math.max(0, maxAttempts - entry.failures.length) };
+}
+
+function clearRateFailures(bucket: string, key: string): void {
+  rateLimitStore.delete(`${bucket}:${key}`);
+}
 
 interface AuthedRequest extends Request {
   uid?: string;
@@ -189,6 +246,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     winRateHandicapsEnabled,
     day0Hours,
     allowedMissionBuckets,
+    schedule,
   } = req.body;
   const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
   const resolvedAllowedBuckets = Array.isArray(allowedMissionBuckets)
@@ -196,7 +254,22 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     : ['SOCIAL', 'PUZZLE', 'STRATEGY'];
   const finalAllowedBuckets =
     resolvedAllowedBuckets.length > 0 ? resolvedAllowedBuckets : ['SOCIAL', 'PUZZLE', 'STRATEGY'];
-  const resolvedDay0Hours = Math.max(1, Math.min(48, Number(day0Hours ?? 24) || 24));
+  const resolvedDay0Hours = Math.max(1, Math.min(48, Number(day0Hours ?? schedule?.day0Hours ?? 24) || 24));
+  const cleanHm = (val: any, fb: string) =>
+    typeof val === 'string' && /^\d{1,2}:\d{2}$/.test(val.trim()) ? val.trim() : fb;
+  const resolvedSchedule = {
+    morning: cleanHm(schedule?.morning, '07:30'),
+    midday: cleanHm(schedule?.midday, '08:00'),
+    evening: cleanHm(schedule?.evening, '13:30'),
+    night: cleanHm(schedule?.night, '19:30'),
+    day0Hours: resolvedDay0Hours,
+    ...(typeof schedule?.timezone === 'string' && schedule.timezone
+      ? { timezone: schedule.timezone.slice(0, 64) }
+      : {}),
+    ...(typeof schedule?.utcOffsetMinutes === 'number' && Number.isFinite(schedule.utcOffsetMinutes)
+      ? { utcOffsetMinutes: schedule.utcOffsetMinutes }
+      : {}),
+  };
   const resolvedTheme = theme === 'pirates' || theme === 'traitors' ? theme : 'mafia';
   const hostName = String(organiserName || seatNames?.[0] || 'Host').trim().slice(0, 24);
   const scaling = computeServerScaling(Math.max(4, seatNames?.length || 4));
@@ -240,7 +313,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       allowedMissionBuckets: finalAllowedBuckets,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
-      schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30', day0Hours: resolvedDay0Hours },
+      schedule: resolvedSchedule,
       scaling,
     },
     public: {
@@ -505,6 +578,7 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     winRateHandicapsEnabled,
     day0Hours,
     allowedMissionBuckets,
+    schedule,
   } = req.body;
   const uid = req.uid!;
   const db = admin.database();
@@ -553,6 +627,20 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   if (typeof day0Hours === 'number' && day0Hours >= 1 && day0Hours <= 48) {
     updates['config/schedule/day0Hours'] = day0Hours;
   }
+  if (schedule && typeof schedule === 'object') {
+    const cleanHm = (val: any) =>
+      typeof val === 'string' && /^\d{1,2}:\d{2}$/.test(val.trim()) ? val.trim() : null;
+    for (const k of ['morning', 'midday', 'evening', 'night'] as const) {
+      const v = cleanHm(schedule[k]);
+      if (v) updates[`config/schedule/${k}`] = v;
+    }
+    if (typeof schedule.timezone === 'string' && schedule.timezone) {
+      updates['config/schedule/timezone'] = schedule.timezone.slice(0, 64);
+    }
+    if (typeof schedule.utcOffsetMinutes === 'number' && Number.isFinite(schedule.utcOffsetMinutes)) {
+      updates['config/schedule/utcOffsetMinutes'] = schedule.utcOffsetMinutes;
+    }
+  }
   if (Array.isArray(day0Prompts) && day0Prompts.length > 0) {
     updates['config/day0Prompts'] = day0Prompts.slice(0, 6);
   }
@@ -579,7 +667,7 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
 });
 
 app.post('/api/organiserUpdateDay0', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { gameId, day0Prompts, phaseEndsAt } = req.body;
+  const { gameId, day0Prompts, phaseEndsAt, delayToTomorrowMorning } = req.body;
   const uid = req.uid!;
   if (!gameId || typeof gameId !== 'string') {
     res.status(400).json({ error: 'gameId is required' });
@@ -591,8 +679,9 @@ app.post('/api/organiserUpdateDay0', requireAuth, async (req: AuthedRequest, res
     res.status(403).json({ error: 'Organiser only' });
     return;
   }
-  const phaseSnap = await db.ref(`games/${gameId}/public/phase`).get();
-  if (phaseSnap.val() !== 'DAY_0') {
+  const gameSnap = await db.ref(`games/${gameId}`).get();
+  const game = gameSnap.val() || {};
+  if (game.public?.phase !== 'DAY_0') {
     res.status(400).json({ error: 'Day 0 options can only be updated during DAY_0' });
     return;
   }
@@ -600,15 +689,92 @@ app.post('/api/organiserUpdateDay0', requireAuth, async (req: AuthedRequest, res
   if (Array.isArray(day0Prompts) && day0Prompts.length > 0) {
     updates['config/day0Prompts'] = day0Prompts.slice(0, 6);
   }
-  const nextEndsAt = Number(phaseEndsAt);
-  if (!Number.isNaN(nextEndsAt) && nextEndsAt > Date.now() + 60_000) {
-    updates['public/phaseEndsAt'] = nextEndsAt;
+  if (delayToTomorrowMorning) {
+    const nextMorning = computeNextScheduledTimeMs(
+      game.config?.schedule,
+      'morning',
+      Date.now(),
+      8 * 3600_000
+    );
+    updates['public/phaseEndsAt'] = nextMorning;
     updates['serverMeta/earlyAdvanceAt'] = null;
     updates['serverMeta/jitterScheduledForPhase'] = null;
+  } else {
+    const nextEndsAt = Number(phaseEndsAt);
+    if (!Number.isNaN(nextEndsAt) && nextEndsAt > Date.now() + 60_000) {
+      updates['public/phaseEndsAt'] = nextEndsAt;
+      updates['serverMeta/earlyAdvanceAt'] = null;
+      updates['serverMeta/jitterScheduledForPhase'] = null;
+    }
   }
   if (Object.keys(updates).length > 0) {
     await db.ref(`games/${gameId}`).update(updates);
   }
+  res.json({ ok: true, phaseEndsAt: updates['public/phaseEndsAt'] ?? game.public?.phaseEndsAt });
+});
+
+app.post('/api/organiserSetCoHost', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, targetUid, isCoHost } = req.body;
+  const uid = req.uid!;
+  if (!gameId || typeof gameId !== 'string' || !targetUid || typeof targetUid !== 'string') {
+    res.status(400).json({ error: 'gameId and targetUid are required' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const hostUidSnap = await db.ref(`games/${gameId}/public/hostUid`).get();
+  if (hostUidSnap.val() === targetUid && !isCoHost) {
+    res.status(400).json({ error: 'Cannot remove the primary host' });
+    return;
+  }
+  const playerSnap = await db.ref(`games/${gameId}/public/players/${targetUid}`).get();
+  if (!playerSnap.exists()) {
+    res.status(404).json({ error: 'Player not found in this game' });
+    return;
+  }
+  const updates: Record<string, any> = {
+    [`organisers/${targetUid}`]: isCoHost ? true : null,
+    [`public/coHostUids/${targetUid}`]: isCoHost ? true : null,
+  };
+  await db.ref(`games/${gameId}`).update(updates);
+  res.json({ ok: true });
+});
+
+app.post('/api/organiserResetMissionEntries', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId } = req.body;
+  const uid = req.uid!;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const pubSnap = await db.ref(`games/${gameId}/public`).get();
+  const pub = pubSnap.val() || {};
+  if (pub.phase !== 'MIDDAY' && pub.phase !== 'MORNING') {
+    res.status(400).json({ error: 'Mission entries can only be reset during Morning or Midday' });
+    return;
+  }
+  const day = pub.day || 1;
+  const updates: Record<string, any> = {
+    [`submissions/day_${day}/mission`]: null,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  };
+  if (pub.phase === 'MIDDAY') {
+    Object.keys(pub.players || {}).forEach((pUid) => {
+      updates[`public/players/${pUid}/hasSubmittedPhase`] = false;
+    });
+  }
+  await db.ref(`games/${gameId}`).update(updates);
   res.json({ ok: true });
 });
 
@@ -1096,11 +1262,21 @@ app.post('/api/submitGhostPrediction', requireAuth, async (req: AuthedRequest, r
 // Self-service browser switch: reclaim an existing seat using Name + 4-digit PIN
 // Enforces 4-attempt brute-force lockout (15 mins) & records new-device alert
 app.get('/api/lookupGame/:codeOrId', async (req: Request, res: Response) => {
+  const clientIp = getClientIp(req);
+  const ipLimit = isRateLimited('lookupGame', clientIp);
+  if (ipLimit.limited) {
+    res.setHeader('Retry-After', String(ipLimit.retryAfterSecs));
+    res.status(429).json({
+      error: `Too many game code attempts. Wait ${Math.ceil(ipLimit.retryAfterSecs / 60)} min(s) and try again.`,
+    });
+    return;
+  }
+
   const raw = Array.isArray(req.params.codeOrId)
     ? req.params.codeOrId[0]
     : String(req.params.codeOrId || '');
   const clean = raw.trim().toLowerCase().replace(/\s+/g, '-');
-  if (!clean) {
+  if (!clean || clean.length > 64) {
     res.status(400).json({ error: 'Enter a 3-word game code or game ID.' });
     return;
   }
@@ -1113,34 +1289,22 @@ app.get('/api/lookupGame/:codeOrId', async (req: Request, res: Response) => {
     const idxSnap = await db.ref(`roomCodes/${clean}`).get();
     if (idxSnap.exists() && typeof idxSnap.val() === 'string') {
       gameId = idxSnap.val();
-    } else {
-      // Lazy backfill any existing games that do not have a 3-word roomCode yet
-      const allSnap = await db.ref('games').get();
-      if (allSnap.exists()) {
-        const entries: Array<[string, any]> = [];
-        allSnap.forEach((c) => {
-          entries.push([c.key!, c.val()]);
-        });
-        for (const [gid, g] of entries) {
-          const code = await ensureRoomCode(db, gid, g?.public?.roomCode);
-          if (code === clean) {
-            gameId = gid;
-          }
-        }
-      }
     }
   }
 
   if (!gameId) {
+    recordRateFailure('lookupGame', clientIp, 12, 15 * 60_000, 15 * 60_000);
     res.status(404).json({ error: `No game found for code "${clean}". Check the 3 words and try again.` });
     return;
   }
 
   const gameSnap = await db.ref(`games/${gameId}`).get();
   if (!gameSnap.exists()) {
+    recordRateFailure('lookupGame', clientIp, 12, 15 * 60_000, 15 * 60_000);
     res.status(404).json({ error: 'Game not found.' });
     return;
   }
+  clearRateFailures('lookupGame', clientIp);
   const game = gameSnap.val() || {};
   const pub = game.public || {};
   const roomCode = await ensureRoomCode(db, gameId, pub.roomCode);
@@ -1163,6 +1327,15 @@ app.get('/api/lookupGame/:codeOrId', async (req: Request, res: Response) => {
 
 app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: Response) => {
   const newUid = req.uid!;
+  const clientIp = getClientIp(req);
+  const ipLimit = isRateLimited('pinIp', clientIp);
+  if (ipLimit.limited) {
+    res.setHeader('Retry-After', String(ipLimit.retryAfterSecs));
+    res.status(429).json({
+      error: `Too many PIN attempts from this network. Try again in ${Math.ceil(ipLimit.retryAfterSecs / 60)} min(s).`,
+    });
+    return;
+  }
   const { gameId, displayName, pin } = req.body;
   const cleanName = String(displayName || '').trim();
   const cleanPin = String(pin || '').trim();
@@ -1175,6 +1348,7 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
   const gameRef = db.ref(`games/${gameId}`);
   const snap = await gameRef.get();
   if (!snap.exists()) {
+    recordRateFailure('pinIp', clientIp, 12, 15 * 60_000, 15 * 60_000);
     res.status(404).json({ error: 'Game not found' });
     return;
   }
@@ -1185,6 +1359,7 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
     (p) => String(p.displayName || '').trim().toLowerCase() === normalized
   );
   if (!match) {
+    recordRateFailure('pinIp', clientIp, 12, 15 * 60_000, 15 * 60_000);
     res.status(404).json({ error: `No player named "${cleanName}" was found in this game.` });
     return;
   }
@@ -1210,6 +1385,7 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
     }
     newPinHashToSave = hashPinWithSalt(cleanPin);
   } else if (!verifySaltedOrLegacyPin(cleanPin, storedHash)) {
+    recordRateFailure('pinIp', clientIp, 12, 15 * 60_000, 15 * 60_000);
     const nextCount = Number(attemptState.count || 0) + 1;
     const lockedUntil = nextCount >= 4 ? now + 15 * 60_000 : 0;
     await gameRef.child(`serverMeta/pinAttempts/${fromUid}`).set({
@@ -1223,6 +1399,7 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
     });
     return;
   }
+  clearRateFailures('pinIp', clientIp);
 
   const currentFp = getDeviceFingerprint(req);
   const prevFp = game.serverMeta?.deviceFingerprints?.[fromUid];
@@ -1272,6 +1449,10 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
   if (game.organisers?.[fromUid]) {
     updates[`organisers/${newUid}`] = true;
     updates[`organisers/${fromUid}`] = null;
+  }
+  if (game.public?.coHostUids?.[fromUid]) {
+    updates[`public/coHostUids/${newUid}`] = true;
+    updates[`public/coHostUids/${fromUid}`] = null;
   }
   if (game.public?.hostUid === fromUid) {
     updates['public/hostUid'] = newUid;
@@ -1780,10 +1961,10 @@ async function runPhaseTick(): Promise<void> {
       }
     }
 
-    const effectiveEnd = Math.min(
-      pub.phaseEndsAt || Infinity,
-      game.serverMeta?.earlyAdvanceAt || Infinity
-    );
+    const effectiveEnd =
+      pub.phase === 'DAY_0'
+        ? pub.phaseEndsAt || Infinity
+        : Math.min(pub.phaseEndsAt || Infinity, game.serverMeta?.earlyAdvanceAt || Infinity);
     if (Number.isFinite(effectiveEnd) && now >= effectiveEnd) {
       promises.push(advanceGamePhaseServer(child.key!));
     }

@@ -98,6 +98,8 @@ export interface GameConfig {
     evening: string;
     night: string;
     day0Hours?: number;
+    timezone?: string;
+    utcOffsetMinutes?: number;
   };
   scaling: ScalingProfile;
 }
@@ -207,6 +209,7 @@ export interface PublicGameState {
   lastMissionBucket?: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null;
   currentSquads: SquadAssignment[];
   hostUid?: string;
+  coHostUids?: Record<string, boolean>;
   roomCode?: string;
   players: Record<string, PublicPlayer>;
   history: {

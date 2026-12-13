@@ -9,6 +9,7 @@ import { HeaderBar } from './components/HeaderBar';
 import { InstallAppModal } from './components/InstallAppModal';
 import { JoinGameView } from './components/JoinGameView';
 import { LobbyView } from './components/LobbyView';
+import { PhaseTutorialCard } from './components/PhaseTutorialCard';
 import { PinPromptModal } from './components/PinPromptModal';
 import { RecordsTab } from './components/RecordsTab';
 import { RosterTab } from './components/RosterTab';
@@ -512,6 +513,7 @@ export const App: React.FC = () => {
             onLeaveLobby={handleLeaveGame}
           />
         )}
+        {pub.phase !== 'LOBBY' && <PhaseTutorialCard bundle={bundle} />}
         {pub.phase === 'DAY_0' && <Day0IntakeView bundle={bundle} />}
         {pub.phase === 'DEBRIEF' && <DebriefView bundle={bundle} isDemoMode={isDemoMode} />}
 

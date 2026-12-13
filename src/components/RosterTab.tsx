@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, NotebookPen } from 'lucide-react';
 import { THEMES } from '../config/themes';
+import { generatePresetAvatar } from '../services/avatarFilter';
 import { GameBundle, LocalSuspectNote } from '../types/game';
 
 interface RosterTabProps {
@@ -61,8 +62,12 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <img
-                    src={p.avatarUrl}
+                    src={p.avatarUrl || generatePresetAvatar(p.displayName, config.theme)}
                     alt={p.displayName}
+                    onError={(e) => {
+                      const fallback = generatePresetAvatar(p.displayName, config.theme);
+                      if (e.currentTarget.src !== fallback) e.currentTarget.src = fallback;
+                    }}
                     className={`w-11 h-11 rounded-lg object-cover border border-border ${
                       p.status === 'ELIMINATED' ? 'grayscale opacity-60' : ''
                     }`}

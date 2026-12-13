@@ -81,24 +81,44 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
 
       {(pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && (
         <div className="pt-2 border-t border-border space-y-2">
-          <button
-            type="button"
-            disabled={swapping}
-            onClick={async () => {
-              setSwapping(true);
-              setNotice(null);
-              try {
-                await gameService.swapTodaysMission(pub.gameId, 'SOCIAL', allowed);
-                setNotice("Swapped today's mission to a fun & easy Social mission!");
-              } finally {
-                setSwapping(false);
-              }
-            }}
-            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-accent-2/60 bg-bg py-2 px-3 text-xs font-semibold text-accent-2 hover:bg-surface-alt disabled:opacity-50"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            {swapping ? 'Swapping...' : "Swap Today's Mission (Fun & Easy Social)"}
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <button
+              type="button"
+              disabled={swapping}
+              onClick={async () => {
+                setSwapping(true);
+                setNotice(null);
+                try {
+                  await gameService.swapTodaysMission(pub.gameId, 'SOCIAL', allowed);
+                  setNotice("Swapped today's mission & reset mission entries!");
+                } finally {
+                  setSwapping(false);
+                }
+              }}
+              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-accent-2/60 bg-bg py-2 px-3 text-xs font-semibold text-accent-2 hover:bg-surface-alt disabled:opacity-50"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              {swapping ? 'Swapping...' : 'Swap Mission (Social)'}
+            </button>
+            <button
+              type="button"
+              disabled={swapping}
+              onClick={async () => {
+                setSwapping(true);
+                setNotice(null);
+                try {
+                  await gameService.resetMissionEntries(pub.gameId);
+                  setNotice("Reset today's mission entries so players can re-submit!");
+                } finally {
+                  setSwapping(false);
+                }
+              }}
+              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink hover:bg-surface-alt disabled:opacity-50"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Mission Entries
+            </button>
+          </div>
 
           <div className="space-y-1">
             <div className="text-[10px] font-mono uppercase text-ink-muted">
@@ -132,6 +152,50 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
             </div>
           </div>
           {notice && <div className="text-[11px] text-success font-medium">{notice}</div>}
+        </div>
+      )}
+
+      {/* Co-Host Management */}
+      {Object.values(pub.players ?? {}).length > 1 && (
+        <div className="pt-2 border-t border-border space-y-1.5">
+          <div className="text-[10px] font-mono uppercase text-ink-muted">
+            Co-Hosts (Blind Organiser Support)
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {Object.values(pub.players ?? {})
+              .filter((p) => p.uid !== pub.hostUid)
+              .map((p) => {
+                const isCo = Boolean(pub.coHostUids?.[p.uid]);
+                return (
+                  <button
+                    key={p.uid}
+                    type="button"
+                    disabled={swapping}
+                    onClick={async () => {
+                      setSwapping(true);
+                      setNotice(null);
+                      try {
+                        await gameService.setCoHost(pub.gameId, p.uid, !isCo);
+                        setNotice(
+                          !isCo
+                            ? `${p.displayName} added as Co-Host.`
+                            : `${p.displayName} removed from Co-Hosts.`
+                        );
+                      } finally {
+                        setSwapping(false);
+                      }
+                    }}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-mono transition ${
+                      isCo
+                        ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
+                        : 'border-border bg-bg text-ink-muted hover:text-ink'
+                    }`}
+                  >
+                    {isCo ? `★ ${p.displayName} (Co-Host)` : `+ ${p.displayName}`}
+                  </button>
+                );
+              })}
+          </div>
         </div>
       )}
     </div>
