@@ -66,6 +66,21 @@ export async function loadPlayers(db: DbLike, gameId: string): Promise<Record<st
   return (await db.ref(`games/${gameId}/public/players`).get()).val() || {};
 }
 
+const isAlive = (p: any) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED';
+
+/**
+ * Players who are expected to act this phase. Compromised players lose their evening vote in
+ * games of 8+ (unless 3 or fewer are left), so they mustn't count as "still to go" then.
+ * Mirrors the vote tally in engine.ts.
+ */
+export function expectedActors(phase: string | null, players: Record<string, any> | null | undefined): Array<[string, any]> {
+  const all = Object.entries(players || {});
+  const alive = all.filter(([, p]) => isAlive(p));
+  if (phase !== 'EVENING') return alive;
+  const compromisedVote = all.length <= 7 || alive.length <= 3;
+  return alive.filter(([, p]) => p.status === 'ACTIVE' || compromisedVote);
+}
+
 /** Pure decision for one game on one tick. */
 export function decideTick(v: TickView | null, now: number, jitterMs: number): TickAction {
   if (!v || v.phase === 'DEBRIEF') return { kind: 'drop' };
@@ -81,9 +96,7 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
     // Night check-ins are private; the server publishes only "everyone's in"
     const nightReady = v.phase === 'NIGHT' && v.nightAllIn === true;
     if (!nightReady && !v.players) return { kind: 'needPlayers' };
-    const active = Object.values<any>(v.players || {}).filter(
-      (p) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED'
-    );
+    const active = expectedActors(v.phase, v.players).map(([, p]) => p);
     // In the day, a player who said they're busy today doesn't hold everyone else up
     const waitingOn = active.filter(
       (p) => !p.hasSubmittedPhase && !(v.phase !== 'NIGHT' && p.busyToday)
@@ -132,9 +145,7 @@ export function graceExtension(
   const marker = `${day}_${phase}`;
   if (graceFor === marker) return null;
   const night = phase === 'NIGHT';
-  const expected = Object.entries(players || {}).filter(
-    ([, p]) => (p?.status === 'ACTIVE' || p?.status === 'COMPROMISED') && !(!night && p?.busyToday)
-  );
+  const expected = expectedActors(phase, players).filter(([, p]) => night || !p?.busyToday);
   if (expected.length === 0) return null;
   const done = ([uid, p]: [string, any]) =>
     Boolean(p?.hasSubmittedPhase) || (night && Boolean(nightCheckins?.[uid]));

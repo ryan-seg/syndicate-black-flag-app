@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Eye, MessageSquareQuote, Share2, Sparkles } from 'lucide-react';
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
@@ -10,6 +10,7 @@ import { GameBundle } from '../types/game';
 import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
+import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
 import { OrganiserPanel } from './OrganiserPanel';
@@ -32,7 +33,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     ? WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId)
     : undefined;
 
-  const [selectedVoteUid, setSelectedVoteUid] = useState<string | null>(mySubmissions.voteTargetUid);
+  // undefined = nothing chosen yet (so nobody locks in an abstain by accident); null = Abstain
+  const [selectedVoteUid, setSelectedVoteUid] = useState<string | null | undefined>(
+    pub.players[myUid]?.hasSubmittedPhase ? mySubmissions.voteTargetUid : undefined
+  );
+  // A new ballot each day: don't carry yesterday's pick over
+  useEffect(() => {
+    setSelectedVoteUid(pub.players[myUid]?.hasSubmittedPhase ? mySubmissions.voteTargetUid : undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pub.day, pub.phase]);
   const [nightTargetUid, setNightTargetUid] = useState<string | null>(null);
   const [nightSecondUid, setNightSecondUid] = useState<string | null>(null);
   const [inspectorMode, setInspectorMode] = useState<'squad' | 'ballot'>('squad');
@@ -219,8 +228,18 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   )}
               </div>
               {pub.currentSquads.map((sq) => (
-                <div key={sq.squadId} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
-                  <div className="font-semibold text-accent-2">{sq.name}</div>
+                <div
+                  key={sq.squadId}
+                  className={`rounded-lg border p-2.5 text-xs ${
+                    sq.memberUids.includes(myUid) ? 'border-accent-2 bg-surface-alt' : 'border-border bg-bg'
+                  }`}
+                >
+                  <div className="font-semibold text-accent-2">
+                    {sq.name}
+                    {sq.memberUids.includes(myUid) && (
+                      <span className="ml-1.5 text-[10px] font-mono uppercase text-ink">Your squad</span>
+                    )}
+                  </div>
                   <div className="text-ink-muted mt-0.5">
                     {sq.memberUids.map((u) => pub.players[u]?.displayName).join(', ')}
                   </div>
@@ -305,23 +324,67 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
             {(!me.busyToday || pub.phase === 'FINALE') && (
               <>
+                {me.hasSubmittedPhase && (
+                  <p className="rounded-lg border border-success/50 bg-bg px-2.5 py-2 text-xs text-ink">
+                    <strong className="text-success">Your vote is in:</strong>{' '}
+                    {mySubmissions.voteTargetUid
+                      ? pub.players[mySubmissions.voteTargetUid]?.displayName
+                      : pub.phase === 'FINALE' && config.firePitFinale
+                      ? 'End Game'
+                      : 'Abstain'}
+                    . You can change it until the deadline.
+                  </p>
+                )}
+                <p className="text-[11px] text-ink-muted">
+                  Under each name: their recent squad results and past votes, from the public record.
+                </p>
                 <div className="grid grid-cols-2 gap-2">
-                  {activeTargets.map((p) => (
-                    <button
-                      key={p.uid}
-                      type="button"
-                      onClick={() => setSelectedVoteUid(p.uid)}
-                      className={`rounded-lg border p-2.5 text-left text-xs transition ${
-                        selectedVoteUid === p.uid
-                          ? 'border-accent bg-surface-alt font-bold'
-                          : 'border-border bg-bg text-ink-muted'
-                      }`}
-                    >
-                      {pub.phase === 'FINALE' && config.firePitFinale
-                        ? `Banish: ${p.displayName}`
-                        : p.displayName}
-                    </button>
-                  ))}
+                  {activeTargets.map((p) => {
+                    const evidence = playerEvidence(pub, p.uid);
+                    return (
+                      <button
+                        key={p.uid}
+                        type="button"
+                        onClick={() => setSelectedVoteUid(p.uid)}
+                        aria-pressed={selectedVoteUid === p.uid}
+                        className={`rounded-lg border p-2.5 text-left text-xs transition ${
+                          selectedVoteUid === p.uid
+                            ? 'border-accent bg-surface-alt'
+                            : 'border-border bg-bg'
+                        }`}
+                      >
+                        <div
+                          className={`text-sm ${
+                            selectedVoteUid === p.uid ? 'font-bold text-ink' : 'font-semibold text-ink'
+                          }`}
+                        >
+                          {pub.phase === 'FINALE' && config.firePitFinale
+                            ? `Banish: ${p.displayName}`
+                            : p.displayName}
+                        </div>
+                        {evidence.length > 0 ? (
+                          <ul className="mt-1 space-y-0.5 text-[10.5px] leading-snug">
+                            {evidence.map((e, i) => (
+                              <li
+                                key={i}
+                                className={
+                                  e.tone === 'bad'
+                                    ? 'text-danger'
+                                    : e.tone === 'good'
+                                    ? 'text-success'
+                                    : 'text-ink-muted'
+                                }
+                              >
+                                {e.text}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <div className="mt-1 text-[10.5px] text-ink-muted">No record yet</div>
+                        )}
+                      </button>
+                    );
+                  })}
                   <button
                     type="button"
                     onClick={() => setSelectedVoteUid(null)}
@@ -338,14 +401,18 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                 </div>
 
                 <PressHoldButton
+                  disabled={selectedVoteUid === undefined}
                   label={
-                    selectedVoteUid
-                      ? `Lock Vote: ${pub.players[selectedVoteUid]?.displayName}`
+                    selectedVoteUid === undefined
+                      ? 'Pick a name (or Abstain) first'
+                      : selectedVoteUid
+                      ? `${me.hasSubmittedPhase ? 'Change vote to' : 'Lock vote:'} ${pub.players[selectedVoteUid]?.displayName}`
                       : pub.phase === 'FINALE' && config.firePitFinale
                       ? 'Lock Vote: End Game'
                       : 'Lock Abstain Ballot'
                   }
                   onConfirm={() =>
+                    selectedVoteUid !== undefined &&
                     gameService.submitVote(
                       pub.gameId,
                       pub.day,
@@ -678,15 +745,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
           </div>
         </div>
       )}
-
-      <button
-        type="button"
-        onClick={() => setShowDispatch(true)}
-        className="w-full rounded-xl border border-border bg-surface py-3 px-4 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 hover:bg-surface-alt"
-      >
-        <Share2 className="w-4 h-4 text-accent-2" />
-        Share WhatsApp Visual Dispatch
-      </button>
 
       <OrganiserPanel bundle={bundle} />
 

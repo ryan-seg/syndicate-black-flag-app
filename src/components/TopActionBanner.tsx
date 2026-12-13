@@ -35,12 +35,12 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
 
   const ctaLabelMap: Record<string, string> = {
     DAY_0: 'Complete Intake',
-    MORNING: 'Review Briefing',
-    MIDDAY: 'Open Mission',
-    EVENING: 'Cast Ballot',
-    REVEAL: 'Watch Vote Reveal',
-    NIGHT: 'Night Check-In',
-    FINALE: 'Final Verdict',
+    MORNING: 'See today’s squads',
+    MIDDAY: 'Go to my mission',
+    EVENING: 'Go to my vote',
+    REVEAL: 'Go to the reveal',
+    NIGHT: 'Go to my night check-in',
+    FINALE: 'Go to the final vote',
   };
 
   const guideMap: Record<string, { summary: string; steps: string[] }> = {
@@ -112,61 +112,110 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
 
   if (pub.phase === 'LOBBY' || pub.phase === 'DEBRIEF') return null;
 
+  const alive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
+  const inSquad = pub.currentSquads?.some((sq) => sq.memberUids.includes(myUid));
+  const canVote =
+    me?.status === 'ACTIVE' ||
+    (me?.status === 'COMPROMISED' &&
+      (pub.phase === 'FINALE' ||
+        Object.keys(pub.players).length <= 7 ||
+        Object.values(pub.players).filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
+          .length <= 3));
+  // Does this player have something to lock in right now?
+  const actionPhase =
+    pub.phase === 'DAY_0' ||
+    (pub.phase === 'MIDDAY' && alive && inSquad) ||
+    ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && canVote && !me?.busyToday) ||
+    (pub.phase === 'NIGHT' && alive);
+  const needsAction = actionPhase && !hasDone && !pub.paused;
+
+  // Plain-language status line: what this player should do now
+  let headline: string;
+  if (pub.paused) headline = 'The game is paused. Nothing to do until the organiser resumes it.';
+  else if (!alive && pub.phase !== 'DAY_0')
+    headline = `You're out of the game. You can still follow along and chat in ${copy.eliminatedZone}.`;
+  else if (hasDone && actionPhase) {
+    headline =
+      pub.phase === 'EVENING' || pub.phase === 'FINALE'
+        ? `Your vote is in: ${
+            bundle.mySubmissions?.voteTargetUid
+              ? pub.players[bundle.mySubmissions.voteTargetUid]?.displayName
+              : pub.phase === 'FINALE' && config.firePitFinale
+              ? 'End Game'
+              : 'Abstain'
+          }. You can change it until ${nextTime}.`
+        : pub.phase === 'NIGHT'
+        ? `Check-in locked. ${copy.morningPhase} comes at ${nextTime}.`
+        : `Locked in. Results at ${nextTime}.`;
+  } else if (pub.phase === 'MORNING')
+    headline = `Nothing to lock in yet. Read the news and check your squad. ${copy.middayPhase} opens at ${nextTime}.`;
+  else if (pub.phase === 'REVEAL') headline = `Votes are in. Watch the reveal below. ${copy.nightPhase} starts at ${nextTime}.`;
+  else if (pub.phase === 'MIDDAY' && !inSquad) headline = `You're not in a squad today. Nothing to do until ${copy.eveningPhase} at ${nextTime}.`;
+  else if ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && me?.busyToday)
+    headline = "You're marked away today, so your vote counts as an abstain.";
+  else if ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && !canVote)
+    headline = "Compromised players can't vote today. Follow the discussion instead.";
+  else headline = guide?.summary ?? '';
+
+  const deadlineLabel =
+    pub.phase === 'MORNING' || pub.phase === 'REVEAL' ? `Next phase ${nextTime}` : `Closes ${nextTime}`;
+
   return (
     <div
       className={`rounded-xl border p-3.5 transition ${
-        hasDone
+        needsAction
+          ? 'border-accent bg-surface-alt shadow-lg'
+          : hasDone && actionPhase
           ? 'border-success/50 bg-surface'
-          : 'border-accent bg-surface-alt shadow-lg'
+          : 'border-border bg-surface'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 mb-2">
+      <div className="flex items-center justify-between gap-2 mb-1.5">
         <span className="text-xs font-mono uppercase tracking-wider text-accent-2 font-bold">
           {phaseLabelMap[pub.phase] ?? pub.phase}
         </span>
         <span className="flex items-center gap-1 text-xs font-mono text-ink-muted">
           <Clock className="w-3.5 h-3.5" />
-          {countdown}
+          {pub.paused ? 'PAUSED' : `${deadlineLabel} · ${countdown} left`}
         </span>
       </div>
 
-      {hasDone && pub.phase !== 'REVEAL' ? (
-        <div className="flex items-center justify-between gap-2 py-1">
-          <div className="flex items-center gap-2 text-sm text-success font-medium">
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-            <span>All set — next update at {nextTime}</span>
-          </div>
-          {guide && (
-            <button
-              type="button"
-              onClick={() => setExpanded((e) => !e)}
-              className="text-[11px] font-mono text-ink-muted hover:text-ink flex items-center gap-1 shrink-0"
-            >
-              <Info className="w-3.5 h-3.5" />
-              {expanded ? 'Hide' : 'Guide'}
-            </button>
-          )}
-        </div>
-      ) : cta ? (
+      <div className="flex items-start gap-2 text-sm">
+        {hasDone && actionPhase ? (
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-success" />
+        ) : (
+          <Info className={`w-4 h-4 shrink-0 mt-0.5 ${needsAction ? 'text-accent' : 'text-ink-muted'}`} />
+        )}
+        <p className={needsAction ? 'text-ink font-semibold' : 'text-ink'}>{headline}</p>
+      </div>
+
+      {(needsAction || pub.phase === 'REVEAL') && cta && pub.phase !== 'DAY_0' && (
+        <button
+          type="button"
+          onClick={onPrimaryAction}
+          className={`mt-3 w-full rounded-lg font-semibold py-2.5 px-4 text-sm transition active:scale-[0.99] flex items-center justify-center gap-2 ${
+            needsAction ? 'bg-accent text-white' : 'border border-accent-2/70 text-accent-2'
+          }`}
+        >
+          <ArrowDown className="w-4 h-4" />
+          {cta}
+        </button>
+      )}
+
+      {guide && (
         <button
           type="button"
           onClick={() => setExpanded((e) => !e)}
           aria-expanded={expanded}
-          className="w-full rounded-lg bg-accent hover:opacity-95 text-white font-semibold py-2.5 px-4 text-sm transition active:scale-[0.99] flex items-center justify-between gap-2"
+          className="mt-2 text-[11px] font-mono text-ink-muted hover:text-ink flex items-center gap-1"
         >
-          <span className="flex items-center gap-2">
-            <Info className="w-4 h-4 shrink-0 opacity-90" />
-            <span>{cta}</span>
-          </span>
-          <span className="flex items-center gap-1 text-[11px] font-mono opacity-90">
-            <span>{expanded ? 'Hide guide' : 'What to do'}</span>
-            {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </span>
+          {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          {expanded ? 'Hide how this phase works' : 'How this phase works'}
         </button>
-      ) : null}
+      )}
 
       {expanded && guide && (
-        <div className="mt-3 pt-3 border-t border-border/70 space-y-2.5 text-xs">
+        <div className="mt-2 pt-2 border-t border-border/70 space-y-2 text-xs">
           <p className="text-ink font-medium">{guide.summary}</p>
           <ul className="space-y-1.5 text-ink-muted list-disc pl-4">
             {guide.steps.map((step, idx) => (
@@ -175,19 +224,6 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
               </li>
             ))}
           </ul>
-          {pub.phase !== 'DAY_0' && (
-            <button
-              type="button"
-              onClick={() => {
-                setExpanded(false);
-                onPrimaryAction();
-              }}
-              className="w-full rounded-lg border border-accent-2/70 bg-bg py-2 px-3 text-xs font-semibold text-accent-2 flex items-center justify-center gap-1.5 hover:bg-surface"
-            >
-              <ArrowDown className="w-3.5 h-3.5" />
-              Go to {cta}
-            </button>
-          )}
         </div>
       )}
     </div>
