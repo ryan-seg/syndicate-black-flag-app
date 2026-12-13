@@ -9,6 +9,8 @@
 //   Loyal could act in big games. Hidden counts were lowered where one extra Hidden tipped
 //   the game (12, 17–19 and 24–27 players); a bigger sabotage swing makes up the difference.
 // - Sabotage danger varies with the Hidden share of each size (bigger share, smaller swing).
+//   A lone Hidden (4–6 players) gets a big swing: without it, surviving the votes wasn't
+//   enough to win and the Hidden won only 5–20% of games.
 export interface ScalingProfile {
   bracketLabel: string;
   hiddenCount: number;
@@ -33,9 +35,10 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       targetDays: 3,
       dailySquads: 2,
       nightMode: 'COMPROMISE',
-      sabotageDelta: 25,
+      sabotageDelta: 35,
       sabotageCapPerDay: 2,
-      eliminatedCollectiveVoteWeight: 0,
+      // Eliminated players still get a say at the smallest tables
+      eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,
       day1Mercy: true,
     };
@@ -48,7 +51,7 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       targetDays: 4,
       dailySquads: 2,
       nightMode: 'STANDARD',
-      sabotageDelta: n === 6 ? 20 : 12,
+      sabotageDelta: n === 6 ? 30 : 12,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,

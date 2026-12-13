@@ -93,7 +93,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     localDemoEngine.submitCounterIntel('delay_spike');
     assert.equal(localDemoEngine.getBundle().counterIntelUsed, true);
   });
-  it('runs a 4-player game (COMPROMISE mode, 1 squad, 0 collective vote)', () => {
+  it('runs a 4-player game (COMPROMISE mode, eliminated players still vote)', () => {
     memStorage.clear();
     localDemoEngine.createNewGame({
       theme: 'mafia',
@@ -106,7 +106,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 4);
     assert.equal(b.config.scaling.nightMode, 'COMPROMISE');
-    assert.equal(b.config.scaling.eliminatedCollectiveVoteWeight, 0);
+    assert.equal(b.config.scaling.eliminatedCollectiveVoteWeight, 1);
 
     // LOBBY -> DAY_0 -> MORNING -> MIDDAY -> EVENING -> REVEAL -> NIGHT
     localDemoEngine.advancePhase(); // DAY_0

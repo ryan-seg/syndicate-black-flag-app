@@ -304,6 +304,22 @@ export function cleanMissionReward(
   return base;
 }
 
+/**
+ * Rules version of a game. Balance changes that would alter a game already being played are
+ * only used by games dealt after they shipped: a game keeps the rules it started with.
+ *  1 (or missing): games dealt before the small-game update
+ *  2: payouts only for submitted missions, earlier unlocks, small squads at 4–5 players,
+ *     Day-1 warning vote at 4–6 players
+ */
+export const CURRENT_RULES_VERSION = 2;
+export function rulesVersionOf(config: any): number {
+  const v = Number(config?.rulesVersion);
+  return Number.isFinite(v) && v > 0 ? v : 1;
+}
+
+/** Fairness rules for small tables that are safe to apply to any game, including live ones. */
+export const SMALL_TABLE_MAX = 7;
+
 function resolveTheme(raw: unknown): ServerThemeId {
   if (raw === 'pirates' || raw === 'traitors') return raw;
   return 'mafia';
@@ -311,11 +327,13 @@ function resolveTheme(raw: unknown): ServerThemeId {
 
 function getServerActiveFeatures(config: Record<string, any>, day: number) {
   const prog = config.progressiveUnlocks ?? true;
-  // Most games planned for 5 days or fewer finish around day 3, so the auction and gossip open
-  // on day 2 there; otherwise most players would never see them.
-  const isShortGame = (config.scaling?.targetDays ?? 5) <= 5;
-  const tier2Day = 2;
-  const tier3Day = isShortGame ? 2 : 3;
+  const targetDays = config.scaling?.targetDays ?? 5;
+  const v2 = rulesVersionOf(config) >= 2;
+  // v2: most games planned for 5 days or fewer finish around day 3, so the auction and gossip
+  // open on day 2; games planned for 4 days or fewer (4–7 players) get specialist powers from
+  // the first night, since they often end before day 2 is over.
+  const tier2Day = v2 && targetDays <= 4 ? 1 : 2;
+  const tier3Day = targetDays <= (v2 ? 5 : 3) ? 2 : 3;
 
   const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
   const wildEnabled = config.wildcardsEnabled ?? (config.preset !== 'casual');
@@ -324,7 +342,8 @@ function getServerActiveFeatures(config: Record<string, any>, day: number) {
 
   return {
     specialists: specEnabled && (!prog || day >= tier2Day),
-    wildcards: wildEnabled && (!prog || day >= tier2Day),
+    // Daily events stay off on day 1 so the first day is just the core game
+    wildcards: wildEnabled && (!prog || day >= 2),
     signatureMechanic: sigEnabled && (!prog || day >= tier3Day),
     gossip: gossipEnabled && (!prog || day >= tier3Day),
   };
@@ -468,6 +487,8 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
 
   await gameRef.update({
     'config/scaling': scaling,
+    // A game takes the current rules when roles are dealt (it hasn't started yet)
+    'config/rulesVersion': CURRENT_RULES_VERSION,
     secrets: dealtSecrets,
     'public/manifestRoleIds': specEnabled ? specialistPool : [],
     'public/flipUnlocked': orderedUids.length === 6,
@@ -743,9 +764,13 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         .map((p: any) => p.uid)
     );
 
+    // Squads normally need 3 people. v2: at 4–5 players, split into two squads of 2–3 so a
+    // failed mission narrows the suspects (with one squad of everyone it says nothing).
+    const minSquadSize =
+      rulesVersionOf(latest.config) >= 2 && activeUids.length >= 4 && activeUids.length <= 5 ? 2 : 3;
     const squadCount = Math.min(
       latest.config?.scaling?.dailySquads || 1,
-      Math.max(1, Math.floor(activeUids.length / 3))
+      Math.max(1, Math.floor(activeUids.length / minSquadSize))
     );
     const recentMissions: string[] = latest.public.recentMissionIds || [];
     const missionPool = MISSION_IDS[theme];
@@ -994,7 +1019,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         if (!pl) continue;
         // Only players who actually took part get paid; no-shows still count for the squad
         // (they can't be blamed for sabotage) but earn nothing.
-        if (!missionSubs[uid]) {
+        if (!missionSubs[uid] && rulesVersionOf(config) >= 2) {
           addReceipt(uid, `${sq.name}: no mission submitted, so no pay today.`);
         } else {
           const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
@@ -1204,7 +1229,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const aliveAll = Object.values(pub.players || {}).filter(
       (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
     ) as Array<any>;
-    const allowCompromisedVote = isFinale || aliveAll.length <= 3;
+    // Compromised players keep their vote at small tables (all games): losing one of 4–7
+    // votes skews the evening, and can leave the last Hidden impossible to vote out.
+    const allowCompromisedVote =
+      isFinale ||
+      aliveAll.length <= 3 ||
+      Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX;
     const activePlayers = aliveAll.filter(
       (p: any) => p.status === 'ACTIVE' || allowCompromisedVote
     );
@@ -1229,7 +1259,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       } else {
         const misses = (p.afkMisses || 0) + 1;
         updates[`public/players/${p.uid}/afkMisses`] = misses;
-        if (misses >= 2) {
+        // One removal decides a small game, so small tables get one more missed vote
+        const allowedMisses =
+          Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX ? 3 : 2;
+        if (misses >= allowedMisses) {
           updates[`public/players/${p.uid}/status`] = 'AFK_REMOVED';
         }
       }
@@ -1312,6 +1345,27 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         updates['public/dangerMeter'] = Math.min(100, (pub.dangerMeter || 0) + 10);
         reason = 'Tied vote — no one was eliminated (+10% Danger).';
       }
+    }
+
+    // v2 Day-1 warning vote (4–6 players, one Hidden): the first vote is usually a guess, and
+    // it used to end most small games on day 1. The top-voted player stays in and is publicly
+    // marked; the same happens whichever side they are on, so it reveals nothing.
+    const warningVote =
+      !isFinale &&
+      pub.day === 1 &&
+      rulesVersionOf(config) >= 2 &&
+      Object.keys(pub.players || {}).length <= 6;
+    if (warningVote) {
+      if (eliminatedUid && pub.players[eliminatedUid]) {
+        updates[`public/players/${eliminatedUid}/warnedDay`] = pub.day;
+        updates[`public/history/days/${pub.day}/warnedUid`] = eliminatedUid;
+        reason = `${pub.players[eliminatedUid].displayName} got the most votes (${maxVotes}). Day 1 is a warning vote in small games: they stay in, but everyone knows who the table suspects.`;
+      } else if (leaders.length !== 1) {
+        // No penalty for a tie or an empty ballot box on the warning day
+        updates['public/dangerMeter'] = pub.dangerMeter || 0;
+        reason = 'No clear suspect on the warning vote. Nobody is marked.';
+      }
+      eliminatedUid = null;
     }
 
     if (eliminatedUid && pub.players[eliminatedUid]) {
@@ -1542,7 +1596,10 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       // Loyal have caught one, it drops to one hit so big games don't end in a parity rush.
       const allowTwin =
         scaling.nightMode === 'TWIN_HITS' &&
-        aliveHidden.length >= Math.max(4, scaling.hiddenCount || 4);
+        (rulesVersionOf(config) >= 2
+          ? aliveHidden.length >= Math.max(4, scaling.hiddenCount || 4)
+          : (totalPlayers <= 23 && aliveHidden.length > 2) ||
+            (totalPlayers >= 24 && aliveHidden.length >= 4));
       const maxHits = allowTwin ? 2 : 1;
 
       const targetVotes: Record<string, number> = {};

@@ -12,10 +12,14 @@ export function makeGame(opts: {
   statuses?: Partial<Record<string, Status>>;
   submissions?: Record<string, any>;
   extra?: (game: any) => void;
+  /** How many of u1..u8 are in the game (default 8). u1 and u2 are Hidden when present. */
+  playerCount?: number;
+  /** Rules version stored on the game; null = a game dealt before versions existed. */
+  rulesVersion?: number | null;
 }): any {
   const players: Record<string, any> = {};
   const secrets: Record<string, any> = {};
-  UIDS.forEach((uid, i) => {
+  UIDS.slice(0, opts.playerCount ?? UIDS.length).forEach((uid, i) => {
     players[uid] = {
       uid,
       displayName: `Player ${i + 1}`,
@@ -48,6 +52,7 @@ export function makeGame(opts: {
         eliminatedCollectiveVoteWeight: 1,
       },
       schedule: { timezone: 'UTC' },
+      ...(opts.rulesVersion === null ? {} : { rulesVersion: opts.rulesVersion ?? 2 }),
     },
     public: {
       gameId: GAME_ID,

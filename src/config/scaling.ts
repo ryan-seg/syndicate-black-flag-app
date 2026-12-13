@@ -12,9 +12,9 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     targetDays: 3,
     dailySquads: 2,
     nightMode: 'COMPROMISE',
-    sabotageDelta: 25,
+    sabotageDelta: 35,
     sabotageCapPerDay: 2,
-    eliminatedCollectiveVoteWeight: 0,
+    eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
     day1Mercy: true,
     safetyNetNote: 'No instant Night kills; 2 hits required to eliminate. Two small squads so a sabotage narrows things down.',
@@ -28,7 +28,7 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     targetDays: 4,
     dailySquads: 2,
     nightMode: 'STANDARD',
-    sabotageDelta: 20, // 12 at 7 players
+    sabotageDelta: 30, // 12 at 7 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,

@@ -17,23 +17,22 @@ export function getActiveFeatures(config: GameConfig, day: number): ActiveFeatur
   const gossipEnabled = config.gossipEnabled ?? (config.preset !== 'casual');
   const dyingEnabled = config.dyingDeclarationsEnabled ?? true;
 
-  // Most games planned for 5 days or fewer finish around day 3, so the auction and gossip open
-  // on day 2 there; otherwise most players would never see them.
-  const isShortGame = (config.scaling?.targetDays ?? 5) <= 5;
-  const tier2Day = 2;
-  const tier3Day = isShortGame ? 2 : 3;
+  // Must match getServerActiveFeatures in server/src/engine.ts. Games dealt before rules v2
+  // keep the old schedule so a game in progress doesn't change under its players.
+  const targetDays = config.scaling?.targetDays ?? 5;
+  const v2 = (config.rulesVersion ?? 1) >= 2;
+  const tier2Day = v2 && targetDays <= 4 ? 1 : 2;
+  const tier3Day = targetDays <= (v2 ? 5 : 3) ? 2 : 3;
 
   const specialists = specEnabled && (!prog || day >= tier2Day);
-  const wildcards = wildEnabled && (!prog || day >= tier2Day);
+  const wildcards = wildEnabled && (!prog || day >= 2);
   const signatureMechanic = sigEnabled && (!prog || day >= tier3Day);
   const gossip = gossipEnabled && (!prog || day >= tier3Day);
   const dyingDeclarations = dyingEnabled && (!prog || day >= tier2Day);
 
   const newlyUnlockedToday: string[] = [];
-  if (prog && day === tier2Day) {
-    if (specEnabled) newlyUnlockedToday.push('Specialist Powers');
-    if (wildEnabled) newlyUnlockedToday.push('Daily Wildcards');
-  }
+  if (prog && day === tier2Day && specEnabled) newlyUnlockedToday.push('Specialist Powers');
+  if (prog && day === 2 && wildEnabled) newlyUnlockedToday.push('Daily Wildcards');
   if (prog && day === tier3Day) {
     if (sigEnabled) {
       newlyUnlockedToday.push(

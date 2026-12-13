@@ -80,6 +80,8 @@ export interface GameConfig {
   signatureMechanicEnabled: boolean;
   firePitFinale: boolean;
   winRateHandicapsEnabled: boolean;
+  /** Rules version the game was dealt with (missing = 1). See server/src/engine.ts. */
+  rulesVersion?: number;
   blindEliminations: boolean;
   gossipEnabled: boolean;
   dyingDeclarationsEnabled: boolean;
@@ -142,6 +144,8 @@ export interface PublicPlayer {
   busyUsesCount?: number;
   ghostPredictionUid?: string | null;
   newDeviceAlert?: number;
+  /** Day this player topped the Day-1 warning vote (small games, rules v2) */
+  warnedDay?: number;
 }
 
 export interface SquadAssignment {
@@ -181,6 +185,8 @@ export interface DayHistory {
   voteRevealOrder: VoteRevealEntry[];
   eliminatedUid: string | null;
   eliminatedReason: string | null;
+  /** Top of the Day-1 warning vote: stays in play (small games, rules v2) */
+  warnedUid?: string | null;
   nightSummary: string | null;
   gossipPrinted: string[];
   dispatchHeadline: string;

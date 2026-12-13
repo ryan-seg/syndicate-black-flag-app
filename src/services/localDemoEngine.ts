@@ -292,6 +292,7 @@ class LocalDemoEngine {
       day0Prompts: drawnPrompts,
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
       scaling,
+      rulesVersion: 2,
     };
 
     const bundle: GameBundle = {

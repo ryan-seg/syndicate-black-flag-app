@@ -172,7 +172,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       {me?.status === 'COMPROMISED' && (
         <div className="rounded-xl border border-danger bg-danger/10 p-3 text-xs text-danger font-medium">
-          Status: {copy.compromisedStamp} — Your evening vote is suspended unless your squad completes today’s mission without sabotage.
+          Status: {copy.compromisedStamp} —{' '}
+          {Object.keys(pub.players).length <= 7
+            ? 'One more hit and you are out. A clean mission today clears it.'
+            : 'Your evening vote is suspended unless your squad completes today’s mission without sabotage.'}
         </div>
       )}
 
@@ -245,6 +248,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
           (me?.status === 'ACTIVE' ||
             (me?.status === 'COMPROMISED' &&
               (pub.phase === 'FINALE' ||
+                // Small tables (7 or fewer): Compromised players keep their vote
+                Object.keys(pub.players).length <= 7 ||
                 Object.values(pub.players).filter(
                   (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
                 ).length <= 3))) && (
@@ -297,6 +302,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                 );
               })()}
             </div>
+
+            {pub.phase === 'EVENING' &&
+              pub.day === 1 &&
+              (config.rulesVersion ?? 1) >= 2 &&
+              Object.keys(pub.players).length <= 6 && (
+                <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-2 text-[11px] text-ink">
+                  <strong>Warning vote:</strong> in small games nobody leaves on Day 1. The player
+                  with the most votes stays in but is marked as the table&apos;s top suspect.
+                </p>
+              )}
 
             {(!me.busyToday || pub.phase === 'FINALE') && (
               <>
