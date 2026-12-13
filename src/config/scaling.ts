@@ -57,7 +57,7 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     maxPlayers: 16,
     hiddenCount: 3,
     loyalSpecialists: 4,
-    targetDays: 6, // 7 at 15–16 players
+    targetDays: 6, // 7 at 12 and 15–16 players
     dailySquads: 3,
     nightMode: 'STANDARD', // COMPROMISE at 12 players
     sabotageDelta: 6, // 10 at 14–16 players
@@ -121,6 +121,7 @@ export function computeScalingProfile(activePlayerCount: number): ScalingProfile
     profile.sabotageDelta = 22;
   } else if (n === 12) {
     profile.nightMode = 'COMPROMISE';
+    profile.targetDays = 7;
     profile.sabotageDelta = 6;
     profile.passiveNightDanger = 0;
   } else if (n >= 14 && n <= 16) {

@@ -82,10 +82,10 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       bracketLabel: '12–16 Players',
       hiddenCount: 3,
       loyalSpecialists: 4,
-      targetDays: n >= 15 ? 7 : 6,
+      targetDays: n >= 15 || n === 12 ? 7 : 6,
       dailySquads: 3,
-      // 12 players: three Hidden reach parity too fast with a kill every night, and two get
-      // caught by day 2. Three Hidden whose first hit only compromises keeps it even and long.
+      // 12 players: two Hidden get caught by day 2, three reach parity too fast with a kill every
+      // night. Three Hidden whose first hit only compromises, over 7 days, keeps it even and long.
       nightMode: n === 12 ? 'COMPROMISE' : 'STANDARD',
       sabotageDelta: n >= 14 ? 10 : 6,
       sabotageCapPerDay: 2,
