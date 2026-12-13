@@ -465,7 +465,7 @@ export class GameService {
   /** Host options that can change mid-game. */
   public async setGameOption(
     gameId: string,
-    key: 'evidenceAids' | 'moleTasks' | 'prizePot',
+    key: 'evidenceAids' | 'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
@@ -473,6 +473,12 @@ export class GameService {
       return;
     }
     await callBackend('organiserSetOption', { gameId, key, on });
+  }
+
+  /** Eliminated players: send the one anonymous haunting for the next morning. */
+  public async ghostHaunt(gameId: string, text: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('ghostHaunt', { gameId, text });
   }
 
   /** After the game: would you play again? */

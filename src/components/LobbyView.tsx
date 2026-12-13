@@ -18,6 +18,7 @@ import { validateHardenedPin } from '../config/pinSecurity';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
+import { EXTRA_OPTIONS, extraOptionOn } from '../services/options';
 import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore';
 import { GameBundle, PresetId, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -1345,6 +1346,23 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     className="w-4 h-4 accent-[var(--color-accent)]"
                   />
                 </label>
+
+                {EXTRA_OPTIONS.map((opt) => (
+                  <label key={opt.key} className="flex items-center justify-between gap-2 cursor-pointer">
+                    <span>
+                      {opt.label}
+                      <InfoTip title={opt.label} text={`${opt.help} Can be changed at any time.`} />
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={extraOptionOn(config, pub.phase, opt.key)}
+                      onChange={(e) =>
+                        gameService.setGameOption(pub.gameId, opt.key, e.target.checked).catch(() => undefined)
+                      }
+                      className="w-4 h-4 accent-[var(--color-accent)]"
+                    />
+                  </label>
+                ))}
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>

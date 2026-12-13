@@ -7,6 +7,7 @@ import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { MoleTaskCard } from './SecretTasks';
+import { HauntCard } from './Extras';
 
 interface BackroomTabProps {
   bundle: GameBundle;
@@ -91,6 +92,8 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
             Collective Vote Weight: {config.scaling.eliminatedCollectiveVoteWeight}
           </p>
         </div>
+
+        <HauntCard bundle={bundle} />
 
         {needsDyingDeclaration ? (
           <div className="rounded-xl border border-accent bg-surface p-4 space-y-3">

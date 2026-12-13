@@ -11,6 +11,15 @@ import {
 } from './moleTasks.ts';
 import { buildAwards, buildHiddenReveal, buildHighlights } from './debrief.ts';
 import { openRematch, REMATCH_PENDING_PATH } from './rematch.ts';
+import {
+  comebackForDay,
+  LAST_STAND_MULTIPLIER,
+  newGameOptionOn,
+  publishHaunts,
+  recruitCap,
+  recruitOpen,
+  spotlightUid,
+} from './extras.ts';
 
 // The engine talks to RTDB through this provider so tests can run it against an in-memory
 // fake. Production code never calls setEngineDatabase and gets the Admin SDK database.
@@ -380,7 +389,11 @@ export function cleanMissionReward(
  *  2: payouts only for submitted missions, earlier unlocks, small squads at 4–5 players,
  *     Day-1 warning vote at 4–6 players
  */
-export const CURRENT_RULES_VERSION = 2;
+/*
+ *  3: ghost hauntings, catch-up help (Second Wind / Last Stand) and the nightly kill-or-recruit
+ *     choice are on by default (hosts can switch each one on or off in any game)
+ */
+export const CURRENT_RULES_VERSION = 3;
 export function rulesVersionOf(config: any): number {
   const v = Number(config?.rulesVersion);
   return Number.isFinite(v) && v > 0 ? v : 1;
@@ -992,6 +1005,34 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       },
     };
 
+    // Ghost hauntings written yesterday appear in this morning's news
+    // (written inside the new day's record: a separate path under it would clash with it)
+    const dayRecord = updates[`public/history/days/${nextDay}`];
+    if (optionOn(latest.config, 'ghostHaunting')) {
+      const haunts = publishHaunts(latest.serverMeta?.pendingHaunts, nextDay);
+      if (haunts[`public/history/days/${nextDay}/haunts`]) {
+        dayRecord.haunts = haunts[`public/history/days/${nextDay}/haunts`];
+        updates['serverMeta/pendingHaunts'] = null;
+      }
+    }
+    // Catch-up help for whichever side is behind (once per game each)
+    if (newGameOptionOn(latest.config, 'comebacks')) {
+      const all = Object.values<any>(latest.public.players || {});
+      const hiddenAll = all.filter((p) => latest.secrets?.[p.uid]?.faction === 'HIDDEN');
+      const cb = comebackForDay({
+        danger: Number(latest.public.dangerMeter || 0),
+        hiddenTotal: hiddenAll.length,
+        hiddenAlive: hiddenAll.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED').length,
+        secondWindUsed: Boolean(latest.serverMeta?.secondWindUsed),
+        lastStandUsed: Boolean(latest.serverMeta?.lastStandUsed),
+      });
+      if (cb.secondWind || cb.lastStand) {
+        dayRecord.comeback = cb;
+        if (cb.secondWind) updates['serverMeta/secondWindUsed'] = nextDay;
+        if (cb.lastStand) updates['serverMeta/lastStandUsed'] = nextDay;
+      }
+    }
+
     // Secret tasks for the moles (host option, on unless switched off)
     if (optionOn(latest.config, 'moleTasks')) {
       const taskUpdates = assignMoleTasks(latest.public.players || {}, latest.secrets || {}, nextDay);
@@ -1049,6 +1090,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const MAX_DAILY_SABOTAGE_DANGER = 45;
     let delayedPending = serverMeta.delayedDangerPending || 0;
     let delayActive = Boolean(serverMeta.delaySabotageActive);
+    // Catch-up help announced this morning (Second Wind / Last Stand)
+    const todayComeback = pub.history?.days?.[String(pub.day)]?.comeback || null;
     const doubleStakes =
       pub.activeEventId === 'truce_night' ||
       pub.activeEventId === 'calm_seas' ||
@@ -1066,7 +1109,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
     let leakNote = '';
     const resolveCleanSquad = (sq: any, members: string[], isThreshold: boolean) => {
-      let cool = -5 * (doubleStakes ? 2 : 1);
+      let cool = -5 * (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? 2 : 1);
       let extraSummary = '';
       let thresholdHit = false;
       if (isThreshold) {
@@ -1144,7 +1187,11 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
       if (hasSab && sabCount < (config.scaling?.sabotageCapPerDay || 2)) {
         sabCount++;
-        const rawDelta = (config.scaling?.sabotageDelta || 20) * (doubleStakes ? 2 : 1);
+        const rawDelta = Math.round(
+          (config.scaling?.sabotageDelta || 20) *
+            (doubleStakes ? 2 : 1) *
+            (todayComeback?.lastStand ? LAST_STAND_MULTIPLIER : 1)
+        );
         const remainingCap = Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded);
         const delta = Math.min(rawDelta, remainingCap);
         dailySabotageDangerAdded += delta;
@@ -1522,6 +1569,13 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
     });
+    // Tonight's kill-or-recruit choice (host option): open once the Hidden have lost someone
+    if (newGameOptionOn(config, 'nightChoice')) {
+      Object.assign(updates, recruitStateForNight(game, pub.day));
+    } else {
+      updates['public/recruitOpen'] = null;
+      updates['public/recruitSpotlightUid'] = null;
+    }
     // Settle today's secret tasks: rewards are private, the public only gets the counts
     const settled = settleMoleTasks(secrets, pub.day);
     Object.assign(updates, settled.updates);
@@ -1724,10 +1778,26 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         ? shuffle(Object.entries(flipVotes)).sort((a, b) => b[1] - a[1])[0]?.[0]
         : undefined;
 
-    if (pub.flipUnlocked && !game.serverMeta?.flipUsed && flipTarget) {
+    // Two ways to recruit: the original one-off safety net, or (host option) the nightly
+    // kill-or-recruit choice, which never works on the day's most-voted player.
+    const legacyFlip = Boolean(pub.flipUnlocked && !game.serverMeta?.flipUsed);
+    const nightRecruit = newGameOptionOn(config, 'nightChoice') && Boolean(pub.recruitOpen);
+    const spotlit = flipTarget && nightRecruit && !legacyFlip && flipTarget === pub.recruitSpotlightUid;
+    if (spotlit) {
+      // The recruit falls through: no recruit and no hit tonight. Only the Hidden are told why.
+      actingHidden.forEach((h) =>
+        addLedger(
+          h.uid,
+          `Recruit failed: ${pub.players?.[flipTarget!]?.displayName} was under the spotlight after today's vote.`
+        )
+      );
+      summaries.push('A tense, quiet night. Nobody was taken.');
+    } else if ((legacyFlip || nightRecruit) && flipTarget) {
       updates[`secrets/${flipTarget}/faction`] = 'HIDDEN';
       updates[`secrets/${flipTarget}/isRecruited`] = true;
       updates['serverMeta/flipUsed'] = true;
+      updates['serverMeta/recruitsUsed'] = Number(game.serverMeta?.recruitsUsed || 0) + 1;
+      updates['public/recruitOpen'] = null;
       // Kept for the end-of-game highlights
       updates['serverMeta/flipDay'] = pub.day;
       updates['serverMeta/flipUid'] = flipTarget;
@@ -1822,6 +1892,40 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
   }
 
   await gameRef.update(updates);
+}
+
+/** Whether the Hidden may recruit tonight, and who is under the spotlight (public to all). */
+function recruitStateForNight(game: any, day: number): Record<string, any> {
+  const pub = game.public || {};
+  const secrets = game.secrets || {};
+  const all = Object.values<any>(pub.players || {});
+  const inPlay = (u: string) => {
+    const st = pub.players?.[u]?.status;
+    return st === 'ACTIVE' || st === 'COMPROMISED';
+  };
+  const hiddenAll = all.filter((p) => secrets[p.uid]?.faction === 'HIDDEN');
+  const open = recruitOpen({
+    danger: Number(pub.dangerMeter || 0),
+    day,
+    totalPlayers: all.length,
+    hiddenTotal: hiddenAll.length,
+    // Today's vote result counts: a Hidden player voted out today is already gone tonight
+    hiddenAlive: hiddenAll.filter((p) => inPlay(p.uid) && p.uid !== pub.history?.days?.[String(day)]?.eliminatedUid)
+      .length,
+    recruitsUsed: Number(game.serverMeta?.recruitsUsed || 0),
+  });
+  const ballots = game.serverMeta?.ballots?.[`day_${day}`] || pub.history?.days?.[String(day)]?.voteRevealOrder;
+  return {
+    'public/recruitOpen': open || null,
+    'public/recruitSpotlightUid': open
+      ? spotlightUid(Array.isArray(ballots) ? ballots : Object.values(ballots || {}), (u) =>
+          inPlay(u) && u !== pub.history?.days?.[String(day)]?.eliminatedUid
+        )
+      : null,
+    'public/recruitsLeft': open
+      ? recruitCap(all.length) - Number(game.serverMeta?.recruitsUsed || 0)
+      : null,
+  };
 }
 
 async function enterDebriefServer(

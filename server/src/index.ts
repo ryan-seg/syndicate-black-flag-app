@@ -15,6 +15,7 @@ import {
 } from './engine';
 import { computeServerScaling } from './scaling';
 import { CALLOUTS_PER_GAME, checkCallOut, TASK_PHASES } from './moleTasks';
+import { checkHaunt } from './extras';
 import {
   REMATCH_MAX_MS,
   REMATCH_MIN_MS,
@@ -990,7 +991,14 @@ app.post('/api/organiserSetEvidenceAids', requireAuth, async (req: AuthedRequest
 });
 
 // Host options that may change mid-game: they affect every player the same way.
-const LIVE_OPTIONS = new Set(['evidenceAids', 'moleTasks', 'prizePot']);
+const LIVE_OPTIONS = new Set([
+  'evidenceAids',
+  'moleTasks',
+  'prizePot',
+  'ghostHaunting',
+  'comebacks',
+  'nightChoice',
+]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
   if (!gameId || typeof gameId !== 'string' || !LIVE_OPTIONS.has(key)) {
@@ -1042,6 +1050,37 @@ app.post('/api/moleTaskDone', requireAuth, async (req: AuthedRequest, res: Respo
   }
   await db.ref(`games/${gameId}/secrets/${uid}/moleTask/status`).set('DONE');
   res.json({ status: 'DONE' });
+});
+
+// Eliminated players: one anonymous haunting per game, printed in the next morning's news.
+app.post('/api/ghostHaunt', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, text } = req.body;
+  const uid = req.uid!;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const gameRef = admin.database().ref(`games/${gameId}`);
+  const [cfg, phase, status, used] = await Promise.all([
+    gameRef.child('config/ghostHaunting').get().then((x) => x.val()),
+    gameRef.child('public/phase').get().then((x) => String(x.val() || '')),
+    gameRef.child(`public/players/${uid}/status`).get().then((x) => String(x.val() || '')),
+    gameRef.child(`secrets/${uid}/hauntUsed`).get().then((x) => Boolean(x.val())),
+  ]);
+  if (cfg === false) {
+    res.status(400).json({ error: 'Hauntings are switched off for this game.' });
+    return;
+  }
+  const check = checkHaunt(phase, status, used, text);
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
+  }
+  await gameRef.update({
+    [`secrets/${uid}/hauntUsed`]: true,
+    [`serverMeta/pendingHaunts/${uid}`]: check.text,
+  });
+  res.json({ ok: true });
 });
 
 // Anyone may call out a player they think is doing a secret task. Nobody is told if it hit.

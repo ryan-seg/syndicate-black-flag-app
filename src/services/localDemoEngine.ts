@@ -1533,7 +1533,7 @@ class LocalDemoEngine {
     this.save();
   }
 
-  public setGameOption(key: 'evidenceAids' | 'moleTasks' | 'prizePot', on: boolean): void {
+  public setGameOption(key: 'evidenceAids' | 'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice', on: boolean): void {
     if (!this.store) return;
     this.store.bundle.config[key] = on;
     this.save();

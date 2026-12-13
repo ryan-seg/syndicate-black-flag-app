@@ -1,0 +1,148 @@
+import React, { useState } from 'react';
+import { Ghost, TrendingUp } from 'lucide-react';
+import { gameService } from '../services/gameService';
+import { extraOptionOn } from '../services/options';
+import type { GameBundle } from '../types/game';
+import type { ThemeCopy } from '../config/themes';
+import { PressHoldButton } from './PressHoldButton';
+import { CollapsibleCard } from './CollapsibleCard';
+
+const HAUNT_MAX = 60;
+
+/** Players who are out: one anonymous message per game, printed in the next morning news. */
+export const HauntCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
+  const { config, public: pub, secret, myUid } = bundle;
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+  const me = pub.players[myUid];
+  if (
+    !extraOptionOn(config, pub.phase, 'ghostHaunting') ||
+    me?.status !== 'ELIMINATED' ||
+    pub.phase === 'DEBRIEF' ||
+    pub.gameId.startsWith('demo_')
+  )
+    return null;
+  const used = sent || Boolean(secret?.hauntUsed);
+  return (
+    <div className="rounded-xl border border-accent-2/50 bg-surface p-4 space-y-2 text-xs">
+      <div className="flex items-center gap-1.5 font-mono uppercase text-accent-2 font-bold">
+        <Ghost className="w-4 h-4" />
+        Haunt the living
+      </div>
+      {used ? (
+        <p className="text-ink-muted">
+          Your haunting is used. It appears, unsigned, in the next morning news.
+        </p>
+      ) : (
+        <>
+          <p className="text-ink-muted">
+            Once per game, send one anonymous message to everyone still playing. It shows up in the
+            next morning news with no name on it. Tell the truth, or don&apos;t.
+          </p>
+          <textarea
+            rows={2}
+            maxLength={HAUNT_MAX}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Watch who goes quiet when missions come up..."
+            className="w-full rounded-lg border border-border bg-bg p-2.5 text-xs text-ink"
+          />
+          <div className="text-right text-[11px] text-ink-muted">
+            {text.length}/{HAUNT_MAX}
+          </div>
+          <PressHoldButton
+            label="Send my haunting"
+            disabled={!text.trim()}
+            onConfirm={() =>
+              gameService
+                .ghostHaunt(pub.gameId, text)
+                .then(() => {
+                  setSent(true);
+                  setError(null);
+                })
+                .catch((e) => setError(e instanceof Error ? e.message : 'Could not send that'))
+            }
+            className="w-full"
+          />
+        </>
+      )}
+      {error && <p className="text-danger">{error}</p>}
+    </div>
+  );
+};
+
+/** Today's catch-up help, shown to everyone during the day it applies. */
+export const ComebackBanner: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
+  const pub = bundle.public;
+  const cb = pub.history?.days?.[String(pub.day)]?.comeback;
+  if (!cb || !['MORNING', 'MIDDAY'].includes(pub.phase)) return null;
+  return (
+    <div className="rounded-xl border border-accent-2/60 bg-surface-alt px-3.5 py-2.5 text-xs space-y-1">
+      {cb.secondWind && (
+        <p>
+          <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
+          <strong>Second Wind:</strong> {copy.dangerMeterName} is high, so clean missions today cool it
+          twice as much.
+        </p>
+      )}
+      {cb.lastStand && (
+        <p>
+          <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-danger -mt-0.5" />
+          <strong>Last Stand:</strong> half the {copy.hiddenFaction} have been caught, so any sabotage
+          today counts one and a half times.
+        </p>
+      )}
+    </div>
+  );
+};
+
+/** Day 0: the three things everyone does each day, with the game's own times. */
+export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
+  const sch = (bundle.config.schedule || {}) as unknown as Record<string, unknown>;
+  const t = (k: string, fb: string) => (typeof sch[k] === 'string' && sch[k] ? String(sch[k]) : fb);
+  const steps = [
+    {
+      name: `1. ${copy.middayPhase}`,
+      when: `${t('midday', '08:00')}–${t('evening', '13:30')}`,
+      what: 'Do your squad’s quick mission in the app.',
+    },
+    {
+      name: `2. ${copy.eveningPhase}`,
+      when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
+      what: 'Argue it out in the group chat, then vote for who should go.',
+    },
+    {
+      name: `3. ${copy.nightPhase}`,
+      when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
+      what: 'Everyone checks in, whichever side they are on. Takes a few seconds.',
+    },
+  ];
+  return (
+    <CollapsibleCard
+      storageKey={`${bundle.public.gameId}_howto`}
+      className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-2 text-xs"
+      title={<span className="font-display text-sm font-bold">How to play in 30 seconds</span>}
+    >
+      <p className="text-ink-muted mt-2">
+        Every day you do three things here. Everything else (the morning news, the case file, call-outs,
+        the silent bid) is optional.
+      </p>
+      <ul className="space-y-1.5">
+        {steps.map((s) => (
+          <li key={s.name} className="rounded-lg border border-border bg-bg px-2.5 py-1.5">
+            <div className="flex justify-between gap-2">
+              <strong>{s.name}</strong>
+              <span className="font-mono text-ink-muted">{s.when}</span>
+            </div>
+            <div className="text-ink-muted">{s.what}</div>
+          </li>
+        ))}
+      </ul>
+      <p className="text-ink-muted">
+        The app tells you at the top of the Today screen what you need to do right now. Your secret role is
+        on the Ledger tab.
+      </p>
+    </CollapsibleCard>
+  );
+};

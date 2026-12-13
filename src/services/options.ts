@@ -1,0 +1,34 @@
+import type { GameConfig } from '../types/game';
+
+export type ExtraOption = 'ghostHaunting' | 'comebacks' | 'nightChoice';
+
+/**
+ * Whether an extra mechanic is on. Hauntings are on unless switched off. Catch-up help and the
+ * nightly recruit choice are on by default only for games dealt under rules v3 or later (games
+ * still in the lobby or Day 0 will be), so a game already running keeps its balance.
+ */
+export function extraOptionOn(config: GameConfig, phase: string, key: ExtraOption): boolean {
+  const v = (config as unknown as Record<string, unknown>)[key];
+  if (typeof v === 'boolean') return v;
+  if (key === 'ghostHaunting') return true;
+  if (phase === 'LOBBY' || phase === 'DAY_0') return true;
+  return Number(config.rulesVersion || 1) >= 3;
+}
+
+export const EXTRA_OPTIONS: Array<{ key: ExtraOption; label: string; help: string }> = [
+  {
+    key: 'ghostHaunting',
+    label: 'Ghost hauntings',
+    help: 'Once per game, each player who is out can send one anonymous message (60 characters) that appears in the next morning news.',
+  },
+  {
+    key: 'comebacks',
+    label: 'Catch-up help',
+    help: 'Once per game each: Second Wind when the danger meter reaches 70% (clean missions cool it twice as much that day), and Last Stand once half the Hidden are caught (sabotage counts 1.5x that day). Announced to everyone.',
+  },
+  {
+    key: 'nightChoice',
+    label: 'Kill or recruit',
+    help: "Once the Hidden have lost someone (and while the danger meter is under 60%), they can choose each night between a hit and recruiting a player to their side (1 recruit per game, 2 at 13+ players). The day's most-voted player can't be recruited.",
+  },
+];
