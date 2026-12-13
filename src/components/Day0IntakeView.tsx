@@ -90,7 +90,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     },
     {
       title: `3. Cover ID & Omertà`,
-      body: `${copy.hiddenFaction} can tap the ${copy.coverIdLabel} at the top-left of the header to silently switch their screen to a Loyal view. ${copy.omertaReminder}`,
+      body: `${copy.hiddenFaction} can tap the ${copy.coverIdLabel} at the top-left of the header to silently switch their screen to a Loyal view. Turn it off again before locking your night choice, or your check-in counts as a Loyal one. ${copy.omertaReminder}`,
     },
   ];
 

@@ -88,8 +88,6 @@ export interface GameConfig {
   neutralEnabled: boolean;
   tieBreakerMode: 'runoff' | 'hung_or_captain';
   earlyAutoAdvance: boolean;
-  weekendPause: boolean;
-  weekendBlitz: boolean;
   /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */
   moleTasks?: boolean;
   prizePot?: boolean;

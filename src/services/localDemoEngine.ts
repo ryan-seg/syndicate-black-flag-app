@@ -287,8 +287,6 @@ class LocalDemoEngine {
       neutralEnabled: opts.preset === 'hardcore' && count >= 10,
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,
-      weekendPause: false,
-      weekendBlitz: false,
       customPrompts: opts.customPrompts ?? [],
       day0Prompts: drawnPrompts,
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },

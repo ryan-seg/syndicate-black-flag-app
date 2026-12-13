@@ -401,8 +401,6 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       neutralEnabled: preset === 'hardcore',
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,
-      weekendPause: false,
-      weekendBlitz: false,
       allowedMissionBuckets: finalAllowedBuckets,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],

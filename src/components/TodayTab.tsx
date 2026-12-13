@@ -494,6 +494,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               <p className="text-xs text-ink-muted mt-1">
                 Every surviving player completes this screen to preserve stealth parity.
               </p>
+              {/* Shown to everyone, so it gives nothing away */}
+              <p className="text-[11px] text-ink-muted mt-1">
+                Using Cover ID? Turn it off (tap the logo) before you lock in tonight.
+              </p>
             </div>
 
             {mySubmissions.nightSubmitted ? (

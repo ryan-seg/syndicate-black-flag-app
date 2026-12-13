@@ -54,7 +54,15 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       // Reuse an open Alibi window if there is one; otherwise open the game
       const existing = clients.find((c) => c.url.startsWith(self.registration.scope));
-      if (existing) return existing.focus();
+      if (existing) {
+        // An alert for a different game (e.g. "new game ready") must switch the window to it
+        const wantGame = new URL(target).searchParams.get('game');
+        const hasGame = new URL(existing.url).searchParams.get('game');
+        if (wantGame && wantGame !== hasGame && 'navigate' in existing) {
+          return existing.navigate(target).then((c) => (c || existing).focus());
+        }
+        return existing.focus();
+      }
       return self.clients.openWindow(target);
     })
   );
