@@ -142,3 +142,24 @@ describe('Size limits when roles are dealt', () => {
     assert.equal(game.config.specialistsEnabled, true);
   });
 });
+
+describe('Size table changes and running games', () => {
+  let engine: typeof import('../server/src/engine.ts');
+  let db: FakeRtdb;
+  beforeEach(async () => {
+    engine ??= await import('../server/src/engine.ts');
+    db = new FakeRtdb();
+    engine.setEngineDatabase(() => db as any);
+  });
+  afterEach(() => engine.setEngineDatabase(null));
+
+  it('a game already dealt keeps its own table through a full day', async () => {
+    const game = makeGame({ phase: 'MORNING', day: 2, playerCount: 12 });
+    const oldTable = { ...game.config.scaling, hiddenCount: 2, sabotageDelta: 22, nightMode: 'STANDARD' };
+    game.config.scaling = oldTable;
+    await db.ref(`games/${GAME_ID}`).set(game);
+    for (let i = 0; i < 5; i++) await engine.advanceGamePhaseServer(GAME_ID, { force: true });
+    const after = (await db.ref(`games/${GAME_ID}`).get()).val();
+    assert.deepEqual(after.config.scaling, oldTable);
+  });
+});
