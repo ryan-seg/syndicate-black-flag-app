@@ -457,6 +457,15 @@ export class GameService {
     await callBackend('organiserRewindPhase', { gameId });
   }
 
+  /** Host option: written evidence on the ballot and the day-by-day case file. */
+  public async setEvidenceAids(gameId: string, on: boolean): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      localDemoEngine.setEvidenceAids(on);
+      return;
+    }
+    await callBackend('organiserSetEvidenceAids', { gameId, on });
+  }
+
   public async togglePause(gameId: string): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.togglePause();

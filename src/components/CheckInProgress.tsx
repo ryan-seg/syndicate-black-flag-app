@@ -11,6 +11,12 @@ export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string
   if (pub.phase === 'DAY_0') return null; // the Day 0 screen has its own tracker
   const status = checkInStatus(pub);
   if (status.kind === 'none') return null;
+  const extended = pub.graceFor === `${pub.day}_${pub.phase}`;
+  const graceNote = extended ? (
+    <div className="text-accent-2 font-medium">
+      Deadline extended by 30 minutes: too few moves were in. It won't be extended again.
+    </div>
+  ) : null;
 
   if (status.kind === 'night') {
     return (
@@ -31,6 +37,7 @@ export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string
               ? 'Morning will come a little early.'
               : 'Names stay hidden at night, so nobody can read anything into who acts when.'}
           </div>
+          {graceNote}
         </div>
       </div>
     );
@@ -69,6 +76,7 @@ export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string
         </div>
       )}
       {allIn && <div className="text-ink-muted">Everyone's in — the next phase will start shortly.</div>}
+      {graceNote}
     </div>
   );
 };

@@ -1,3 +1,4 @@
+import { expectedActors } from './tick.ts';
 // Web Push alerts. Phase alerts used to be shown by the open page only, so nobody got them once
 // the app was closed or the phone was locked. The server now sends them itself.
 //
@@ -269,7 +270,12 @@ export async function maybeSendNudges(
   ]);
   const pub = { ...view, title };
   const messages: Record<string, PushMessage | null> = {};
+  // Only nudge players who can act (e.g. not Compromised players who've lost their vote)
+  const expected = new Set(
+    view.phase === 'DAY_0' ? Object.keys(players) : expectedActors(view.phase, players).map(([uid]) => uid)
+  );
   for (const [uid, player] of Object.entries<any>(players)) {
+    if (!expected.has(uid)) continue;
     // Night check-ins are kept off the public player record
     const p = nightCheckins[uid] ? { ...player, hasSubmittedPhase: true } : player;
     messages[uid] = deadlineNudge(gameId, pub, p, now);

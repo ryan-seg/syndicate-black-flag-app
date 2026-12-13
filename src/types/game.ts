@@ -90,6 +90,8 @@ export interface GameConfig {
   earlyAutoAdvance: boolean;
   weekendPause: boolean;
   weekendBlitz: boolean;
+  /** Host option: show written evidence (ballot notes, day-by-day case file). Off by default. */
+  evidenceAids?: boolean;
   maxBusyUses?: number;
   allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];
@@ -213,6 +215,8 @@ export interface PublicGameState {
   flipUnlocked?: boolean;
   /** NIGHT: true once every living player has checked in (individual check-ins stay private) */
   nightAllIn?: boolean;
+  /** `${day}_${phase}` once that phase got its one-off extra half hour */
+  graceFor?: string | null;
   recentMissionIds: string[];
   lastMissionBucket?: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null;
   currentSquads: SquadAssignment[];

@@ -7,16 +7,25 @@ import {
   computeEarlyAdvanceJitterMs,
   computeNextScheduledTimeMs,
   rewindGamePhaseServer,
+  deadlineAfterResume,
   everyoneCheckedInTonight,
   SUBMISSION_TYPE_FOR_PHASE,
   swapTodaysMissionServer,
 } from './engine';
 import { computeServerScaling } from './scaling';
-import { ACTIVE_GAMES_PATH, decideTick, loadPlayers, readTickView } from './tick';
+import {
+  ACTIVE_GAMES_PATH,
+  decideTick,
+  GRACE_PHASES,
+  graceExtension,
+  loadPlayers,
+  readTickView,
+} from './tick';
 import {
   getVapidPublicKey,
   initPush,
   maybeSendNudges,
+  sendToPlayers,
   notifyPhaseChange,
   parseSubscription,
   PUSH_SUBS_PATH,
@@ -950,6 +959,28 @@ app.post('/api/organiserRewindPhase', requireAuth, async (req: AuthedRequest, re
   }
 });
 
+// Host option, allowed mid-game: it changes what every player sees in the same way.
+app.post('/api/organiserSetEvidenceAids', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, on } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const phase = (await db.ref(`games/${gameId}/public/phase`).get()).val();
+  if (!phase || phase === 'DEBRIEF') {
+    res.status(400).json({ error: 'This game has finished' });
+    return;
+  }
+  await db.ref(`games/${gameId}/config/evidenceAids`).set(Boolean(on));
+  res.json({ evidenceAids: Boolean(on) });
+});
+
 app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId } = req.body;
   const db = admin.database();
@@ -978,15 +1009,29 @@ app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, re
   } else {
     const pausedAt = Number(game.serverMeta?.pausedAt || 0);
     const prevEndsAt = Number(game.public?.phaseEndsAt || 0);
-    if (pausedAt > 0 && prevEndsAt > 0) {
-      const pausedDuration = Math.max(0, now - pausedAt);
-      updates['public/phaseEndsAt'] = Math.max(now + 30 * 60_000, prevEndsAt + pausedDuration);
-    } else if (prevEndsAt > 0 && prevEndsAt < now + 15 * 60_000) {
-      updates['public/phaseEndsAt'] = now + 30 * 60_000;
+    const phase = String(game.public?.phase || '');
+    // Lobby and Day 0 deadlines are set by hand; elsewhere keep to the daily timetable
+    if (prevEndsAt > 0 && phase !== 'LOBBY' && phase !== 'DAY_0') {
+      updates['public/phaseEndsAt'] = deadlineAfterResume(phase, prevEndsAt, pausedAt, now);
+    } else if (prevEndsAt > 0 && pausedAt > 0) {
+      updates['public/phaseEndsAt'] = Math.max(now + 30 * 60_000, prevEndsAt + Math.max(0, now - pausedAt));
     }
     updates['serverMeta/pausedAt'] = null;
   }
   await gameRef.update(updates);
+  // Tell everyone, so nobody thinks the clock is still running (or that it stopped for good)
+  const players = Object.keys(game.public?.players || {});
+  const message = {
+    title: game.public?.title || 'Alibi',
+    body: nextPaused
+      ? 'The organiser has paused the game. The clock is stopped.'
+      : 'The game is back on. Check the app for your deadline.',
+    tag: `alibi-pause-${gameId}`,
+    url: `./?game=${encodeURIComponent(gameId)}`,
+  };
+  sendToPlayers(db as any, gameId, Object.fromEntries(players.map((u) => [u, message])), 'phase').catch(
+    () => 0
+  );
   res.json({ paused: nextPaused });
 });
 
@@ -2206,6 +2251,44 @@ app.get('/api/admin/export/:gameId', requireAdminPassword, async (req: Request, 
   });
 });
 
+/** Gives a phase one extra half hour when too few players have acted by the deadline. */
+async function maybeExtendForStragglers(
+  db: admin.database.Database,
+  gameId: string,
+  view: NonNullable<Awaited<ReturnType<typeof readTickView>>>,
+  now: number
+): Promise<boolean> {
+  if (!GRACE_PHASES.has(String(view.phase))) return false;
+  const field = async (p: string) => (await db.ref(`games/${gameId}/${p}`).get()).val();
+  const [enabled, graceFor, checkins, title] = await Promise.all([
+    field('config/graceExtension'),
+    field('public/graceFor'),
+    view.phase === 'NIGHT' ? field('serverMeta/nightCheckins') : Promise.resolve(null),
+    field('public/title'),
+  ]);
+  if (enabled === false) return false;
+  const players = view.players ?? (await loadPlayers(db, gameId));
+  const ext = graceExtension(view.phase, view.day, players, checkins, graceFor, now);
+  if (!ext) return false;
+  await db.ref(`games/${gameId}`).update({
+    'public/phaseEndsAt': ext.extendTo,
+    'public/graceFor': ext.marker,
+    'serverMeta/earlyAdvanceAt': null,
+  });
+  const url = `./?game=${encodeURIComponent(gameId)}`;
+  const messages: Record<string, any> = {};
+  ext.waitingUids.forEach((uid) => {
+    messages[uid] = {
+      title: title || 'Alibi',
+      body: 'Extra 30 minutes: not enough moves are in yet. Lock yours in now.',
+      tag: `alibi-grace-${ext.marker}`,
+      url,
+    };
+  });
+  await sendToPlayers(db as any, gameId, messages, 'nudge').catch(() => 0);
+  return true;
+}
+
 let phaseTickRunning = false;
 
 async function runPhaseTick(): Promise<void> {
@@ -2243,9 +2326,11 @@ async function runPhaseTickOnce(): Promise<void> {
             'serverMeta/jitterScheduledForPhase': action.marker,
           });
           return;
-        case 'advance':
+        case 'advance': {
+          if (await maybeExtendForStragglers(db, gameId, view!, now)) return;
           await advanceFromTick(gameId, { phase: view!.phase, day: view!.day });
           return;
+        }
         default:
           if (view) await maybeSendNudges(db, gameId, view, now);
           return;

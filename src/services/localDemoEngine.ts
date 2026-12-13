@@ -1590,6 +1590,12 @@ class LocalDemoEngine {
     this.save();
   }
 
+  public setEvidenceAids(on: boolean): void {
+    if (!this.store) return;
+    this.store.bundle.config.evidenceAids = on;
+    this.save();
+  }
+
   public toggleBusyToday(): void {
     if (!this.store) return;
     const uid = this.store.bundle.myUid;

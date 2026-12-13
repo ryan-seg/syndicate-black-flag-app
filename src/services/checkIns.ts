@@ -25,9 +25,16 @@ const COUNTED_PHASES = new Set(['DAY_0', 'MIDDAY', 'EVENING', 'FINALE']);
 export function checkInStatus(pub: PublicGameState): CheckInStatus {
   if (pub.phase === 'NIGHT') return { kind: 'night', allIn: pub.nightAllIn === true };
   if (!COUNTED_PHASES.has(pub.phase)) return { kind: 'none' };
-  const alive = Object.values(pub.players || {}).filter((p) =>
-    pub.phase === 'DAY_0' ? p.status !== 'AFK_REMOVED' : p.status === 'ACTIVE' || p.status === 'COMPROMISED'
-  );
+  const all = Object.values(pub.players || {});
+  const living = all.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED');
+  // Compromised players lose their evening vote in games of 8+ (unless 3 or fewer are left)
+  const compromisedVote = all.length <= 7 || living.length <= 3;
+  const alive =
+    pub.phase === 'DAY_0'
+      ? all.filter((p) => p.status !== 'AFK_REMOVED')
+      : pub.phase === 'EVENING'
+      ? living.filter((p) => p.status === 'ACTIVE' || compromisedVote)
+      : living;
   const isDone = (p: (typeof alive)[number]) =>
     pub.phase === 'DAY_0' ? Boolean(p.day0Completed || p.hasSubmittedPhase) : Boolean(p.hasSubmittedPhase);
   const waiting = alive.filter((p) => !isDone(p));

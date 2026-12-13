@@ -1312,6 +1312,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
+                    Evidence helpers
+                    <InfoTip
+                      title="Evidence helpers"
+                      text="Shows each player's recent squad results and past votes on the ballot, and a day-by-day case file in Records. Easier to follow, but players no longer have to piece the clues together themselves. Can be changed at any time."
+                    />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(config.evidenceAids)}
+                    onChange={(e) =>
+                      gameService.setEvidenceAids(pub.gameId, e.target.checked).catch(() => undefined)
+                    }
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
                     Player Win-Rate Handicaps
                     <InfoTip
                       title="Player Win-Rate Handicaps"

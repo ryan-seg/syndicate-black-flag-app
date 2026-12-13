@@ -66,6 +66,21 @@ export async function loadPlayers(db: DbLike, gameId: string): Promise<Record<st
   return (await db.ref(`games/${gameId}/public/players`).get()).val() || {};
 }
 
+const isAlive = (p: any) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED';
+
+/**
+ * Players who are expected to act this phase. Compromised players lose their evening vote in
+ * games of 8+ (unless 3 or fewer are left), so they mustn't count as "still to go" then.
+ * Mirrors the vote tally in engine.ts.
+ */
+export function expectedActors(phase: string | null, players: Record<string, any> | null | undefined): Array<[string, any]> {
+  const all = Object.entries(players || {});
+  const alive = all.filter(([, p]) => isAlive(p));
+  if (phase !== 'EVENING') return alive;
+  const compromisedVote = all.length <= 7 || alive.length <= 3;
+  return alive.filter(([, p]) => p.status === 'ACTIVE' || compromisedVote);
+}
+
 /** Pure decision for one game on one tick. */
 export function decideTick(v: TickView | null, now: number, jitterMs: number): TickAction {
   if (!v || v.phase === 'DEBRIEF') return { kind: 'drop' };
@@ -81,9 +96,7 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
     // Night check-ins are private; the server publishes only "everyone's in"
     const nightReady = v.phase === 'NIGHT' && v.nightAllIn === true;
     if (!nightReady && !v.players) return { kind: 'needPlayers' };
-    const active = Object.values<any>(v.players || {}).filter(
-      (p) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED'
-    );
+    const active = expectedActors(v.phase, v.players).map(([, p]) => p);
     // In the day, a player who said they're busy today doesn't hold everyone else up
     const waitingOn = active.filter(
       (p) => !p.hasSubmittedPhase && !(v.phase !== 'NIGHT' && p.busyToday)
@@ -105,4 +118,42 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
       ? v.phaseEndsAt ?? Infinity
       : Math.min(v.phaseEndsAt ?? Infinity, v.earlyAdvanceAt ?? Infinity);
   return Number.isFinite(effectiveEnd) && now >= effectiveEnd ? { kind: 'advance' } : { kind: 'none' };
+}
+
+export const GRACE_PHASES = new Set(['MIDDAY', 'EVENING', 'FINALE', 'NIGHT']);
+export const GRACE_MS = 30 * 60_000;
+/** Share of the expected players who must be in for the phase to close on time. */
+export const GRACE_THRESHOLD = 0.6;
+
+/**
+ * One-off extension when a deadline arrives and too few players have acted: a vote or a night
+ * decided by a handful of players can swing the whole game. Each phase gets at most one
+ * extension, and the next phases snap back onto the timetable afterwards.
+ *
+ * Players marked away today don't count in the day. At night the count uses the private
+ * check-ins, and the public only learns "extended", which "still waiting" already showed.
+ */
+export function graceExtension(
+  phase: string | null,
+  day: number,
+  players: Record<string, any> | null | undefined,
+  nightCheckins: Record<string, any> | null | undefined,
+  graceFor: string | null | undefined,
+  now: number
+): { extendTo: number; marker: string; waitingUids: string[] } | null {
+  if (!phase || !GRACE_PHASES.has(phase)) return null;
+  const marker = `${day}_${phase}`;
+  if (graceFor === marker) return null;
+  const night = phase === 'NIGHT';
+  const expected = expectedActors(phase, players).filter(([, p]) => night || !p?.busyToday);
+  if (expected.length === 0) return null;
+  const done = ([uid, p]: [string, any]) =>
+    Boolean(p?.hasSubmittedPhase) || (night && Boolean(nightCheckins?.[uid]));
+  const inCount = expected.filter(done).length;
+  if (inCount >= Math.ceil(expected.length * GRACE_THRESHOLD)) return null;
+  return {
+    extendTo: now + GRACE_MS,
+    marker,
+    waitingUids: expected.filter((e) => !done(e)).map(([uid]) => uid),
+  };
 }

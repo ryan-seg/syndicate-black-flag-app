@@ -5,6 +5,7 @@ import { gameService } from '../services/gameService';
 import { getCompletedGames, getPlayerWinStats, PlayerWinStats } from '../services/statsStore';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { CaseFile } from './CaseFile';
 
 interface RecordsTabProps {
   bundle: GameBundle;
@@ -81,6 +82,8 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
           </div>
         )}
       </div>
+
+      {config.evidenceAids && <CaseFile pub={pub} nightName={copy.nightPhase} />}
 
       {days.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-4 text-sm text-ink-muted">

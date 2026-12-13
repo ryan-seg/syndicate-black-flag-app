@@ -102,6 +102,14 @@ export const App: React.FC = () => {
   const [covertSeenCount, setCovertSeenCount] = useState<number>(0);
   const [pinPromptDismissed, setPinPromptDismissed] = useState(false);
   const [notifPromptDismissed, setNotifPromptDismissed] = useState(false);
+  // The header keeps an install button, so the big banner can be put away for a week
+  const [installBannerHidden, setInstallBannerHidden] = useState(() => {
+    try {
+      return Number(localStorage.getItem('alibi_install_banner_hidden_until') || 0) > Date.now();
+    } catch {
+      return false;
+    }
+  });
   const [plainMode, setPlainMode] = useState<boolean>(() => {
     try {
       return localStorage.getItem('alibi_plain_mode') === 'true';
@@ -473,7 +481,7 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {!pwa.isInstalled && (
+        {!pwa.isInstalled && !installBannerHidden && (
           <div className="mb-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="text-xs">
               <span className="font-semibold text-ink">Get the Alibi App</span>
@@ -490,6 +498,25 @@ export const App: React.FC = () => {
             >
               <Download className="w-3.5 h-3.5" />
               Install App
+            </button>
+            <button
+              type="button"
+              aria-label="Hide for a week"
+              title="Hide for a week"
+              onClick={() => {
+                try {
+                  localStorage.setItem(
+                    'alibi_install_banner_hidden_until',
+                    String(Date.now() + 7 * 24 * 3600_000)
+                  );
+                } catch {
+                  // ignore
+                }
+                setInstallBannerHidden(true);
+              }}
+              className="shrink-0 text-ink-muted hover:text-ink text-lg leading-none px-1"
+            >
+              ×
             </button>
           </div>
         )}
