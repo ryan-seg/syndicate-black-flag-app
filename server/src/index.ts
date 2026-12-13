@@ -9,10 +9,12 @@ import {
   rewindGamePhaseServer,
   deadlineAfterResume,
   everyoneCheckedInTonight,
+  ledgerList,
   SUBMISSION_TYPE_FOR_PHASE,
   swapTodaysMissionServer,
 } from './engine';
 import { computeServerScaling } from './scaling';
+import { CALLOUTS_PER_GAME, checkCallOut, TASK_PHASES } from './moleTasks';
 import {
   ACTIVE_GAMES_PATH,
   decideTick,
@@ -979,6 +981,107 @@ app.post('/api/organiserSetEvidenceAids', requireAuth, async (req: AuthedRequest
   }
   await db.ref(`games/${gameId}/config/evidenceAids`).set(Boolean(on));
   res.json({ evidenceAids: Boolean(on) });
+});
+
+// Host options that may change mid-game: they affect every player the same way.
+const LIVE_OPTIONS = new Set(['evidenceAids', 'moleTasks', 'prizePot']);
+app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, key, on } = req.body;
+  if (!gameId || typeof gameId !== 'string' || !LIVE_OPTIONS.has(key)) {
+    res.status(400).json({ error: 'Unknown option' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const phase = (await db.ref(`games/${gameId}/public/phase`).get()).val();
+  if (!phase || phase === 'DEBRIEF') {
+    res.status(400).json({ error: 'This game has finished' });
+    return;
+  }
+  await db.ref(`games/${gameId}/config/${key}`).set(Boolean(on));
+  res.json({ [key]: Boolean(on) });
+});
+
+// A mole marks today's secret task as done (honour system; rewarded tonight unless called out)
+app.post('/api/moleTaskDone', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId } = req.body;
+  const uid = req.uid!;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const [pubSnap, taskSnap, statusSnap] = await Promise.all([
+    db.ref(`games/${gameId}/public`).child('phase').get(),
+    db.ref(`games/${gameId}/secrets/${uid}/moleTask`).get(),
+    db.ref(`games/${gameId}/public/players/${uid}/status`).get(),
+  ]);
+  const day = (await db.ref(`games/${gameId}/public/day`).get()).val();
+  const task = taskSnap.val();
+  if (!TASK_PHASES.has(String(pubSnap.val())) || !task || task.day !== day || task.settled) {
+    res.status(400).json({ error: 'No secret task to mark right now.' });
+    return;
+  }
+  if (statusSnap.val() !== 'ACTIVE' && statusSnap.val() !== 'COMPROMISED') {
+    res.status(400).json({ error: "You're out of the game." });
+    return;
+  }
+  if (task.status !== 'OPEN') {
+    res.json({ status: task.status });
+    return;
+  }
+  await db.ref(`games/${gameId}/secrets/${uid}/moleTask/status`).set('DONE');
+  res.json({ status: 'DONE' });
+});
+
+// Anyone may call out a player they think is doing a secret task. Nobody is told if it hit.
+app.post('/api/callOut', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, targetUid } = req.body;
+  const uid = req.uid!;
+  if (!gameId || typeof gameId !== 'string' || typeof targetUid !== 'string') {
+    res.status(400).json({ error: 'gameId and targetUid are required' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const [cfg, phase, day, players, secrets] = await Promise.all([
+    gameRef.child('config/moleTasks').get().then((x) => x.val()),
+    gameRef.child('public/phase').get().then((x) => String(x.val() || '')),
+    gameRef.child('public/day').get().then((x) => Number(x.val() || 0)),
+    gameRef.child('public/players').get().then((x) => x.val() || {}),
+    gameRef.child('secrets').get().then((x) => x.val() || {}),
+  ]);
+  if (cfg === false) {
+    res.status(400).json({ error: 'Secret tasks are switched off for this game.' });
+    return;
+  }
+  const check = checkCallOut(phase, day, uid, targetUid, players, secrets);
+  if (!check.ok) {
+    res.status(400).json({ error: check.error });
+    return;
+  }
+  const name = players[targetUid]?.displayName || 'them';
+  const updates: Record<string, any> = {
+    [`secrets/${uid}/calloutsUsed`]: Number(secrets[uid]?.calloutsUsed || 0) + 1,
+    [`secrets/${uid}/calloutDay`]: day,
+    [`secrets/${uid}/powerResults`]: [
+      ...ledgerList(secrets[uid]?.powerResults),
+      { day, summary: `You called out ${name}. You won't be told if it landed.` },
+    ],
+  };
+  if (check.foils) {
+    updates[`secrets/${targetUid}/moleTask/status`] = 'FOILED';
+    updates[`secrets/${targetUid}/powerResults`] = [
+      ...ledgerList(secrets[targetUid]?.powerResults),
+      { day, summary: 'Someone called you out today: your secret task is foiled.' },
+    ];
+  }
+  await gameRef.update(updates);
+  res.json({ ok: true, left: CALLOUTS_PER_GAME - Number(secrets[uid]?.calloutsUsed || 0) - 1 });
 });
 
 app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, res: Response) => {

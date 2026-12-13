@@ -11,6 +11,7 @@ import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
 import { CollapsibleCard } from './CollapsibleCard';
+import { CallOutCard, MoleTaskCard, PrizePotCard } from './SecretTasks';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
@@ -76,10 +77,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   return (
     <div className="space-y-4 pb-24">
       <DangerMeter value={pub.dangerMeter} theme={config.theme} tone={config.tone} />
+      <PrizePotCard bundle={bundle} copy={copy} />
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
       <CheckInProgress pub={pub} nightName={copy.nightPhase} />
+
+      <MoleTaskCard bundle={bundle} coverIdActive={coverIdActive} />
 
       {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (
         <button
@@ -126,6 +130,18 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   {failedSquads.length > 0
                     ? `Sabotaged: ${failedSquads.join(', ')}`
                     : 'All squads passed clean'}
+                </li>
+              )}
+              {prevHist?.moleTaskReport && (
+                <li>
+                  <strong className="text-ink">Secret tasks:</strong>{' '}
+                  {prevHist.moleTaskReport.done} completed, {prevHist.moleTaskReport.foiled} foiled by a
+                  call-out
+                </li>
+              )}
+              {config.prizePot !== false && prevHist && (
+                <li>
+                  <strong className="text-ink">Prize pot:</strong> ${pub.prizePot ?? 0}
                 </li>
               )}
               <li>
@@ -769,6 +785,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
           </div>
         </CollapsibleCard>
       )}
+
+      <CallOutCard bundle={bundle} copy={copy} />
 
       <OrganiserPanel bundle={bundle} />
 

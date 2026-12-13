@@ -177,6 +177,38 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
             />
           </label>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Secret tasks & call-outs</span>
+              <span className="block text-[11px] text-ink-muted">A daily real-world task for each Hidden player, and two call-outs for everyone.</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={config.moleTasks !== false}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'moleTasks', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Prize pot</span>
+              <span className="block text-[11px] text-ink-muted">Clean missions add to a shared pot; the winners share it.</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={config.prizePot !== false}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'prizePot', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
           {pub.paused && pub.phase !== 'LOBBY' && pub.phase !== 'DAY_0' && (
             <p className="text-[11px] text-ink-muted">
               Resuming keeps the daily timetable. If the deadline is close or has passed, players

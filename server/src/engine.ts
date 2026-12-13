@@ -1,6 +1,13 @@
 import * as admin from 'firebase-admin';
 import { computeServerScaling } from './scaling.ts';
 import { MISSION_CATALOG, type MissionCatalogEntry } from './missionCatalog.ts';
+import {
+  assignMoleTasks,
+  optionOn,
+  potDeltaForSquad,
+  settleMoleTasks,
+  splitPrizePot,
+} from './moleTasks.ts';
 
 // The engine talks to RTDB through this provider so tests can run it against an in-memory
 // fake. Production code never calls setEngineDatabase and gets the Admin SDK database.
@@ -977,6 +984,11 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       },
     };
 
+    // Secret tasks for the moles (host option, on unless switched off)
+    if (optionOn(latest.config, 'moleTasks')) {
+      Object.assign(updates, assignMoleTasks(latest.public.players || {}, latest.secrets || {}, nextDay));
+    }
+
     // Reset daily flags & Day-0 drop-off protection
     Object.keys(latest.public.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
@@ -1085,6 +1097,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           missionId: sq.missionId,
           outcome: 'CLEAN',
           dangerDelta: cool,
+          potDelta: potDeltaForSquad('CLEAN', isThreshold && !thresholdHit),
           summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
         },
       };
@@ -1147,6 +1160,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             missionId: sq.missionId,
             outcome: 'SABOTAGED',
             dangerDelta: delta,
+            potDelta: potDeltaForSquad('SABOTAGED'),
             summary: `${sq.name} returned compromised (+${delta}% Danger).${leakNote}`,
           };
         }
@@ -1156,6 +1170,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     }
 
     updates['public/dangerMeter'] = danger;
+    if (optionOn(config, 'prizePot')) {
+      const potChange = Object.values(squadResults).reduce((t: number, r: any) => t + (r.potDelta || 0), 0);
+      updates['public/prizePot'] = Math.max(0, Number(pub.prizePot || 0) + potChange);
+    } else {
+      Object.values(squadResults).forEach((r: any) => delete r.potDelta);
+    }
     updates[`public/history/days/${pub.day}/squadResults`] = squadResults;
     for (const [uid, entries] of Object.entries(receipts)) {
       if (!secrets[uid]) continue;
@@ -1483,6 +1503,18 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
     });
+    // Settle today's secret tasks: rewards are private, the public only gets the counts
+    const settled = settleMoleTasks(secrets, pub.day);
+    Object.assign(updates, settled.updates);
+    if (settled.report.done + settled.report.foiled > 0) {
+      updates[`public/history/days/${pub.day}/moleTaskReport`] = settled.report;
+    }
+    for (const uid of settled.rewarded) {
+      updates[`secrets/${uid}/powerResults`] = [
+        ...ledgerList(secrets[uid]?.powerResults),
+        { day: pub.day, summary: 'Secret task paid off: your vote counts double at the next vote.' },
+      ];
+    }
     await gameRef.update(updates);
   }
 }
@@ -1761,6 +1793,14 @@ async function enterDebriefServer(
     'public/winner': winner,
     'public/winReason': winReason,
   };
+  if (optionOn(config, 'prizePot')) {
+    updates['public/prizePotResult'] = splitPrizePot(
+      Number(pub.prizePot || 0),
+      winner,
+      pub.players || {},
+      secrets
+    );
+  }
 
   players.forEach((p: any) => {
     const sec = secrets[p.uid];

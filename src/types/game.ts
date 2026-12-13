@@ -90,6 +90,9 @@ export interface GameConfig {
   earlyAutoAdvance: boolean;
   weekendPause: boolean;
   weekendBlitz: boolean;
+  /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */
+  moleTasks?: boolean;
+  prizePot?: boolean;
   /** Host option: show written evidence (ballot notes, day-by-day case file). Off by default. */
   evidenceAids?: boolean;
   maxBusyUses?: number;
@@ -166,6 +169,7 @@ export interface SquadResult {
   missionId: string;
   outcome: 'CLEAN' | 'SABOTAGED';
   dangerDelta: number;
+  potDelta?: number;
   summary: string;
 }
 
@@ -192,6 +196,8 @@ export interface DayHistory {
   nightSummary: string | null;
   gossipPrinted: string[];
   dispatchHeadline: string;
+  /** Secret tasks that day: how many moles finished one, how many were called out */
+  moleTaskReport?: { done: number; foiled: number };
 }
 
 export interface PublicGameState {
@@ -215,6 +221,9 @@ export interface PublicGameState {
   flipUnlocked?: boolean;
   /** NIGHT: true once every living player has checked in (individual check-ins stay private) */
   nightAllIn?: boolean;
+  /** Shared prize pot: clean missions add to it, sabotage takes from it */
+  prizePot?: number;
+  prizePotResult?: { total: number; winner: string; winnerUids: string[]; share: number } | null;
   /** `${day}_${phase}` once that phase got its one-off extra half hour */
   graceFor?: string | null;
   recentMissionIds: string[];
@@ -245,6 +254,17 @@ export interface PlayerSecret {
     alibi?: boolean;
     extraBallot?: boolean;
   };
+  /** Hidden only: today's secret real-world task */
+  moleTask?: {
+    day: number;
+    id: string;
+    text: string;
+    targetUid: string | null;
+    status: 'OPEN' | 'DONE' | 'FOILED';
+    settled?: boolean;
+  } | null;
+  calloutsUsed?: number;
+  calloutDay?: number;
 }
 
 export interface ChatMessage {

@@ -1590,9 +1590,9 @@ class LocalDemoEngine {
     this.save();
   }
 
-  public setEvidenceAids(on: boolean): void {
+  public setGameOption(key: 'evidenceAids' | 'moleTasks' | 'prizePot', on: boolean): void {
     if (!this.store) return;
-    this.store.bundle.config.evidenceAids = on;
+    this.store.bundle.config[key] = on;
     this.save();
   }
 
