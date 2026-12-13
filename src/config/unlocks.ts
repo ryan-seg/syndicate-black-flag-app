@@ -11,14 +11,15 @@ export interface ActiveFeatureFlags {
 
 export function getActiveFeatures(config: GameConfig, day: number): ActiveFeatureFlags {
   const prog = config.progressiveUnlocks ?? true;
-  const specEnabled = config.specialistsEnabled ?? true;
+  const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
   const wildEnabled = config.wildcardsEnabled ?? (config.preset !== 'casual');
   const sigEnabled = config.signatureMechanicEnabled ?? (config.preset !== 'casual');
-  const gossipEnabled = config.gossipEnabled ?? false;
+  const gossipEnabled = config.gossipEnabled ?? (config.preset !== 'casual');
   const dyingEnabled = config.dyingDeclarationsEnabled ?? true;
 
-  // In short 3-day games (4-5 players), accelerate Day-3 unlocks to Day 2 so players can actually use them
-  const isShortGame = (config.scaling?.targetDays ?? 5) <= 3;
+  // Most games planned for 5 days or fewer finish around day 3, so the auction and gossip open
+  // on day 2 there; otherwise most players would never see them.
+  const isShortGame = (config.scaling?.targetDays ?? 5) <= 5;
   const tier2Day = 2;
   const tier3Day = isShortGame ? 2 : 3;
 

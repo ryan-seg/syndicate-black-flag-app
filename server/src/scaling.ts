@@ -1,3 +1,14 @@
+// Game size table. The app has a copy in src/config/scaling.ts for the lobby preview; a test
+// (tests/scaling-parity.test.ts) keeps the two in step.
+//
+// Balance notes (from simulated games through the real engine):
+// - Sabotage danger is sized so the Danger Meter fills at about the planned game length, not
+//   by day 3 whatever the Loyal do. That keeps votes and missions deciding the game.
+// - Every size has at least 2 squads, so a sabotaged mission says something about who did it.
+// - One night kill at every size: two kills a night let the Hidden reach parity before the
+//   Loyal could act in big games. Hidden counts were lowered where one extra Hidden tipped
+//   the game (12, 17–19 and 24–27 players); a bigger sabotage swing makes up the difference.
+// - Sabotage danger varies with the Hidden share of each size (bigger share, smaller swing).
 export interface ScalingProfile {
   bracketLabel: string;
   hiddenCount: number;
@@ -20,9 +31,9 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       hiddenCount: 1,
       loyalSpecialists: 1,
       targetDays: 3,
-      dailySquads: 1,
+      dailySquads: 2,
       nightMode: 'COMPROMISE',
-      sabotageDelta: 30,
+      sabotageDelta: 25,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 0,
       passiveNightDanger: 5,
@@ -35,9 +46,9 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       hiddenCount: n === 6 ? 1 : 2,
       loyalSpecialists: 2,
       targetDays: 4,
-      dailySquads: n === 6 ? 1 : 2,
+      dailySquads: 2,
       nightMode: 'STANDARD',
-      sabotageDelta: 25,
+      sabotageDelta: n === 6 ? 20 : 12,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,
@@ -52,7 +63,7 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       targetDays: 5,
       dailySquads: 2,
       nightMode: 'STANDARD',
-      sabotageDelta: 20,
+      sabotageDelta: n >= 10 ? 15 : 12,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,
@@ -62,12 +73,12 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
   if (n <= 16) {
     return {
       bracketLabel: '12–16 Players',
-      hiddenCount: 3,
+      hiddenCount: n >= 13 ? 3 : 2,
       loyalSpecialists: 4,
       targetDays: n >= 15 ? 7 : 6,
       dailySquads: 3,
       nightMode: 'STANDARD',
-      sabotageDelta: 15,
+      sabotageDelta: n >= 14 ? 10 : n === 13 ? 6 : 22,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,
@@ -77,12 +88,12 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
   if (n <= 23) {
     return {
       bracketLabel: '17–23 Players',
-      hiddenCount: 4,
+      hiddenCount: n >= 20 ? 4 : 3,
       loyalSpecialists: 5,
       targetDays: n >= 20 ? 8 : 7,
       dailySquads: 4,
-      nightMode: 'TWIN_HITS',
-      sabotageDelta: 15,
+      nightMode: 'STANDARD',
+      sabotageDelta: n >= 20 ? 7 : 14,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 2,
       passiveNightDanger: 5,
@@ -91,12 +102,12 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
   }
   return {
     bracketLabel: '24–30 Players',
-    hiddenCount: n >= 28 ? 6 : 5,
+    hiddenCount: n >= 28 ? 5 : 4,
     loyalSpecialists: 6,
     targetDays: n >= 28 ? 10 : 9,
     dailySquads: n >= 28 ? 6 : 5,
-    nightMode: 'TWIN_HITS',
-    sabotageDelta: 12,
+    nightMode: 'STANDARD',
+    sabotageDelta: n >= 28 ? 6 : 12,
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 2,
     passiveNightDanger: 5,

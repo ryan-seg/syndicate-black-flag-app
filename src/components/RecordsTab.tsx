@@ -1,20 +1,38 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { History, Trophy } from 'lucide-react';
 import { THEMES } from '../config/themes';
-import { getCompletedGames, getPlayerWinStats } from '../services/statsStore';
+import { gameService } from '../services/gameService';
+import { getCompletedGames, getPlayerWinStats, PlayerWinStats } from '../services/statsStore';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 
 interface RecordsTabProps {
   bundle: GameBundle;
+  /** Cover ID hides private intel from anyone looking over the player's shoulder. */
+  coverIdActive?: boolean;
 }
 
-export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
+export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = false }) => {
   const { config, public: pub, secret } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const days = Object.values(pub.history?.days ?? {}).sort((a, b) => b.day - a.day);
   const players = Object.values(pub.players ?? {});
-  const winStats = getPlayerWinStats();
+  // Live games use the server's numbers (the ones handicaps are based on); demo games and
+  // offline fall back to what this phone has recorded.
+  const [serverStats, setServerStats] = useState<PlayerWinStats[] | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    gameService
+      .getPlayerStats(pub.gameId)
+      .then((s) => {
+        if (!cancelled) setServerStats(s);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [pub.gameId, pub.phase]);
+  const winStats = serverStats ?? getPlayerWinStats();
   const pastGames = getCompletedGames();
   const powerResults = Array.isArray(secret?.powerResults) ? secret.powerResults : [];
   const nightSubmitted = Boolean(bundle.mySubmissions?.nightSubmitted);
@@ -35,18 +53,20 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
             </span>
           )}
         </div>
-        {powerResults.length === 0 ? (
+        {coverIdActive ? (
+          <p className="text-xs text-ink-muted">Hidden while Cover ID is on.</p>
+        ) : powerResults.length === 0 ? (
           <p className="text-xs text-ink-muted">
             {nightSubmitted
               ? 'Your private suspect pick is locked in for tonight.'
-              : `Private suspect picks, specialist intel, and ${copy.currencyName} receipts appear here as the game unfolds.`}
+              : `Your night suspect picks, specialist intel, and ${copy.currencyName} receipts appear here as the game unfolds.`}
           </p>
         ) : (
           <div className="space-y-1.5">
             {powerResults
               .slice()
               .reverse()
-              .slice(0, 12)
+              .slice(0, 30)
               .map((item, idx) => (
                 <div
                   key={`${item.day}-${idx}`}

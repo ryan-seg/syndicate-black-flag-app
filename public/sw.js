@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alibi-v2.1.0';
+const CACHE_NAME = 'alibi-v2.2.0';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -23,14 +23,39 @@ self.addEventListener('message', (event) => {
   }
 });
 
+// Alerts sent by the game server (arrive even when the app is closed or the phone is locked)
+self.addEventListener('push', (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  const title = data.title || 'Alibi';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || 'Something new is happening in your game.',
+      icon: './icons/alibi-192.png',
+      badge: './icons/alibi-192.png',
+      tag: data.tag || 'alibi-update',
+      renotify: true,
+      data: { url: data.url || './' },
+    })
+  );
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const target = new URL(
+    (event.notification.data && event.notification.data.url) || './',
+    self.registration.scope
+  ).href;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-      if (clients.length > 0) {
-        return clients[0].focus();
-      }
-      return self.clients.openWindow('./');
+      // Reuse an open Alibi window if there is one; otherwise open the game
+      const existing = clients.find((c) => c.url.startsWith(self.registration.scope));
+      if (existing) return existing.focus();
+      return self.clients.openWindow(target);
     })
   );
 });

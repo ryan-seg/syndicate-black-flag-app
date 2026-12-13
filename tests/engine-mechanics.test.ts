@@ -38,7 +38,7 @@ describe('Mission payouts match the mission cards', () => {
   const dilemmaId = 'the_gold_carriage';
   const dilemma = MISSION_CATALOG[dilemmaId].dilemma!;
 
-  it('pays the advertised safe and bold amounts on a clean dilemma (no answer counts as safe)', async () => {
+  it('pays the advertised safe and bold amounts on a clean dilemma, and nothing to no-shows', async () => {
     await seed(
       middayGame(dilemmaId, ['u3', 'u4', 'u5'], {
         u3: { choice: dilemma.safeOption, sabotage: false },
@@ -49,7 +49,10 @@ describe('Mission payouts match the mission cards', () => {
     const g = await readGame();
     assert.equal(g.public.players.u3.dirtyCash, 100 + dilemma.safeCash);
     assert.equal(g.public.players.u4.dirtyCash, 100 + dilemma.boldCash);
-    assert.equal(g.public.players.u5.dirtyCash, 100 + dilemma.safeCash);
+    assert.equal(g.public.players.u5.dirtyCash, 100, 'no submission, no pay');
+    const ledger = (uid: string) => (g.secrets[uid].powerResults || []).map((r: any) => r.summary).join(' | ');
+    assert.match(ledger('u3'), new RegExp(`\\+\\$${dilemma.safeCash}`));
+    assert.match(ledger('u5'), /no mission submitted/);
   });
 
   it('still pays the safe choice when the squad is sabotaged, and nothing for the bold one', async () => {
@@ -288,6 +291,28 @@ describe('Night actions', () => {
     await advance();
     const g = await readGame();
     assert.match(g.secrets.u5.powerResults.at(-1).summary, /Player 6 voted for Player 4/);
+  });
+
+  it('records suspect picks in the private ledger without losing other results that night', async () => {
+    await seed(
+      night(
+        {
+          u5: { targetUid: 'u6', inspectorMode: 'squad', suspectPick: 'u1' },
+          u7: { targetUid: null, suspectPick: 'u2' },
+        },
+        (g) => {
+          withSpecialists(g);
+          g.secrets.u5.powerResults = [{ day: 1, summary: 'Earlier entry' }];
+        }
+      )
+    );
+    await advance();
+    const g = await readGame();
+    const u5 = g.secrets.u5.powerResults.map((r: any) => r.summary);
+    assert.equal(u5[0], 'Earlier entry', 'older entries are kept');
+    assert.ok(u5.some((t: string) => /Squad Scan/.test(t)), 'specialist result kept');
+    assert.ok(u5.some((t: string) => /marked Player 1/.test(t)), 'suspect pick recorded');
+    assert.match(g.secrets.u7.powerResults.at(-1).summary, /marked Player 2/);
   });
 
   it('ignores specialist targets who are already out', async () => {

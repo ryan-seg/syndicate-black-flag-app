@@ -11,5 +11,7 @@ services:
       - GOOGLE_APPLICATION_CREDENTIALS=/app/serviceAccount.json
       - ALLOWED_ORIGIN=${ALLOWED_ORIGIN:-*}
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      # Optional: contact for push services (a mailto: address or your site URL). Defaults to ALLOWED_ORIGIN.
+      - VAPID_SUBJECT=${VAPID_SUBJECT:-}
     volumes:
       - ./serviceAccount.json:/app/serviceAccount.json:ro

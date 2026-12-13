@@ -138,7 +138,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 10);
     assert.equal(b.config.scaling.hiddenCount, 2);
-    assert.equal(b.config.scaling.sabotageDelta, 20);
+    assert.equal(b.config.scaling.sabotageDelta, 15);
 
     localDemoEngine.advancePhase(); // DAY_0
     localDemoEngine.advancePhase(); // MORNING Day 1
@@ -167,7 +167,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     assert.ok(localDemoEngine.getBundle().public.day >= 1);
   });
 
-  it('runs a 26-player Pirates game (TWIN_HITS mode, rotating Captain, 5 squads)', () => {
+  it('runs a 26-player Pirates game (one night hit, rotating Captain, 5 squads)', () => {
     memStorage.clear();
     localDemoEngine.createNewGame({
       theme: 'pirates',
@@ -180,7 +180,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
 
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 26);
-    assert.equal(b.config.scaling.nightMode, 'TWIN_HITS');
+    assert.equal(b.config.scaling.nightMode, 'STANDARD');
     assert.equal(b.config.scaling.sabotageDelta, 12);
     assert.equal(THEMES.pirates.copy.pg.brandTitle, 'Black Flag');
 
@@ -214,11 +214,15 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     const d2 = getActiveFeatures(cfg, 2);
     assert.equal(d2.specialists, true);
     assert.equal(d2.wildcards, true);
-    assert.equal(d2.signatureMechanic, false);
+    // 8 players plan a 5-day game, which usually ends around day 3: everything opens on day 2
+    assert.equal(d2.signatureMechanic, true);
+    assert.equal(d2.gossip, true);
 
-    const d3 = getActiveFeatures(cfg, 3);
-    assert.equal(d3.signatureMechanic, true);
-    assert.equal(d3.gossip, true);
+    // Longer games (12+ players) keep the slower ramp
+    const longCfg = { ...cfg, scaling: { ...cfg.scaling, targetDays: 6 } };
+    assert.equal(getActiveFeatures(longCfg, 2).signatureMechanic, false);
+    assert.equal(getActiveFeatures(longCfg, 3).signatureMechanic, true);
+    assert.equal(getActiveFeatures(longCfg, 3).gossip, true);
   });
 
   it('accelerates Day-3 unlocks to Day 2 in short 4–5 player games and runs The Castle (traitors) theme', async () => {

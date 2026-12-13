@@ -1,5 +1,7 @@
 import type { ScalingProfile } from '../types/game';
 
+// Mirrors server/src/scaling.ts (the server's table decides real games; this copy drives the
+// lobby preview and the offline demo). tests/scaling-parity.test.ts keeps them identical.
 export const SCALING_BRACKETS: ScalingProfile[] = [
   {
     bracketLabel: '4–5 Players',
@@ -8,25 +10,25 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     hiddenCount: 1,
     loyalSpecialists: 1,
     targetDays: 3,
-    dailySquads: 1,
+    dailySquads: 2,
     nightMode: 'COMPROMISE',
-    sabotageDelta: 30,
+    sabotageDelta: 25,
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 0,
     passiveNightDanger: 5,
     day1Mercy: true,
-    safetyNetNote: 'No instant Night kills; 2 hits required to eliminate.',
+    safetyNetNote: 'No instant Night kills; 2 hits required to eliminate. Two small squads so a sabotage narrows things down.',
   },
   {
     bracketLabel: '6–7 Players',
     minPlayers: 6,
     maxPlayers: 7,
-    hiddenCount: 1, // dynamically 2 at 7 players
+    hiddenCount: 1, // 2 at 7 players
     loyalSpecialists: 2,
     targetDays: 4,
     dailySquads: 2,
     nightMode: 'STANDARD',
-    sabotageDelta: 25,
+    sabotageDelta: 20, // 12 at 7 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
@@ -42,7 +44,7 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     targetDays: 5,
     dailySquads: 2,
     nightMode: 'STANDARD',
-    sabotageDelta: 20,
+    sabotageDelta: 12, // 15 at 10–11 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
@@ -53,12 +55,12 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     bracketLabel: '12–16 Players',
     minPlayers: 12,
     maxPlayers: 16,
-    hiddenCount: 3,
+    hiddenCount: 3, // 2 at 12 players
     loyalSpecialists: 4,
-    targetDays: 6,
+    targetDays: 6, // 7 at 15–16 players
     dailySquads: 3,
     nightMode: 'STANDARD',
-    sabotageDelta: 15,
+    sabotageDelta: 6, // 22 at 12 players, 10 at 14–16 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
@@ -69,57 +71,62 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     bracketLabel: '17–23 Players',
     minPlayers: 17,
     maxPlayers: 23,
-    hiddenCount: 4,
+    hiddenCount: 3, // 4 at 20–23 players
     loyalSpecialists: 5,
-    targetDays: 7,
+    targetDays: 7, // 8 at 20–23 players
     dailySquads: 4,
-    nightMode: 'TWIN_HITS',
-    sabotageDelta: 15,
+    nightMode: 'STANDARD',
+    sabotageDelta: 14, // 7 at 20–23 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 2,
     passiveNightDanger: 5,
     day1Mercy: true,
-    safetyNetNote: 'Twin hits early / Double Vote Days 2 & 4; cap at 1 hit once Hidden <= 2.',
+    safetyNetNote: 'One night hit; eliminated players vote together with double weight.',
   },
   {
     bracketLabel: '24–30 Players',
     minPlayers: 24,
     maxPlayers: 30,
-    hiddenCount: 5,
+    hiddenCount: 4, // 5 at 28–30 players
     loyalSpecialists: 6,
-    targetDays: 9,
-    dailySquads: 5,
-    nightMode: 'TWIN_HITS',
-    sabotageDelta: 12,
+    targetDays: 9, // 10 at 28–30 players
+    dailySquads: 5, // 6 at 28–30 players
+    nightMode: 'STANDARD',
+    sabotageDelta: 12, // 6 at 28–30 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 2,
     passiveNightDanger: 5,
     day1Mercy: true,
-    safetyNetNote: 'Twin hits while Hidden >= 4; Rotating Squad Leads.',
+    safetyNetNote: 'One night hit; Rotating Squad Leads.',
   },
 ];
 
 export function computeScalingProfile(activePlayerCount: number): ScalingProfile {
-  const clamped = Math.max(4, Math.min(30, activePlayerCount));
+  const n = Math.max(4, Math.min(30, activePlayerCount));
   const base =
-    SCALING_BRACKETS.find((b) => clamped >= b.minPlayers && clamped <= b.maxPlayers) ??
-    SCALING_BRACKETS[2];
+    SCALING_BRACKETS.find((b) => n >= b.minPlayers && n <= b.maxPlayers) ?? SCALING_BRACKETS[2];
 
   const profile: ScalingProfile = { ...base };
-  if (clamped === 6) {
-    profile.hiddenCount = 1;
-    profile.dailySquads = 1;
-  } else if (clamped === 7) {
+  if (n === 7) {
     profile.hiddenCount = 2;
-    profile.dailySquads = 2;
-  } else if (clamped >= 28) {
-    profile.hiddenCount = 6;
+    profile.sabotageDelta = 12;
+  } else if (n >= 10 && n <= 11) {
+    profile.sabotageDelta = 15;
+  } else if (n === 12) {
+    profile.hiddenCount = 2;
+    profile.sabotageDelta = 22;
+  } else if (n >= 14 && n <= 16) {
+    profile.sabotageDelta = 10;
+    if (n >= 15) profile.targetDays = 7;
+  } else if (n >= 20 && n <= 23) {
+    profile.hiddenCount = 4;
+    profile.sabotageDelta = 7;
+    profile.targetDays = 8;
+  } else if (n >= 28) {
+    profile.hiddenCount = 5;
     profile.dailySquads = 6;
     profile.targetDays = 10;
-  } else if (clamped >= 15 && clamped <= 16) {
-    profile.targetDays = 7;
-  } else if (clamped >= 20 && clamped <= 23) {
-    profile.targetDays = 8;
+    profile.sabotageDelta = 6;
   }
   return profile;
 }
@@ -187,7 +194,7 @@ export function getRecommendedSettings(playerCount: number): RecommendedLobbySet
   return {
     preset: 'hardcore',
     summary:
-      'Mega group (17–30): Full features active from Day 1, Blind Eliminations on to keep late-game suspense high, Twin-Hit nights enabled.',
+      'Mega group (17–30): Full features active from Day 1, Blind Eliminations on to keep late-game suspense high.',
     progressiveUnlocks: false,
     specialistsEnabled: true,
     wildcardsEnabled: true,

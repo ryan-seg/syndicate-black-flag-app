@@ -5,7 +5,6 @@ import type {
   GameBundle,
   GameConfig,
   InviteSeat,
-  PlayerSecret,
   PublicGameState,
   RolePreference,
   SquadAssignment,
@@ -13,6 +12,8 @@ import type {
 } from '../types/game';
 import { auth, db, ensureAnonymousAuth, isFirebaseConfigured } from './firebase';
 import { localDemoEngine } from './localDemoEngine';
+import { normalizeSecret } from './normalize';
+import type { PlayerWinStats } from './statsStore';
 
 const rawBackendUrl = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.trim().replace(/\/+$/, '') || '';
 const BACKEND_URL = rawBackendUrl
@@ -241,7 +242,7 @@ export class GameService {
       );
       unsubs.push(
         onValue(ref(db, `games/${gameId}/secrets/${uid}`), (snap) => {
-          state.secret = (snap.val() as PlayerSecret) ?? null;
+          state.secret = normalizeSecret(snap.val());
           emitIfReady();
         })
       );
@@ -574,6 +575,55 @@ export class GameService {
       return;
     }
     await callBackend('useCounterIntel', { gameId, mode, targetUid });
+  }
+
+  /** True when this build can register phones for server-sent alerts. */
+  public canUseServerPush(gameId: string): boolean {
+    return Boolean(BACKEND_URL) && isFirebaseConfigured && !gameId.startsWith('demo_');
+  }
+
+  public async getPushPublicKey(): Promise<string> {
+    const res = await fetch(`${BACKEND_URL}/api/push/publicKey`);
+    if (!res.ok) throw new Error('Push alerts are not available on the server');
+    const body = (await res.json()) as { publicKey?: string };
+    if (!body.publicKey) throw new Error('Push alerts are not available on the server');
+    return body.publicKey;
+  }
+
+  public async registerPush(
+    gameId: string,
+    subscription: PushSubscriptionJSON,
+    preset: 'all_key' | 'deadlines_only'
+  ): Promise<void> {
+    await callBackend('push/subscribe', { gameId, subscription, preset });
+  }
+
+  public async unregisterPush(gameId: string, endpoint: string): Promise<void> {
+    await callBackend('push/unsubscribe', { gameId, endpoint });
+  }
+
+  /** Win rates for this game's players from the server (the same numbers handicaps use). */
+  public async getPlayerStats(gameId: string): Promise<PlayerWinStats[] | null> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return null;
+    const res = await callBackend<{
+      stats: Array<{ displayName: string; gamesPlayed: number; wins: number; winRate: number; startingCash: number }>;
+    }>('playerStats', { gameId });
+    return res.stats
+      .map((s) => ({
+        displayName: s.displayName,
+        gamesPlayed: s.gamesPlayed,
+        wins: s.wins,
+        loyalWins: 0,
+        hiddenWins: 0,
+        winRate: s.winRate,
+        handicap:
+          s.startingCash < 100
+            ? ('HIGH_WIN_HANDICAP' as const)
+            : s.startingCash > 100
+            ? ('UNDERDOG_BOOST' as const)
+            : ('NONE' as const),
+      }))
+      .sort((a, b) => b.winRate - a.winRate || b.wins - a.wins);
   }
 
   public async toggleBusyToday(gameId: string, _uid: string, current: boolean): Promise<void> {

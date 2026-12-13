@@ -311,7 +311,9 @@ function resolveTheme(raw: unknown): ServerThemeId {
 
 function getServerActiveFeatures(config: Record<string, any>, day: number) {
   const prog = config.progressiveUnlocks ?? true;
-  const isShortGame = (config.scaling?.targetDays ?? 5) <= 3;
+  // Most games planned for 5 days or fewer finish around day 3, so the auction and gossip open
+  // on day 2 there; otherwise most players would never see them.
+  const isShortGame = (config.scaling?.targetDays ?? 5) <= 5;
   const tier2Day = 2;
   const tier3Day = isShortGame ? 2 : 3;
 
@@ -958,6 +960,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     let leakUsed = false;
     const squadResults: Record<string, any> = {};
     const updates: Record<string, any> = {};
+    const receipts: Record<string, Array<{ day: number; summary: string }>> = {};
+    const addReceipt = (uid: string, summary: string) => {
+      (receipts[uid] ||= []).push({ day: pub.day, summary });
+    };
 
     let leakNote = '';
     const resolveCleanSquad = (sq: any, members: string[], isThreshold: boolean) => {
@@ -986,12 +992,19 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       for (const uid of members) {
         const pl = pub.players?.[uid];
         if (!pl) continue;
-        const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
-          day: Number(pub.day || 1),
-          squadId: String(sq.squadId || ''),
-          thresholdHit,
-        });
-        updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
+        // Only players who actually took part get paid; no-shows still count for the squad
+        // (they can't be blamed for sabotage) but earn nothing.
+        if (!missionSubs[uid]) {
+          addReceipt(uid, `${sq.name}: no mission submitted, so no pay today.`);
+        } else {
+          const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
+            day: Number(pub.day || 1),
+            squadId: String(sq.squadId || ''),
+            thresholdHit,
+          });
+          updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
+          addReceipt(uid, `${sq.name}: clean mission, +$${reward}.`);
+        }
         if (pl.status === 'COMPROMISED') {
           updates[`public/players/${uid}/status`] = 'ACTIVE';
         }
@@ -1043,6 +1056,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             const dilemma = missionEntry(sq.missionId)?.dilemma;
             if (pl && dilemma && isSafeDilemmaChoice(sq.missionId, missionSubs[uid]?.choice)) {
               updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + dilemma.safeCash;
+              addReceipt(uid, `${sq.name}: sabotaged, but your safe choice still paid +$${dilemma.safeCash}.`);
             }
           }
         }
@@ -1056,6 +1070,9 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           squadResults[sq.squadId] = clean.result;
         } else {
           danger = Math.min(100, danger + delta);
+          for (const uid of members) {
+            if (!receipts[uid]) addReceipt(uid, `${sq.name}: sabotaged, no pay today.`);
+          }
           squadResults[sq.squadId] = {
             squadId: sq.squadId,
             name: sq.name,
@@ -1072,6 +1089,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
     updates['public/dangerMeter'] = danger;
     updates[`public/history/days/${pub.day}/squadResults`] = squadResults;
+    for (const [uid, entries] of Object.entries(receipts)) {
+      if (!secrets[uid]) continue;
+      updates[`secrets/${uid}/powerResults`] = [...ledgerList(secrets[uid]?.powerResults), ...entries];
+    }
     updates['serverMeta/delaySabotageActive'] = delayActive;
     updates['serverMeta/delayedDangerPending'] = delayedPending;
     updates['serverMeta/earlyAdvanceAt'] = null;
@@ -1367,6 +1388,15 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
   }
 }
 
+/** RTDB may hand back a stored list as an object with numeric keys, or drop it when empty. */
+export function ledgerList(raw: unknown): Array<{ day: number; summary: string }> {
+  const list = Array.isArray(raw) ? raw : raw && typeof raw === 'object' ? Object.values(raw) : [];
+  return list.filter((e: any) => e && typeof e.summary === 'string') as Array<{
+    day: number;
+    summary: string;
+  }>;
+}
+
 async function resolveNightServer(gameRef: admin.database.Reference, game: any): Promise<void> {
   const pub = game.public || {};
   const config = game.config || {};
@@ -1379,6 +1409,13 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
   const spoofedUid = game.serverMeta?.spoofedUid || null;
   const updates: Record<string, any> = {
     'serverMeta/spoofedUid': null,
+  };
+  // Private ledger entries are collected here and written once at the end, so two results for
+  // the same player on the same night (e.g. a bid perk and a specialist power) can't overwrite
+  // each other.
+  const ledgerAdds: Record<string, Array<{ day: number; summary: string }>> = {};
+  const addLedger = (uid: string, summary: string) => {
+    (ledgerAdds[uid] ||= []).push({ day: pub.day, summary });
   };
 
   const aliveHidden = Object.values(pub.players || {}).filter(
@@ -1412,11 +1449,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         const sq = pub.currentSquads[Math.floor(Math.random() * pub.currentSquads.length)];
         const cnt = (sq.memberUids || []).filter((m: string) => secrets[m]?.faction === 'HIDDEN')
           .length;
-        const prev = secrets[winUid]?.powerResults || [];
-        updates[`secrets/${winUid}/powerResults`] = [
-          ...prev,
-          { day: pub.day, summary: `Blind Bid Leak: ${sq.name} contained ${cnt} Hidden operative(s).` },
-        ];
+        addLedger(winUid, `Blind Bid Leak: ${sq.name} contained ${cnt} Hidden operative(s).`);
       }
     }
   }
@@ -1436,7 +1469,6 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
     Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
       const sec = secrets[uid];
       if (!sec || sec.powerUsed || !isInPlay(uid) || !isInPlay(sub?.targetUid)) return;
-      const prev = sec.powerResults || [];
       if (
         ['accountant', 'quartermaster', 'seer'].includes(sec.roleId) &&
         isInPlay(sub.secondTargetUid) &&
@@ -1444,24 +1476,12 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       ) {
         const same = effectiveFaction(sub.targetUid) === effectiveFaction(sub.secondTargetUid);
         updates[`secrets/${uid}/powerUsed`] = true;
-        updates[`secrets/${uid}/powerResults`] = [
-          ...prev,
-          {
-            day: pub.day,
-            summary: `${pub.players[sub.targetUid]?.displayName} & ${pub.players[sub.secondTargetUid]?.displayName}: ${same ? 'SAME_SIDE' : 'DIFFERENT_SIDES'}`,
-          },
-        ];
+        addLedger(uid, `${pub.players[sub.targetUid]?.displayName} & ${pub.players[sub.secondTargetUid]?.displayName}: ${same ? 'on the SAME side' : 'on DIFFERENT sides'}`);
       } else if (['wiretap', 'lookout', 'eavesdropper'].includes(sec.roleId)) {
         updates[`secrets/${uid}/powerUsed`] = true;
         if (sub.inspectorMode === 'ballot') {
           const ballot = privateBallots.find((v: any) => v.voterUid === sub.targetUid);
-          updates[`secrets/${uid}/powerResults`] = [
-            ...prev,
-            {
-              day: pub.day,
-              summary: `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName || 'Abstain'}.`,
-            },
-          ];
+          addLedger(uid, `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName || 'Abstain'}.`);
         } else {
           // Scan the squad the chosen player served in today
           const sq =
@@ -1470,31 +1490,16 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
           const cnt = sq
             ? (sq.memberUids || []).filter((m: string) => effectiveFaction(m) === 'HIDDEN').length
             : 0;
-          updates[`secrets/${uid}/powerResults`] = [
-            ...prev,
-            {
-              day: pub.day,
-              summary: `Squad Scan: ${sq?.name || 'Squad 1'} contained ${cnt} Hidden operative(s).`,
-            },
-          ];
+          addLedger(uid, `Squad Scan: ${sq?.name || 'Squad 1'} contained ${cnt} Hidden operative(s).`);
         }
       } else if (['enforcer', 'bosun', 'guardian'].includes(sec.roleId) && sub.targetUid !== uid) {
         updates[`secrets/${uid}/powerUsed`] = true;
         updates[`secrets/${sub.targetUid}/activePerks/alibi`] = true;
-        updates[`secrets/${uid}/powerResults`] = [
-          ...prev,
-          { day: pub.day, summary: `Shielded ${pub.players[sub.targetUid]?.displayName} for the night.` },
-        ];
+        addLedger(uid, `Shielded ${pub.players[sub.targetUid]?.displayName} for the night.`);
       } else if (['consigliere', 'navigator', 'silencer'].includes(sec.roleId)) {
         updates[`secrets/${uid}/powerUsed`] = true;
         updates['serverMeta/suppressedUid'] = sub.targetUid;
-        updates[`secrets/${uid}/powerResults`] = [
-          ...prev,
-          {
-            day: pub.day,
-            summary: `Quietly nullified ${pub.players[sub.targetUid]?.displayName}'s next evening ballot.`,
-          },
-        ];
+        addLedger(uid, `Quietly nullified ${pub.players[sub.targetUid]?.displayName}'s next evening ballot.`);
       }
     });
   }
@@ -1529,13 +1534,15 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       updates[`secrets/${flipTarget}/isRecruited`] = true;
       updates['serverMeta/flipUsed'] = true;
       updates['public/flipUnlocked'] = false;
+      addLedger(flipTarget, 'You were quietly recruited overnight. You now work with the Hidden — check the covert channel.');
       summaries.push('Whispers spread in the dark — no casualty reported.');
     } else {
       const totalPlayers = Object.keys(pub.players || {}).length;
+      // Two hits a night only while the Hidden are still at (nearly) full strength; once the
+      // Loyal have caught one, it drops to one hit so big games don't end in a parity rush.
       const allowTwin =
         scaling.nightMode === 'TWIN_HITS' &&
-        ((totalPlayers <= 23 && aliveHidden.length > 2) ||
-          (totalPlayers >= 24 && aliveHidden.length >= 4));
+        aliveHidden.length >= Math.max(4, scaling.hiddenCount || 4);
       const maxHits = allowTwin ? 2 : 1;
 
       const targetVotes: Record<string, number> = {};
@@ -1594,6 +1601,16 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
 
   updates[`public/history/days/${pub.day}/nightSummary`] =
     summaries.length > 0 ? summaries.join(' ') : 'A quiet night — no casualties reported.';
+
+  // Everyone's private Suspect Ledger: record tonight's pick so players can look back on it.
+  Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
+    if (!pub.players?.[uid] || !sub?.suspectPick) return;
+    const name = pub.players?.[sub.suspectPick]?.displayName;
+    if (name) addLedger(uid, `Suspect Ledger: you marked ${name} as your top suspect.`);
+  });
+  for (const [uid, entries] of Object.entries(ledgerAdds)) {
+    updates[`secrets/${uid}/powerResults`] = [...ledgerList(secrets[uid]?.powerResults), ...entries];
+  }
 
   await gameRef.update(updates);
 }

@@ -11,6 +11,15 @@ import {
 } from './engine';
 import { computeServerScaling } from './scaling';
 import { ACTIVE_GAMES_PATH, decideTick, loadPlayers, readTickView } from './tick';
+import {
+  getVapidPublicKey,
+  initPush,
+  maybeSendNudges,
+  notifyPhaseChange,
+  parseSubscription,
+  PUSH_SUBS_PATH,
+  subscriptionId,
+} from './push';
 
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
@@ -151,16 +160,22 @@ async function getServerStartingCash(
   handicapsEnabled: boolean
 ): Promise<number> {
   if (!handicapsEnabled) return 100;
-  const key = String(displayName || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[.#$\[\]\/]/g, '_');
+  const key = statsKey(displayName);
   if (!key) return 100;
   const snap = await admin.database().ref(`groupStats/players/${key}`).get();
   if (!snap.exists()) return 100;
   const stat = snap.val();
-  const games = Number(stat.gamesPlayed || 0);
-  const wins = Number(stat.wins || 0);
+  return startingCashFor(Number(stat.gamesPlayed || 0), Number(stat.wins || 0));
+}
+
+function statsKey(displayName: unknown): string {
+  return String(displayName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[.#$\[\]\/]/g, '_');
+}
+
+function startingCashFor(games: number, wins: number): number {
   if (games < 2) return 100;
   const rate = Math.round((wins / games) * 100);
   if (rate >= 60) return 50;
@@ -914,6 +929,7 @@ app.post('/api/organiserAdvancePhase', requireAuth, async (req: AuthedRequest, r
     expectedPhase: typeof expectedPhase === 'string' ? expectedPhase : undefined,
     expectedDay: Number.isFinite(expectedDay) ? Number(expectedDay) : undefined,
   });
+  if (result.advanced) announcePhase(gameId);
   res.json({ ok: true, ...result });
 });
 
@@ -970,6 +986,94 @@ app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, re
   }
   await gameRef.update(updates);
   res.json({ paused: nextPaused });
+});
+
+// Win-rate table for the Records tab. Handicaps are worked out from the server's stats, so the
+// table must show those (not a per-phone copy). Only the players in this game are returned.
+app.post('/api/playerStats', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId } = req.body;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'Invalid gameId' });
+    return;
+  }
+  const db = admin.database();
+  const playersSnap = await db.ref(`games/${gameId}/public/players`).get();
+  const players = playersSnap.val() || {};
+  if (!players[req.uid!]) {
+    res.status(403).json({ error: 'Not a player in this game' });
+    return;
+  }
+  const stats = await Promise.all(
+    Object.values<any>(players).map(async (p) => {
+      const key = statsKey(p?.displayName);
+      if (!key) return null;
+      const stat = (await db.ref(`groupStats/players/${key}`).get()).val();
+      if (!stat) return null;
+      const gamesPlayed = Number(stat.gamesPlayed || 0);
+      const wins = Number(stat.wins || 0);
+      return {
+        displayName: String(p.displayName),
+        gamesPlayed,
+        wins,
+        winRate: gamesPlayed > 0 ? Math.round((wins / gamesPlayed) * 100) : 0,
+        startingCash: startingCashFor(gamesPlayed, wins),
+      };
+    })
+  );
+  res.json({ stats: stats.filter(Boolean) });
+});
+
+// ---- Push alerts ----
+app.get('/api/push/publicKey', (_req: Request, res: Response) => {
+  const key = getVapidPublicKey();
+  if (!key) {
+    res.status(503).json({ error: 'Push alerts are not ready yet' });
+    return;
+  }
+  res.json({ publicKey: key });
+});
+
+app.post('/api/push/subscribe', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, subscription, preset } = req.body;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'Invalid gameId' });
+    return;
+  }
+  const sub = parseSubscription(subscription, preset);
+  if (!sub) {
+    res.status(400).json({ error: 'Invalid push subscription' });
+    return;
+  }
+  const db = admin.database();
+  const player = await db.ref(`games/${gameId}/public/players/${req.uid}/uid`).get();
+  if (!player.exists()) {
+    res.status(403).json({ error: 'Not a player in this game' });
+    return;
+  }
+  const mine = db.ref(`${PUSH_SUBS_PATH}/${gameId}/${req.uid}`);
+  const existing = (await mine.get()).val() || {};
+  // A few devices per player is plenty; drop the oldest beyond that
+  const ids = Object.entries<any>(existing)
+    .sort((a, b) => (b[1]?.createdAt || 0) - (a[1]?.createdAt || 0))
+    .map(([id]) => id)
+    .filter((id) => id !== subscriptionId(sub.endpoint));
+  const updates: Record<string, any> = { [subscriptionId(sub.endpoint)]: sub };
+  ids.slice(4).forEach((id) => (updates[id] = null));
+  await mine.update(updates);
+  res.json({ ok: true });
+});
+
+app.post('/api/push/unsubscribe', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, endpoint } = req.body;
+  if (!isSafeKey(gameId) || typeof endpoint !== 'string') {
+    res.status(400).json({ error: 'Invalid request' });
+    return;
+  }
+  await admin
+    .database()
+    .ref(`${PUSH_SUBS_PATH}/${gameId}/${req.uid}/${subscriptionId(endpoint)}`)
+    .remove();
+  res.json({ ok: true });
 });
 
 app.post('/api/setBusyToday', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -2120,6 +2224,7 @@ async function runPhaseTickOnce(): Promise<void> {
           await advanceFromTick(gameId, { phase: view!.phase, day: view!.day });
           return;
         default:
+          if (view) await maybeSendNudges(db, gameId, view, now);
           return;
       }
     })
@@ -2133,10 +2238,18 @@ async function runPhaseTickOnce(): Promise<void> {
 async function advanceFromTick(gameId: string, pub: any): Promise<void> {
   // Pass the phase this tick observed so a game that has already moved on (organiser click,
   // another worker) is not advanced a second time.
-  await advanceGamePhaseServer(gameId, {
+  const result = await advanceGamePhaseServer(gameId, {
     expectedPhase: pub.phase,
     expectedDay: Number(pub.day || 0),
   });
+  if (result.advanced) announcePhase(gameId);
+}
+
+/** Push the new phase to players' phones. Never blocks or fails the phase change itself. */
+function announcePhase(gameId: string): void {
+  notifyPhaseChange(admin.database(), gameId).catch((err) =>
+    console.warn(`Phase alert for ${gameId} failed:`, err?.message || err)
+  );
 }
 
 // Run authoritative phase tick every 60 seconds in-process
@@ -2159,6 +2272,13 @@ process.on('unhandledRejection', (reason) => {
 const port = Number(process.env.PORT || 8788);
 app.listen(port, '0.0.0.0', () => {
   console.log(`Alibi API listening on :${port}`);
+  // Web Push needs a contact address or site URL ("subject"); Apple rejects localhost ones.
+  const pushSubject =
+    process.env.VAPID_SUBJECT?.trim() ||
+    (/^https:\/\//.test(allowedOrigin) ? allowedOrigin : 'mailto:alibi-admin@example.com');
+  initPush(admin.database(), pushSubject)
+    .then(() => console.log('Push alerts ready'))
+    .catch((err) => console.error('Push alerts disabled:', err?.message || err));
   // Backfill 3-word room codes for any already-active games
   admin
     .database()

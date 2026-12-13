@@ -39,7 +39,9 @@ Alibi is a hybrid social-deduction Progressive Web App (PWA) designed to run alo
 | `src/services/gameService.ts` | Unified client API wrapping Firebase RTDB listeners, backend REST calls, and `localDemoEngine` fallback |
 | `src/services/localDemoEngine.ts` | Full offline/staging simulation engine for local testing |
 | `src/services/avatarFilter.ts` | Client-side selfie cropping, thematic stylisation (halftone/sepia), and size-capped JPEG encoding |
-| `src/services/notifications.ts` | Lock-screen stealth Web Push / local notification scheduling and auto-suppression |
+| `src/services/notifications.ts` | Role-blind alert wording and in-page fallback alerts (used only when server push is unavailable) |
+| `src/services/pushRegistration.ts` | Registers the phone with the API server for Web Push |
+| `server/src/push.ts` | Server-sent Web Push: phase alerts after each phase change, one deadline reminder per phase from the scheduler tick; subscriptions in `pushSubscriptions/{gameId}/{uid}` (server-only) |
 | `src/config/themes.ts` | Theme copy & Day 0 prompt decks (`mafia` / The Syndicate, `traitors` / The Castle, `pirates` / Black Flag) |
 | `src/config/missions.ts` | 20+ missions per theme across `SOCIAL`, `PUZZLE`, and `STRATEGY` buckets |
 | `server/src/index.ts` | Express API endpoints, rate limiting, PIN hashing/reclaim, co-host & organiser controls, 60s phase tick |

@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { FastForward, Pause, Play, RefreshCw, Rewind, RotateCcw, ShieldAlert } from 'lucide-react';
+import {
+  ChevronDown,
+  FastForward,
+  Pause,
+  Play,
+  RefreshCw,
+  Rewind,
+  RotateCcw,
+  ShieldAlert,
+} from 'lucide-react';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -13,6 +22,9 @@ type Bucket = 'SOCIAL' | 'PUZZLE' | 'STRATEGY';
 export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
   const [swapping, setSwapping] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  // Collapsed by default so the controls don't crowd the player's own screen (or get tapped
+  // by accident); tapping the header opens them.
+  const [open, setOpen] = useState(false);
 
   if (!bundle.isOrganiser) return null;
   const { public: pub, config } = bundle;
@@ -22,9 +34,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
       : ['SOCIAL', 'PUZZLE', 'STRATEGY'];
 
   const handleToggleBucket = async (b: Bucket) => {
-    const next = allowed.includes(b)
-      ? allowed.filter((x) => x !== b)
-      : [...allowed, b];
+    const next = allowed.includes(b) ? allowed.filter((x) => x !== b) : [...allowed, b];
     if (next.length === 0) return;
     setSwapping(true);
     setNotice(null);
@@ -41,181 +51,234 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
 
   return (
     <div className="rounded-xl border border-accent-2/50 bg-surface p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2 font-bold">
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-controls="organiser-controls"
+          className="flex-1 flex items-center gap-1.5 text-left text-xs font-mono uppercase text-accent-2 font-bold"
+        >
           <ShieldAlert className="w-4 h-4" />
-          <span>Blind Organiser Controls</span>
-          <InfoTip
-            title="Blind Organiser Controls"
-            text="Lets you run the game clock, move phases forward or back, or swap mission types without seeing anyone's secret role or vote—so you can play fairly too."
+          <span>Organiser Controls</span>
+          {pub.paused && (
+            <span className="ml-1 rounded border border-danger/60 px-1.5 py-0.5 text-[10px] text-danger">
+              Paused
+            </span>
+          )}
+          <ChevronDown
+            className={`ml-auto w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`}
           />
-        </div>
+        </button>
+        <InfoTip
+          title="Blind Organiser Controls"
+          text="Lets you run the game clock, move phases forward or back, or swap mission types without seeing anyone's secret role or vote—so you can play fairly too."
+        />
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <button
-          type="button"
-          disabled={swapping || pub.phase === 'LOBBY' || pub.phase === 'DAY_0' || pub.phase === 'DEBRIEF'}
-          onClick={async () => {
-            setSwapping(true);
-            setNotice(null);
-            try {
-              await gameService.rewindPhase(pub.gameId);
-              setNotice('Moved back one phase.');
-            } catch (err) {
-              setNotice(err instanceof Error ? err.message : 'Cannot move back phase');
-            } finally {
-              setSwapping(false);
-            }
-          }}
-          className="flex items-center justify-center gap-1 rounded-lg border border-border bg-bg text-ink font-semibold py-2 px-2 text-xs disabled:opacity-40"
-        >
-          <Rewind className="w-3.5 h-3.5" />
-          Back
-        </button>
-        <button
-          type="button"
-          onClick={() => gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day })}
-          className="flex items-center justify-center gap-1 rounded-lg bg-accent-2 text-bg font-semibold py-2 px-2 text-xs"
-        >
-          <FastForward className="w-3.5 h-3.5" />
-          Advance
-        </button>
-        <button
-          type="button"
-          onClick={() => gameService.togglePause(pub.gameId)}
-          className="flex items-center justify-center gap-1 rounded-lg border border-border bg-bg text-ink font-semibold py-2 px-2 text-xs"
-        >
-          {pub.paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-          {pub.paused ? 'Resume' : 'Pause'}
-        </button>
-        <button
-          type="button"
-          onClick={() => gameService.resetToLobby()}
-          className="flex items-center justify-center gap-1 rounded-lg border border-danger/60 bg-bg text-danger font-semibold py-2 px-2 text-xs"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          Reset
-        </button>
-      </div>
-
-      {(pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && (
-        <div className="pt-2 border-t border-border space-y-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      {open && (
+        <div id="organiser-controls" className="space-y-3">
+          <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
-              disabled={swapping}
+              disabled={
+                swapping ||
+                pub.phase === 'LOBBY' ||
+                pub.phase === 'DAY_0' ||
+                pub.phase === 'DEBRIEF'
+              }
               onClick={async () => {
+                if (
+                  !window.confirm(
+                    'Go back one phase? Everything that happened in the last phase change is undone.',
+                  )
+                )
+                  return;
                 setSwapping(true);
                 setNotice(null);
                 try {
-                  await gameService.swapTodaysMission(pub.gameId, 'SOCIAL', allowed);
-                  setNotice("Swapped today's mission & reset mission entries!");
+                  await gameService.rewindPhase(pub.gameId);
+                  setNotice('Moved back one phase.');
+                } catch (err) {
+                  setNotice(err instanceof Error ? err.message : 'Cannot move back phase');
                 } finally {
                   setSwapping(false);
                 }
               }}
-              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-accent-2/60 bg-bg py-2 px-3 text-xs font-semibold text-accent-2 hover:bg-surface-alt disabled:opacity-50"
+              className="flex items-center justify-center gap-1 rounded-lg border border-border bg-bg text-ink font-semibold py-2 px-2 text-xs disabled:opacity-40"
             >
-              <RefreshCw className="w-3.5 h-3.5" />
-              {swapping ? 'Swapping...' : 'Swap Mission (Social)'}
+              <Rewind className="w-3.5 h-3.5" />
+              Back
             </button>
             <button
               type="button"
-              disabled={swapping}
+              disabled={swapping || pub.phase === 'DEBRIEF'}
               onClick={async () => {
                 setSwapping(true);
                 setNotice(null);
                 try {
-                  await gameService.resetMissionEntries(pub.gameId);
-                  setNotice("Reset today's mission entries so players can re-submit!");
+                  await gameService.advancePhase(pub.gameId, {
+                    phase: pub.phase,
+                    day: pub.day,
+                  });
+                } catch (err) {
+                  setNotice(err instanceof Error ? err.message : 'Could not advance the phase');
                 } finally {
                   setSwapping(false);
                 }
               }}
-              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink hover:bg-surface-alt disabled:opacity-50"
+              className="flex items-center justify-center gap-1 rounded-lg bg-accent-2 text-bg font-semibold py-2 px-2 text-xs disabled:opacity-40"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset Mission Entries
+              <FastForward className="w-3.5 h-3.5" />
+              Advance
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                gameService
+                  .togglePause(pub.gameId)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not pause'))
+              }
+              className="flex items-center justify-center gap-1 rounded-lg border border-border bg-bg text-ink font-semibold py-2 px-2 text-xs"
+            >
+              {pub.paused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+              {pub.paused ? 'Resume' : 'Pause'}
+            </button>
+            {/* Reset only restarts the offline demo; a live game ends via the admin panel. */}
+            {pub.gameId.startsWith('demo_') && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm('Restart the demo from the lobby?')) gameService.resetToLobby();
+                }}
+                className="flex items-center justify-center gap-1 rounded-lg border border-danger/60 bg-bg text-danger font-semibold py-2 px-2 text-xs"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Reset
+              </button>
+            )}
           </div>
 
-          <div className="space-y-1">
-            <div className="text-[10px] font-mono uppercase text-ink-muted">
-              Allowed Mission Categories
+          {(pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && (
+            <div className="pt-2 border-t border-border space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={swapping}
+                  onClick={async () => {
+                    setSwapping(true);
+                    setNotice(null);
+                    try {
+                      await gameService.swapTodaysMission(pub.gameId, 'SOCIAL', allowed);
+                      setNotice("Swapped today's mission & reset mission entries!");
+                    } finally {
+                      setSwapping(false);
+                    }
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-accent-2/60 bg-bg py-2 px-3 text-xs font-semibold text-accent-2 hover:bg-surface-alt disabled:opacity-50"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  {swapping ? 'Swapping...' : 'Swap Mission (Social)'}
+                </button>
+                <button
+                  type="button"
+                  disabled={swapping}
+                  onClick={async () => {
+                    setSwapping(true);
+                    setNotice(null);
+                    try {
+                      await gameService.resetMissionEntries(pub.gameId);
+                      setNotice("Reset today's mission entries so players can re-submit!");
+                    } finally {
+                      setSwapping(false);
+                    }
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink hover:bg-surface-alt disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  Reset Mission Entries
+                </button>
+              </div>
+
+              <div className="space-y-1">
+                <div className="text-[10px] font-mono uppercase text-ink-muted">
+                  Allowed Mission Categories
+                </div>
+                <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                  {(
+                    [
+                      { id: 'SOCIAL', label: 'Social & Quiz' },
+                      { id: 'PUZZLE', label: 'Word Puzzles' },
+                      { id: 'STRATEGY', label: 'Maths & Strategy' },
+                    ] as const
+                  ).map((cat) => {
+                    const active = allowed.includes(cat.id);
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        disabled={swapping}
+                        onClick={() => handleToggleBucket(cat.id)}
+                        className={`rounded-lg border py-1.5 px-1.5 font-mono transition ${
+                          active
+                            ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
+                            : 'border-border bg-bg text-ink-muted opacity-65'
+                        }`}
+                      >
+                        {cat.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-              {(
-                [
-                  { id: 'SOCIAL', label: 'Social & Quiz' },
-                  { id: 'PUZZLE', label: 'Word Puzzles' },
-                  { id: 'STRATEGY', label: 'Maths & Strategy' },
-                ] as const
-              ).map((cat) => {
-                const active = allowed.includes(cat.id);
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    disabled={swapping}
-                    onClick={() => handleToggleBucket(cat.id)}
-                    className={`rounded-lg border py-1.5 px-1.5 font-mono transition ${
-                      active
-                        ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
-                        : 'border-border bg-bg text-ink-muted opacity-65'
-                    }`}
-                  >
-                    {cat.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
+
           {notice && <div className="text-[11px] text-success font-medium">{notice}</div>}
-        </div>
-      )}
 
-      {/* Co-Host Management */}
-      {Object.values(pub.players ?? {}).length > 1 && (
-        <div className="pt-2 border-t border-border space-y-1.5">
-          <div className="text-[10px] font-mono uppercase text-ink-muted">
-            Co-Hosts (Blind Organiser Support)
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {Object.values(pub.players ?? {})
-              .filter((p) => p.uid !== pub.hostUid)
-              .map((p) => {
-                const isCo = Boolean(pub.coHostUids?.[p.uid]);
-                return (
-                  <button
-                    key={p.uid}
-                    type="button"
-                    disabled={swapping}
-                    onClick={async () => {
-                      setSwapping(true);
-                      setNotice(null);
-                      try {
-                        await gameService.setCoHost(pub.gameId, p.uid, !isCo);
-                        setNotice(
-                          !isCo
-                            ? `${p.displayName} added as Co-Host.`
-                            : `${p.displayName} removed from Co-Hosts.`
-                        );
-                      } finally {
-                        setSwapping(false);
-                      }
-                    }}
-                    className={`rounded-full border px-2.5 py-1 text-[11px] font-mono transition ${
-                      isCo
-                        ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
-                        : 'border-border bg-bg text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    {isCo ? `★ ${p.displayName} (Co-Host)` : `+ ${p.displayName}`}
-                  </button>
-                );
-              })}
-          </div>
+          {/* Co-Host Management */}
+          {Object.values(pub.players ?? {}).length > 1 && (
+            <div className="pt-2 border-t border-border space-y-1.5">
+              <div className="text-[10px] font-mono uppercase text-ink-muted">
+                Co-Hosts (Blind Organiser Support)
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {Object.values(pub.players ?? {})
+                  .filter((p) => p.uid !== pub.hostUid)
+                  .map((p) => {
+                    const isCo = Boolean(pub.coHostUids?.[p.uid]);
+                    return (
+                      <button
+                        key={p.uid}
+                        type="button"
+                        disabled={swapping}
+                        onClick={async () => {
+                          setSwapping(true);
+                          setNotice(null);
+                          try {
+                            await gameService.setCoHost(pub.gameId, p.uid, !isCo);
+                            setNotice(
+                              !isCo
+                                ? `${p.displayName} added as Co-Host.`
+                                : `${p.displayName} removed from Co-Hosts.`,
+                            );
+                          } finally {
+                            setSwapping(false);
+                          }
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-mono transition ${
+                          isCo
+                            ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
+                            : 'border-border bg-bg text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        {isCo ? `★ ${p.displayName} (Co-Host)` : `+ ${p.displayName}`}
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

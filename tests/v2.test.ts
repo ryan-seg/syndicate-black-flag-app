@@ -319,7 +319,11 @@ describe('Alibi v2.0.0 Refinements & Acceptance Tests', () => {
     localDemoEngine.advancePhase(); // MIDDAY D1
 
     const b = localDemoEngine.getBundle();
-    assert.equal(getStealthPhaseNotification(b, 'all_key'), null, 'MIDDAY should not trigger phase push');
+    // Missions opening is announced (people were missing them), with the same text for every side
+    const midday = getStealthPhaseNotification(b, 'all_key');
+    assert.ok(midday, 'MIDDAY announces that missions are open');
+    assert.doesNotMatch(midday!.body, /hidden|traitor|sabotage|loyal/i);
+    assert.equal(getStealthPhaseNotification(b, 'deadlines_only'), null);
 
     // Smart deadline nudge when <60 mins left and not submitted
     const nearDeadlineBundle = {
