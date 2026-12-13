@@ -16,10 +16,8 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
   const players = Object.values(pub.players ?? {});
   const winStats = getPlayerWinStats();
   const pastGames = getCompletedGames();
-  const privateIntel = Array.isArray(secret?.privateIntel) ? secret.privateIntel : [];
-  const currentSuspectName = bundle.mySubmissions?.nightAction?.suspectTargetUid
-    ? pub.players?.[bundle.mySubmissions.nightAction.suspectTargetUid]?.displayName
-    : null;
+  const powerResults = Array.isArray(secret?.powerResults) ? secret.powerResults : [];
+  const nightSubmitted = Boolean(bundle.mySubmissions?.nightSubmitted);
 
   return (
     <div className="space-y-4 pb-24">
@@ -31,21 +29,21 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
           <div className="text-xs font-mono uppercase text-accent-2 font-bold">
             Your Private Ledger
           </div>
-          {currentSuspectName && (
-            <span className="text-[11px] font-mono text-ink-muted">
-              Tonight&apos;s Pick: <strong className="text-ink">{currentSuspectName}</strong>
+          {nightSubmitted && (
+            <span className="text-[11px] font-mono text-success">
+              Tonight&apos;s check-in locked
             </span>
           )}
         </div>
-        {privateIntel.length === 0 ? (
+        {powerResults.length === 0 ? (
           <p className="text-xs text-ink-muted">
-            {currentSuspectName
-              ? `You logged ${currentSuspectName} in your private suspect ledger for tonight.`
-              : `Private suspect picks, specialist intel, and ${copy.economyName} receipts appear here as the game unfolds.`}
+            {nightSubmitted
+              ? 'Your private suspect pick is locked in for tonight.'
+              : `Private suspect picks, specialist intel, and ${copy.currencyName} receipts appear here as the game unfolds.`}
           </p>
         ) : (
           <div className="space-y-1.5">
-            {privateIntel
+            {powerResults
               .slice()
               .reverse()
               .slice(0, 12)
@@ -55,9 +53,9 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
                   className="rounded-lg border border-border bg-bg px-2.5 py-2 text-xs text-ink-muted"
                 >
                   <span className="font-mono text-[10px] uppercase text-accent-2 mr-1.5">
-                    Day {item.day} • {item.category}
+                    Day {item.day}
                   </span>
-                  <span className="text-ink">{item.text}</span>
+                  <span className="text-ink">{item.summary}</span>
                 </div>
               ))}
           </div>
