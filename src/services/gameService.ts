@@ -433,6 +433,14 @@ export class GameService {
     await callBackend('organiserAdvancePhase', { gameId });
   }
 
+  public async rewindPhase(gameId: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      localDemoEngine.rewindPhase();
+      return;
+    }
+    await callBackend('organiserRewindPhase', { gameId });
+  }
+
   public async togglePause(gameId: string): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.togglePause();

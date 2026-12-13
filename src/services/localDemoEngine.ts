@@ -1681,6 +1681,33 @@ class LocalDemoEngine {
     this.save();
   }
 
+  public rewindPhase(): void {
+    if (!this.store) return;
+    const pub = this.store.bundle.public;
+    if (pub.phase === 'EVENING') {
+      pub.phase = 'MIDDAY';
+      this.store.bundle.mySubmissions.voteTargetUid = null;
+    } else if (pub.phase === 'MIDDAY') {
+      pub.phase = 'MORNING';
+      this.store.bundle.mySubmissions.missionSubmitted = false;
+    } else if (pub.phase === 'MORNING') {
+      if (pub.day <= 1) {
+        pub.phase = 'DAY_0';
+        pub.day = 0;
+      } else {
+        pub.phase = 'NIGHT';
+        pub.day = pub.day - 1;
+      }
+    } else if (pub.phase === 'REVEAL' || pub.phase === 'NIGHT') {
+      pub.phase = 'EVENING';
+      this.store.bundle.mySubmissions.voteTargetUid = null;
+    }
+    Object.values(pub.players).forEach((p) => {
+      p.hasSubmittedPhase = false;
+    });
+    this.save();
+  }
+
   public assignSquads(squads: SquadAssignment[]): void {
     if (!this.store) return;
     this.store.bundle.public.currentSquads = squads;
