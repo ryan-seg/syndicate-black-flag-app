@@ -1929,7 +1929,7 @@ class LocalDemoEngine {
     if (!this.store) return;
     const pub = this.store.bundle.public;
     if (pub.phase !== 'MORNING' && pub.phase !== 'MIDDAY') return;
-    this.store.bundle.mySubmissions.mission = null;
+    this.store.bundle.mySubmissions.missionSubmitted = false;
     if (pub.phase === 'MIDDAY') {
       Object.values(pub.players).forEach((p) => {
         p.hasSubmittedPhase = false;
