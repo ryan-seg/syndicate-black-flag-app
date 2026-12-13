@@ -224,6 +224,18 @@ export interface PublicGameState {
   /** Shared prize pot: clean missions add to it, sabotage takes from it */
   prizePot?: number;
   prizePotResult?: { total: number; winner: string; winnerUids: string[]; share: number } | null;
+  /** "Play again?" vote, opened when the game ends */
+  rematch?: {
+    status: 'OPEN' | 'STARTING' | 'STARTED' | 'CLOSED';
+    closesAt: number;
+    nextHostUid: string | null;
+    votes?: Record<string, boolean>;
+    newGameId?: string | null;
+    newRoomCode?: string | null;
+    newJoinCode?: string | null;
+  } | null;
+  /** Set on a game created from a "play again" vote */
+  rematchOf?: string;
   /** `${day}_${phase}` once that phase got its one-off extra half hour */
   graceFor?: string | null;
   recentMissionIds: string[];
@@ -289,7 +301,9 @@ export interface DebriefEvent {
   phase: GamePhase;
   timestamp: number;
   text: string;
-  category: 'sabotage' | 'power' | 'vote' | 'night' | 'auction' | 'system';
+  category: 'sabotage' | 'power' | 'vote' | 'night' | 'auction' | 'system' | 'close';
+  /** A close call or turning point */
+  spotlight?: boolean;
 }
 
 export interface GameAward {
@@ -298,12 +312,21 @@ export interface GameAward {
   subtitle: string;
   winnerName: string;
   stat: string;
+  winnerUid?: string | null;
+  tone?: 'glory' | 'close' | 'fun';
 }
 
 export interface DebriefData {
   timeline: DebriefEvent[];
   awards: GameAward[];
-  trueRoles: Record<string, { faction: FactionId; roleId: RoleId; displayName: string }>;
+  trueRoles: Record<
+    string,
+    { faction: FactionId; roleId: RoleId; displayName: string; recruited?: boolean }
+  >;
+  hiddenReveal?: {
+    remaining?: Array<{ uid: string; name: string; recruited: boolean }>;
+    caught?: Array<{ uid: string; name: string; day: number | null; how: 'VOTE' | 'OTHER' }>;
+  };
 }
 
 export interface LocalSuspectNote {

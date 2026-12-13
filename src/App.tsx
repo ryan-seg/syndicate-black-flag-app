@@ -592,7 +592,17 @@ export const App: React.FC = () => {
         )}
         {pub.phase !== 'LOBBY' && <PhaseTutorialCard bundle={bundle} />}
         {pub.phase === 'DAY_0' && <Day0IntakeView bundle={bundle} />}
-        {pub.phase === 'DEBRIEF' && <DebriefView bundle={bundle} isDemoMode={isDemoMode} />}
+        {pub.phase === 'DEBRIEF' && (
+          <DebriefView
+            bundle={bundle}
+            isDemoMode={isDemoMode}
+            onOpenGame={(gid) => {
+              saveActiveGameId(gid);
+              setActiveGameId(gid);
+              window.history.replaceState({}, '', `${window.location.pathname}?game=${encodeURIComponent(gid)}`);
+            }}
+          />
+        )}
 
         {showBottomNav && (
           <>

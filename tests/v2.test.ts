@@ -217,7 +217,7 @@ describe('Alibi v2.0.0 Refinements & Acceptance Tests', () => {
       localDemoEngine.advancePhase();
     }
     const awards = localDemoEngine.getBundle().debrief?.awards ?? [];
-    const ghostAward = awards.find((a) => a.id === 'ghost_detective');
+    const ghostAward = awards.find((a) => a.id === 'ghost');
     assert.ok(
       ghostAward,
       'Debrief should include Ghost Detective award when an eliminated player guesses right'

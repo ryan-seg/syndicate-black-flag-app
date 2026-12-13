@@ -9,6 +9,8 @@ import {
   splitPrizePot,
   TASK_REWARD_GOLD,
 } from './moleTasks.ts';
+import { buildAwards, buildHiddenReveal, buildHighlights } from './debrief.ts';
+import { openRematch, REMATCH_PENDING_PATH } from './rematch.ts';
 
 // The engine talks to RTDB through this provider so tests can run it against an in-memory
 // fake. Production code never calls setEngineDatabase and gets the Admin SDK database.
@@ -20,6 +22,11 @@ export function setEngineDatabase(provider: (() => EngineDatabase) | null): void
 }
 
 function getDb(): EngineDatabase {
+  return databaseProvider();
+}
+
+/** The database the engine uses (the fake one in tests). */
+export function getEngineDb(): EngineDatabase {
   return databaseProvider();
 }
 
@@ -1721,6 +1728,9 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       updates[`secrets/${flipTarget}/faction`] = 'HIDDEN';
       updates[`secrets/${flipTarget}/isRecruited`] = true;
       updates['serverMeta/flipUsed'] = true;
+      // Kept for the end-of-game highlights
+      updates['serverMeta/flipDay'] = pub.day;
+      updates['serverMeta/flipUid'] = flipTarget;
       updates['public/flipUnlocked'] = false;
       addLedger(flipTarget, 'You were quietly recruited overnight. You now work with the Hidden — check the covert channel.');
       summaries.push('Whispers spread in the dark — no casualty reported.');
@@ -1847,125 +1857,26 @@ async function enterDebriefServer(
       faction: sec?.faction || 'LOYAL',
       roleId: sec?.roleId || 'soldier',
       displayName: p.displayName,
+      recruited: Boolean(sec?.isRecruited),
     };
   });
 
-  // Build chronological debrief timeline from recorded daily history
-  const timeline: Array<{ day: number; phase: string; timestamp: number; text: string; category: string }> = [];
-  const daysObj = pub.history?.days || {};
-  Object.keys(daysObj)
-    .map(Number)
-    .sort((a, b) => a - b)
-    .forEach((d) => {
-      const dh = daysObj[String(d)];
-      if (!dh) return;
-      Object.values(dh.squadResults || {}).forEach((r: any) => {
-        timeline.push({
-          day: d,
-          phase: 'MIDDAY',
-          timestamp: Date.now(),
-          text: r.summary,
-          category: r.outcome === 'SABOTAGED' ? 'sabotage' : 'system',
-        });
-      });
-      if (dh.eliminatedUid) {
-        timeline.push({
-          day: d,
-          phase: 'REVEAL',
-          timestamp: Date.now(),
-          text: dh.eliminatedReason || `${pub.players?.[dh.eliminatedUid]?.displayName} was eliminated.`,
-          category: 'vote',
-        });
-      }
-      if (dh.nightSummary) {
-        timeline.push({
-          day: d,
-          phase: 'NIGHT',
-          timestamp: Date.now(),
-          text: dh.nightSummary,
-          category: 'night',
-        });
-      }
-    });
-
-  // Compute automated End-Game Awards
-  const hiddenPlayers = players.filter((p) => secrets[p.uid]?.faction === 'HIDDEN');
-  const smooth = [...hiddenPlayers].sort(
-    (a, b) => (b.eliminatedDay ?? 99) - (a.eliminatedDay ?? 99)
-  )[0];
-
-  const suspectHits: Record<string, number> = {};
-  const voteChanges: Record<string, number> = {};
-  const friendlyFire: Record<string, number> = {};
-
-  Object.entries(game.submissions || {}).forEach(([, daySubs]: [string, any]) => {
-    Object.entries(daySubs?.night || {}).forEach(([uid, sub]: [string, any]) => {
-      if (sub?.suspectPick && secrets[sub.suspectPick]?.faction === 'HIDDEN') {
-        suspectHits[uid] = (suspectHits[uid] || 0) + 1;
-      }
-    });
-    const ballots = [
-      ...Object.entries(daySubs?.eveningVote || {}),
-      ...Object.entries(daySubs?.vote || {}),
-    ];
-    ballots.forEach(([uid, sub]: [string, any]) => {
-      if (typeof sub?.changesCount === 'number') {
-        voteChanges[uid] = (voteChanges[uid] || 0) + sub.changesCount;
-      }
-      if (
-        secrets[uid]?.faction === 'LOYAL' &&
-        sub?.targetUid &&
-        secrets[sub.targetUid]?.faction === 'LOYAL'
-      ) {
-        friendlyFire[uid] = (friendlyFire[uid] || 0) + 1;
-      }
-    });
-  });
-
-  const topBy = (map: Record<string, number>) =>
-    Object.entries(map).sort((a, b) => b[1] - a[1])[0];
-
-  const topDetective = topBy(suspectHits);
-  const topTrigger = topBy(voteChanges);
-  const topFriendly = topBy(friendlyFire);
-
-  const awards = [
-    {
-      id: 'smooth',
-      title: theme === 'mafia' ? 'Smooth Operator' : theme === 'pirates' ? 'Silver Tongue' : 'Master Deceiver',
-      winnerName: smooth?.displayName || 'None',
-      detail: smooth ? 'Longest surviving Hidden operative.' : 'No Hidden operatives.',
-    },
-    {
-      id: 'bloodhound',
-      title: theme === 'mafia' ? 'Bloodhound' : theme === 'pirates' ? 'Master Navigator' : 'Sharpest Faithful',
-      winnerName: topDetective ? pub.players?.[topDetective[0]]?.displayName || 'TBD' : 'TBD',
-      detail: topDetective ? `${topDetective[1]} accurate Suspect Ledger pick(s).` : 'No Suspect Ledger hits logged.',
-    },
-    {
-      id: 'trigger',
-      title: 'Trigger Happy',
-      winnerName: topTrigger ? pub.players?.[topTrigger[0]]?.displayName || 'None' : 'None',
-      detail: topTrigger ? `${topTrigger[1]} ballot lock(s)/change(s) across the game.` : 'Steady ballots all game.',
-    },
-    {
-      id: 'friendly',
-      title: 'Friendly Fire',
-      winnerName: topFriendly ? pub.players?.[topFriendly[0]]?.displayName || 'None' : 'None',
-      detail: topFriendly ? `${topFriendly[1]} vote(s) cast against Loyal teammates.` : 'Zero friendly fire!',
-    },
-  ];
-
+  // Highlights, the Hidden reveal and awards are built in debrief.ts
   updates['debrief'] = {
     trueRoles,
-    timeline,
-    awards,
+    timeline: buildHighlights(game, winner, winReason),
+    awards: buildAwards(game, winner),
+    hiddenReveal: buildHiddenReveal(game),
   };
+  // "Play again?" opens as soon as the game ends
+  const rematch = openRematch(pub.hostUid || null);
+  updates['public/rematch'] = rematch;
 
   await gameRef.update(updates);
   if (gameRef.key) {
     // The scheduler no longer needs to look at a finished game
     await getDb().ref(`activeGames/${gameRef.key}`).remove();
+    await getDb().ref(`${REMATCH_PENDING_PATH}/${gameRef.key}`).set(rematch.closesAt);
   }
 
   // Persist server-side player win stats for live Win-Rate Handicaps
