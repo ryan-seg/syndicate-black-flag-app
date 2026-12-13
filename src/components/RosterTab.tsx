@@ -52,6 +52,8 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
               ? copy.compromisedStamp
               : p.status === 'AFK_REMOVED'
               ? 'AFK'
+              : p.warnedDay
+              ? 'WARNED'
               : null;
 
           return (

@@ -129,6 +129,20 @@ export function getStealthPhaseNotification(
   }
   if (isEliminated) return null;
 
+  if (pub.phase === 'MIDDAY') {
+    return {
+      title,
+      body: "Alibi: Missions are open. Lock in your squad's mission.",
+      tag: `alibi-phase-${pub.day}-MIDDAY`,
+    };
+  }
+  if (pub.phase === 'EVENING') {
+    return {
+      title,
+      body: 'Alibi: Voting is open. Cast your ballot.',
+      tag: `alibi-phase-${pub.day}-EVENING`,
+    };
+  }
   if (pub.phase === 'NIGHT') {
     return {
       title,
@@ -213,3 +227,4 @@ export function getSmartDeadlineNudge(
 
   return null;
 }
+

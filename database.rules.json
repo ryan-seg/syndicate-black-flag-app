@@ -20,7 +20,8 @@
           ".read": "auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED')",
           "messages": {
             "$msgId": {
-              ".write": "auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && newData.child('uid').val() === auth.uid"
+              ".write": "!data.exists() && auth != null && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && newData.child('uid').val() === auth.uid",
+              ".validate": "newData.hasChildren(['uid', 'text', 'timestamp']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 280 && newData.child('timestamp').isNumber() && (!newData.child('senderName').exists() || (newData.child('senderName').isString() && newData.child('senderName').val().length <= 60))"
             }
           },
           "counterIntelUsed": {
@@ -31,21 +32,152 @@
           ".read": "auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED' && (root.child('games/' + $gid + '/config/dyingDeclarationsEnabled').val() !== true || root.child('games/' + $gid + '/public/players/' + auth.uid + '/dyingDeclaration').exists())",
           "messages": {
             "$msgId": {
-              ".write": "auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED' && (root.child('games/' + $gid + '/config/dyingDeclarationsEnabled').val() !== true || root.child('games/' + $gid + '/public/players/' + auth.uid + '/dyingDeclaration').exists()) && newData.child('uid').val() === auth.uid"
+              ".write": "!data.exists() && auth != null && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED' && (root.child('games/' + $gid + '/config/dyingDeclarationsEnabled').val() !== true || root.child('games/' + $gid + '/public/players/' + auth.uid + '/dyingDeclaration').exists()) && newData.child('uid').val() === auth.uid",
+              ".validate": "newData.hasChildren(['uid', 'text', 'timestamp']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 280 && newData.child('timestamp').isNumber() && (!newData.child('senderName').exists() || (newData.child('senderName').isString() && newData.child('senderName').val().length <= 60))"
             }
           },
           "collectiveBallots": {
             "$uid": {
-              ".write": "auth != null && auth.uid === $uid && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED'"
+              ".write": "auth != null && auth.uid === $uid && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ELIMINATED'",
+              ".validate": "newData.isString() && (root.child('games/' + $gid + '/public/players/' + newData.val() + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + newData.val() + '/status').val() === 'COMPROMISED')"
             }
           }
         },
         "submissions": {
           "$dayKey": {
-            "$type": {
+            "intake": {
               "$uid": {
                 ".read": "auth != null && auth.uid === $uid",
-                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() !== 'ELIMINATED' && root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() !== 'AFK_REMOVED'"
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_0' && root.child('games/' + $gid + '/public/phase').val() === 'DAY_0'",
+                ".validate": "newData.hasChildren(['completedAt'])",
+                "avatarUrl": {
+                  ".validate": "newData.isString() && newData.val().length < 250000"
+                },
+                "answers": {
+                  "$q": {
+                    ".validate": "newData.isString() && newData.val().length <= 500"
+                  }
+                },
+                "rolePreference": {
+                  ".validate": "newData.val() === 'yes' || newData.val() === 'either' || newData.val() === 'no'"
+                },
+                "twoTruths": {
+                  "truths": {
+                    "$i": {
+                      ".validate": "newData.isString() && newData.val().length <= 300"
+                    }
+                  },
+                  "lie": {
+                    ".validate": "newData.isString() && newData.val().length <= 300"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                },
+                "completedAt": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "mission": {
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid",
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && (root.child('games/' + $gid + '/public/phase').val() === 'MORNING' || root.child('games/' + $gid + '/public/phase').val() === 'MIDDAY')",
+                ".validate": "newData.hasChildren(['choice', 'sabotage'])",
+                "choice": {
+                  ".validate": "newData.isString() && newData.val().length <= 200"
+                },
+                "sabotage": {
+                  ".validate": "newData.isBoolean() && (newData.val() === false || root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN')"
+                },
+                "updatedAt": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "vote": {
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid",
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && (root.child('games/' + $gid + '/public/phase').val() === 'EVENING' || root.child('games/' + $gid + '/public/phase').val() === 'FINALE')",
+                ".validate": "newData.hasChildren(['changesCount']) && (!newData.child('targetUid').exists() || (newData.child('targetUid').isString() && newData.child('targetUid').val() !== $uid && (root.child('games/' + $gid + '/public/players/' + newData.child('targetUid').val() + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + newData.child('targetUid').val() + '/status').val() === 'COMPROMISED')))",
+                "targetUid": {
+                  ".validate": "newData.isString()"
+                },
+                "changesCount": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"
+                },
+                "updatedAt": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "night": {
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid",
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && root.child('games/' + $gid + '/public/phase').val() === 'NIGHT'",
+                ".validate": "(!newData.child('targetUid').exists() || (newData.child('targetUid').isString() && newData.child('targetUid').val() !== $uid && (root.child('games/' + $gid + '/public/players/' + newData.child('targetUid').val() + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + newData.child('targetUid').val() + '/status').val() === 'COMPROMISED'))) && (!newData.child('secondTargetUid').exists() || (newData.child('secondTargetUid').isString() && newData.child('secondTargetUid').val() !== $uid && (root.child('games/' + $gid + '/public/players/' + newData.child('secondTargetUid').val() + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + newData.child('secondTargetUid').val() + '/status').val() === 'COMPROMISED'))) && (!newData.child('suspectPick').exists() || (newData.child('suspectPick').isString() && newData.child('suspectPick').val() !== $uid && (root.child('games/' + $gid + '/public/players/' + newData.child('suspectPick').val() + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + newData.child('suspectPick').val() + '/status').val() === 'COMPROMISED')))",
+                "targetUid": {
+                  ".validate": "newData.isString()"
+                },
+                "secondTargetUid": {
+                  ".validate": "newData.isString()"
+                },
+                "suspectPick": {
+                  ".validate": "newData.isString()"
+                },
+                "inspectorMode": {
+                  ".validate": "newData.val() === 'squad' || newData.val() === 'ballot'"
+                },
+                "useFlip": {
+                  ".validate": "newData.isBoolean()"
+                },
+                "auctionAmount": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0"
+                },
+                "auctionPerk": {
+                  ".validate": "newData.val() === 'alibi' || newData.val() === 'extra_ballot' || newData.val() === 'leaked_tally'"
+                },
+                "updatedAt": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "auction": {
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid",
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && root.child('games/' + $gid + '/public/phase').val() === 'NIGHT'",
+                ".validate": "newData.hasChildren(['amount', 'perk']) && newData.child('amount').val() <= root.child('games/' + $gid + '/public/players/' + auth.uid + '/dirtyCash').val()",
+                "amount": {
+                  ".validate": "newData.isNumber() && newData.val() > 0"
+                },
+                "perk": {
+                  ".validate": "newData.val() === 'alibi' || newData.val() === 'extra_ballot' || newData.val() === 'leaked_tally'"
+                },
+                "updatedAt": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "gossip": {
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid",
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && root.child('games/' + $gid + '/public/phase').val() !== 'LOBBY' && root.child('games/' + $gid + '/public/phase').val() !== 'DAY_0' && root.child('games/' + $gid + '/public/phase').val() !== 'DEBRIEF'",
+                ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
               }
             }
           }

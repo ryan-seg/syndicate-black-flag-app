@@ -172,7 +172,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       {me?.status === 'COMPROMISED' && (
         <div className="rounded-xl border border-danger bg-danger/10 p-3 text-xs text-danger font-medium">
-          Status: {copy.compromisedStamp} — Your evening vote is suspended unless your squad completes today’s mission without sabotage.
+          Status: {copy.compromisedStamp} —{' '}
+          {Object.keys(pub.players).length <= 7
+            ? 'One more hit and you are out. A clean mission today clears it.'
+            : 'Your evening vote is suspended unless your squad completes today’s mission without sabotage.'}
         </div>
       )}
 
@@ -245,6 +248,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
           (me?.status === 'ACTIVE' ||
             (me?.status === 'COMPROMISED' &&
               (pub.phase === 'FINALE' ||
+                // Small tables (7 or fewer): Compromised players keep their vote
+                Object.keys(pub.players).length <= 7 ||
                 Object.values(pub.players).filter(
                   (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
                 ).length <= 3))) && (
@@ -297,6 +302,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                 );
               })()}
             </div>
+
+            {pub.phase === 'EVENING' &&
+              pub.day === 1 &&
+              (config.rulesVersion ?? 1) >= 2 &&
+              Object.keys(pub.players).length <= 6 && (
+                <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-2 text-[11px] text-ink">
+                  <strong>Warning vote:</strong> in small games nobody leaves on Day 1. The player
+                  with the most votes stays in but is marked as the table&apos;s top suspect.
+                </p>
+              )}
 
             {(!me.busyToday || pub.phase === 'FINALE') && (
               <>
@@ -469,7 +484,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                             }
                             className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
                           >
-                            <option value="squad">Count Hidden in Squad 1</option>
+                            <option value="squad">Count Hidden in Target’s Squad</option>
                             <option value="ballot">Inspect 1 Player’s Private Ballot</option>
                           </select>
                         )}
@@ -561,9 +576,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         </option>
                         <option value="leaked_tally">
                           {config.theme === 'traitors'
-                            ? 'Whisper (Count Traitors in Squad 1)'
+                            ? 'Whisper (Count Traitors in a Random Squad)'
                             : config.theme === 'pirates'
-                            ? 'Spyglass (Count Spies in Squad 1)'
+                            ? 'Spyglass (Count Spies in a Random Squad)'
                             : 'Leaked Squad Tally'}
                         </option>
                       </select>
@@ -591,7 +606,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                       inspectorMode,
                       useFlip,
                       suspectPick,
-                      auctionAmount: auctionPerk ? auctionBid : 0,
+                      // The number box doesn't stop typing more than you have; the rules would reject it
+                      auctionAmount: auctionPerk
+                        ? Math.max(0, Math.min(auctionBid, me?.dirtyCash ?? 0))
+                        : 0,
                       auctionPerk,
                     })
                   }

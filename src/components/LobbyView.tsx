@@ -1162,7 +1162,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     <strong className="text-ink">Progressive Ramp-Up</strong>
                     <InfoTip
                       title="Progressive Ramp-Up"
-                      text="Keeps Day 1 simple (just roles, missions, and voting), then introduces Specialist Powers & Wildcards on Day 2, and Signature Mechanics & Gossip on Day 3."
+                      text="Keeps Day 1 simple (just roles, missions, and voting), then introduces Specialist Powers & Wildcards on Day 2, and Signature Mechanics & Gossip on Day 2 in games for up to 11 players (Day 3 in bigger ones)."
                     />
                     <span className="block text-[11px] text-ink-muted">
                       Start simple on Day 1; unlock extras on Days 2–3
@@ -1215,7 +1215,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       : theme === 'pirates'
                       ? 'The Helm (Rotating Captain)'
                       : 'The Armoury (Shield & Dagger)'}{' '}
-                    (Day 3+)
+                    ({liveScaling.targetDays <= 5 ? 'Day 2+' : 'Day 3+'})
                     <InfoTip
                       title={
                         theme === 'mafia'
@@ -1248,7 +1248,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       : theme === 'pirates'
                       ? 'Tavern Rumours'
                       : 'Castle Whispers'}{' '}
-                    (Day 3+)
+                    ({liveScaling.targetDays <= 5 ? 'Day 2+' : 'Day 3+'})
                     <InfoTip
                       title="Anonymous Gossip"
                       text="Players can submit a short 100-character anonymous tip each day. 2–3 random notes are published in the next morning's briefing."

@@ -1,8 +1,6 @@
 /**
- * Firebase Security Rules Emulator Test Suite
- *
- * Run against the Firebase RTDB Emulator when `@firebase/rules-unit-testing`
- * is installed (`firebase emulators:exec --only database "npx vitest run tests/security-rules.test.ts"`).
+ * Static checks on database.rules.json. Behavioural tests against the RTDB emulator live in
+ * tests/rules/database-rules.emulator.test.ts (`npm run test:rules:emulator`).
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,8 +20,15 @@ describe('Firebase RTDB Security Rules static & policy verification', () => {
   });
 
   it('(b) prevents reading other players ballots/submissions prior to REVEAL', () => {
-    assert.equal(gidRules.submissions.$dayKey.$type.$uid['.read'], 'auth != null && auth.uid === $uid');
-    assert.ok(gidRules.submissions.$dayKey.$type.$uid['.write'].includes('now < root.child'));
+    const types = Object.keys(gidRules.submissions.$dayKey);
+    assert.deepEqual(types.sort(), ['auction', 'gossip', 'intake', 'mission', 'night', 'vote']);
+    for (const type of types) {
+      const node = gidRules.submissions.$dayKey[type].$uid;
+      assert.equal(node['.read'], 'auth != null && auth.uid === $uid', type);
+      assert.ok(node['.write'].includes('now < root.child'), type);
+      assert.ok(node['.write'].includes("/phase').val()"), `${type} is phase-gated`);
+      assert.ok(node['.validate'], `${type} validates its data`);
+    }
   });
 
   it('(c) prevents clients from mutating public (dangerMeter, phase, players) or secrets', () => {

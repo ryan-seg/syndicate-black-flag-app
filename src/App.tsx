@@ -31,6 +31,7 @@ import {
   setNotificationPreset,
   setNotificationsEnabledPref,
 } from './services/notifications';
+import { syncServerPush } from './services/pushRegistration';
 import { soundFX } from './services/soundEffects';
 import { recordCompletedGame } from './services/statsStore';
 
@@ -109,6 +110,9 @@ export const App: React.FC = () => {
     }
   });
   const lastPhaseRef = useRef<string | null>(null);
+  // True once the game server is sending alerts to this phone; the page then stops showing
+  // its own copies so nobody gets each alert twice.
+  const [serverPushActive, setServerPushActive] = useState(false);
   const sentNudgesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -191,9 +195,26 @@ export const App: React.FC = () => {
     });
   }, [bundle]);
 
+  // Register this phone for server-sent alerts (work with the app closed / phone locked)
+  const liveGameId = bundle?.public.gameId ?? null;
+  useEffect(() => {
+    if (!liveGameId) return;
+    let cancelled = false;
+    syncServerPush(liveGameId, notificationsOn ? notificationPreset : 'off').then((ok) => {
+      if (!cancelled) setServerPushActive(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [liveGameId, notificationsOn, notificationPreset]);
+
   // High-signal, lock-screen stealth phase notifications (zero role leaks)
   useEffect(() => {
     if (!bundle) return;
+    if (serverPushActive) {
+      lastPhaseRef.current = `${bundle.public.day}_${bundle.public.phase}`;
+      return;
+    }
     const phaseKey = `${bundle.public.day}_${bundle.public.phase}`;
     if (lastPhaseRef.current && lastPhaseRef.current !== phaseKey) {
       const payload = getStealthPhaseNotification(bundle, notificationPreset);
@@ -202,11 +223,11 @@ export const App: React.FC = () => {
       }
     }
     lastPhaseRef.current = phaseKey;
-  }, [bundle, notificationPreset]);
+  }, [bundle, notificationPreset, serverPushActive]);
 
   // Smart deadline nudge (45–60 mins before lock, auto-suppressed once submitted or Busy Today)
   useEffect(() => {
-    if (!bundle) return;
+    if (!bundle || serverPushActive) return;
     const checkNudge = () => {
       const nudge = getSmartDeadlineNudge(bundle, notificationPreset);
       if (nudge && !sentNudgesRef.current.has(nudge.tag)) {
@@ -217,7 +238,7 @@ export const App: React.FC = () => {
     checkNudge();
     const timer = window.setInterval(checkNudge, 60_000);
     return () => window.clearInterval(timer);
-  }, [bundle, notificationPreset]);
+  }, [bundle, notificationPreset, serverPushActive]);
 
   // Mark covert messages as read only when Backroom is open without Cover ID
   useEffect(() => {
@@ -457,7 +478,9 @@ export const App: React.FC = () => {
             <div className="text-xs">
               <span className="font-semibold text-ink">Get the Alibi App</span>
               <span className="block text-[11px] text-ink-muted">
-                Install to your Home Screen for quick check-ins & alerts
+                {pwa.isIos
+                  ? 'On iPhone, game alerts only work once Alibi is on your Home Screen'
+                  : 'Install to your Home Screen for quick check-ins & alerts'}
               </span>
             </div>
             <button
@@ -523,7 +546,7 @@ export const App: React.FC = () => {
               <TodayTab bundle={bundle} coverIdActive={coverIdActive} />
             )}
             {activeTab === 'roster' && <RosterTab bundle={bundle} />}
-            {activeTab === 'records' && <RecordsTab bundle={bundle} />}
+            {activeTab === 'records' && <RecordsTab bundle={bundle} coverIdActive={coverIdActive} />}
             {activeTab === 'backroom' && (
               <BackroomTab bundle={bundle} coverIdActive={coverIdActive} />
             )}

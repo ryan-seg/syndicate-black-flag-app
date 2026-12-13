@@ -7,7 +7,7 @@ A mobile-first Progressive Web App (PWA) designed as the secret-state engine, mi
   - **The Castle (`traitors`)**: *Faithful* vs. *Traitors*, *Breakfast*, *The Round Table*, *The Armoury* (Shield & Dagger), *Fire-Pit Finale*.
   - **The Syndicate (`mafia`)**: 1970s NY Mafia noir, *FBI Heat*, *The Envelope* black-market bidding, halftone mugshots.
   - **Black Flag (`pirates`)**: Golden Age Pirates, *Navy Pursuit* spyglass bar, *The Helm* rotating Captain, sepia wanted posters.
-- **Automatic Scaling Engine (4–30 Players)** (`src/config/scaling.ts`, `server/src/scaling.ts`): Dynamically configures Hidden count, Loyal specialists, target days, daily squads, sabotage delta, Day-1 Mercy, and Night modes (`COMPROMISE`, `STANDARD`, `TWIN_HITS`).
+- **Automatic Scaling Engine (4–30 Players)** (`src/config/scaling.ts`, `server/src/scaling.ts`): Dynamically configures Hidden count, Loyal specialists, target days, daily squads, sabotage delta, Day-1 Mercy, and Night modes (`COMPROMISE`, `STANDARD`; `TWIN_HITS` is supported but no size uses it after the balance pass). `tests/scaling-parity.test.ts` keeps the two copies identical.
 - **Anti-Cheat & Social Protections**:
   - **Cover ID Disguise Toggle**: Tap the header emblem (Syndicate Crest / Compass Rose) to instantly switch to a realistic Loyal decoy screen.
   - **Stealth Nightfall Parity**: Every surviving player receives the same Night check-in screen.
@@ -36,3 +36,10 @@ The authoritative game engine and phase scheduler run in the Express API in `ser
    ```bash
    cd server && docker compose up -d --build
    ```
+
+### Game alerts (push notifications)
+The API server sends phase alerts and deadline reminders itself, so they arrive with the app closed or the phone locked. It makes its own push keys on first start and stores them in the database (`serverConfig/vapid`), so there is nothing to set up. Optional settings in `server/.env`:
+- `VAPID_SUBJECT`: a `mailto:` address or your site URL that push services can contact. Defaults to `ALLOWED_ORIGIN` when that is an `https://` URL.
+- `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY`: use your own key pair instead of the generated one.
+
+Players turn alerts on with the bell in the header. On iPhone and iPad, alerts only work once Alibi is added to the Home Screen (iOS 16.4 or later).

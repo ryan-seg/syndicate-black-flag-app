@@ -414,11 +414,11 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
       ) : (
         <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
           <div className="text-xs font-mono uppercase text-accent-2">Detective Ledger & Intel</div>
-          {!coverIdActive && secret && secret.powerResults.length > 0 ? (
+          {!coverIdActive && secret && (secret.powerResults?.length ?? 0) > 0 ? (
             <div className="space-y-2">
               {secret.powerResults.map((res, idx) => (
                 <div key={idx} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
-                  <span className="font-mono text-accent-2">Night {res.day}: </span>
+                  <span className="font-mono text-accent-2">Day {res.day}: </span>
                   <span>{res.summary}</span>
                 </div>
               ))}
