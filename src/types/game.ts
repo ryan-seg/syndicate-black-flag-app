@@ -90,6 +90,8 @@ export interface GameConfig {
   earlyAutoAdvance: boolean;
   weekendPause: boolean;
   weekendBlitz: boolean;
+  /** Host option: show written evidence (ballot notes, day-by-day case file). Off by default. */
+  evidenceAids?: boolean;
   maxBusyUses?: number;
   allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];

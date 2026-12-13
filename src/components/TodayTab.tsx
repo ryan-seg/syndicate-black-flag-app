@@ -10,6 +10,7 @@ import { GameBundle } from '../types/game';
 import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
+import { CollapsibleCard } from './CollapsibleCard';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
@@ -99,10 +100,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               .map((r) => r.name)
           : [];
         return (
-          <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-2 text-xs">
-            <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">
-              20-Second Morning Catch-Up (Day {pub.day})
-            </div>
+          <CollapsibleCard
+            storageKey={`${pub.gameId}_${pub.day}_catchup`}
+            className="rounded-xl border border-accent-2/60 bg-surface p-3.5 text-xs"
+            title={
+              <span className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">
+                20-Second Morning Catch-Up (Day {pub.day})
+              </span>
+            }
+          >
             <ul className="space-y-1 text-ink-muted">
               <li>
                 <strong className="text-ink">Overnight:</strong>{' '}
@@ -127,7 +133,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                 {activeEvent ? ` • Wildcard: ${activeEvent.title}` : ''}
               </li>
             </ul>
-          </div>
+          </CollapsibleCard>
         );
       })()}
 
@@ -141,17 +147,19 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
       )}
 
       {activeEvent && (
-        <div className="rounded-xl border border-accent-2/50 bg-surface p-3.5 space-y-1">
-          <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2 font-bold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Daily Wildcard: {activeEvent.title}</span>
-            <InfoTip
-              title="Daily Wildcard"
-              text="A temporary 24-hour rule twist affecting everyone today."
-            />
-          </div>
+        <CollapsibleCard
+          storageKey={`${pub.gameId}_${pub.day}_wildcard`}
+          className="rounded-xl border border-accent-2/50 bg-surface p-3.5"
+          title={
+            <span className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2 font-bold">
+              <Sparkles className="w-3.5 h-3.5 shrink-0" />
+              <span>Daily Wildcard: {activeEvent.title}</span>
+            </span>
+          }
+        >
           <p className="text-xs text-ink-muted">{activeEvent.description}</p>
-        </div>
+          <p className="text-[11px] text-ink-muted mt-1">A one-day rule twist that affects everyone.</p>
+        </CollapsibleCard>
       )}
 
       {config.theme === 'pirates' && features.signatureMechanic && pub.captainUid && (
@@ -179,17 +187,24 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
       )}
 
       {features.gossip && dayHist && dayHist.gossipPrinted.length > 0 && (
-        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-          <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2">
-            <MessageSquareQuote className="w-3.5 h-3.5" />
-            {copy.gossipName}
+        <CollapsibleCard
+          storageKey={`${pub.gameId}_${pub.day}_gossip`}
+          className="rounded-xl border border-border bg-surface p-3.5"
+          title={
+            <span className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2">
+              <MessageSquareQuote className="w-3.5 h-3.5" />
+              {copy.gossipName} ({dayHist.gossipPrinted.length})
+            </span>
+          }
+        >
+          <div className="space-y-2">
+            {dayHist.gossipPrinted.map((g, idx) => (
+              <p key={idx} className="text-xs italic text-ink-muted border-l-2 border-accent-2 pl-2.5">
+                “{g}”
+              </p>
+            ))}
           </div>
-          {dayHist.gossipPrinted.map((g, idx) => (
-            <p key={idx} className="text-xs italic text-ink-muted border-l-2 border-accent-2 pl-2.5">
-              “{g}”
-            </p>
-          ))}
-        </div>
+        </CollapsibleCard>
       )}
 
       {/* Phase Action Card */}
@@ -335,12 +350,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                     . You can change it until the deadline.
                   </p>
                 )}
-                <p className="text-[11px] text-ink-muted">
-                  Under each name: their recent squad results and past votes, from the public record.
-                </p>
+                {config.evidenceAids && (
+                  <p className="text-[11px] text-ink-muted">
+                    Under each name: their recent squad results and past votes, from the public record.
+                  </p>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   {activeTargets.map((p) => {
-                    const evidence = playerEvidence(pub, p.uid);
+                    const evidence = config.evidenceAids ? playerEvidence(pub, p.uid) : [];
                     return (
                       <button
                         key={p.uid}
@@ -379,9 +396,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                               </li>
                             ))}
                           </ul>
-                        ) : (
+                        ) : config.evidenceAids ? (
                           <div className="mt-1 text-[10.5px] text-ink-muted">No record yet</div>
-                        )}
+                        ) : null}
                       </button>
                     );
                   })}
@@ -680,10 +697,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       {/* Anonymous Gossip Submission */}
       {features.gossip && isAlive && !mySubmissions.gossipSubmitted && pub.day >= 1 && (
-        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
-          <div className="text-xs font-mono uppercase text-ink-muted">
-            Submit Anonymous {copy.gossipName} (100 chars)
-          </div>
+        <CollapsibleCard
+          storageKey={`${pub.gameId}_${pub.day}_whisper`}
+          className="rounded-xl border border-border bg-surface p-3.5"
+          title={
+            <span className="text-xs font-mono uppercase text-ink-muted">
+              Optional: send anonymous {copy.gossipName}
+            </span>
+          }
+        >
+          <div className="space-y-2.5">
           <p className="text-[11px] text-ink-muted">
             Plant a genuine suspicion, a tip from today’s mission, or a bluff—2 to 3 random notes appear anonymously tomorrow morning.
           </p>
@@ -743,7 +766,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               Send
             </button>
           </div>
-        </div>
+          </div>
+        </CollapsibleCard>
       )}
 
       <OrganiserPanel bundle={bundle} />

@@ -87,3 +87,39 @@ describe('Who has to act', () => {
     assert.equal(graceExtension('EVENING', 2, players, null, null, NOW), null);
   });
 });
+
+describe('Case file', () => {
+  it('lists each day oldest first, with squads, the vote, named ballots and the night', async () => {
+    const { buildCaseFile } = await import('../src/services/caseFile.ts');
+    const pub: any = {
+      players: { a: P('a'), b: P('b') },
+      history: {
+        days: {
+          2: {
+            day: 2,
+            squads: [{ squadId: 's', name: 'Team 1', memberUids: ['a'] }],
+            squadResults: {},
+            voteRevealOrder: [{ voterUid: 'anon_1', voterName: 'Ballot #1', targetUid: 'b', targetName: 'B' }],
+            eliminatedReason: null,
+            nightSummary: null,
+          },
+          1: {
+            day: 1,
+            squads: [{ squadId: 's', name: 'Team 1', memberUids: ['a', 'b'] }],
+            squadResults: { s: { outcome: 'SABOTAGED', summary: 'x' } },
+            voteRevealOrder: [{ voterUid: 'a', voterName: 'A', targetUid: null, targetName: 'Abstain' }],
+            eliminatedReason: 'Tied vote.',
+            nightSummary: 'A quiet night.',
+          },
+        },
+      },
+    };
+    const days = buildCaseFile(pub);
+    assert.deepEqual(days.map((d) => d.day), [1, 2]);
+    assert.deepEqual(days[0].squads[0], { name: 'Team 1', members: ['A', 'B'], outcome: 'SABOTAGED', summary: 'x' });
+    assert.deepEqual(days[0].ballots, ['A → Abstain']);
+    assert.equal(days[0].vote, 'Tied vote.');
+    assert.equal(days[0].night, 'A quiet night.');
+    assert.equal(days[1].ballots, null, 'anonymous day names nobody');
+  });
+});

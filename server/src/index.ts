@@ -959,6 +959,28 @@ app.post('/api/organiserRewindPhase', requireAuth, async (req: AuthedRequest, re
   }
 });
 
+// Host option, allowed mid-game: it changes what every player sees in the same way.
+app.post('/api/organiserSetEvidenceAids', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, on } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const phase = (await db.ref(`games/${gameId}/public/phase`).get()).val();
+  if (!phase || phase === 'DEBRIEF') {
+    res.status(400).json({ error: 'This game has finished' });
+    return;
+  }
+  await db.ref(`games/${gameId}/config/evidenceAids`).set(Boolean(on));
+  res.json({ evidenceAids: Boolean(on) });
+});
+
 app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId } = req.body;
   const db = admin.database();

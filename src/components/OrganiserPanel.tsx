@@ -158,6 +158,25 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               </button>
             )}
           </div>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Evidence helpers</span>
+              <span className="block text-[11px] text-ink-muted">
+                Written clues on the ballot and a day-by-day case file in Records. Off means
+                players piece it together themselves.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(config.evidenceAids)}
+              onChange={(e) =>
+                gameService
+                  .setEvidenceAids(pub.gameId, e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
           {pub.paused && pub.phase !== 'LOBBY' && pub.phase !== 'DAY_0' && (
             <p className="text-[11px] text-ink-muted">
               Resuming keeps the daily timetable. If the deadline is close or has passed, players
