@@ -7,7 +7,7 @@ A mobile-first Progressive Web App (PWA) designed as the secret-state engine, mi
   - **The Castle (`traitors`)**: *Faithful* vs. *Traitors*, *Breakfast*, *The Round Table*, *The Armoury* (Shield & Dagger), *Fire-Pit Finale*.
   - **The Syndicate (`mafia`)**: 1970s NY Mafia noir, *FBI Heat*, *The Envelope* black-market bidding, halftone mugshots.
   - **Black Flag (`pirates`)**: Golden Age Pirates, *Navy Pursuit* spyglass bar, *The Helm* rotating Captain, sepia wanted posters.
-- **Automatic Scaling Engine (4–30 Players)** (`src/config/scaling.ts`, `functions/src/scaling.ts`): Dynamically configures Hidden count, Loyal specialists, target days, daily squads, sabotage delta, Day-1 Mercy, and Night modes (`COMPROMISE`, `STANDARD`, `TWIN_HITS`).
+- **Automatic Scaling Engine (4–30 Players)** (`src/config/scaling.ts`, `server/src/scaling.ts`): Dynamically configures Hidden count, Loyal specialists, target days, daily squads, sabotage delta, Day-1 Mercy, and Night modes (`COMPROMISE`, `STANDARD`, `TWIN_HITS`).
 - **Anti-Cheat & Social Protections**:
   - **Cover ID Disguise Toggle**: Tap the header emblem (Syndicate Crest / Compass Rose) to instantly switch to a realistic Loyal decoy screen.
   - **Stealth Nightfall Parity**: Every surviving player receives the same Night check-in screen.
@@ -23,14 +23,16 @@ npm install
 npm run dev
 ```
 
-### Deploying with Firebase
-1. Copy `.env.example` to `.env` and fill in your Firebase project keys.
-2. Install Cloud Functions dependencies:
-   ```bash
-   cd functions && npm install && cd ..
-   ```
-3. Deploy RTDB rules, Cloud Functions v2, and Hosting:
+### Deploying
+The authoritative game engine and phase scheduler run in the Express API in `server/` (see `ARCHITECTURE.md`). Run exactly one instance of it: it is the only thing that should advance game phases.
+
+1. Copy `.env.example` to `.env`, fill in your Firebase project keys, and set `VITE_BACKEND_URL` to the API server's URL.
+2. Deploy the RTDB rules (and, optionally, Hosting):
    ```bash
    npm run build
-   firebase deploy
+   firebase deploy --only database
+   ```
+3. Build and start the API server:
+   ```bash
+   cd server && docker compose up -d --build
    ```

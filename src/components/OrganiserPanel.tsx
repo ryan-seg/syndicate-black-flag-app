@@ -75,7 +75,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
         </button>
         <button
           type="button"
-          onClick={() => gameService.advancePhase(pub.gameId)}
+          onClick={() => gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day })}
           className="flex items-center justify-center gap-1 rounded-lg bg-accent-2 text-bg font-semibold py-2 px-2 text-xs"
         >
           <FastForward className="w-3.5 h-3.5" />

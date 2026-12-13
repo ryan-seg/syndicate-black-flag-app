@@ -46,7 +46,7 @@ Alibi is a hybrid social-deduction Progressive Web App (PWA) designed to run alo
 | `server/src/engine.ts` | Authoritative game engine: role dealing, host-timezone scheduling, mission resolution, voting, night resolution, debrief |
 | `server/src/scaling.ts` | Dynamic scaling for 4–30 players (faction counts, specialist counts, squad sizes, target days) |
 | `public/` | PWA manifest (`manifest.webmanifest`), service worker (`sw.js`), and app icons |
-| `tests/` | Node `--experimental-strip-types` test suite (`scaling`, `security-rules`, `simulation`, `v2`) |
+| `tests/` | Node `--experimental-strip-types` test suite (`scaling`, `security-rules`, `simulation`, `v2`, `engine` — the server engine against an in-memory RTDB fake in `tests/helpers/fakeRtdb.ts`) |
 
 ---
 
@@ -72,7 +72,7 @@ LOBBY ──▶ DAY_0 ──▶ MORNING ──▶ MIDDAY ──▶ EVENING ─�
    - Hosts and promoted Co-Hosts (`organisers/$uid` + `public/coHostUids/$uid`) can manage the clock, swap/reset missions, and advance phases without seeing secret roles or votes.
 3. **Brute-Force Protection**:
    - **3-Word Game Codes (`/api/lookupGame/:codeOrId`)**: Sliding-window IP rate limit (12 failed lookups per 15 minutes → HTTP `429`).
-   - **4-Digit Player PINs (`/api/reclaimSeatByPin`)**: Salted `scrypt` / `sha256` verification, trivial-PIN blocklist, per-seat 4-attempt 15-minute lockout, plus per-IP sliding-window rate limit (12 failures / 15 minutes).
+   - **4-Digit Player PINs (`/api/reclaimSeatByPin`)**: Salted `sha256` verification, trivial-PIN blocklist, per-seat 4-attempt 15-minute lockout, plus per-IP sliding-window rate limit (12 failures / 15 minutes). A seat without a PIN can never be reclaimed by name; it moves only via a seat-transfer link, or during the 30-minute window opened by an admin PIN reset (`serverMeta/pinResetAllowedUntil`).
 4. **Lock-Screen Stealth**:
    - Push notifications use identical, role-blind copy for all players; covert chat never triggers OS push notifications and hides its unread dot when **Cover ID** mode is active.
 
@@ -80,10 +80,12 @@ LOBBY ──▶ DAY_0 ──▶ MORNING ──▶ MIDDAY ──▶ EVENING ─�
 
 ## 5. Development & Verification
 
-- **Run unit & simulation tests**:
+- **Run unit, simulation & server-engine tests** (the engine tests load `server/src/engine.ts`, so install the server's dependencies once first):
   ```bash
+  npm --prefix server install
   npm test
   ```
+- **Phase changes are serialised**: every advance/rewind holds an in-process lock plus an RTDB lease at `games/$gameId/serverMeta/phaseLock`, and callers pass the phase they observed (`expectedPhase`/`expectedDay`) so double clicks or racing ticks are no-ops. Run a single API server instance; there is no separate Cloud Functions scheduler any more.
 - **Frontend build (Cloudflare Pages)**:
   ```bash
   npm run build

@@ -217,7 +217,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({ onExit }) => {
   ) => {
     if (resetPin) {
       const ok = window.confirm(
-        `Reset ${displayName}'s 4-digit PIN to unset? They will be asked to set a new PIN next time they rejoin.`
+        `Reset ${displayName}'s 4-digit PIN? For the next 30 minutes they can rejoin by name and choose a new PIN — send them the game code now.`
       );
       if (!ok) return;
     }

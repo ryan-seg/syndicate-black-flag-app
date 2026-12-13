@@ -27,6 +27,53 @@ app.use(
 );
 app.use(express.json());
 
+// Express 4 does not catch errors thrown by async handlers: an uncaught rejection would
+// terminate the Node process (and with it the phase scheduler for every game). Wrap every
+// GET/POST handler so failures are forwarded to the error middleware registered below.
+type AnyHandler = (req: any, res: any, next: any) => unknown;
+function wrapAsync(fn: AnyHandler): AnyHandler {
+  return (req, res, next) => {
+    try {
+      Promise.resolve(fn(req, res, next)).catch(next);
+    } catch (err) {
+      next(err);
+    }
+  };
+}
+for (const method of ['get', 'post'] as const) {
+  const original = (app[method] as (...args: any[]) => any).bind(app);
+  (app as any)[method] = (...args: any[]) => {
+    // app.get('setting') with a single argument is Express's settings getter
+    if (args.length < 2) return original(...args);
+    return original(
+      args[0],
+      ...args.slice(1).map((h) => (typeof h === 'function' ? wrapAsync(h) : h))
+    );
+  };
+}
+
+// IDs from request bodies are interpolated into RTDB paths. Reject anything that is not a
+// plain key: characters like . # $ [ ] / would either throw inside the Firebase SDK or let a
+// caller point the path at a different subtree.
+const SAFE_KEY_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const PATH_KEY_FIELDS = ['gameId', 'targetUid', 'hostUid', 'token'] as const;
+export function isSafeKey(value: unknown): value is string {
+  return typeof value === 'string' && SAFE_KEY_RE.test(value);
+}
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const body = req.body;
+  if (body && typeof body === 'object') {
+    for (const field of PATH_KEY_FIELDS) {
+      const value = (body as Record<string, unknown>)[field];
+      if (value !== undefined && value !== null && value !== '' && !isSafeKey(value)) {
+        res.status(400).json({ error: `Invalid ${field}` });
+        return;
+      }
+    }
+  }
+  next();
+});
+
 // Sliding-window in-memory rate limiter for brute-force prevention on game codes & PINs
 const rateLimitStore = new Map<string, { failures: number[]; lockedUntil: number }>();
 
@@ -212,6 +259,13 @@ function verifySaltedOrLegacyPin(pin: string, stored: string): boolean {
     stored.length === legacyHex.length &&
     crypto.timingSafeEqual(Buffer.from(stored, 'utf8'), Buffer.from(legacyHex, 'utf8'))
   );
+}
+
+const PIN_RESET_WINDOW_MS = 30 * 60_000;
+
+function isPinResetWindowOpen(game: any, uid: string, now: number = Date.now()): boolean {
+  const until = Number(game?.serverMeta?.pinResetAllowedUntil?.[uid] || 0);
+  return until > now;
 }
 
 function getDeviceFingerprint(req: Request): string {
@@ -845,14 +899,20 @@ app.post('/api/claimInviteToken', requireAuth, async (req: AuthedRequest, res: R
 });
 
 app.post('/api/organiserAdvancePhase', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { gameId } = req.body;
+  const { gameId, expectedPhase, expectedDay } = req.body;
   const orgSnap = await admin.database().ref(`games/${gameId}/organisers/${req.uid}`).get();
   if (!orgSnap.exists()) {
     res.status(403).json({ error: 'Organiser only' });
     return;
   }
-  await advanceGamePhaseServer(gameId, { force: true });
-  res.json({ ok: true });
+  // expectedPhase/expectedDay make the click idempotent: a double-tap, or a click that races
+  // the scheduler, is ignored instead of skipping an extra phase.
+  const result = await advanceGamePhaseServer(gameId, {
+    force: true,
+    expectedPhase: typeof expectedPhase === 'string' ? expectedPhase : undefined,
+    expectedDay: Number.isFinite(expectedDay) ? Number(expectedDay) : undefined,
+  });
+  res.json({ ok: true, ...result });
 });
 
 app.post('/api/organiserRewindPhase', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -1263,6 +1323,7 @@ app.post('/api/setPlayerPin', requireAuth, async (req: AuthedRequest, res: Respo
   await db.ref(`games/${gameId}`).update({
     [`serverMeta/playerPins/${uid}`]: hashPinWithSalt(cleanPin),
     [`serverMeta/pinAttempts/${uid}`]: null,
+    [`serverMeta/pinResetAllowedUntil/${uid}`]: null,
     [`serverMeta/deviceFingerprints/${uid}`]: getDeviceFingerprint(req),
     [`public/players/${uid}/hasPin`]: true,
   });
@@ -1326,6 +1387,11 @@ app.get('/api/lookupGame/:codeOrId', async (req: Request, res: Response) => {
 
   const db = admin.database();
   let gameId = '';
+  if (!isSafeKey(clean) || (clean.startsWith('game_') && !isSafeKey(raw.trim()))) {
+    recordRateFailure('lookupGame', clientIp, 12, 15 * 60_000, 15 * 60_000);
+    res.status(400).json({ error: 'Enter a 3-word game code or game ID.' });
+    return;
+  }
   if (clean.startsWith('game_')) {
     gameId = raw.trim();
   } else {
@@ -1356,6 +1422,7 @@ app.get('/api/lookupGame/:codeOrId', async (req: Request, res: Response) => {
     uid: String(p.uid),
     displayName: String(p.displayName || 'Player'),
     hasPin: Boolean(pins[p.uid] || p.hasPin),
+    pinResetOpen: isPinResetWindowOpen(game, String(p.uid)),
   }));
 
   res.json({
@@ -1421,6 +1488,17 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
   const storedHash = game.serverMeta?.playerPins?.[fromUid];
   let newPinHashToSave: string | null = null;
   if (!storedHash || typeof storedHash !== 'string') {
+    // A seat with no PIN must never be claimable by "setting" a PIN here: anyone who can see
+    // the player list could otherwise take over that seat and read its secret role. Only an
+    // admin-initiated PIN reset opens a short, one-time window for the owner to choose a new PIN.
+    if (!isPinResetWindowOpen(game, fromUid, now)) {
+      recordRateFailure('pinIp', clientIp, 12, 15 * 60_000, 15 * 60_000);
+      res.status(403).json({
+        error:
+          'This seat has no PIN yet, so it can’t be reclaimed by name. Open a seat-transfer link from your original device, or ask the game admin to reset your PIN.',
+      });
+      return;
+    }
     const pinCheck = validateHardenedPinServer(cleanPin);
     if (!pinCheck.valid) {
       res.status(400).json({ error: pinCheck.reason || 'Choose a stronger 4-digit PIN.' });
@@ -1451,6 +1529,7 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
   if (fromUid === newUid) {
     const sameUidUpdates: Record<string, any> = {
       [`serverMeta/pinAttempts/${fromUid}`]: null,
+      [`serverMeta/pinResetAllowedUntil/${fromUid}`]: null,
       [`serverMeta/deviceFingerprints/${fromUid}`]: currentFp,
     };
     if (newPinHashToSave) {
@@ -1470,6 +1549,7 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
 
   const updates: Record<string, any> = {
     [`serverMeta/pinAttempts/${fromUid}`]: null,
+    [`serverMeta/pinResetAllowedUntil/${fromUid}`]: null,
     [`serverMeta/deviceFingerprints/${newUid}`]: currentFp,
     [`serverMeta/deviceFingerprints/${fromUid}`]: null,
   };
@@ -1862,6 +1942,7 @@ app.post('/api/admin/unlockPin', requireAdminPassword, async (req: Request, res:
   };
   if (resetPin) {
     updates[`serverMeta/playerPins/${targetUid}`] = null;
+    updates[`serverMeta/pinResetAllowedUntil/${targetUid}`] = Date.now() + PIN_RESET_WINDOW_MS;
     updates[`public/players/${targetUid}/hasPin`] = false;
   }
   await db.ref(`games/${gameId}`).update(updates);
@@ -1961,7 +2042,20 @@ app.get('/api/admin/export/:gameId', requireAdminPassword, async (req: Request, 
   });
 });
 
+let phaseTickRunning = false;
+
 async function runPhaseTick(): Promise<void> {
+  // A slow tick must not overlap the next one, or both could advance the same game.
+  if (phaseTickRunning) return;
+  phaseTickRunning = true;
+  try {
+    await runPhaseTickOnce();
+  } finally {
+    phaseTickRunning = false;
+  }
+}
+
+async function runPhaseTickOnce(): Promise<void> {
   const db = admin.database();
   const gamesSnap = await db.ref('games').get();
   if (!gamesSnap.exists()) return;
@@ -1978,7 +2072,7 @@ async function runPhaseTick(): Promise<void> {
     if (pub.phase === 'LOBBY') {
       const playerCount = Object.keys(pub.players || {}).length;
       if (pub.joinClosesAt && now >= pub.joinClosesAt && playerCount >= 4) {
-        promises.push(advanceGamePhaseServer(child.key!));
+        promises.push(advanceFromTick(child.key!, pub));
       }
       return;
     }
@@ -2009,17 +2103,42 @@ async function runPhaseTick(): Promise<void> {
         ? pub.phaseEndsAt || Infinity
         : Math.min(pub.phaseEndsAt || Infinity, game.serverMeta?.earlyAdvanceAt || Infinity);
     if (Number.isFinite(effectiveEnd) && now >= effectiveEnd) {
-      promises.push(advanceGamePhaseServer(child.key!));
+      promises.push(advanceFromTick(child.key!, pub));
     }
   });
 
-  await Promise.all(promises);
+  // allSettled: one failing game must not hide errors from (or abort reporting on) the others
+  const results = await Promise.allSettled(promises);
+  results.forEach((r) => {
+    if (r.status === 'rejected') console.error('Phase tick error:', r.reason);
+  });
+}
+
+async function advanceFromTick(gameId: string, pub: any): Promise<void> {
+  // Pass the phase this tick observed so a game that has already moved on (organiser click,
+  // another worker) is not advanced a second time.
+  await advanceGamePhaseServer(gameId, {
+    expectedPhase: pub.phase,
+    expectedDay: Number(pub.day || 0),
+  });
 }
 
 // Run authoritative phase tick every 60 seconds in-process
 setInterval(() => {
   runPhaseTick().catch((err) => console.error('Phase tick error:', err));
 }, 60 * 1000);
+
+// Final error handler: anything thrown by a route ends here instead of crashing the process.
+app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
+  const status = Number(err?.status || err?.statusCode) || 500;
+  if (status >= 500) console.error(`Unhandled error on ${req.method} ${req.path}:`, err);
+  if (res.headersSent) return;
+  res.status(status).json({ error: status >= 500 ? 'Internal server error' : err?.message || 'Bad request' });
+});
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason);
+});
 
 const port = Number(process.env.PORT || 8788);
 app.listen(port, '0.0.0.0', () => {
