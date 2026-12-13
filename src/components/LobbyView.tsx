@@ -8,20 +8,27 @@ import {
   Play,
   Settings2,
   Share2,
-  Sparkles,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { computeScalingProfile, getRecommendedSettings } from '../config/scaling';
+import { computeScalingProfile } from '../config/scaling';
+import {
+  presetFor,
+  recommendSetup,
+  resolveExperience,
+  setupFromConfig,
+  type Experience,
+  type SetupState,
+} from '../config/gameSetup';
 import { validateHardenedPin } from '../config/pinSecurity';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
-import { EXTRA_OPTIONS, extraOptionOn } from '../services/options';
 import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore';
-import { GameBundle, PresetId, ThemeId, ToneId } from '../types/game';
+import { GameBundle, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { GameSetupCard } from './GameSetupCard';
 
 const NO_PIN_RECLAIM_MESSAGE =
   'This seat has no PIN, so it can’t be reclaimed by name. Open a seat-transfer link from your original device, or ask the game admin to reset your PIN.';
@@ -53,7 +60,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const joinedCount = joinedPlayers.length;
 
   const [theme, setTheme] = useState<ThemeId>(config.theme);
-  const [preset, setPreset] = useState<PresetId>(config.preset);
   const [tone, setTone] = useState<ToneId>(config.tone);
   const [title, setTitle] = useState<string>(pub.title || 'Alibi');
   const [organiserName, setOrganiserName] = useState<string>(
@@ -64,30 +70,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [joinHours, setJoinHours] = useState<number>(24);
   const [customDeadline, setCustomDeadline] = useState<string>('');
 
-  const [progressiveUnlocks, setProgressiveUnlocks] = useState<boolean>(
-    config.progressiveUnlocks ?? true
+  const [experience, setExperience] = useState<Experience>(
+    resolveExperience((config as unknown as Record<string, unknown>).experience)
   );
-  const [specialistsEnabled, setSpecialistsEnabled] = useState<boolean>(
-    config.specialistsEnabled ?? config.preset !== 'casual'
-  );
-  const [wildcardsEnabled, setWildcardsEnabled] = useState<boolean>(
-    config.wildcardsEnabled ?? config.preset !== 'casual'
-  );
-  const [signatureMechanicEnabled, setSignatureMechanicEnabled] = useState<boolean>(
-    config.signatureMechanicEnabled ?? config.preset !== 'casual'
-  );
-  const [gossipEnabled, setGossipEnabled] = useState<boolean>(
-    config.gossipEnabled ?? config.preset !== 'casual'
-  );
-  const [dyingDeclarationsEnabled, setDyingDeclarationsEnabled] = useState<boolean>(
-    config.dyingDeclarationsEnabled ?? config.preset !== 'casual'
-  );
-  const [blindEliminations, setBlindEliminations] = useState<boolean>(
-    config.blindEliminations ?? config.preset === 'hardcore'
-  );
-  const [firePitFinale, setFirePitFinale] = useState<boolean>(
-    config.firePitFinale ?? config.theme === 'traitors'
-  );
+  const [setup, setSetup] = useState<SetupState>(() => setupFromConfig(config));
+  const {
+    progressiveUnlocks,
+    specialistsEnabled,
+    wildcardsEnabled,
+    signatureMechanicEnabled,
+    gossipEnabled,
+    dyingDeclarationsEnabled,
+    blindEliminations,
+    firePitFinale,
+  } = setup;
   const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
     config.winRateHandicapsEnabled ?? false
   );
@@ -139,22 +135,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const isOfflineDemoOnly = gameService.isDemoMode();
 
   const liveScaling = computeScalingProfile(Math.max(4, joinedCount));
-  const recommended = getRecommendedSettings(Math.max(4, joinedCount));
   const joinClosesAt = pub.joinClosesAt ?? Date.now() + joinHours * 3600_000;
   const countdown = useCountdown(joinClosesAt, pub.paused);
   const joinUrl = gameService.getGroupJoinUrl(pub.gameId, pub.joinCode || 'open');
-
-  const handleApplyRecommended = () => {
-    setPreset(recommended.preset);
-    setProgressiveUnlocks(recommended.progressiveUnlocks);
-    setSpecialistsEnabled(recommended.specialistsEnabled);
-    setWildcardsEnabled(recommended.wildcardsEnabled);
-    setSignatureMechanicEnabled(recommended.signatureMechanicEnabled);
-    setGossipEnabled(recommended.gossipEnabled);
-    setDyingDeclarationsEnabled(recommended.dyingDeclarationsEnabled);
-    setBlindEliminations(recommended.blindEliminations);
-    setFirePitFinale(recommended.firePitFinale);
-  };
 
   const resolveSelectedDeadline = (): number => {
     if (customDeadline) {
@@ -162,38 +145,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       if (!Number.isNaN(parsed) && parsed > Date.now() + 60_000) return parsed;
     }
     return Date.now() + joinHours * 3600_000;
-  };
-
-  const handleSelectPreset = (next: PresetId) => {
-    setPreset(next);
-    if (next === 'casual') {
-      setProgressiveUnlocks(true);
-      setSpecialistsEnabled(false);
-      setWildcardsEnabled(false);
-      setSignatureMechanicEnabled(false);
-      setGossipEnabled(false);
-      setDyingDeclarationsEnabled(false);
-      setBlindEliminations(false);
-      setFirePitFinale(true);
-    } else if (next === 'standard') {
-      setProgressiveUnlocks(true);
-      setSpecialistsEnabled(true);
-      setWildcardsEnabled(true);
-      setSignatureMechanicEnabled(true);
-      setGossipEnabled(true);
-      setDyingDeclarationsEnabled(true);
-      setBlindEliminations(false);
-      setFirePitFinale(true);
-    } else {
-      setProgressiveUnlocks(false);
-      setSpecialistsEnabled(true);
-      setWildcardsEnabled(true);
-      setSignatureMechanicEnabled(true);
-      setGossipEnabled(true);
-      setDyingDeclarationsEnabled(true);
-      setBlindEliminations(true);
-      setFirePitFinale(true);
-    }
   };
 
   const parseCustomPrompts = () =>
@@ -218,7 +169,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
       await gameService.updateLobbySettings(pub.gameId, {
         theme,
-        preset,
+        preset: presetFor(setup),
         tone,
         title,
         organiserName: organiserName.trim() || 'Host',
@@ -234,6 +185,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         dyingDeclarationsEnabled,
         blindEliminations,
         winRateHandicapsEnabled,
+        experience,
+        neutralEnabled: setup.neutralEnabled,
+        extras: {
+          moleTasks: setup.moleTasks,
+          prizePot: setup.prizePot,
+          ghostHaunting: setup.ghostHaunting,
+          comebacks: setup.comebacks,
+          nightChoice: setup.nightChoice,
+          evidenceAids: setup.evidenceAids,
+        },
         day0Hours,
         allowedMissionBuckets,
         schedule: {
@@ -268,7 +229,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       recordDay0Prompts(theme, freshPrompts);
       const res = await gameService.createLiveGame({
         theme,
-        preset,
+        preset: presetFor(setup),
         tone,
         title,
         organiserName: organiserName.trim() || 'Host',
@@ -284,6 +245,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         dyingDeclarationsEnabled,
         blindEliminations,
         winRateHandicapsEnabled,
+        experience,
+        neutralEnabled: setup.neutralEnabled,
+        extras: {
+          moleTasks: setup.moleTasks,
+          prizePot: setup.prizePot,
+          ghostHaunting: setup.ghostHaunting,
+          comebacks: setup.comebacks,
+          nightChoice: setup.nightChoice,
+          evidenceAids: setup.evidenceAids,
+        },
         day0Hours,
         allowedMissionBuckets,
         schedule: {
@@ -392,11 +363,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     }
   };
 
-  const presetLabels: Record<PresetId, { name: string; hint: string }> = {
-    casual: { name: 'Basic', hint: 'Core loop only' },
-    standard: { name: 'Standard', hint: 'Unlocks Day 2–3' },
-    hardcore: { name: 'Full', hint: 'All active Day 1' },
-  };
+
 
   const canStart = joinedCount >= 4;
 
@@ -990,23 +957,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </span>
           </div>
 
-          <div className="rounded-lg border border-accent-2/50 bg-bg p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-mono uppercase text-accent-2 font-bold flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                Recommended for {Math.max(4, joinedCount)} Players
-              </span>
-              <button
-                type="button"
-                onClick={handleApplyRecommended}
-                className="rounded-md border border-accent-2 text-accent-2 px-2 py-0.5 text-[11px] font-mono hover:bg-surface-alt"
-              >
-                Apply Recommended
-              </button>
-            </div>
-            <p className="text-[11px] text-ink-muted leading-relaxed">{recommended.summary}</p>
-          </div>
-
           <div className="grid grid-cols-2 gap-2">
             <div className="space-y-1">
               <label className="text-xs font-mono uppercase text-ink-muted">Game Title</label>
@@ -1052,23 +1002,17 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             ))}
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            {(['casual', 'standard', 'hardcore'] as PresetId[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => handleSelectPreset(p)}
-                className={`rounded-lg border py-2 px-2 text-center transition ${
-                  preset === p
-                    ? 'border-accent-2 bg-surface-alt text-accent-2'
-                    : 'border-border bg-bg text-ink-muted'
-                }`}
-              >
-                <div className="text-xs font-mono uppercase font-bold">{presetLabels[p].name}</div>
-                <div className="text-[10px] opacity-80">{presetLabels[p].hint}</div>
-              </button>
-            ))}
-          </div>
+          <GameSetupCard
+            theme={theme}
+            players={joinedCount}
+            experience={experience}
+            setup={setup}
+            onExperience={(e) => {
+              setExperience(e);
+              setSetup(recommendSetup(Math.max(4, joinedCount), e));
+            }}
+            onSetup={setSetup}
+          />
 
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-mono uppercase text-ink-muted">Copy Tone</span>
@@ -1151,237 +1095,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             onClick={() => setShowAdvanced(!showAdvanced)}
             className="flex items-center justify-between w-full text-xs font-mono uppercase text-ink-muted py-1"
           >
-            <span>Customise Features & Prompts</span>
+            <span>More settings & prompts</span>
             {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
           </button>
 
           {showAdvanced && (
             <div className="space-y-3 border-t border-border pt-3 text-xs">
               <div className="space-y-2">
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    <strong className="text-ink">Progressive Ramp-Up</strong>
-                    <InfoTip
-                      title="Progressive Ramp-Up"
-                      text="Keeps Day 1 simple (just roles, missions, and voting), then introduces Specialist Powers & Wildcards on Day 2, and Signature Mechanics & Gossip on Day 2 in games for up to 11 players (Day 3 in bigger ones)."
-                    />
-                    <span className="block text-[11px] text-ink-muted">
-                      Start simple on Day 1; unlock extras on Days 2–3
-                    </span>
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={progressiveUnlocks}
-                    onChange={(e) => setProgressiveUnlocks(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Specialist Roles (Day 2+)
-                    <InfoTip
-                      title="Specialist Roles"
-                      text="Gives selected Loyal players a single-use investigative, protective, or vote-blocking power."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={specialistsEnabled}
-                    onChange={(e) => setSpecialistsEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Daily Wildcards (Day 2+)
-                    <InfoTip
-                      title="Daily Wildcards"
-                      text="A random 24-hour twist announced each morning—such as anonymous ballots, double mission stakes, or no night elimination."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={wildcardsEnabled}
-                    onChange={(e) => setWildcardsEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    {theme === 'mafia'
-                      ? 'The Envelope (Bidding)'
-                      : theme === 'pirates'
-                      ? 'The Helm (Rotating Captain)'
-                      : 'The Armoury (Shield & Dagger)'}{' '}
-                    ({liveScaling.targetDays <= 5 ? 'Day 2+' : 'Day 3+'})
-                    <InfoTip
-                      title={
-                        theme === 'mafia'
-                          ? 'The Envelope'
-                          : theme === 'pirates'
-                          ? 'The Helm'
-                          : 'The Armoury'
-                      }
-                      text={
-                        theme === 'pirates'
-                          ? 'Each morning a rotating Captain is chosen to rearrange mission squads and break tied votes at The Parley.'
-                          : theme === 'traitors'
-                          ? 'Unsabotaged (clean) missions earn Gold. At night, players blindly bid for a Shield (blocks Murder), Dagger (+1 Round Table vote), or Seer’s Peek.'
-                          : 'Unsabotaged (clean) missions earn Dirty Cash. At night, players blindly bid for one-use perks: night protection, an extra vote, or a leaked squad count.'
-                      }
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={signatureMechanicEnabled}
-                    onChange={(e) => setSignatureMechanicEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    {theme === 'mafia'
-                      ? 'Street Whispers'
-                      : theme === 'pirates'
-                      ? 'Tavern Rumours'
-                      : 'Castle Whispers'}{' '}
-                    ({liveScaling.targetDays <= 5 ? 'Day 2+' : 'Day 3+'})
-                    <InfoTip
-                      title="Anonymous Gossip"
-                      text="Players can submit a short 100-character anonymous tip each day. 2–3 random notes are published in the next morning's briefing."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={gossipEnabled}
-                    onChange={(e) => setGossipEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Dying Declarations
-                    <InfoTip
-                      title="Dying Declarations"
-                      text="When eliminated, a player writes a 140-character final message before joining the eliminated lounge."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={dyingDeclarationsEnabled}
-                    onChange={(e) => setDyingDeclarationsEnabled(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Fire-Pit Finale (End Game vs. Banish)
-                    <InfoTip
-                      title="Fire-Pit Finale"
-                      text="At the Finale, remaining players vote to End Game or Banish Again until unanimous or down to the final two—just like The Traitors."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={firePitFinale}
-                    onChange={(e) => setFirePitFinale(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Blind Eliminations (hide faction on exit)
-                    <InfoTip
-                      title="Blind Eliminations"
-                      text="When a player is voted out, their true team stays hidden until the end of the game."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={blindEliminations}
-                    onChange={(e) => setBlindEliminations(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Secret tasks & call-outs
-                    <InfoTip
-                      title="Secret tasks & call-outs"
-                      text="Each day every Hidden player gets a secret task to sneak into real life or the group chat (for example, get someone to say a word). Done and not called out: 40 private Gold to spend at the silent bid. Everyone gets two call-outs per game to foil a task. Can be changed at any time."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={config.moleTasks !== false}
-                    onChange={(e) =>
-                      gameService.setGameOption(pub.gameId, 'moleTasks', e.target.checked).catch(() => undefined)
-                    }
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Prize pot
-                    <InfoTip
-                      title="Prize pot"
-                      text="Clean missions add 100 to a shared pot and sabotage takes 50. Nobody can spend or bid it; at the end, the winning side's survivors share it. Can be changed at any time."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={config.prizePot !== false}
-                    onChange={(e) =>
-                      gameService.setGameOption(pub.gameId, 'prizePot', e.target.checked).catch(() => undefined)
-                    }
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                {EXTRA_OPTIONS.map((opt) => (
-                  <label key={opt.key} className="flex items-center justify-between gap-2 cursor-pointer">
-                    <span>
-                      {opt.label}
-                      <InfoTip title={opt.label} text={`${opt.help} Can be changed at any time.`} />
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={extraOptionOn(config, pub.phase, opt.key)}
-                      onChange={(e) =>
-                        gameService.setGameOption(pub.gameId, opt.key, e.target.checked).catch(() => undefined)
-                      }
-                      className="w-4 h-4 accent-[var(--color-accent)]"
-                    />
-                  </label>
-                ))}
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Evidence helpers
-                    <InfoTip
-                      title="Evidence helpers"
-                      text="Shows each player's recent squad results and past votes on the ballot, and a day-by-day case file in Records. Easier to follow, but players no longer have to piece the clues together themselves. Can be changed at any time."
-                    />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(config.evidenceAids)}
-                    onChange={(e) =>
-                      gameService.setEvidenceAids(pub.gameId, e.target.checked).catch(() => undefined)
-                    }
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
                     Player Win-Rate Handicaps
@@ -1398,11 +1118,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   />
                 </label>
 
-                {!specialistsEnabled && blindEliminations && (
-                  <div className="rounded-lg border border-accent-2/60 bg-bg p-2 text-[11px] text-accent-2">
-                    Balance tip: Turning off Specialists while Blind Eliminations is ON makes it much harder for Loyal players to gather clues.
-                  </div>
-                )}
               </div>
 
               <div className="space-y-1.5 pt-2 border-t border-border">

@@ -96,6 +96,8 @@ export interface GameConfig {
   nightChoice?: boolean;
   /** Host option: show written evidence (ballot notes, day-by-day case file). Off by default. */
   evidenceAids?: boolean;
+  /** Host's answer to "who's playing?" in the lobby setup card. */
+  experience?: 'new' | 'some' | 'veteran';
   maxBusyUses?: number;
   allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];

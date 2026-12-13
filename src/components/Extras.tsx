@@ -5,6 +5,7 @@ import { extraOptionOn } from '../services/options';
 import type { GameBundle } from '../types/game';
 import type { ThemeCopy } from '../config/themes';
 import { PressHoldButton } from './PressHoldButton';
+import { SETUP_GROUPS, ruleFor, setupFromConfig, setupHelp, setupLabel } from '../config/gameSetup';
 import { CollapsibleCard } from './CollapsibleCard';
 
 const HAUNT_MAX = 60;
@@ -101,6 +102,11 @@ export const ComebackBanner: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> =
 export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
   const sch = (bundle.config.schedule || {}) as unknown as Record<string, unknown>;
   const t = (k: string, fb: string) => (typeof sch[k] === 'string' && sch[k] ? String(sch[k]) : fb);
+  const players = Object.keys(bundle.public.players || {}).length;
+  const setup = setupFromConfig(bundle.config);
+  const extras = SETUP_GROUPS.flatMap((g) => g.keys)
+    .filter((k) => setup[k] && players >= ruleFor(k).minPlayers)
+    .map((k) => ({ key: k, label: setupLabel(k, bundle.config.theme), help: setupHelp(k, bundle.config.theme) }));
   const steps = [
     {
       name: `1. ${copy.middayPhase}`,
@@ -125,8 +131,7 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
       title={<span className="font-display text-sm font-bold">How to play in 30 seconds</span>}
     >
       <p className="text-ink-muted mt-2">
-        Every day you do three things here. Everything else (the morning news, the case file, call-outs,
-        the silent bid) is optional.
+        Every day you do three things here. Everything else is optional.
       </p>
       <ul className="space-y-1.5">
         {steps.map((s) => (
@@ -139,6 +144,23 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
           </li>
         ))}
       </ul>
+      <div className="rounded-lg border border-border bg-bg px-2.5 py-1.5">
+        <strong>Extras in this game</strong>
+        {extras.length === 0 ? (
+          <div className="text-ink-muted">None: the base game only.</div>
+        ) : (
+          <ul className="text-ink-muted list-disc pl-4">
+            {extras.map((e) => (
+              <li key={e.key}>
+                <span className="text-ink">{e.label}:</span> {e.help}
+              </li>
+            ))}
+          </ul>
+        )}
+        {bundle.config.progressiveUnlocks && extras.length > 0 && (
+          <div className="text-ink-muted mt-1">Some switch on over Days 2–3, so Day 1 is just the basics.</div>
+        )}
+      </div>
       <p className="text-ink-muted">
         The app tells you at the top of the Today screen what you need to do right now. Your secret role is
         on the Ledger tab.

@@ -340,6 +340,9 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     day0Hours,
     allowedMissionBuckets,
     schedule,
+    experience,
+    neutralEnabled,
+    extras,
   } = req.body;
   const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
   const resolvedAllowedBuckets = Array.isArray(allowedMissionBuckets)
@@ -399,7 +402,11 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       gossipEnabled: gossipEnabled ?? preset !== 'casual',
       dyingDeclarationsEnabled: dyingDeclarationsEnabled ?? preset !== 'casual',
       winRateHandicapsEnabled: Boolean(winRateHandicapsEnabled),
-      neutralEnabled: preset === 'hardcore',
+      neutralEnabled: typeof neutralEnabled === 'boolean' ? neutralEnabled : preset === 'hardcore',
+      ...(experience === 'new' || experience === 'some' || experience === 'veteran' ? { experience } : {}),
+      ...Object.fromEntries(
+        Object.entries(setupExtrasUpdates(extras)).map(([k, v]) => [k.replace('config/', ''), v])
+      ),
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,
       allowedMissionBuckets: finalAllowedBuckets,
@@ -648,6 +655,17 @@ app.post('/api/organiserRemovePlayer', requireAuth, async (req: AuthedRequest, r
   res.json({ ok: true, playerCount: newCount });
 });
 
+/** The extras that can also change mid-game, sent from the lobby's setup card as explicit on/off. */
+function setupExtrasUpdates(extras: unknown): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  if (!extras || typeof extras !== 'object') return out;
+  for (const key of LIVE_OPTIONS) {
+    const v = (extras as Record<string, unknown>)[key];
+    if (typeof v === 'boolean') out[`config/${key}`] = v;
+  }
+  return out;
+}
+
 app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest, res: Response) => {
   const {
     gameId,
@@ -671,6 +689,9 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     day0Hours,
     allowedMissionBuckets,
     schedule,
+    experience,
+    neutralEnabled,
+    extras,
   } = req.body;
   const uid = req.uid!;
   const db = admin.database();
@@ -710,12 +731,17 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     'config/dyingDeclarationsEnabled': Boolean(dyingDeclarationsEnabled),
     'config/blindEliminations': Boolean(blindEliminations),
     'config/winRateHandicapsEnabled': Boolean(winRateHandicapsEnabled),
-    'config/neutralEnabled': preset === 'hardcore' && playerCount >= 10,
+    'config/neutralEnabled':
+      typeof neutralEnabled === 'boolean' ? neutralEnabled : preset === 'hardcore' && playerCount >= 10,
     'config/customPrompts': Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
   };
   if (cleanBuckets && cleanBuckets.length > 0) {
     updates['config/allowedMissionBuckets'] = cleanBuckets;
   }
+  if (experience === 'new' || experience === 'some' || experience === 'veteran') {
+    updates['config/experience'] = experience;
+  }
+  Object.assign(updates, setupExtrasUpdates(extras));
   if (typeof day0Hours === 'number' && day0Hours >= 1 && day0Hours <= 48) {
     updates['config/schedule/day0Hours'] = day0Hours;
   }

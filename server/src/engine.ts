@@ -11,6 +11,7 @@ import {
 } from './moleTasks.ts';
 import { buildAwards, buildHiddenReveal, buildHighlights } from './debrief.ts';
 import { openRematch, REMATCH_PENDING_PATH } from './rematch.ts';
+import { enforceSetupLimits } from './setupRules.ts';
 import {
   comebackForDay,
   LAST_STAND_MULTIPLIER,
@@ -567,7 +568,14 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
     }
   });
 
+  // Extras that don't work at this group size are switched off now the size is final
+  const limitUpdates: Record<string, boolean> = {};
+  for (const [k, v] of Object.entries(enforceSetupLimits(config, orderedUids.length))) {
+    limitUpdates[`config/${k}`] = v;
+  }
+
   await gameRef.update({
+    ...limitUpdates,
     'config/scaling': scaling,
     // A game takes the current rules when roles are dealt (it hasn't started yet)
     'config/rulesVersion': CURRENT_RULES_VERSION,
