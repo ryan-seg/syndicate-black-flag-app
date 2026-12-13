@@ -469,7 +469,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                             }
                             className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
                           >
-                            <option value="squad">Count Hidden in Squad 1</option>
+                            <option value="squad">Count Hidden in Target’s Squad</option>
                             <option value="ballot">Inspect 1 Player’s Private Ballot</option>
                           </select>
                         )}
@@ -561,9 +561,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         </option>
                         <option value="leaked_tally">
                           {config.theme === 'traitors'
-                            ? 'Whisper (Count Traitors in Squad 1)'
+                            ? 'Whisper (Count Traitors in a Random Squad)'
                             : config.theme === 'pirates'
-                            ? 'Spyglass (Count Spies in Squad 1)'
+                            ? 'Spyglass (Count Spies in a Random Squad)'
                             : 'Leaked Squad Tally'}
                         </option>
                       </select>
@@ -591,7 +591,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                       inspectorMode,
                       useFlip,
                       suspectPick,
-                      auctionAmount: auctionPerk ? auctionBid : 0,
+                      // The number box doesn't stop typing more than you have; the rules would reject it
+                      auctionAmount: auctionPerk
+                        ? Math.max(0, Math.min(auctionBid, me?.dirtyCash ?? 0))
+                        : 0,
                       auctionPerk,
                     })
                   }

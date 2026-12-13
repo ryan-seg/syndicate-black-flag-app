@@ -45,6 +45,8 @@ Alibi is a hybrid social-deduction Progressive Web App (PWA) designed to run alo
 | `server/src/index.ts` | Express API endpoints, rate limiting, PIN hashing/reclaim, co-host & organiser controls, 60s phase tick |
 | `server/src/engine.ts` | Authoritative game engine: role dealing, host-timezone scheduling, mission resolution, voting, night resolution, debrief |
 | `server/src/scaling.ts` | Dynamic scaling for 4–30 players (faction counts, specialist counts, squad sizes, target days) |
+| `server/src/missionCatalog.ts` | **Generated** from `src/config/missions.ts` by `npm run gen:missions`: mission pool, categories, payouts and puzzle answers for the server. A test fails if it is stale. |
+| `server/src/tick.ts` | Scheduler decisions; the tick reads the `activeGames` index and a few fields per game instead of the whole `games` tree |
 | `public/` | PWA manifest (`manifest.webmanifest`), service worker (`sw.js`), and app icons |
 | `tests/` | Node `--experimental-strip-types` test suite (`scaling`, `security-rules`, `simulation`, `v2`, `engine` — the server engine against an in-memory RTDB fake in `tests/helpers/fakeRtdb.ts`) |
 
@@ -58,6 +60,7 @@ LOBBY ──▶ DAY_0 ──▶ MORNING ──▶ MIDDAY ──▶ EVENING ─�
 
 - **Host-Local Scheduling (`computeNextScheduledTimeMs`)**: When creating or updating a game in `LobbyView`, the client captures the host's IANA timezone (`Intl.DateTimeFormat().resolvedOptions().timeZone`) and UTC offset, along with configured `morning`, `midday`, `evening`, and `night` times.
 - The server (`server/src/engine.ts`) computes every phase's `phaseEndsAt` in the host's local timezone (DST-aware via `Intl.DateTimeFormat`), rather than using fixed hour offsets.
+- **Organiser Back button**: before every transition the engine pushes a snapshot of the state that transition can change (public state minus avatars, secrets, danger/sabotage bookkeeping, ghost ballots, the day's ballots) onto `serverMeta/rewindStack` (last 6). Back restores the latest snapshot exactly, keeping organiser-side changes (pause, co-hosts) and device fields (avatars, PINs). Roles become final when Day 1 starts (`serverMeta/rolesFinal`) and are never re-dealt. Back refuses if players changed seats since the snapshot.
 - **Day 0 Delay Protection**: `DAY_0` is excluded from `earlyAutoAdvance` so it never ends early when all players submit. Organisers can extend Day 0 to the next morning (`delayToTomorrowMorning`) and view which players have not yet submitted.
 
 ---
@@ -68,6 +71,8 @@ LOBBY ──▶ DAY_0 ──▶ MORNING ──▶ MIDDAY ──▶ EVENING ─�
    - Clients can only read `secrets/${auth.uid}` and `submissions/*/*/${auth.uid}`.
    - `serverMeta` (PIN hashes, attempt counters, delayed sabotage state) and `invites` are completely unreadable/unwritable by clients (`".read": false, ".write": false`).
    - `covert` is readable only by `ACTIVE`/`COMPROMISED` players whose `secrets/$uid/faction === 'HIDDEN'`.
+   - Submissions are typed (`intake`, `mission`, `vote`, `night`, `auction`, `gossip`), accepted only for the current day and in the phase that uses them, and validated: ballots and night targets must be living players (not yourself), only Hidden players can flag sabotage, bids can't exceed your cash, text fields are length-capped and unknown fields are rejected. Both chats are append-only. The server re-checks targets anyway.
+   - On anonymous-ballot days (Blackout / Fog / Candlelit) the public vote record names no voters; the real ballots stay in `serverMeta/ballots`.
 2. **Blind Organiser & Co-Hosts**:
    - Hosts and promoted Co-Hosts (`organisers/$uid` + `public/coHostUids/$uid`) can manage the clock, swap/reset missions, and advance phases without seeing secret roles or votes.
 3. **Brute-Force Protection**:
@@ -85,6 +90,12 @@ LOBBY ──▶ DAY_0 ──▶ MORNING ──▶ MIDDAY ──▶ EVENING ─�
   npm --prefix server install
   npm test
   ```
+- **Run the database-rules tests** against the RTDB emulator (needs Java; downloads the emulator on first run):
+  ```bash
+  npm run test:rules:emulator
+  ```
+- **After changing `src/config/missions.ts`**, regenerate the server's copy: `npm run gen:missions`.
+- **After changing `database.rules.json`**, deploy it: `firebase deploy --only database`.
 - **Phase changes are serialised**: every advance/rewind holds an in-process lock plus an RTDB lease at `games/$gameId/serverMeta/phaseLock`, and callers pass the phase they observed (`expectedPhase`/`expectedDay`) so double clicks or racing ticks are no-ops. Run a single API server instance; there is no separate Cloud Functions scheduler any more.
 - **Frontend build (Cloudflare Pages)**:
   ```bash

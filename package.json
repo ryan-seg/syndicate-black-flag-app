@@ -8,7 +8,10 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:rules": "node --experimental-strip-types --test tests/rules/*.test.ts",
+    "test:rules:emulator": "npx --yes firebase-tools@13 emulators:exec --only database --project demo-alibi \"npm run test:rules\"",
+    "gen:missions": "node --experimental-strip-types scripts/gen-mission-catalog.ts"
   },
   "dependencies": {
     "firebase": "^11.0.2",

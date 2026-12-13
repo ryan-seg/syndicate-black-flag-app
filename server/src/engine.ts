@@ -1,5 +1,6 @@
 import * as admin from 'firebase-admin';
 import { computeServerScaling } from './scaling.ts';
+import { MISSION_CATALOG, type MissionCatalogEntry } from './missionCatalog.ts';
 
 // The engine talks to RTDB through this provider so tests can run it against an in-memory
 // fake. Production code never calls setEngineDatabase and gets the Admin SDK database.
@@ -204,187 +205,103 @@ const WILDCARD_IDS: Record<ServerThemeId, string[]> = {
   traitors: ['candlelit_table', 'high_stakes_table', 'truce_at_the_turret', 'whisper_in_the_hall'],
 };
 
+// Mission data comes from the generated catalog (scripts/gen-mission-catalog.ts), so the
+// server's mission pool, categories and payouts always match what the app shows.
 const MISSION_IDS: Record<ServerThemeId, string[]> = {
-  mafia: [
-    'the_laundry',
-    'alibi_sync',
-    'the_wire',
-    'dead_drop',
-    'pier_44_manifest',
-    'midtown_numbers',
-    'payphone_relay',
-    'diner_witness',
-    'armored_detour',
-    'press_room_shred',
-    'union_ballot_box',
-    'jazz_club_tab',
-    'garment_truck',
-    'precinct_scanner',
-    'penthouse_safe',
-    'syndicate_connections',
-    'hot_potato_briefcase',
-    'two_truths_speakeasy',
-    'wire_emoji_tip',
-    'nyc_blackout_estimate',
-  ],
-  pirates: [
-    'charting_the_reef',
-    'powder_keg_watch',
-    'smugglers_manifest',
-    'signal_lanterns',
-    'crows_nest_spyglass',
-    'sunken_galleon',
-    'harbour_blockade',
-    'tavern_cipher',
-    'bilge_pump_race',
-    'forged_letters',
-    'cannon_ballast',
-    'midnight_longboat',
-    'compass_calibration',
-    'bottle_dispatch',
-    'treasure_cove_cache',
-    'fleet_connections',
-    'hot_potato_cannon',
-    'two_truths_galley',
-    'bottle_emoji_map',
-    'galleon_length_estimate',
-  ],
-  traitors: [
-    'the_armoury_run',
-    'breakfast_alibis',
-    'the_bell_tower',
-    'the_gold_carriage',
-    'torchlight_march',
-    'the_crypt_riddle',
-    'highland_raft',
-    'the_portrait_gallery',
-    'clocktower_gears',
-    'the_wine_cellar',
-    'courtyard_archery',
-    'the_library_cipher',
-    'drawbridge_winch',
-    'masquerade_notes',
-    'the_treasury_vault',
-    'castle_connections',
-    'hot_potato_cauldron',
-    'two_truths_parlour',
-    'turret_emoji_scroll',
-    'castle_gold_estimate',
-  ],
+  mafia: [],
+  pirates: [],
+  traitors: [],
 };
+for (const [id, m] of Object.entries(MISSION_CATALOG)) MISSION_IDS[m.theme].push(id);
 
-const TRIVIA_MISSION_IDS = new Set([
-  'alibi_sync',
-  'diner_witness',
-  'jazz_club_tab',
-  'smugglers_manifest',
-  'tavern_cipher',
-  'bottle_dispatch',
-  'breakfast_alibis',
-  'the_portrait_gallery',
-  'masquerade_notes',
-]);
+function missionEntry(missionId: string): MissionCatalogEntry | undefined {
+  return MISSION_CATALOG[missionId];
+}
 
-const TWO_TRUTHS_MISSION_IDS = new Set([
-  'two_truths_parlour',
-  'two_truths_speakeasy',
-  'two_truths_galley',
-]);
+const ANONYMOUS_BALLOT_EVENTS = new Set(['citywide_blackout', 'thick_fog', 'candlelit_table']);
 
-const SECRET_DILEMMA_IDS = new Set([
-  'the_gold_carriage',
-  'the_wine_cellar',
-  'the_treasury_vault',
-  'dead_drop',
-  'union_ballot_box',
-  'penthouse_safe',
-  'powder_keg_watch',
-  'midnight_longboat',
-  'treasure_cove_cache',
-]);
-
-const THRESHOLD_MISSION_IDS = new Set([
-  'hot_potato_cauldron',
-  'hot_potato_briefcase',
-  'hot_potato_cannon',
-]);
-
-const PUZZLE_MISSION_IDS = new Set([
-  'the_wire',
-  'the_vault_code',
-  'subway_cipher',
-  'precinct_scanner',
-  'syndicate_connections',
-  'wire_emoji_tip',
-  'signal_lanterns',
-  'tavern_cipher',
-  'fleet_connections',
-  'bottle_emoji_map',
-  'the_bell_tower',
-  'the_crypt_riddle',
-  'clocktower_gears',
-  'the_library_cipher',
-  'castle_connections',
-  'turret_emoji_scroll',
-]);
-
-const STRATEGY_MISSION_IDS = new Set([
-  'the_laundry',
-  'dead_drop',
-  'harbor_manifest',
-  'union_ballot_box',
-  'garment_truck',
-  'penthouse_safe',
-  'hot_potato_briefcase',
-  'nyc_blackout_estimate',
-  'charting_the_reef',
-  'powder_keg_watch',
-  'sunken_galleon',
-  'harbour_blockade',
-  'bilge_pump_race',
-  'cannon_ballast',
-  'midnight_longboat',
-  'compass_calibration',
-  'treasure_cove_cache',
-  'hot_potato_cannon',
-  'galleon_length_estimate',
-  'the_armoury_run',
-  'the_gold_carriage',
-  'torchlight_march',
-  'highland_raft',
-  'the_wine_cellar',
-  'courtyard_archery',
-  'drawbridge_winch',
-  'the_treasury_vault',
-  'hot_potato_cauldron',
-  'castle_gold_estimate',
-]);
+const isTriviaMission = (id: string) => missionEntry(id)?.gameKind === 'player_quiz';
+const isTwoTruthsMission = (id: string) => missionEntry(id)?.gameKind === 'two_truths_lie';
+const isDilemmaMission = (id: string) => missionEntry(id)?.gameKind === 'secret_dilemma';
+const isThresholdMission = (id: string) => missionEntry(id)?.gameKind === 'threshold_sum';
 
 function getServerMissionBucket(missionId: string): 'SOCIAL' | 'PUZZLE' | 'STRATEGY' {
-  if (PUZZLE_MISSION_IDS.has(missionId)) return 'PUZZLE';
-  if (STRATEGY_MISSION_IDS.has(missionId)) return 'STRATEGY';
-  return 'SOCIAL';
+  return missionEntry(missionId)?.bucket ?? 'SOCIAL';
 }
 
-function isSafeDilemmaChoice(choice: unknown): boolean {
-  const s = String(choice || '').toLowerCase();
-  return (
-    s.includes('safe') ||
-    s.includes('standard') ||
-    s.includes('single') ||
-    s.includes('seal') ||
-    s.includes('intact') ||
-    s.includes('bury')
-  );
+function isSafeDilemmaChoice(missionId: string, choice: unknown): boolean {
+  const dilemma = missionEntry(missionId)?.dilemma;
+  if (dilemma) return String(choice ?? '') !== dilemma.boldOption;
+  return true;
 }
 
-function isSkillSolvedChoice(choice: unknown): boolean {
-  const s = String(choice || '');
-  return (
-    s.startsWith('SOLVED:') ||
-    s === 'SOLVED_3_OF_3' ||
-    ['1632', '312', '482', '975', '531', '120'].includes(s.trim())
-  );
+const normaliseAnswer = (v: unknown) =>
+  String(v ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+
+/** Wordle target exactly as MissionRunner derives it. */
+export function wordleTargetFor(missionId: string, day: number, squadId: string): string | null {
+  const words = missionEntry(missionId)?.wordleWords;
+  if (!words || words.length === 0) return null;
+  return words[(day * 31 + squadId.length) % words.length].toUpperCase();
+}
+
+/**
+ * Whether a puzzle submission is a verified solve. Wordle, cipher and emoji answers are
+ * checked against the catalog. Connections can't be verified server-side (the client only
+ * reports how many groups it found), so its claim is trusted.
+ */
+export function isVerifiedSolve(
+  missionId: string,
+  choice: unknown,
+  day: number,
+  squadId: string
+): boolean {
+  const entry = missionEntry(missionId);
+  if (!entry) return false;
+  const c = String(choice ?? '');
+  switch (entry.gameKind) {
+    case 'wordle_puzzle':
+      return c === `SOLVED:${wordleTargetFor(missionId, day, squadId)}`;
+    case 'cipher_puzzle':
+    case 'emoji_cryptogram':
+      return Boolean(entry.answer) && normaliseAnswer(c) === normaliseAnswer(entry.answer);
+    case 'connections_puzzle': {
+      const n = entry.connectionsCount ?? 3;
+      return c === `SOLVED_${n}_OF_${n}`;
+    }
+    default:
+      return false;
+  }
+}
+
+const PUZZLE_KINDS = new Set(['wordle_puzzle', 'cipher_puzzle', 'emoji_cryptogram', 'connections_puzzle']);
+/** Unsolved puzzles still pay most of the reward: everyone who turns up gets paid. */
+const UNSOLVED_PUZZLE_SHARE = 0.75;
+const MISSED_THRESHOLD_SHARE = 0.4;
+
+/** Per-player payout for a squad that finished its mission without sabotage. */
+export function cleanMissionReward(
+  missionId: string,
+  choice: unknown,
+  ctx: { day: number; squadId: string; thresholdHit: boolean }
+): number {
+  const entry = missionEntry(missionId);
+  const base = entry?.cleanRewardCash ?? 100;
+  if (!entry) return base;
+  if (entry.dilemma) {
+    return isSafeDilemmaChoice(missionId, choice) ? entry.dilemma.safeCash : entry.dilemma.boldCash;
+  }
+  if (entry.gameKind === 'threshold_sum') {
+    return ctx.thresholdHit ? base : Math.round(base * MISSED_THRESHOLD_SHARE);
+  }
+  if (PUZZLE_KINDS.has(entry.gameKind)) {
+    return isVerifiedSolve(missionId, choice, ctx.day, ctx.squadId)
+      ? base
+      : Math.round(base * UNSOLVED_PUZZLE_SHARE);
+  }
+  return base;
 }
 
 function resolveTheme(raw: unknown): ServerThemeId {
@@ -461,7 +378,15 @@ function evaluateWinConditions(
     return { winner: 'HIDDEN', reason: 'Danger Meter reached 100%!' };
   }
   if (hiddenAlive === 0) {
-    return { winner: 'LOYAL', reason: 'All Hidden operatives were eliminated!' };
+    const anyHiddenAfk = players.some(
+      (p) => p.status === 'AFK_REMOVED' && secrets[p.uid]?.faction === 'HIDDEN'
+    );
+    return {
+      winner: 'LOYAL',
+      reason: anyHiddenAfk
+        ? 'No Hidden operatives remain in play (at least one was removed for inactivity).'
+        : 'All Hidden operatives were eliminated!',
+    };
   }
   if (hiddenAlive >= loyalAlive) {
     return { winner: 'HIDDEN', reason: 'Hidden operatives achieved numerical parity.' };
@@ -553,65 +478,137 @@ export async function rewindGamePhaseServer(gameId: string): Promise<{ phase: st
   return result;
 }
 
+// ---------------------------------------------------------------------------------------
+// Rewind ("Back") works from snapshots: before every phase transition the engine stores the
+// state that transition may change, and Back restores the latest one. This undoes everything
+// a transition did (night kills, mission payouts, danger, squads, history) instead of
+// guessing at a partial undo.
+// ---------------------------------------------------------------------------------------
+const REWIND_STACK_LIMIT = 6;
+const SNAPSHOT_META_KEYS = [
+  'delayedDangerPending',
+  'delaySabotageActive',
+  'suppressedUid',
+  'spoofedUid',
+  'flipUsed',
+  'ballots',
+] as const;
+/** Per-player fields that belong to the device/player rather than to the game clock. */
+const LIVE_PLAYER_FIELDS = ['avatarUrl', 'hasPin', 'newDeviceAlert', 'dyingDeclaration', 'ghostPredictionUid'];
+/** Public fields that organisers change outside phase transitions. */
+const LIVE_PUBLIC_FIELDS = ['paused', 'coHostUids', 'title', 'roomCode', 'joinCode', 'hostUid'];
+
+function phaseDeadlineAfterRewind(config: any, phase: string, now: number): number {
+  const sched = config?.schedule;
+  switch (phase) {
+    case 'DAY_0':
+      return computeNextScheduledTimeMs(sched, 'morning', now, 8 * 3600_000);
+    case 'MORNING':
+      return computeNextScheduledTimeMs(sched, 'midday', now, 15 * 60_000);
+    case 'MIDDAY':
+      return computeNextScheduledTimeMs(sched, 'evening', now, 30 * 60_000);
+    case 'EVENING':
+    case 'FINALE':
+      return computeNextScheduledTimeMs(sched, 'night', now, 30 * 60_000);
+    case 'NIGHT':
+      return computeNextScheduledTimeMs(sched, 'morning', now, 60 * 60_000);
+    default:
+      return now + 30 * 60_000;
+  }
+}
+
+function buildRewindSnapshot(game: any): Record<string, any> {
+  const pub = game.public || {};
+  const players: Record<string, any> = {};
+  Object.entries<any>(pub.players || {}).forEach(([uid, p]) => {
+    const copy = { ...p };
+    delete copy.avatarUrl; // large, and never changed by a transition
+    players[uid] = copy;
+  });
+  const meta: Record<string, any> = {};
+  SNAPSHOT_META_KEYS.forEach((k) => {
+    if (game.serverMeta?.[k] !== undefined) meta[k] = game.serverMeta[k];
+  });
+  const day = Number(pub.day || 0);
+  const daySubs = game.submissions?.[`day_${day}`] || {};
+  return {
+    phase: pub.phase,
+    day,
+    takenAt: Date.now(),
+    rolesFinal: Boolean(game.serverMeta?.rolesFinal),
+    public: { ...pub, players },
+    secrets: game.secrets || null,
+    meta,
+    collectiveBallots: game.eliminatedChat?.collectiveBallots || null,
+    // The only submissions a transition rewrites are the day's ballots (finale archiving)
+    votes: { vote: daySubs.vote || null, eveningVote: daySubs.eveningVote || null },
+  };
+}
+
 async function rewindGamePhaseUnlocked(gameId: string): Promise<{ phase: string; day: number }> {
   const db = getDb();
   const gameRef = db.ref(`games/${gameId}`) as admin.database.Reference;
   const snap = await gameRef.get();
   if (!snap.exists()) throw new Error('Game not found');
-
   const game = snap.val();
   const pub = game.public || {};
-  const config = game.config || {};
-  const day = Number(pub.day || 1);
-  const now = Date.now();
-
-  const updates: Record<string, any> = {
-    'serverMeta/earlyAdvanceAt': null,
-    'serverMeta/jitterScheduledForPhase': null,
-  };
-  Object.keys(pub.players || {}).forEach((u) => {
-    updates[`public/players/${u}/hasSubmittedPhase`] = false;
-  });
-
-  if (pub.phase === 'EVENING') {
-    updates['public/phase'] = 'MIDDAY';
-    updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'evening', now, 30 * 60_000);
-    updates[`submissions/day_${day}/vote`] = null;
-  } else if (pub.phase === 'MIDDAY') {
-    updates['public/phase'] = 'MORNING';
-    updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'midday', now, 15 * 60_000);
-    updates[`submissions/day_${day}/mission`] = null;
-  } else if (pub.phase === 'MORNING') {
-    if (day <= 1) {
-      updates['public/phase'] = 'DAY_0';
-      updates['public/day'] = 0;
-      updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'morning', now, 8 * 3600_000);
-    } else {
-      updates['public/phase'] = 'NIGHT';
-      updates['public/day'] = day - 1;
-      updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'morning', now, 60 * 60_000);
-    }
-  } else if (pub.phase === 'REVEAL' || pub.phase === 'NIGHT') {
-    const dayHist = pub.history?.days?.[String(day)];
-    if (dayHist?.eliminatedUid && pub.players?.[dayHist.eliminatedUid]) {
-      updates[`public/players/${dayHist.eliminatedUid}/status`] = 'ACTIVE';
-      updates[`public/players/${dayHist.eliminatedUid}/eliminatedDay`] = null;
-      updates[`public/players/${dayHist.eliminatedUid}/revealedFaction`] = null;
-      updates[`public/history/days/${day}/eliminatedUid`] = null;
-      updates[`public/history/days/${day}/eliminatedReason`] = null;
-    }
-    updates['public/phase'] = 'EVENING';
-    updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'night', now, 30 * 60_000);
-    updates[`submissions/day_${day}/vote`] = null;
-  } else {
+  if (pub.phase === 'LOBBY' || pub.phase === 'DAY_0' || pub.phase === 'DEBRIEF') {
     throw new Error(`Cannot move back from ${pub.phase}`);
   }
 
-  await gameRef.update(updates);
-  return {
-    phase: updates['public/phase'],
-    day: updates['public/day'] ?? day,
+  const stack: any[] = Array.isArray(game.serverMeta?.rewindStack)
+    ? game.serverMeta.rewindStack.filter(Boolean)
+    : [];
+  const target = stack[stack.length - 1];
+  if (!target) {
+    throw new Error('Nothing to go back to — Back works for phases reached after this update was deployed.');
+  }
+  if (target.phase === 'LOBBY') {
+    throw new Error('Cannot move back to the lobby once roles are dealt');
+  }
+  const snapUids = Object.keys(target.public?.players || {}).sort();
+  const liveUids = Object.keys(pub.players || {}).sort();
+  if (snapUids.join(',') !== liveUids.join(',')) {
+    throw new Error('Players changed seats or left since that phase, so it can no longer be restored.');
+  }
+
+  const now = Date.now();
+  const restoredPublic: Record<string, any> = { ...target.public };
+  LIVE_PUBLIC_FIELDS.forEach((k) => {
+    if (pub[k] !== undefined) restoredPublic[k] = pub[k];
+    else delete restoredPublic[k];
+  });
+  const restoredPlayers: Record<string, any> = {};
+  Object.entries<any>(target.public.players || {}).forEach(([uid, p]) => {
+    const merged = { ...p };
+    LIVE_PLAYER_FIELDS.forEach((k) => {
+      const live = pub.players?.[uid]?.[k];
+      if (live !== undefined) merged[k] = live;
+      else delete merged[k];
+    });
+    restoredPlayers[uid] = merged;
+  });
+  restoredPublic.players = restoredPlayers;
+  restoredPublic.phaseEndsAt = phaseDeadlineAfterRewind(game.config, target.phase, now);
+
+  const updates: Record<string, any> = {
+    public: restoredPublic,
+    'serverMeta/rewindStack': stack.slice(0, -1),
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+    'eliminatedChat/collectiveBallots': target.collectiveBallots ?? null,
+    [`submissions/day_${target.day}/vote`]: target.votes?.vote ?? null,
+    [`submissions/day_${target.day}/eveningVote`]: target.votes?.eveningVote ?? null,
   };
+  SNAPSHOT_META_KEYS.forEach((k) => {
+    updates[`serverMeta/${k}`] = target.meta?.[k] ?? null;
+  });
+  // Final roles are never swapped back to the provisional Day-0 deal
+  if (target.rolesFinal || !game.serverMeta?.rolesFinal) {
+    updates.secrets = target.secrets ?? null;
+  }
+  await gameRef.update(updates);
+  return { phase: target.phase, day: target.day };
 }
 
 export async function advanceGamePhaseServer(
@@ -642,6 +639,15 @@ async function advanceGamePhaseUnlocked(
   if (pub.paused && !options?.force) {
     return { advanced: false, reason: 'paused' };
   }
+  if (pub.phase === 'DEBRIEF') {
+    return { advanced: false, reason: 'stale' };
+  }
+  const stack: any[] = Array.isArray(game.serverMeta?.rewindStack)
+    ? game.serverMeta.rewindStack.filter(Boolean)
+    : [];
+  await gameRef.update({
+    'serverMeta/rewindStack': [...stack, buildRewindSnapshot(game)].slice(-REWIND_STACK_LIMIT),
+  });
   await runPhaseTransition(gameRef, game);
   return { advanced: true };
 }
@@ -677,8 +683,17 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
   if (pub.phase === 'DAY_0' || pub.phase === 'NIGHT') {
     if (pub.phase === 'DAY_0') {
-      // Re-deal using Day-0 role preferences submitted during intake
-      await dealRolesServer(gameRef, game);
+      // Re-deal using Day-0 role preferences submitted during intake. Roles become final
+      // here and are never dealt again (e.g. after the organiser goes Back to Day 0).
+      if (!game.serverMeta?.rolesFinal) {
+        await dealRolesServer(gameRef, game);
+        await gameRef.update({
+          'serverMeta/rolesFinal': true,
+          // Anything said in the backroom under the provisional deal must not reach the
+          // final Hidden team.
+          'covert/messages': null,
+        });
+      }
     } else {
       await resolveNightServer(gameRef, game);
       const refreshed = (await gameRef.get()).val();
@@ -833,8 +848,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         memberUids: [] as string[],
         leadUid: null as string | null,
         missionId: picked,
-        triviaClue: TRIVIA_MISSION_IDS.has(picked) ? buildTriviaClue() : null,
-        twoTruthsClue: TWO_TRUTHS_MISSION_IDS.has(picked) ? buildTwoTruthsClue() : null,
+        triviaClue: isTriviaMission(picked) ? buildTriviaClue() : null,
+        twoTruthsClue: isTwoTruthsMission(picked) ? buildTwoTruthsClue() : null,
       };
     });
 
@@ -902,6 +917,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     });
 
     await gameRef.update(updates);
+    if (danger >= 100) {
+      // Delayed sabotage landing at dawn can max out the meter: that ends the game now,
+      // before a clean Midday could cool it back below 100.
+      const refreshedMorning = (await gameRef.get()).val();
+      await enterDebriefServer(gameRef, refreshedMorning, 'HIDDEN', 'Danger Meter reached 100%!');
+    }
     return;
   }
 
@@ -938,16 +959,66 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const squadResults: Record<string, any> = {};
     const updates: Record<string, any> = {};
 
+    let leakNote = '';
+    const resolveCleanSquad = (sq: any, members: string[], isThreshold: boolean) => {
+      let cool = -5 * (doubleStakes ? 2 : 1);
+      let extraSummary = '';
+      let thresholdHit = false;
+      if (isThreshold) {
+        const target = missionEntry(sq.missionId)?.thresholdTarget ?? { minPerPlayer: 4, maxPerPlayer: 6 };
+        const nums = members.map((uid) => {
+          const m = String(missionSubs[uid]?.choice || '').match(/^NUM:(\d+)/);
+          return m ? Math.max(1, Math.min(10, Number(m[1]))) : 5;
+        });
+        const sum = nums.reduce((a, b) => a + b, 0);
+        const low = target.minPerPlayer * Math.max(1, members.length);
+        const high = target.maxPerPlayer * Math.max(1, members.length);
+        thresholdHit = sum >= low && sum <= high;
+        if (thresholdHit) {
+          cool -= 5;
+          extraSummary = ` Hit threshold (${sum} in ${low}–${high}).`;
+        } else {
+          cool = 0;
+          extraSummary = ` Missed threshold (${sum} outside ${low}–${high}).`;
+        }
+      }
+      danger = Math.max(0, danger + cool);
+      for (const uid of members) {
+        const pl = pub.players?.[uid];
+        if (!pl) continue;
+        const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
+          day: Number(pub.day || 1),
+          squadId: String(sq.squadId || ''),
+          thresholdHit,
+        });
+        updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
+        if (pl.status === 'COMPROMISED') {
+          updates[`public/players/${uid}/status`] = 'ACTIVE';
+        }
+      }
+      return {
+        cool,
+        result: {
+          squadId: sq.squadId,
+          name: sq.name,
+          missionId: sq.missionId,
+          outcome: 'CLEAN',
+          dangerDelta: cool,
+          summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
+        },
+      };
+    };
+
     for (const sq of pub.currentSquads || []) {
       const members: string[] = sq.memberUids || [];
       const hasSab = members.some(
         (uid: string) => missionSubs[uid]?.sabotage && secrets[uid]?.faction === 'HIDDEN'
       );
-      const isDilemma = SECRET_DILEMMA_IDS.has(sq.missionId);
-      const isThreshold = THRESHOLD_MISSION_IDS.has(sq.missionId);
+      const isDilemma = isDilemmaMission(sq.missionId);
+      const isThreshold = isThresholdMission(sq.missionId);
 
       // Optional Wildcard leak of 1 random player's mission choice
-      let leakNote = '';
+      leakNote = '';
       if (leakActive && !leakUsed) {
         const submittedMembers = members.filter((u) => missionSubs[u]?.choice);
         if (submittedMembers.length > 0) {
@@ -965,27 +1036,24 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         const delta = Math.min(rawDelta, remainingCap);
         dailySabotageDangerAdded += delta;
 
-        // Safe dilemma players still keep their guaranteed $50 even on sabotaged squads
+        // Safe dilemma choices are guaranteed, even on a sabotaged squad
         if (isDilemma) {
           for (const uid of members) {
             const pl = pub.players?.[uid];
-            if (pl && isSafeDilemmaChoice(missionSubs[uid]?.choice)) {
-              updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + 50;
+            const dilemma = missionEntry(sq.missionId)?.dilemma;
+            if (pl && dilemma && isSafeDilemmaChoice(sq.missionId, missionSubs[uid]?.choice)) {
+              updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + dilemma.safeCash;
             }
           }
         }
 
         if (delayActive) {
-          delayedPending += delta;
+          // Counter-Intel delay: the squad must look exactly like a clean one today (same cash,
+          // same cooling, same report), and the full swing lands at the next dawn instead.
           delayActive = false;
-          squadResults[sq.squadId] = {
-            squadId: sq.squadId,
-            name: sq.name,
-            missionId: sq.missionId,
-            outcome: 'CLEAN',
-            dangerDelta: 0,
-            summary: `${sq.name} reported clean.${leakNote}`,
-          };
+          const clean = resolveCleanSquad(sq, members, isThreshold);
+          delayedPending += delta - clean.cool;
+          squadResults[sq.squadId] = clean.result;
         } else {
           danger = Math.min(100, danger + delta);
           squadResults[sq.squadId] = {
@@ -998,52 +1066,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           };
         }
       } else {
-        let cool = -5 * (doubleStakes ? 2 : 1);
-        let extraSummary = '';
-
-        if (isThreshold) {
-          const nums = members.map((uid) => {
-            const m = String(missionSubs[uid]?.choice || '').match(/^NUM:(\d+)/);
-            return m ? Math.max(1, Math.min(10, Number(m[1]))) : 5;
-          });
-          const sum = nums.reduce((a, b) => a + b, 0);
-          const low = 4 * Math.max(1, members.length);
-          const high = 6 * Math.max(1, members.length);
-          if (sum >= low && sum <= high) {
-            cool -= 5;
-            extraSummary = ` Hit threshold (${sum} in ${low}–${high}, +$40 bonus!).`;
-          } else {
-            cool = 0;
-            extraSummary = ` Missed threshold (${sum} outside ${low}–${high}).`;
-          }
-        }
-
-        danger = Math.max(0, danger + cool);
-        for (const uid of members) {
-          const pl = pub.players?.[uid];
-          if (pl) {
-            let reward = 100;
-            if (isDilemma) {
-              reward = isSafeDilemmaChoice(missionSubs[uid]?.choice) ? 50 : 180;
-            } else if (isThreshold) {
-              reward = extraSummary.includes('Hit threshold') ? 140 : 60;
-            } else if (isSkillSolvedChoice(missionSubs[uid]?.choice)) {
-              reward = 130;
-            }
-            updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
-            if (pl.status === 'COMPROMISED') {
-              updates[`public/players/${uid}/status`] = 'ACTIVE';
-            }
-          }
-        }
-        squadResults[sq.squadId] = {
-          squadId: sq.squadId,
-          name: sq.name,
-          missionId: sq.missionId,
-          outcome: 'CLEAN',
-          dangerDelta: cool,
-          summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
-        };
+        squadResults[sq.squadId] = resolveCleanSquad(sq, members, isThreshold).result;
       }
     }
 
@@ -1078,23 +1101,31 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
     const tallies: Record<string, number> = {};
     let banishCount = 0;
+    let endVotes = 0;
     for (const p of active) {
-      const target = voteSubs[p.uid]?.targetUid ?? null;
-      if (target) {
+      const sub = voteSubs[p.uid];
+      if (!sub) continue;
+      const target = typeof sub.targetUid === 'string' ? sub.targetUid : null;
+      if (target && target !== p.uid && active.some((a) => a.uid === target)) {
         banishCount++;
         tallies[target] = (tallies[target] || 0) + 1;
+      } else if (!target) {
+        endVotes++;
       }
     }
 
     if (banishCount === 0) {
+      // Every ballot said "End Game" — or nobody voted at all, which ends it the same way
+      // rather than looping the Fire Pit forever.
       const hiddenAlive = active.filter((p) => secrets[p.uid]?.faction === 'HIDDEN').length;
+      const how = endVotes > 0 ? 'Unanimous vote to End Game at the Fire Pit' : 'No banishment votes at the Fire Pit';
       await enterDebriefServer(
         gameRef,
         game,
         hiddenAlive > 0 ? 'HIDDEN' : 'LOYAL',
         hiddenAlive > 0
-          ? 'Unanimous vote to End Game at the Fire Pit — a Hidden player remained!'
-          : 'Unanimous vote to End Game at the Fire Pit — all Hidden players were eliminated!'
+          ? `${how} — a Hidden player remained!`
+          : `${how} — all Hidden players were eliminated!`
       );
       return;
     }
@@ -1170,7 +1201,9 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       if (p.busyToday) {
         updates[`public/players/${p.uid}/afkMisses`] = 0;
       } else if (sub) {
-        targetUid = sub.targetUid ?? null;
+        // Ignore ballots for players who are out, unknown, or the voter themselves
+        const t = typeof sub.targetUid === 'string' ? sub.targetUid : null;
+        targetUid = t && t !== p.uid && aliveAll.some((a: any) => a.uid === t) ? t : null;
         updates[`public/players/${p.uid}/afkMisses`] = 0;
       } else {
         const misses = (p.afkMisses || 0) + 1;
@@ -1238,16 +1271,25 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     let eliminatedUid: string | null = null;
     let reason = 'No majority reached (+10% Danger).';
 
-    if (leaders.length === 1 && maxVotes > 0) {
+    if (leaders.length === 0) {
+      // Nobody cast a counting ballot: same outcome as a deadlock
+      updates['public/dangerMeter'] = Math.min(100, (pub.dangerMeter || 0) + 10);
+    } else if (leaders.length === 1 && maxVotes > 0) {
       eliminatedUid = leaders[0];
       reason = `${pub.players[eliminatedUid]?.displayName} received the most votes (${maxVotes}).`;
     } else if (leaders.length > 1) {
-      if (theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)) {
-        const capVote = voteSubs[pub.captainUid]?.targetUid;
-        eliminatedUid = capVote && leaders.includes(capVote) ? capVote : leaders[0];
+      // Black Flag: the Captain breaks a tie only by having voted for one of the tied players.
+      // Otherwise (or in other themes) a tie eliminates nobody and costs Danger.
+      const capVote =
+        theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)
+          ? voteSubs[pub.captainUid]?.targetUid
+          : null;
+      if (capVote && leaders.includes(capVote)) {
+        eliminatedUid = capVote;
         reason = `Tie broken by Captain ${pub.players[pub.captainUid]?.displayName}.`;
       } else {
         updates['public/dangerMeter'] = Math.min(100, (pub.dangerMeter || 0) + 10);
+        reason = 'Tied vote — no one was eliminated (+10% Danger).';
       }
     }
 
@@ -1276,7 +1318,19 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       }
     }
 
-    updates[`public/history/days/${pub.day}/voteRevealOrder`] = shuffle(revealOrder);
+    // On anonymous-ballot days (Blackout / Fog / Candlelit) the public record must not name
+    // voters: the UI hid them, but anyone could read them from the database. The real order is
+    // kept server-side for Ballot Inspect.
+    const shuffledReveal = shuffle(revealOrder);
+    const anonymousBallots = ANONYMOUS_BALLOT_EVENTS.has(pub.activeEventId);
+    updates[`serverMeta/ballots/day_${pub.day}`] = shuffledReveal;
+    updates[`public/history/days/${pub.day}/voteRevealOrder`] = anonymousBallots
+      ? shuffledReveal.map((b, i) => ({
+          ...b,
+          voterUid: `anon_${i + 1}`,
+          voterName: `Ballot #${i + 1}`,
+        }))
+      : shuffledReveal;
     updates[`public/history/days/${pub.day}/eliminatedUid`] = eliminatedUid;
     updates[`public/history/days/${pub.day}/eliminatedReason`] = reason;
     updates['public/phase'] = 'REVEAL';
@@ -1355,7 +1409,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       if (perk === 'alibi') updates[`secrets/${winUid}/activePerks/alibi`] = true;
       if (perk === 'extra_ballot') updates[`secrets/${winUid}/activePerks/extraBallot`] = true;
       if (perk === 'leaked_tally' && pub.currentSquads?.length > 0) {
-        const sq = pub.currentSquads[0];
+        const sq = pub.currentSquads[Math.floor(Math.random() * pub.currentSquads.length)];
         const cnt = (sq.memberUids || []).filter((m: string) => secrets[m]?.faction === 'HIDDEN')
           .length;
         const prev = secrets[winUid]?.powerResults || [];
@@ -1371,12 +1425,23 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
   const effectiveFaction = (u: string) =>
     spoofedUid === u ? 'HIDDEN' : secrets[u]?.faction || 'LOYAL';
   const dayHist = pub.history?.days?.[String(pub.day)];
+  const isInPlay = (u: unknown): u is string => {
+    if (typeof u !== 'string' || !u) return false;
+    const st = pub.players?.[u]?.status;
+    return st === 'ACTIVE' || st === 'COMPROMISED';
+  };
+  const privateBallots: any[] =
+    game.serverMeta?.ballots?.[`day_${pub.day}`] || dayHist?.voteRevealOrder || [];
   if (features.specialists) {
     Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
       const sec = secrets[uid];
-      if (!sec || sec.powerUsed || !sub?.targetUid) return;
+      if (!sec || sec.powerUsed || !isInPlay(uid) || !isInPlay(sub?.targetUid)) return;
       const prev = sec.powerResults || [];
-      if (['accountant', 'quartermaster', 'seer'].includes(sec.roleId) && sub.secondTargetUid) {
+      if (
+        ['accountant', 'quartermaster', 'seer'].includes(sec.roleId) &&
+        isInPlay(sub.secondTargetUid) &&
+        sub.secondTargetUid !== sub.targetUid
+      ) {
         const same = effectiveFaction(sub.targetUid) === effectiveFaction(sub.secondTargetUid);
         updates[`secrets/${uid}/powerUsed`] = true;
         updates[`secrets/${uid}/powerResults`] = [
@@ -1389,9 +1454,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       } else if (['wiretap', 'lookout', 'eavesdropper'].includes(sec.roleId)) {
         updates[`secrets/${uid}/powerUsed`] = true;
         if (sub.inspectorMode === 'ballot') {
-          const ballot = (dayHist?.voteRevealOrder || []).find(
-            (v: any) => v.voterUid === sub.targetUid
-          );
+          const ballot = privateBallots.find((v: any) => v.voterUid === sub.targetUid);
           updates[`secrets/${uid}/powerResults`] = [
             ...prev,
             {
@@ -1400,7 +1463,10 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
             },
           ];
         } else {
-          const sq = pub.currentSquads?.[0];
+          // Scan the squad the chosen player served in today
+          const sq =
+            (pub.currentSquads || []).find((s: any) => (s.memberUids || []).includes(sub.targetUid)) ||
+            pub.currentSquads?.[0];
           const cnt = sq
             ? (sq.memberUids || []).filter((m: string) => effectiveFaction(m) === 'HIDDEN').length
             : 0;
@@ -1441,18 +1507,29 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
   const summaries: string[] = [];
 
   if (!isTruce && aliveHidden.length > 0) {
-    const flipSub = aliveHidden
-      .map((h) => nightSubs[h.uid])
-      .find((sub: any) => sub?.useFlip && sub?.targetUid);
-
-    if (pub.flipUnlocked && !game.serverMeta?.flipUsed && flipSub?.targetUid) {
-      if (secrets[flipSub.targetUid]?.faction === 'LOYAL') {
-        updates[`secrets/${flipSub.targetUid}/faction`] = 'HIDDEN';
-        updates[`secrets/${flipSub.targetUid}/isRecruited`] = true;
-        updates['serverMeta/flipUsed'] = true;
-        updates['public/flipUnlocked'] = false;
-        summaries.push('Whispers spread in the dark — no casualty reported.');
+    // The Flip is a team decision: it happens only if a majority of the Hidden who acted
+    // tonight chose it, on their most-picked Loyal target. Otherwise the night is a normal hit,
+    // so one Hidden player can't override the others or waste the night on a bad target.
+    const actingHidden = aliveHidden.filter((h) => nightSubs[h.uid]?.targetUid);
+    const flipVotes: Record<string, number> = {};
+    actingHidden.forEach((h) => {
+      const sub = nightSubs[h.uid];
+      if (sub?.useFlip && isInPlay(sub.targetUid) && secrets[sub.targetUid]?.faction === 'LOYAL') {
+        flipVotes[sub.targetUid] = (flipVotes[sub.targetUid] || 0) + 1;
       }
+    });
+    const flipBallots = Object.values(flipVotes).reduce((a, b) => a + b, 0);
+    const flipTarget =
+      flipBallots * 2 > actingHidden.length
+        ? shuffle(Object.entries(flipVotes)).sort((a, b) => b[1] - a[1])[0]?.[0]
+        : undefined;
+
+    if (pub.flipUnlocked && !game.serverMeta?.flipUsed && flipTarget) {
+      updates[`secrets/${flipTarget}/faction`] = 'HIDDEN';
+      updates[`secrets/${flipTarget}/isRecruited`] = true;
+      updates['serverMeta/flipUsed'] = true;
+      updates['public/flipUnlocked'] = false;
+      summaries.push('Whispers spread in the dark — no casualty reported.');
     } else {
       const totalPlayers = Object.keys(pub.players || {}).length;
       const allowTwin =
@@ -1493,6 +1570,10 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
           if (target.status === 'COMPROMISED') {
             updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
             updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
+            if (!config.blindEliminations) {
+              updates[`public/players/${targetUid}/revealedFaction`] =
+                secrets[targetUid]?.faction || 'LOYAL';
+            }
             summaries.push(`${target.displayName} took a second hit and was eliminated!`);
           } else {
             updates[`public/players/${targetUid}/status`] = 'COMPROMISED';
@@ -1658,6 +1739,10 @@ async function enterDebriefServer(
   };
 
   await gameRef.update(updates);
+  if (gameRef.key) {
+    // The scheduler no longer needs to look at a finished game
+    await getDb().ref(`activeGames/${gameRef.key}`).remove();
+  }
 
   // Persist server-side player win stats for live Win-Rate Handicaps
   const db = getDb();
@@ -1759,8 +1844,8 @@ export async function swapTodaysMissionServer(
     return {
       ...sq,
       missionId: picked,
-      triviaClue: TRIVIA_MISSION_IDS.has(picked) ? buildTriviaClue() : null,
-      twoTruthsClue: TWO_TRUTHS_MISSION_IDS.has(picked) ? buildTwoTruthsClue() : null,
+      triviaClue: isTriviaMission(picked) ? buildTriviaClue() : null,
+      twoTruthsClue: isTwoTruthsMission(picked) ? buildTwoTruthsClue() : null,
     };
   });
 

@@ -10,6 +10,7 @@ import {
   swapTodaysMissionServer,
 } from './engine';
 import { computeServerScaling } from './scaling';
+import { ACTIVE_GAMES_PATH, decideTick, loadPlayers, readTickView } from './tick';
 
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
@@ -346,6 +347,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     };
   });
 
+  await admin.database().ref(`${ACTIVE_GAMES_PATH}/${gameId}`).set(true);
   await admin.database().ref(`games/${gameId}`).set({
     config: {
       theme: resolvedTheme,
@@ -1075,8 +1077,25 @@ app.post('/api/useCounterIntel', requireAuth, async (req: AuthedRequest, res: Re
     res.status(409).json({ error: 'Counter-Intel already used' });
     return;
   }
-  const updates: Record<string, any> = { 'covert/counterIntelUsed': true };
-  if (mode === 'spoof' && targetUid) updates['serverMeta/spoofedUid'] = targetUid;
+  if (mode === 'spoof') {
+    const targetStatus = targetUid
+      ? (await db.ref(`games/${gameId}/public/players/${targetUid}/status`).get()).val()
+      : null;
+    if (targetStatus !== 'ACTIVE' && targetStatus !== 'COMPROMISED') {
+      res.status(400).json({ error: 'Pick a player who is still in the game to spoof' });
+      return;
+    }
+  }
+  // Claim the one-time use atomically, so two Hidden players can't both spend it
+  const claim = await db
+    .ref(`games/${gameId}/covert/counterIntelUsed`)
+    .transaction((used) => (used ? undefined : true));
+  if (!claim.committed) {
+    res.status(409).json({ error: 'Counter-Intel already used' });
+    return;
+  }
+  const updates: Record<string, any> = {};
+  if (mode === 'spoof') updates['serverMeta/spoofedUid'] = targetUid;
   else updates['serverMeta/delaySabotageActive'] = true;
   await db.ref(`games/${gameId}`).update(updates);
   res.json({ ok: true });
@@ -1113,10 +1132,22 @@ app.post('/api/captainAssignSquads', requireAuth, async (req: AuthedRequest, res
     res.status(400).json({ error: 'All active players must remain assigned across squads' });
     return;
   }
-  const sanitized = existing.map((orig, idx) => ({
-    ...orig,
-    memberUids: squads[idx].memberUids,
-  }));
+  // Every squad must have someone in it (an empty squad would "complete" its mission and cool
+  // the Danger Meter for free), as long as there are enough players to go round.
+  const incomingSizes = squads.map((s: any) => (Array.isArray(s.memberUids) ? s.memberUids.length : 0));
+  if (expectedMembers.length >= squads.length && incomingSizes.some((n: number) => n === 0)) {
+    res.status(400).json({ error: 'Every squad needs at least one member' });
+    return;
+  }
+  const sanitized = existing.map((orig, idx) => {
+    const memberUids: string[] = squads[idx].memberUids;
+    return {
+      ...orig,
+      memberUids,
+      // Keep the squad lead only if they are still in this squad
+      leadUid: memberUids.includes(orig.leadUid) ? orig.leadUid : memberUids[0] ?? null,
+    };
+  });
   await admin.database().ref(`games/${gameId}/public/currentSquads`).set(sanitized);
   res.json({ ok: true });
 });
@@ -1355,6 +1386,11 @@ app.post('/api/submitGhostPrediction', requireAuth, async (req: AuthedRequest, r
   const playerSnap = await db.ref(`games/${gameId}/public/players/${uid}`).get();
   if (!playerSnap.exists() || playerSnap.val()?.status !== 'ELIMINATED') {
     res.status(403).json({ error: 'Only eliminated players can lock a Ghost Detective prediction' });
+    return;
+  }
+  const targetSnap = await db.ref(`games/${gameId}/public/players/${targetUid}`).get();
+  if (!targetSnap.exists() || targetUid === uid) {
+    res.status(400).json({ error: 'Pick another player in this game' });
     return;
   }
   await db
@@ -1915,6 +1951,7 @@ app.post('/api/admin/closeGame', requireAdminPassword, async (req: Request, res:
     return;
   }
 
+  await db.ref(`${ACTIVE_GAMES_PATH}/${gameId}`).remove();
   if (deleteGame) {
     await gameRef.remove();
     res.json({ ok: true, mode: 'deleted', gameId });
@@ -2057,58 +2094,37 @@ async function runPhaseTick(): Promise<void> {
 
 async function runPhaseTickOnce(): Promise<void> {
   const db = admin.database();
-  const gamesSnap = await db.ref('games').get();
-  if (!gamesSnap.exists()) return;
-
+  const indexSnap = await db.ref(ACTIVE_GAMES_PATH).get();
+  const gameIds = Object.keys(indexSnap.val() || {});
   const now = Date.now();
-  const promises: Promise<void>[] = [];
 
-  gamesSnap.forEach((child) => {
-    const game = child.val();
-    const pub = game?.public;
-    if (!pub || pub.paused || pub.phase === 'DEBRIEF') return;
-
-    // Auto-close LOBBY when signup deadline passes and at least 4 players joined
-    if (pub.phase === 'LOBBY') {
-      const playerCount = Object.keys(pub.players || {}).length;
-      if (pub.joinClosesAt && now >= pub.joinClosesAt && playerCount >= 4) {
-        promises.push(advanceFromTick(child.key!, pub));
+  const results = await Promise.allSettled(
+    gameIds.map(async (gameId) => {
+      const view = await readTickView(db, gameId);
+      let action = decideTick(view, now, computeEarlyAdvanceJitterMs());
+      if (action.kind === 'needPlayers' && view) {
+        view.players = await loadPlayers(db, gameId);
+        action = decideTick(view, now, computeEarlyAdvanceJitterMs());
       }
-      return;
-    }
-
-    if (
-      pub.phase !== 'DAY_0' &&
-      game.config?.earlyAutoAdvance &&
-      !game.serverMeta?.jitterScheduledForPhase
-    ) {
-      const active = Object.values(pub.players || {}).filter(
-        (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
-      ) as Array<any>;
-      const allSubmitted = active.length > 0 && active.every((p) => p.hasSubmittedPhase);
-      if (allSubmitted) {
-        const jitteredEnd = Math.min(pub.phaseEndsAt, now + computeEarlyAdvanceJitterMs());
-        promises.push(
-          child.ref.update({
-            'serverMeta/earlyAdvanceAt': jitteredEnd,
-            'serverMeta/jitterScheduledForPhase': `${pub.day}_${pub.phase}`,
-          })
-        );
-        return;
+      switch (action.kind) {
+        case 'drop':
+          await db.ref(`${ACTIVE_GAMES_PATH}/${gameId}`).remove();
+          return;
+        case 'scheduleEarly':
+          await db.ref(`games/${gameId}`).update({
+            'serverMeta/earlyAdvanceAt': action.at,
+            'serverMeta/jitterScheduledForPhase': action.marker,
+          });
+          return;
+        case 'advance':
+          await advanceFromTick(gameId, { phase: view!.phase, day: view!.day });
+          return;
+        default:
+          return;
       }
-    }
-
-    const effectiveEnd =
-      pub.phase === 'DAY_0'
-        ? pub.phaseEndsAt || Infinity
-        : Math.min(pub.phaseEndsAt || Infinity, game.serverMeta?.earlyAdvanceAt || Infinity);
-    if (Number.isFinite(effectiveEnd) && now >= effectiveEnd) {
-      promises.push(advanceFromTick(child.key!, pub));
-    }
-  });
-
+    })
+  );
   // allSettled: one failing game must not hide errors from (or abort reporting on) the others
-  const results = await Promise.allSettled(promises);
   results.forEach((r) => {
     if (r.status === 'rejected') console.error('Phase tick error:', r.reason);
   });
@@ -2150,13 +2166,19 @@ app.listen(port, '0.0.0.0', () => {
     .get()
     .then(async (snap) => {
       if (!snap.exists()) return;
-      const jobs: Promise<string>[] = [];
+      const jobs: Promise<unknown>[] = [];
+      const activeIndex: Record<string, true | null> = {};
       snap.forEach((child) => {
         const g = child.val();
         if (g?.public?.phase && g.public.phase !== 'DEBRIEF') {
           jobs.push(ensureRoomCode(admin.database(), child.key!, g.public.roomCode));
+          // One-off backfill of the scheduler's index for games created before it existed
+          activeIndex[child.key!] = true;
         }
       });
+      if (Object.keys(activeIndex).length > 0) {
+        jobs.push(admin.database().ref(ACTIVE_GAMES_PATH).update(activeIndex));
+      }
       await Promise.all(jobs);
     })
     .catch(() => undefined);
