@@ -10,6 +10,7 @@ import {
   potDeltaForSquad,
   settleMoleTasks,
   splitPrizePot,
+  TASK_REWARD_GOLD,
 } from '../server/src/moleTasks.ts';
 
 let engine: typeof import('../server/src/engine.ts');
@@ -48,18 +49,24 @@ describe('Secret tasks', () => {
     assert.notEqual(next.id, first.id);
   });
 
-  it('pays a done task with an Extra Ballot, not a foiled one, and reports only counts', () => {
+  it('pays a done task in private Gold, not a foiled one, and reports only yes/no', () => {
     const s = {
-      m: { faction: 'HIDDEN', moleTask: { day: 2, status: 'DONE' } },
+      m: { faction: 'HIDDEN', bonusGold: 10, moleTask: { day: 2, status: 'DONE' } },
+      p: { faction: 'HIDDEN', moleTask: { day: 2, status: 'DONE' } },
       n: { faction: 'HIDDEN', moleTask: { day: 2, status: 'FOILED' } },
       o: { faction: 'HIDDEN', moleTask: { day: 2, status: 'OPEN' } },
       old: { faction: 'HIDDEN', moleTask: { day: 1, status: 'DONE' } },
     };
     const r = settleMoleTasks(s, 2);
+    // Two tasks done, but the public report never says how many
     assert.deepEqual(r.report, { done: 1, foiled: 1 });
-    assert.deepEqual(r.rewarded, ['m']);
-    assert.equal(r.updates['secrets/m/activePerks/extraBallot'], true);
-    assert.equal(r.updates['secrets/n/activePerks/extraBallot'], undefined);
+    assert.deepEqual(r.rewarded, ['m', 'p']);
+    assert.equal(r.updates['secrets/m/bonusGold'], 10 + TASK_REWARD_GOLD);
+    assert.equal(r.updates['secrets/p/bonusGold'], TASK_REWARD_GOLD);
+    assert.equal(r.updates['secrets/n/bonusGold'], undefined);
+    // No vote perk: an (x2) at the reveal must only ever mean "won the silent bid"
+    assert.ok(!Object.keys(r.updates).some((k) => k.includes('activePerks')));
+    assert.ok(!Object.keys(r.updates).some((k) => k.startsWith('public/')));
     assert.equal(r.updates['secrets/old/moleTask/settled'], undefined);
   });
 });
@@ -128,7 +135,8 @@ describe('Engine: tasks and pot over a day', () => {
     g = await read();
     assert.equal(g.public.phase, 'NIGHT');
     assert.deepEqual(g.public.history.days['2'].moleTaskReport, { done: 1, foiled: 0 });
-    assert.equal(g.secrets.u1.activePerks.extraBallot, true);
+    assert.equal(g.secrets.u1.bonusGold, TASK_REWARD_GOLD);
+    assert.notEqual(g.secrets.u1.activePerks?.extraBallot, true);
 
     await engine.advanceGamePhaseServer(GAME_ID, { force: true }); // NIGHT -> MORNING day 3
     g = await read();
@@ -137,6 +145,10 @@ describe('Engine: tasks and pot over a day', () => {
       if (g.public.players[uid].status === 'ACTIVE') assert.equal(g.secrets[uid].moleTask.day, 3);
     }
     assert.equal(g.secrets.u3.moleTask ?? null, null, 'Loyal players get no task');
+    // The task also lands in the mole's Ledger, so they get a nudge like everyone else
+    const aliveMole = ['u1', 'u2'].find((u) => g.public.players[u].status === 'ACTIVE')!;
+    const lines = Object.values(g.secrets[aliveMole].powerResults || {}) as any[];
+    assert.ok(lines.some((l) => l.day === 3 && l.summary.startsWith('Secret task for today:')));
   });
 
   it('the host can switch both off', async () => {
@@ -153,5 +165,81 @@ describe('Engine: tasks and pot over a day', () => {
     const g = await read();
     assert.equal(g.public.phase, 'MORNING');
     assert.equal(g.secrets.u1.moleTask ?? null, null);
+  });
+});
+
+describe('Silent bid with private task Gold', () => {
+  const nightWithBids = (bids: Record<string, any>, extra: (g: any) => void = () => {}) =>
+    makeGame({
+      phase: 'NIGHT',
+      day: 4,
+      submissions: { day_4: { auction: bids } },
+      extra: (g) => {
+        g.config.featureProgression = false;
+        g.config.signatureMechanicEnabled = true;
+        extra(g);
+      },
+    });
+
+  it('spends public Gold first, so a winner with enough public Gold looks like anyone else', async () => {
+    await db.ref(`games/${GAME_ID}`).set(
+      nightWithBids({ u1: { amount: 60, perk: 'alibi' } }, (g) => {
+        g.public.players.u1.dirtyCash = 100;
+        g.secrets.u1.bonusGold = 40;
+      })
+    );
+    await engine.advanceGamePhaseServer(GAME_ID, { force: true });
+    const g = await read();
+    assert.equal(g.public.players.u1.dirtyCash, 40);
+    assert.equal(g.secrets.u1.bonusGold, 40);
+  });
+
+  it('lets private Gold cover a bid bigger than the public balance', async () => {
+    await db.ref(`games/${GAME_ID}`).set(
+      nightWithBids(
+        { u1: { amount: 120, perk: 'extra_ballot' }, u3: { amount: 110, perk: 'extra_ballot' } },
+        (g) => {
+          g.public.players.u1.dirtyCash = 100;
+          g.secrets.u1.bonusGold = 40;
+          g.public.players.u3.dirtyCash = 200;
+        }
+      )
+    );
+    await engine.advanceGamePhaseServer(GAME_ID, { force: true });
+    const g = await read();
+    assert.equal(g.public.players.u1.dirtyCash, 0);
+    assert.equal(g.secrets.u1.bonusGold, 20);
+    assert.equal(g.public.players.u3.dirtyCash, 200, 'losing bids cost nothing');
+  });
+
+  it('ignores a bid nobody can afford', async () => {
+    await db.ref(`games/${GAME_ID}`).set(
+      nightWithBids({ u3: { amount: 150, perk: 'alibi' } }, (g) => {
+        g.public.players.u3.dirtyCash = 100;
+      })
+    );
+    await engine.advanceGamePhaseServer(GAME_ID, { force: true });
+    const g = await read();
+    assert.equal(g.public.players.u3.dirtyCash, 100);
+    assert.notEqual(g.secrets.u3.activePerks?.alibi, true);
+  });
+});
+
+describe('Night Ledger lines for both sides', () => {
+  it('a Hidden night pick leaves a Ledger line, like a Loyal suspect pick', async () => {
+    await db.ref(`games/${GAME_ID}`).set(
+      makeGame({
+        phase: 'NIGHT',
+        day: 2,
+        submissions: {
+          day_2: { night: { u1: { targetUid: 'u5' }, u3: { suspectPick: 'u4' } } },
+        },
+      })
+    );
+    await engine.advanceGamePhaseServer(GAME_ID, { force: true });
+    const g = await read();
+    const lines = (u: string) => Object.values(g.secrets[u].powerResults || {}) as any[];
+    assert.ok(lines('u3').some((l) => l.summary.startsWith('Suspect Ledger')));
+    assert.ok(lines('u1').some((l) => l.summary.startsWith('Night plan')));
   });
 });

@@ -26,6 +26,8 @@ export const TASK_TEMPLATES: Array<{ id: string; text: string }> = [
 
 /** Call-outs each player gets for the whole game. */
 export const CALLOUTS_PER_GAME = 2;
+/** Gold paid (privately) for a secret task done without being called out. */
+export const TASK_REWARD_GOLD = 40;
 /** Day phases in which tasks can be done and call-outs made. */
 export const TASK_PHASES = new Set(['MORNING', 'MIDDAY', 'EVENING']);
 
@@ -70,8 +72,10 @@ export function assignMoleTasks(
 }
 
 /**
- * End of the day (after the vote): a task marked done and not called out earns the mole an
- * Extra Ballot for the next vote. The public only learns the counts.
+ * End of the day (after the vote): a task marked done and not called out earns the mole
+ * TASK_REWARD_GOLD, held privately and spendable at the silent bid. The public only learns
+ * whether any task was completed or foiled (1/0), never how many: counts would give away a
+ * lower bound on how many Hidden are still alive.
  */
 export function settleMoleTasks(
   secrets: Record<string, any>,
@@ -83,11 +87,12 @@ export function settleMoleTasks(
   for (const [uid, s] of Object.entries(secrets || {})) {
     const task = s?.moleTask;
     if (!task || task.day !== day || task.settled) continue;
-    if (task.status === 'FOILED') report.foiled++;
+    if (task.status === 'FOILED') report.foiled = 1;
     else if (task.status === 'DONE') {
-      report.done++;
+      report.done = 1;
       rewarded.push(uid);
-      updates[`secrets/${uid}/activePerks/extraBallot`] = true;
+      // Paid privately: a public balance jump at night would point straight at the Hidden.
+      updates[`secrets/${uid}/bonusGold`] = Number(s?.bonusGold || 0) + TASK_REWARD_GOLD;
     }
     updates[`secrets/${uid}/moleTask/settled`] = true;
   }

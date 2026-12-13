@@ -10,7 +10,7 @@ interface BottomNavProps {
   onSelect: (tab: NavTab) => void;
   bundle: GameBundle;
   coverIdActive: boolean;
-  hasUnreadCovert?: boolean;
+  hasUnread?: boolean;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
@@ -18,18 +18,17 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onSelect,
   bundle,
   coverIdActive,
-  hasUnreadCovert = false,
+  hasUnread = false,
 }) => {
-  const { config, public: pub, secret, myUid } = bundle;
+  const { config, public: pub, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const me = pub.players[myUid];
 
   let backroomLabel = 'Ledger';
   if (me?.status === 'ELIMINATED') {
     backroomLabel = copy.eliminatedZone;
-  } else if (secret?.faction === 'HIDDEN' && !coverIdActive) {
-    backroomLabel = copy.covertTab;
   }
+  // Same tab name for both sides: a different label would give the Hidden away at a glance.
 
   const tabs: { id: NavTab; label: string; icon: React.ReactNode; showDot?: boolean }[] = [
     { id: 'today', label: 'Today', icon: <Newspaper className="w-5 h-5" /> },
@@ -39,7 +38,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       id: 'backroom',
       label: backroomLabel,
       icon: <FileText className="w-5 h-5" />,
-      showDot: Boolean(hasUnreadCovert && !coverIdActive && secret?.faction === 'HIDDEN'),
+      showDot: Boolean(hasUnread && !coverIdActive),
     },
   ];
 
@@ -61,7 +60,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
                 {t.icon}
                 {t.showDot && (
                   <span
-                    aria-label="Unread covert message"
+                    aria-label="Something new"
                     className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-accent-2"
                   />
                 )}

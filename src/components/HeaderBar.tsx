@@ -5,10 +5,7 @@ import {
   BookOpen,
   Contrast,
   Download,
-  Flame,
   LogOut,
-  Shield,
-  Sparkles,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -57,15 +54,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   const [notifMenuOpen, setNotifMenuOpen] = React.useState(false);
   const { config, public: pub, secret, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
-  const isHidden = secret?.faction === 'HIDDEN';
-  const showRoleBadge = pub.phase !== 'LOBBY' && pub.phase !== 'DAY_0' && Boolean(secret);
-  const effectiveHidden = isHidden && !coverIdActive;
-  const effectiveNeutral = secret?.faction === 'NEUTRAL';
-  const displayedRank = effectiveHidden
-    ? copy.hiddenRank
-    : effectiveNeutral
-    ? copy.neutralFaction
-    : copy.loyalRank;
+  // The header never shows your side: it's on screen all the time and easy to glance at.
+  // Your role stays on the Ledger tab. The logo works as the Cover ID switch for everyone,
+  // so tapping it (or the tiny dot it leaves) doesn't single anyone out.
+  const inGame = pub.phase !== 'LOBBY' && Boolean(secret);
   const [confirmExit, setConfirmExit] = useState(false);
 
   const displayTitle =
@@ -81,10 +73,10 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={isHidden ? onToggleCoverId : undefined}
+          onClick={inGame ? onToggleCoverId : undefined}
           title={displayTitle}
           className={`flex items-center gap-2 text-left rounded-lg px-1.5 py-1 min-w-0 ${
-            isHidden ? 'cursor-pointer' : 'cursor-default'
+            inGame ? 'cursor-pointer' : 'cursor-default'
           }`}
         >
           <span className="relative w-9 h-9 rounded-lg overflow-visible flex items-center justify-center shrink-0">
@@ -120,33 +112,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 />
               </svg>
               {/* Subtle 2px corner micro-indicator when Cover ID is active */}
-              {isHidden && coverIdActive && (
+              {coverIdActive && (
                 <span
                   aria-hidden="true"
                   className="absolute top-1 right-1 w-[2px] h-[2px] rounded-full bg-white/80"
                 />
               )}
             </span>
-            {showRoleBadge && (
-              <span
-                aria-hidden="true"
-                className={`absolute -bottom-1 -right-1 w-4 h-4 rounded-full border border-bg flex items-center justify-center shadow ${
-                  effectiveHidden
-                    ? 'bg-danger text-white'
-                    : effectiveNeutral
-                    ? 'bg-accent-2 text-bg'
-                    : 'bg-success text-white'
-                }`}
-              >
-                {effectiveHidden ? (
-                  <Flame className="w-2.5 h-2.5" />
-                ) : effectiveNeutral ? (
-                  <Sparkles className="w-2.5 h-2.5" />
-                ) : (
-                  <Shield className="w-2.5 h-2.5" />
-                )}
-              </span>
-            )}
           </span>
           <div className="min-w-0">
             <div className="font-display font-bold text-sm leading-tight flex items-center gap-1.5 truncate">
@@ -162,19 +134,6 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                   <span className="truncate">
                     Day {pub.day} • {pub.players[myUid]?.displayName ?? 'Player'}
                   </span>
-                  {showRoleBadge && (
-                    <span
-                      className={`font-semibold shrink-0 ${
-                        effectiveHidden
-                          ? 'text-danger'
-                          : effectiveNeutral
-                          ? 'text-accent-2'
-                          : 'text-success'
-                      }`}
-                    >
-                      • {displayedRank}
-                    </span>
-                  )}
                 </>
               )}
             </div>

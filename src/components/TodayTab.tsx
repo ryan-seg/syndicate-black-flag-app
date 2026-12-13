@@ -11,7 +11,7 @@ import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
 import { CollapsibleCard } from './CollapsibleCard';
-import { CallOutCard, MoleTaskCard, PrizePotCard } from './SecretTasks';
+import { CallOutCard, PrizePotCard } from './SecretTasks';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
@@ -61,6 +61,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   );
 
   const isHiddenView = secret?.faction === 'HIDDEN' && !coverIdActive;
+  // Your own Gold: public mission pay plus any private secret-task Gold
+  const myGold = (pub.players[myUid]?.dirtyCash ?? 0) + Number(secret?.bonusGold || 0);
   const myRole = secret ? ROLES[secret.roleId] : null;
   const isAlive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
 
@@ -83,7 +85,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       <CheckInProgress pub={pub} nightName={copy.nightPhase} />
 
-      <MoleTaskCard bundle={bundle} coverIdActive={coverIdActive} />
 
       {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (
         <button
@@ -135,13 +136,18 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               {prevHist?.moleTaskReport && (
                 <li>
                   <strong className="text-ink">Secret tasks:</strong>{' '}
-                  {prevHist.moleTaskReport.done} completed, {prevHist.moleTaskReport.foiled} foiled by a
-                  call-out
+                  {/* Yes/no only: counts would hint how many Hidden are left */}
+                  {[
+                    prevHist.moleTaskReport.done > 0 ? 'at least one was pulled off' : null,
+                    prevHist.moleTaskReport.foiled > 0 ? 'at least one was foiled by a call-out' : null,
+                  ]
+                    .filter(Boolean)
+                    .join('; ')}
                 </li>
               )}
               {config.prizePot !== false && prevHist && (
                 <li>
-                  <strong className="text-ink">Prize pot:</strong> ${pub.prizePot ?? 0}
+                  <strong className="text-ink">Prize pot:</strong> {pub.prizePot ?? 0} {copy.currencyName}
                 </li>
               )}
               <li>
@@ -483,7 +489,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
             <div>
               <div className="text-xs font-mono uppercase text-accent-2">{copy.nightPhase} Check-In</div>
               <h2 className="font-display text-lg font-bold">
-                {isHiddenView ? 'Covert Night Strike' : 'Suspect Ledger & Night Watch'}
+                Night choices
               </h2>
               <p className="text-xs text-ink-muted mt-1">
                 Every surviving player completes this screen to preserve stealth parity.
@@ -498,8 +504,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               <>
                 {isHiddenView ? (
                   <div className="space-y-2.5">
-                    <label className="text-xs font-mono uppercase text-danger block">
-                      {useFlip ? 'Select Loyal Target to Recruit / Flip' : 'Select Night Target'}
+                    <label className="text-xs font-mono uppercase text-ink block font-semibold">
+                      {useFlip ? 'Who do you recruit tonight?' : 'Who is your target tonight?'}
                     </label>
                     {pub.flipUnlocked && (
                       <label className="flex items-center gap-2 text-xs text-accent-2 font-mono cursor-pointer">
@@ -520,7 +526,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                           onClick={() => setNightTargetUid(p.uid)}
                           className={`rounded-lg border p-2 text-xs text-left ${
                             nightTargetUid === p.uid
-                              ? 'border-danger bg-danger/15 font-bold'
+                              ? 'border-accent-2 bg-surface-alt font-bold'
                               : 'border-border bg-bg text-ink-muted'
                           }`}
                         >
@@ -639,7 +645,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                           />
                         </span>
                         <span className="text-ink-muted">
-                          {copy.currencyName}: {me?.dirtyCash ?? 0}
+                          {copy.currencyName}: {myGold}
                         </span>
                       </div>
                       <select
@@ -676,7 +682,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         <input
                           type="number"
                           min={10}
-                          max={me?.dirtyCash ?? 0}
+                          max={myGold}
                           step={10}
                           value={auctionBid}
                           onChange={(e) => setAuctionBid(Number(e.target.value))}
@@ -688,7 +694,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
                 <PressHoldButton
                   label="Lock Night Check-In"
-                  variant={isHiddenView ? 'danger' : 'accent'}
+                  variant="accent"
                   onConfirm={() =>
                     gameService.submitNight(pub.gameId, pub.day, myUid, {
                       targetUid: nightTargetUid,
@@ -698,7 +704,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                       suspectPick,
                       // The number box doesn't stop typing more than you have; the rules would reject it
                       auctionAmount: auctionPerk
-                        ? Math.max(0, Math.min(auctionBid, me?.dirtyCash ?? 0))
+                        ? Math.max(0, Math.min(auctionBid, myGold))
                         : 0,
                       auctionPerk,
                     })

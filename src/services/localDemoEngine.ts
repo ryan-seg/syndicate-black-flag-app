@@ -1,4 +1,5 @@
 import { pickWildcardEvent } from '../config/events.ts';
+import { buildAwards, buildHiddenReveal } from '../../server/src/debrief.ts';
 import { getMissionBucket, pickDailyMission } from '../config/missions.ts';
 import { getThemeSpecialists, ROLES } from '../config/roles.ts';
 import { computeScalingProfile } from '../config/scaling.ts';
@@ -1446,78 +1447,22 @@ class LocalDemoEngine {
       };
     });
 
-    const awards: GameAward[] = [
-      {
-        id: 'smooth_operator',
-        title: s.bundle.config.theme === 'mafia' ? 'Smooth Operator' : 'Silver Tongue',
-        subtitle: 'Longest surviving Hidden operative',
-        winnerName:
-          Object.values(s.bundle.public.players).find(
-            (p) => s.allSecrets[p.uid]?.faction === 'HIDDEN'
-          )?.displayName ?? '—',
-        stat: `${s.bundle.public.day} days`,
-      },
-      {
-        id: 'trigger_happy',
-        title: 'Trigger Happy',
-        subtitle: 'Most ballot changes before lock',
-        winnerName:
-          Object.entries(s.voteAudit).sort((a, b) => b[1].totalChanges - a[1].totalChanges)[0]?.[0]
-            ? s.bundle.public.players[
-                Object.entries(s.voteAudit).sort((a, b) => b[1].totalChanges - a[1].totalChanges)[0][0]
-              ]?.displayName ?? '—'
-            : '—',
-        stat: 'Quickest pivot',
-      },
-      {
-        id: 'friendly_fire',
-        title: 'Friendly Fire',
-        subtitle: 'Most votes cast against Loyal teammates',
-        winnerName:
-          Object.entries(s.voteAudit).sort((a, b) => b[1].friendlyVotes - a[1].friendlyVotes)[0]?.[0]
-            ? s.bundle.public.players[
-                Object.entries(s.voteAudit).sort((a, b) => b[1].friendlyVotes - a[1].friendlyVotes)[0][0]
-              ]?.displayName ?? '—'
-            : '—',
-        stat: 'Most friendly votes',
-      },
-      ...(s.bundle.public.neutralWinnerUid
-        ? [
-            {
-              id: 'neutral_trophy',
-              title: 'Solo Wildcard Trophy',
-              subtitle: 'Completed Neutral Wildcard objective mid-game',
-              winnerName:
-                s.bundle.public.players[s.bundle.public.neutralWinnerUid]?.displayName ?? '—',
-              stat: 'Bonus Trophy',
-            },
-          ]
-        : []),
-      ...(() => {
-        const ghostWinner = Object.values(s.bundle.public.players).find(
-          (p) =>
-            p.status === 'ELIMINATED' &&
-            p.ghostPredictionUid &&
-            s.allSecrets[p.ghostPredictionUid]?.faction === 'HIDDEN'
-        );
-        return ghostWinner
-          ? [
-              {
-                id: 'ghost_detective',
-                title: 'Ghost Detective',
-                subtitle: 'Correctly predicted a Hidden operative from the Eliminated Zone',
-                winnerName: ghostWinner.displayName,
-                stat: 'Locked from beyond',
-              },
-            ]
-          : [];
-      })(),
-    ];
+    // Same awards and reveal as live games, so the demo shows what players will see
+    const demoGame = {
+      config: s.bundle.config,
+      public: s.bundle.public,
+      secrets: s.allSecrets,
+      submissions: {},
+      serverMeta: {},
+    };
+    const awards: GameAward[] = buildAwards(demoGame, s.bundle.public.winner ?? 'LOYAL');
+    const hiddenReveal = buildHiddenReveal(demoGame);
 
     s.bundle.debrief = {
       timeline: s.timeline,
       awards,
       trueRoles,
+      hiddenReveal,
     };
 
     const winner = s.bundle.public.winner;

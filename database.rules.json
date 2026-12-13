@@ -158,7 +158,7 @@
               "$uid": {
                 ".read": "auth != null && auth.uid === $uid",
                 ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && root.child('games/' + $gid + '/public/phase').val() === 'NIGHT'",
-                ".validate": "newData.hasChildren(['amount', 'perk']) && newData.child('amount').val() <= root.child('games/' + $gid + '/public/players/' + auth.uid + '/dirtyCash').val()",
+                ".validate": "newData.hasChildren(['amount', 'perk']) && (newData.child('amount').val() <= root.child('games/' + $gid + '/public/players/' + auth.uid + '/dirtyCash').val() || (root.child('games/' + $gid + '/secrets/' + auth.uid + '/bonusGold').isNumber() && newData.child('amount').val() <= root.child('games/' + $gid + '/public/players/' + auth.uid + '/dirtyCash').val() + root.child('games/' + $gid + '/secrets/' + auth.uid + '/bonusGold').val()))",
                 "amount": {
                   ".validate": "newData.isNumber() && newData.val() > 0"
                 },

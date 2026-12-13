@@ -16,6 +16,14 @@ import {
 import { computeServerScaling } from './scaling';
 import { CALLOUTS_PER_GAME, checkCallOut, TASK_PHASES } from './moleTasks';
 import {
+  REMATCH_MAX_MS,
+  REMATCH_MIN_MS,
+  REMATCH_PENDING_PATH,
+  startDueRematches,
+  startRematch,
+  type StartRematchDeps,
+} from './rematch';
+import {
   ACTIVE_GAMES_PATH,
   decideTick,
   GRACE_PHASES,
@@ -1082,6 +1090,106 @@ app.post('/api/callOut', requireAuth, async (req: AuthedRequest, res: Response) 
   }
   await gameRef.update(updates);
   res.json({ ok: true, left: CALLOUTS_PER_GAME - Number(secrets[uid]?.calloutsUsed || 0) - 1 });
+});
+
+// ---- Play again? ----
+const rematchDeps = (): StartRematchDeps => ({
+  startingCash: (name, handicaps) => getServerStartingCash(name, handicaps),
+  makeRoomCode: (gid) => ensureRoomCode(admin.database(), gid),
+});
+
+/** Tell the yes-voters their new lobby is ready. */
+async function announceRematch(oldGameId: string, newGameId: string | null): Promise<void> {
+  if (!newGameId) return;
+  const db = admin.database();
+  const votes = (await db.ref(`games/${oldGameId}/public/rematch/votes`).get()).val() || {};
+  const messages: Record<string, any> = {};
+  for (const [uid, yes] of Object.entries(votes)) {
+    if (yes !== true) continue;
+    messages[uid] = {
+      title: 'New game ready',
+      body: "You're in the new lobby. Tap to open it.",
+      tag: `rematch_${newGameId}`,
+      url: `/?game=${encodeURIComponent(newGameId)}`,
+    };
+  }
+  await sendToPlayers(db, oldGameId, messages, 'phase').catch(() => 0);
+}
+
+app.post('/api/rematchVote', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, yes } = req.body;
+  const uid = req.uid!;
+  if (!gameId || typeof gameId !== 'string' || typeof yes !== 'boolean') {
+    res.status(400).json({ error: 'gameId and yes are required' });
+    return;
+  }
+  const gameRef = admin.database().ref(`games/${gameId}`);
+  const [rematch, inGame] = await Promise.all([
+    gameRef.child('public/rematch').get().then((x) => x.val()),
+    gameRef.child(`public/players/${uid}`).get().then((x) => x.exists()),
+  ]);
+  if (!inGame) {
+    res.status(403).json({ error: "You weren't in this game." });
+    return;
+  }
+  if (!rematch || rematch.status !== 'OPEN' || Date.now() >= Number(rematch.closesAt || 0)) {
+    res.status(400).json({ error: 'The play-again vote has closed.' });
+    return;
+  }
+  await gameRef.child(`public/rematch/votes/${uid}`).set(yes);
+  res.json({ ok: true });
+});
+
+app.post('/api/rematchHost', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, closesInMinutes, nextHostUid, startNow } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const [isOrg, pub] = await Promise.all([
+    gameRef.child(`organisers/${req.uid}`).get().then((x) => x.exists()),
+    gameRef.child('public').get().then((x) => x.val() || {}),
+  ]);
+  if (!isOrg && pub.hostUid !== req.uid) {
+    res.status(403).json({ error: 'Host only' });
+    return;
+  }
+  if (pub.phase !== 'DEBRIEF' || pub.rematch?.status !== 'OPEN') {
+    res.status(400).json({ error: 'The play-again vote is not open.' });
+    return;
+  }
+  if (startNow === true) {
+    const result = await startRematch(gameId, rematchDeps());
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    await announceRematch(gameId, result.newGameId);
+    res.json(result);
+    return;
+  }
+  const updates: Record<string, any> = {};
+  if (closesInMinutes !== undefined) {
+    const ms = Number(closesInMinutes) * 60_000;
+    if (!Number.isFinite(ms) || ms < REMATCH_MIN_MS || ms > REMATCH_MAX_MS) {
+      res.status(400).json({ error: 'Pick between 5 minutes and 3 days.' });
+      return;
+    }
+    const closesAt = Date.now() + ms;
+    updates['public/rematch/closesAt'] = closesAt;
+    await db.ref(`${REMATCH_PENDING_PATH}/${gameId}`).set(closesAt);
+  }
+  if (nextHostUid !== undefined) {
+    if (typeof nextHostUid !== 'string' || !pub.players?.[nextHostUid]) {
+      res.status(400).json({ error: 'Pick a player from this game.' });
+      return;
+    }
+    updates['public/rematch/nextHostUid'] = nextHostUid;
+  }
+  if (Object.keys(updates).length) await gameRef.update(updates);
+  res.json({ ok: true });
 });
 
 app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -2444,6 +2552,21 @@ async function runPhaseTickOnce(): Promise<void> {
   results.forEach((r) => {
     if (r.status === 'rejected') console.error('Phase tick error:', r.reason);
   });
+
+  // Play-again votes whose answer window has closed
+  try {
+    const pending = (await db.ref(REMATCH_PENDING_PATH).get()).val() || {};
+    const due = Object.entries<any>(pending).filter(([, at]) => Number(at) <= now);
+    if (due.length) {
+      await startDueRematches(rematchDeps());
+      for (const [oldId] of due) {
+        const newId = (await db.ref(`games/${oldId}/public/rematch/newGameId`).get()).val();
+        await announceRematch(oldId, newId);
+      }
+    }
+  } catch (err) {
+    console.error('Play-again tick error:', err);
+  }
 }
 
 async function advanceFromTick(gameId: string, pub: any): Promise<void> {

@@ -57,7 +57,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
       steps: [
         `Check the overnight summary and any active Daily Wildcard twist below.`,
         `See which squad you are paired with for today’s ${copy.middayPhase}.`,
-        `Check the Backroom tab to view your secret role (and remember: ${copy.hiddenFaction} can tap the top-left logo to toggle Cover ID).`,
+        `Check the Ledger tab to view your secret role (and remember: ${copy.hiddenFaction} can tap the top-left logo to toggle Cover ID).`,
       ],
     },
     MIDDAY: {

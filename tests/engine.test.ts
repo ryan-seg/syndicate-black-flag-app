@@ -207,9 +207,9 @@ describe('Server engine: finale ballots', () => {
     assert.equal(game.public.phase, 'DEBRIEF');
     assert.equal(game.public.winner, 'HIDDEN');
 
-    // Awards still see the archived evening ballots (Loyal players voting for Loyal u5)
-    const friendly = game.debrief.awards.find((a: any) => a.id === 'friendly');
-    assert.notEqual(friendly.winnerName, 'None');
+    // Awards still see the archived evening ballots: five votes landed on Loyal u5 that evening
+    const magnet = game.debrief.awards.find((a: any) => a.id === 'magnet');
+    assert.equal(magnet?.winnerUid, 'u5');
   });
 });
 

@@ -475,6 +475,21 @@ export class GameService {
     await callBackend('organiserSetOption', { gameId, key, on });
   }
 
+  /** After the game: would you play again? */
+  public async rematchVote(gameId: string, yes: boolean): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('rematchVote', { gameId, yes });
+  }
+
+  /** Host: change the answer window, pick the next host, or start the new game now. */
+  public async rematchHost(
+    gameId: string,
+    opts: { closesInMinutes?: number; nextHostUid?: string; startNow?: boolean }
+  ): Promise<{ newGameId?: string | null }> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return {};
+    return (await callBackend('rematchHost', { gameId, ...opts })) as { newGameId?: string | null };
+  }
+
   /** Hidden: mark today's secret task as done. */
   public async markMoleTaskDone(gameId: string): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
