@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Coins, Megaphone, Target } from 'lucide-react';
+import { ChevronDown, ChevronUp, Coins, Megaphone, Target } from 'lucide-react';
 import { gameService } from '../services/gameService';
 import type { ThemeCopy } from '../config/themes';
 import type { GameBundle } from '../types/game';
@@ -93,11 +93,16 @@ export const MoleTaskCard: React.FC<{ bundle: GameBundle; coverIdActive: boolean
   );
 };
 
-/** Everyone: call out a player you think is doing a secret task. Looks the same for both sides. */
+/**
+ * Everyone: an optional call-out if you think someone is secretly doing a Traitor task. It is not
+ * part of the mission, so it starts folded away with a plain explanation, and looks the same for
+ * both sides.
+ */
 export const CallOutCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
   const { config, public: pub, secret, myUid } = bundle;
   const [target, setTarget] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   const me = pub.players[myUid];
   const alive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
   if (config.moleTasks === false || isDemo(pub.gameId) || !alive || !TASK_PHASES.has(pub.phase))
@@ -109,51 +114,69 @@ export const CallOutCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({
     (p) => p.uid !== myUid && (p.status === 'ACTIVE' || p.status === 'COMPROMISED')
   );
   return (
-    <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2 text-xs">
-      <div className="flex items-center gap-1.5 font-mono uppercase text-accent-2 font-bold">
-        <Megaphone className="w-4 h-4" />
-        Call it out ({left} of {CALLOUTS_PER_GAME} left)
-      </div>
-      <p className="text-[11px] text-ink-muted">
-        Each day the {copy.hiddenFaction} get a secret task to sneak into real life or the group chat.
-        Spot one? Call out who&apos;s doing it. If you&apos;re right, their task fails. Nobody is told who
-        you called or whether you were right; the morning news only says whether any task was
-        foiled.
-      </p>
-      {calledToday ? (
-        <p className="text-success font-medium">Your call-out for today is in.</p>
-      ) : left === 0 ? (
-        <p className="text-ink-muted">You&apos;ve used your call-outs for this game.</p>
-      ) : (
+    <div className="rounded-xl border border-dashed border-border bg-surface p-3.5 space-y-2 text-xs">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between gap-2 text-left"
+      >
+        <span className="flex items-center gap-1.5 text-ink">
+          <Megaphone className="w-4 h-4 text-ink-muted shrink-0" />
+          <span>
+            <strong>Optional: noticed someone acting strangely?</strong>
+            <span className="block text-[11px] text-ink-muted">
+              Not part of the mission. {left} of {CALLOUTS_PER_GAME} call-outs left this game.
+            </span>
+          </span>
+        </span>
+        {open ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+      </button>
+      {open && (
         <>
-          <select
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            className="w-full rounded-lg border border-border bg-bg px-2.5 py-2 text-xs"
-          >
-            <option value="">Who are you calling out?</option>
-            {others.map((p) => (
-              <option key={p.uid} value={p.uid}>
-                {p.displayName}
-              </option>
-            ))}
-          </select>
-          <PressHoldButton
-            label={target ? `Call out ${pub.players[target]?.displayName}` : 'Pick someone first'}
-            disabled={!target}
-            variant="neutral"
-            onConfirm={() =>
-              target &&
-              gameService
-                .callOut(pub.gameId, target)
-                .then(() => setNotice(null))
-                .catch((e) => setNotice(e instanceof Error ? e.message : 'Could not call out'))
-            }
-            className="w-full"
-          />
+          <p className="text-[11px] text-ink-muted">
+            Each day the {copy.hiddenFaction} are secretly given a small task, like a dare, to pull off in
+            real life or the group chat, such as getting someone to say a certain word or steering the chat onto an odd
+            topic. If you think you&apos;ve spotted someone doing one, call them out here. If you&apos;re
+            right, their task fails. You don&apos;t have to use this, and nobody is told who you called
+            or whether you were right.
+          </p>
+          {calledToday ? (
+            <p className="text-success font-medium">Your call-out for today is in.</p>
+          ) : left === 0 ? (
+            <p className="text-ink-muted">You&apos;ve used your call-outs for this game.</p>
+          ) : (
+            <>
+              <select
+                value={target}
+                onChange={(e) => setTarget(e.target.value)}
+                className="w-full rounded-lg border border-border bg-bg px-2.5 py-2 text-xs"
+              >
+                <option value="">Who seemed to be up to something?</option>
+                {others.map((p) => (
+                  <option key={p.uid} value={p.uid}>
+                    {p.displayName}
+                  </option>
+                ))}
+              </select>
+              <PressHoldButton
+                label={target ? `Call out ${pub.players[target]?.displayName}` : 'Pick someone first'}
+                disabled={!target}
+                variant="neutral"
+                onConfirm={() =>
+                  target &&
+                  gameService
+                    .callOut(pub.gameId, target)
+                    .then(() => setNotice(null))
+                    .catch((e) => setNotice(e instanceof Error ? e.message : 'Could not call out'))
+                }
+                className="w-full"
+              />
+            </>
+          )}
+          {notice && <p className="text-danger">{notice}</p>}
         </>
       )}
-      {notice && <p className="text-danger">{notice}</p>}
     </div>
   );
 };

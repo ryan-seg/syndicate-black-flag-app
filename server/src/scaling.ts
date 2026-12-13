@@ -7,7 +7,10 @@
 // - Every size has at least 2 squads, so a sabotaged mission says something about who did it.
 // - One night kill at every size: two kills a night let the Hidden reach parity before the
 //   Loyal could act in big games. Hidden counts were lowered where one extra Hidden tipped
-//   the game (12, 17–19 and 24–27 players); a bigger sabotage swing makes up the difference.
+//   the game (17–19 and 24–27 players); a bigger sabotage swing makes up the difference.
+// - Re-tuned 4–12 so a typical table (Allies right about 45% of the time) wins about half
+//   the time at every size: 5, 8, 10, 11 got new sabotage swings, 12 got a third Hidden
+//   with compromise nights. Games keep the table they were dealt with.
 // - Sabotage danger varies with the Hidden share of each size (bigger share, smaller swing).
 //   A lone Hidden (4–6 players) gets a big swing: without it, surviving the votes wasn't
 //   enough to win and the Hidden won only 5–20% of games.
@@ -35,11 +38,12 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       targetDays: 3,
       dailySquads: 2,
       nightMode: 'COMPROMISE',
-      sabotageDelta: 35,
+      // 5 players: four voters catch a lone Hidden more often, so a bigger swing evens it out
+      sabotageDelta: n === 5 ? 40 : 35,
       sabotageCapPerDay: 2,
       // Eliminated players still get a say at the smallest tables
       eliminatedCollectiveVoteWeight: 1,
-      passiveNightDanger: 5,
+      passiveNightDanger: n === 5 ? 10 : 5,
       day1Mercy: true,
     };
   }
@@ -66,7 +70,7 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       targetDays: 5,
       dailySquads: 2,
       nightMode: 'STANDARD',
-      sabotageDelta: n >= 10 ? 15 : 12,
+      sabotageDelta: n === 11 ? 22 : n === 10 ? 18 : n === 8 ? 8 : 12,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,
@@ -76,15 +80,17 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
   if (n <= 16) {
     return {
       bracketLabel: '12–16 Players',
-      hiddenCount: n >= 13 ? 3 : 2,
+      hiddenCount: 3,
       loyalSpecialists: 4,
-      targetDays: n >= 15 ? 7 : 6,
+      targetDays: n >= 15 || n === 12 ? 7 : 6,
       dailySquads: 3,
-      nightMode: 'STANDARD',
-      sabotageDelta: n >= 14 ? 10 : n === 13 ? 6 : 22,
+      // 12 players: two Hidden get caught by day 2, three reach parity too fast with a kill every
+      // night. Three Hidden whose first hit only compromises, over 7 days, keeps it even and long.
+      nightMode: n === 12 ? 'COMPROMISE' : 'STANDARD',
+      sabotageDelta: n >= 14 ? 10 : 6,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
-      passiveNightDanger: 5,
+      passiveNightDanger: n === 12 ? 0 : 5,
       day1Mercy: true,
     };
   }

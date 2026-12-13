@@ -31,7 +31,7 @@ export const TASK_REWARD_GOLD = 40;
 /** Day phases in which tasks can be done and call-outs made. */
 export const TASK_PHASES = new Set(['MORNING', 'MIDDAY', 'EVENING']);
 
-export const optionOn = (config: any, key: 'moleTasks' | 'prizePot'): boolean => config?.[key] !== false;
+export const optionOn = (config: any, key: 'moleTasks' | 'prizePot' | 'ghostHaunting'): boolean => config?.[key] !== false;
 
 const alive = (p: any) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED';
 const isMole = (s: any) => s?.faction === 'HIDDEN';

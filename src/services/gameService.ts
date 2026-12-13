@@ -15,6 +15,15 @@ import { localDemoEngine } from './localDemoEngine';
 import { normalizeSecret } from './normalize';
 import type { PlayerWinStats } from './statsStore';
 
+/** Setup choices from the lobby's game setup card. */
+export type SetupExtrasPayload = {
+  experience?: 'new' | 'some' | 'veteran';
+  neutralEnabled?: boolean;
+  extras?: Partial<
+    Record<'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice' | 'evidenceAids', boolean>
+  >;
+};
+
 const rawBackendUrl = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.trim().replace(/\/+$/, '') || '';
 const BACKEND_URL = rawBackendUrl
   ? /^https?:\/\//i.test(rawBackendUrl)
@@ -335,7 +344,7 @@ export class GameService {
     day0Hours?: number;
     allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
     schedule?: GameConfig['schedule'];
-  }): Promise<{ gameId: string; joinCode: string }> {
+  } & SetupExtrasPayload): Promise<{ gameId: string; joinCode: string }> {
     return callBackend<{ gameId: string; joinCode: string }>('createGame', opts);
   }
 
@@ -362,7 +371,7 @@ export class GameService {
       day0Hours?: number;
       allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
       schedule?: GameConfig['schedule'];
-    }
+    } & SetupExtrasPayload
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.updateLobbySettings(opts);
@@ -465,7 +474,7 @@ export class GameService {
   /** Host options that can change mid-game. */
   public async setGameOption(
     gameId: string,
-    key: 'evidenceAids' | 'moleTasks' | 'prizePot',
+    key: 'evidenceAids' | 'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
@@ -473,6 +482,12 @@ export class GameService {
       return;
     }
     await callBackend('organiserSetOption', { gameId, key, on });
+  }
+
+  /** Eliminated players: send the one anonymous haunting for the next morning. */
+  public async ghostHaunt(gameId: string, text: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('ghostHaunt', { gameId, text });
   }
 
   /** After the game: would you play again? */

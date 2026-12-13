@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { HowToPlayCard } from './Extras';
 import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Pencil, RefreshCw } from 'lucide-react';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
@@ -90,7 +91,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     },
     {
       title: `3. Cover ID & Omertà`,
-      body: `${copy.hiddenFaction} can tap the ${copy.coverIdLabel} at the top-left of the header to silently switch their screen to a Loyal view. ${copy.omertaReminder}`,
+      body: `${copy.hiddenFaction} can tap the ${copy.coverIdLabel} at the top-left of the header to silently switch their screen to a Loyal view. Turn it off again before locking your night choice, or your check-in counts as a Loyal one. ${copy.omertaReminder}`,
     },
   ];
 
@@ -138,6 +139,8 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
 
   return (
     <div className="space-y-4 pb-8">
+      <HowToPlayCard bundle={bundle} copy={copy} />
+
       {/* Stage Countdown Banner */}
       <div className="rounded-xl border-2 border-accent bg-surface p-3.5 space-y-1.5">
         <div className="flex items-center justify-between gap-2">

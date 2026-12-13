@@ -88,13 +88,16 @@ export interface GameConfig {
   neutralEnabled: boolean;
   tieBreakerMode: 'runoff' | 'hung_or_captain';
   earlyAutoAdvance: boolean;
-  weekendPause: boolean;
-  weekendBlitz: boolean;
   /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */
   moleTasks?: boolean;
   prizePot?: boolean;
+  ghostHaunting?: boolean;
+  comebacks?: boolean;
+  nightChoice?: boolean;
   /** Host option: show written evidence (ballot notes, day-by-day case file). Off by default. */
   evidenceAids?: boolean;
+  /** Host's answer to "who's playing?" in the lobby setup card. */
+  experience?: 'new' | 'some' | 'veteran';
   maxBusyUses?: number;
   allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];
@@ -198,6 +201,10 @@ export interface DayHistory {
   dispatchHeadline: string;
   /** Secret tasks that day: how many moles finished one, how many were called out */
   moleTaskReport?: { done: number; foiled: number };
+  /** Anonymous messages from players who are out, shown that morning */
+  haunts?: string[];
+  /** Catch-up help announced that morning */
+  comeback?: { secondWind: boolean; lastStand: boolean };
 }
 
 export interface PublicGameState {
@@ -234,6 +241,10 @@ export interface PublicGameState {
     newRoomCode?: string | null;
     newJoinCode?: string | null;
   } | null;
+  /** Kill-or-recruit: whether the Hidden may recruit tonight, and who can't be recruited */
+  recruitOpen?: boolean | null;
+  recruitSpotlightUid?: string | null;
+  recruitsLeft?: number | null;
   /** Set on a game created from a "play again" vote */
   rematchOf?: string;
   /** `${day}_${phase}` once that phase got its one-off extra half hour */
@@ -277,6 +288,8 @@ export interface PlayerSecret {
   } | null;
   calloutsUsed?: number;
   calloutDay?: number;
+  /** Eliminated players: already sent their one haunting */
+  hauntUsed?: boolean;
   /** Private Gold from secret tasks; spendable at the silent bid, never shown publicly. */
   bonusGold?: number;
 }

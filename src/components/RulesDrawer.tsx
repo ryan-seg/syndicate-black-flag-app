@@ -119,6 +119,32 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </p>
         </section>
 
+        {config.moleTasks !== false && (
+          <section className="space-y-2 text-sm">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
+              Secret Tasks & Call-Outs (optional)
+            </h3>
+            <p className="text-ink-muted">
+              Each day the {copy.hiddenFaction} get a small secret task, like a dare, to sneak into real
+              life or the group chat. It has nothing to do with the mission.
+            </p>
+            <p className="text-ink-muted">
+              If someone seems to be steering things strangely, anyone can use a call-out (two per game,
+              one a day). A correct call-out makes their task fail. Nobody is told who called whom or
+              whether it worked. Ignoring call-outs completely is fine.
+            </p>
+          </section>
+        )}
+
+        <section className="space-y-2 text-sm">
+          <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Cover ID</h3>
+          <p className="text-ink-muted">
+            Tap the logo at the top-left to switch to a disguised screen when someone might see your
+            phone. {copy.hiddenFaction}: turn it off before locking your night choice, or your check-in
+            counts as a Loyal one.
+          </p>
+        </section>
+
         <section className="space-y-2.5">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
             Active Bracket ({config.scaling.bracketLabel})

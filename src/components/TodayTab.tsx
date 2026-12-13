@@ -12,6 +12,7 @@ import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
 import { CollapsibleCard } from './CollapsibleCard';
 import { CallOutCard, PrizePotCard } from './SecretTasks';
+import { ComebackBanner } from './Extras';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
@@ -48,6 +49,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   const [nightSecondUid, setNightSecondUid] = useState<string | null>(null);
   const [inspectorMode, setInspectorMode] = useState<'squad' | 'ballot'>('squad');
   const [useFlip, setUseFlip] = useState(false);
+  const [lieLow, setLieLow] = useState(false);
   const [suspectPick, setSuspectPick] = useState<string | null>(null);
   const [auctionPerk, setAuctionPerk] = useState<'alibi' | 'extra_ballot' | 'leaked_tally' | null>(null);
   const [auctionBid, setAuctionBid] = useState<number>(50);
@@ -80,6 +82,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     <div className="space-y-4 pb-24">
       <DangerMeter value={pub.dangerMeter} theme={config.theme} tone={config.tone} />
       <PrizePotCard bundle={bundle} copy={copy} />
+      <ComebackBanner bundle={bundle} copy={copy} />
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
@@ -99,6 +102,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       {pub.phase === 'MORNING' && (() => {
         const prevHist = pub.day > 1 ? pub.history.days[String(pub.day - 1)] : undefined;
+        const todayHist = pub.history.days[String(pub.day)];
         const failedSquads = prevHist
           ? Object.values(prevHist.squadResults || {})
               .filter((r) => r.outcome === 'SABOTAGED')
@@ -131,6 +135,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   {failedSquads.length > 0
                     ? `Sabotaged: ${failedSquads.join(', ')}`
                     : 'All squads passed clean'}
+                </li>
+              )}
+              {(todayHist?.haunts?.length ?? 0) > 0 && (
+                <li>
+                  <strong className="text-ink">From beyond:</strong>{' '}
+                  {(todayHist?.haunts ?? []).map((h, i) => (
+                    <span key={i} className="block italic">
+                      &ldquo;{h}&rdquo;
+                    </span>
+                  ))}
                 </li>
               )}
               {prevHist?.moleTaskReport && (
@@ -494,6 +508,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               <p className="text-xs text-ink-muted mt-1">
                 Every surviving player completes this screen to preserve stealth parity.
               </p>
+              {/* Shown to everyone, so it gives nothing away */}
+              <p className="text-[11px] text-ink-muted mt-1">
+                Using Cover ID? Turn it off (tap the logo) before you lock in tonight.
+              </p>
             </div>
 
             {mySubmissions.nightSubmitted ? (
@@ -507,25 +525,48 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                     <label className="text-xs font-mono uppercase text-ink block font-semibold">
                       {useFlip ? 'Who do you recruit tonight?' : 'Who is your target tonight?'}
                     </label>
-                    {pub.flipUnlocked && (
-                      <label className="flex items-center gap-2 text-xs text-accent-2 font-mono cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={useFlip}
-                          onChange={(e) => setUseFlip(e.target.checked)}
-                          className="accent-[var(--color-accent-2)]"
-                        />
-                        Use 1x Safety-Net Recruit/Flip instead of eliminating
-                      </label>
+                    {(pub.flipUnlocked || pub.recruitOpen) && (
+                      <div className="space-y-1.5">
+                        <div className="grid grid-cols-2 gap-2">
+                          {([false, true] as const).map((recruit) => (
+                            <button
+                              key={String(recruit)}
+                              type="button"
+                              onClick={() => setUseFlip(recruit)}
+                              className={`rounded-lg border px-2 py-2 text-xs font-semibold ${
+                                useFlip === recruit
+                                  ? 'border-accent-2 bg-surface-alt text-ink'
+                                  : 'border-border bg-bg text-ink-muted'
+                              }`}
+                            >
+                              {recruit ? 'Recruit them' : 'Take them out'}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-[11px] text-ink-muted">
+                          {useFlip
+                            ? `Recruiting turns your target to your side instead of a hit tonight. It needs most of your team to agree.${
+                                pub.recruitsLeft ? ` Recruits left this game: ${pub.recruitsLeft}.` : ''
+                              }${
+                                pub.recruitSpotlightUid
+                                  ? ` ${pub.players[pub.recruitSpotlightUid]?.displayName ?? 'Today\'s most-voted player'} is under the spotlight after today's vote and can't be recruited.`
+                                  : ''
+                              }`
+                            : 'A normal night hit on your target.'}
+                        </p>
+                      </div>
                     )}
                     <div className="grid grid-cols-2 gap-2">
                       {activeTargets.map((p) => (
                         <button
                           key={p.uid}
                           type="button"
-                          onClick={() => setNightTargetUid(p.uid)}
+                          onClick={() => {
+                            setNightTargetUid(p.uid);
+                            setLieLow(false);
+                          }}
                           className={`rounded-lg border p-2 text-xs text-left ${
-                            nightTargetUid === p.uid
+                            nightTargetUid === p.uid && !lieLow
                               ? 'border-accent-2 bg-surface-alt font-bold'
                               : 'border-border bg-bg text-ink-muted'
                           }`}
@@ -534,6 +575,23 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         </button>
                       ))}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLieLow(true);
+                        setNightTargetUid(null);
+                        setUseFlip(false);
+                      }}
+                      className={`w-full rounded-lg border border-dashed p-2 text-xs text-left ${
+                        lieLow ? 'border-accent-2 bg-surface-alt font-bold' : 'border-border bg-bg text-ink-muted'
+                      }`}
+                    >
+                      Lie low tonight (no hit)
+                      <span className="block font-normal text-[11px] text-ink-muted">
+                        Everyone just sees a quiet night. Useful in small games, where every hit narrows down who
+                        you are.
+                      </span>
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3">

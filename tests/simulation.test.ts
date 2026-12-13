@@ -138,7 +138,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 10);
     assert.equal(b.config.scaling.hiddenCount, 2);
-    assert.equal(b.config.scaling.sabotageDelta, 15);
+    assert.equal(b.config.scaling.sabotageDelta, 18);
 
     localDemoEngine.advancePhase(); // DAY_0
     localDemoEngine.advancePhase(); // MORNING Day 1

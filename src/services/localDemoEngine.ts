@@ -287,8 +287,6 @@ class LocalDemoEngine {
       neutralEnabled: opts.preset === 'hardcore' && count >= 10,
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: true,
-      weekendPause: false,
-      weekendBlitz: false,
       customPrompts: opts.customPrompts ?? [],
       day0Prompts: drawnPrompts,
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
@@ -1535,7 +1533,7 @@ class LocalDemoEngine {
     this.save();
   }
 
-  public setGameOption(key: 'evidenceAids' | 'moleTasks' | 'prizePot', on: boolean): void {
+  public setGameOption(key: 'evidenceAids' | 'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice', on: boolean): void {
     if (!this.store) return;
     this.store.bundle.config[key] = on;
     this.save();
@@ -1785,6 +1783,9 @@ class LocalDemoEngine {
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
     day0Hours?: number;
+    experience?: 'new' | 'some' | 'veteran';
+    neutralEnabled?: boolean;
+    extras?: Partial<Record<string, boolean>>;
   }): void {
     if (!this.store || this.store.bundle.public.phase !== 'LOBBY') return;
     const pub = this.store.bundle.public;
@@ -1807,7 +1808,13 @@ class LocalDemoEngine {
       cfg.schedule = { ...cfg.schedule, day0Hours: opts.day0Hours };
     }
     cfg.neutralEnabled =
-      opts.preset === 'hardcore' && Object.keys(pub.players).length >= 10;
+      typeof opts.neutralEnabled === 'boolean'
+        ? opts.neutralEnabled
+        : opts.preset === 'hardcore' && Object.keys(pub.players).length >= 10;
+    if (opts.experience) (cfg as unknown as Record<string, unknown>).experience = opts.experience;
+    for (const [k, v] of Object.entries(opts.extras || {})) {
+      if (typeof v === 'boolean') (cfg as unknown as Record<string, unknown>)[k] = v;
+    }
     if (opts.customPrompts) cfg.customPrompts = opts.customPrompts.slice(0, 5);
     if (themeChanged || !cfg.day0Prompts || cfg.day0Prompts.length === 0) {
       const drawn = pickFreshDay0Prompts(opts.theme, getRecentDay0Prompts(opts.theme), 4);
