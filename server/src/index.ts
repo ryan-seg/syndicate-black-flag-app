@@ -7,6 +7,8 @@ import {
   computeEarlyAdvanceJitterMs,
   computeNextScheduledTimeMs,
   rewindGamePhaseServer,
+  everyoneCheckedInTonight,
+  SUBMISSION_TYPE_FOR_PHASE,
   swapTodaysMissionServer,
 } from './engine';
 import { computeServerScaling } from './scaling';
@@ -1124,9 +1126,30 @@ app.post('/api/syncSubmissionFlag', requireAuth, async (req: AuthedRequest, res:
     return;
   }
   const db = admin.database();
-  const subSnap = await db.ref(`games/${gameId}/submissions/day_${Number(day)}/${type}/${uid}`).get();
+  const [subSnap, phaseSnap, daySnap] = await Promise.all([
+    db.ref(`games/${gameId}/submissions/day_${Number(day)}/${type}/${uid}`).get(),
+    db.ref(`games/${gameId}/public/phase`).get(),
+    db.ref(`games/${gameId}/public/day`).get(),
+  ]);
   if (!subSnap.exists()) {
     res.status(400).json({ error: 'Submission not found' });
+    return;
+  }
+  const phase = String(phaseSnap.val() || '');
+  if (!SUBMISSION_TYPE_FOR_PHASE[phase]?.includes(type) || Number(daySnap.val() || 0) !== Number(day)) {
+    res.status(409).json({ error: 'That phase has already moved on' });
+    return;
+  }
+  if (type === 'night') {
+    await db.ref(`games/${gameId}/serverMeta/nightCheckins/${uid}`).set(true);
+    const [playersSnap, checkinsSnap] = await Promise.all([
+      db.ref(`games/${gameId}/public/players`).get(),
+      db.ref(`games/${gameId}/serverMeta/nightCheckins`).get(),
+    ]);
+    if (everyoneCheckedInTonight(playersSnap.val(), checkinsSnap.val())) {
+      await db.ref(`games/${gameId}/public/nightAllIn`).set(true);
+    }
+    res.json({ ok: true });
     return;
   }
   const updates: Record<string, any> = {

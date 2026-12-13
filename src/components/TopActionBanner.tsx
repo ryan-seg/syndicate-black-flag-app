@@ -102,7 +102,11 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
     },
   };
 
-  const hasDone = Boolean(me?.hasSubmittedPhase);
+  // Night check-ins aren't on the public player record, so use this device's own submission
+  const hasDone =
+    pub.phase === 'NIGHT'
+      ? Boolean(bundle.mySubmissions?.nightSubmitted)
+      : Boolean(me?.hasSubmittedPhase);
   const cta = ctaLabelMap[pub.phase];
   const guide = guideMap[pub.phase];
 

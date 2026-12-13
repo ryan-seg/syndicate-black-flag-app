@@ -515,6 +515,7 @@ const SNAPSHOT_META_KEYS = [
   'spoofedUid',
   'flipUsed',
   'ballots',
+  'nightCheckins',
 ] as const;
 /** Per-player fields that belong to the device/player rather than to the game clock. */
 const LIVE_PLAYER_FIELDS = ['avatarUrl', 'hasPin', 'newDeviceAlert', 'dyingDeclaration', 'ghostPredictionUid'];
@@ -919,6 +920,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       'serverMeta/delayedDangerPending': 0,
       'serverMeta/jitterScheduledForPhase': null,
       'serverMeta/earlyAdvanceAt': null,
+      'serverMeta/nightCheckins': null,
+      'public/nightAllIn': false,
       [`public/history/days/${nextDay}`]: {
         day: nextDay,
         eventId: activeEventId,
@@ -1432,6 +1435,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const updates: Record<string, any> = {
       'public/phase': 'NIGHT',
       'public/phaseEndsAt': computeNextScheduledTimeMs(config?.schedule, 'morning', now, 60 * 60_000),
+      'public/nightAllIn': false,
+      'serverMeta/nightCheckins': null,
       'serverMeta/earlyAdvanceAt': null,
       'serverMeta/jitterScheduledForPhase': null,
     };
@@ -1440,6 +1445,33 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     });
     await gameRef.update(updates);
   }
+}
+
+/**
+ * Which submission each phase expects. A check-in only counts for the phase and day it was
+ * made in, so an old ballot can't mark someone as done for tonight.
+ */
+export const SUBMISSION_TYPE_FOR_PHASE: Record<string, string[]> = {
+  DAY_0: ['intake'],
+  MIDDAY: ['mission'],
+  EVENING: ['vote'],
+  FINALE: ['vote'],
+  NIGHT: ['night'],
+};
+
+/**
+ * Night check-ins stay private: a public tick per player would show who acts when, and
+ * Hidden players who agree a target tend to lock in together. Only "everyone's in" is public.
+ * Ticks set before this existed (a game mid-night when deployed) still count.
+ */
+export function everyoneCheckedInTonight(
+  players: Record<string, any> | null | undefined,
+  checkins: Record<string, any> | null | undefined
+): boolean {
+  const alive = Object.entries(players || {}).filter(
+    ([, p]) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED'
+  );
+  return alive.length > 0 && alive.every(([uid, p]) => Boolean(checkins?.[uid]) || p?.hasSubmittedPhase === true);
 }
 
 /** RTDB may hand back a stored list as an object with numeric keys, or drop it when empty. */

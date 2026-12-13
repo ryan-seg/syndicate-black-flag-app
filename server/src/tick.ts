@@ -20,6 +20,8 @@ export interface TickView {
   earlyAutoAdvance: boolean;
   earlyAdvanceAt: number | null;
   jitterScheduledForPhase: string | null;
+  /** NIGHT only: set by the server once every living player has checked in. */
+  nightAllIn?: boolean;
   /** Loaded lazily, only when the decision depends on it. */
   players?: Record<string, any>;
 }
@@ -35,7 +37,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 
 export async function readTickView(db: DbLike, gameId: string): Promise<TickView | null> {
   const field = async (p: string) => (await db.ref(`games/${gameId}/${p}`).get()).val();
-  const [phase, paused, day, phaseEndsAt, joinClosesAt, early, earlyAt, jitter] = await Promise.all([
+  const [phase, paused, day, phaseEndsAt, joinClosesAt, early, earlyAt, jitter, nightAllIn] = await Promise.all([
     field('public/phase'),
     field('public/paused'),
     field('public/day'),
@@ -44,6 +46,7 @@ export async function readTickView(db: DbLike, gameId: string): Promise<TickView
     field('config/earlyAutoAdvance'),
     field('serverMeta/earlyAdvanceAt'),
     field('serverMeta/jitterScheduledForPhase'),
+    field('public/nightAllIn'),
   ]);
   if (phase === null) return null;
   return {
@@ -55,6 +58,7 @@ export async function readTickView(db: DbLike, gameId: string): Promise<TickView
     earlyAutoAdvance: Boolean(early),
     earlyAdvanceAt: num(earlyAt),
     jitterScheduledForPhase: typeof jitter === 'string' ? jitter : null,
+    nightAllIn: nightAllIn === true,
   };
 }
 
@@ -74,11 +78,20 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
   }
 
   if (v.phase !== 'DAY_0' && v.earlyAutoAdvance && !v.jitterScheduledForPhase) {
-    if (!v.players) return { kind: 'needPlayers' };
-    const active = Object.values<any>(v.players).filter(
+    // Night check-ins are private; the server publishes only "everyone's in"
+    const nightReady = v.phase === 'NIGHT' && v.nightAllIn === true;
+    if (!nightReady && !v.players) return { kind: 'needPlayers' };
+    const active = Object.values<any>(v.players || {}).filter(
       (p) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED'
     );
-    if (active.length > 0 && active.every((p) => p.hasSubmittedPhase)) {
+    // In the day, a player who said they're busy today doesn't hold everyone else up
+    const waitingOn = active.filter(
+      (p) => !p.hasSubmittedPhase && !(v.phase !== 'NIGHT' && p.busyToday)
+    );
+    const allIn =
+      nightReady ||
+      (active.length > 0 && waitingOn.length === 0 && active.some((p) => p.hasSubmittedPhase));
+    if (allIn) {
       return {
         kind: 'scheduleEarly',
         at: Math.min(v.phaseEndsAt ?? Infinity, now + jitterMs),

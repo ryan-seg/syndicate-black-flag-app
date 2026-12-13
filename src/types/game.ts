@@ -211,6 +211,8 @@ export interface PublicGameState {
   neutralWinnerUid?: string | null;
   neutralWinnerReason?: string | null;
   flipUnlocked?: boolean;
+  /** NIGHT: true once every living player has checked in (individual check-ins stay private) */
+  nightAllIn?: boolean;
   recentMissionIds: string[];
   lastMissionBucket?: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null;
   currentSquads: SquadAssignment[];

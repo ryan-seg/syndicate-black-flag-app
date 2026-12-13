@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Copy, Download, Share2, X } from 'lucide-react';
 import {
   DispatchPayload,
+  fontsReady,
   formatWhatsAppText,
   renderDispatchCanvas,
 } from '../services/dispatchCanvas';
@@ -26,14 +27,21 @@ export const DispatchModal: React.FC<DispatchModalProps> = ({
 
   useEffect(() => {
     if (!open) return;
-    const canvas = renderDispatchCanvas(
-      bundle.public,
-      bundle.config.theme,
-      bundle.config.tone,
-      payload
-    );
-    canvasRef.current = canvas;
-    setImageUrl(canvas.toDataURL('image/png'));
+    let cancelled = false;
+    fontsReady().then(() => {
+      if (cancelled) return;
+      const canvas = renderDispatchCanvas(
+        bundle.public,
+        bundle.config.theme,
+        bundle.config.tone,
+        payload
+      );
+      canvasRef.current = canvas;
+      setImageUrl(canvas.toDataURL('image/png'));
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [open, bundle.public, bundle.config.theme, bundle.config.tone, payload]);
 
   if (!open) return null;
@@ -60,8 +68,9 @@ export const DispatchModal: React.FC<DispatchModalProps> = ({
             text: waText,
           });
           return;
-        } catch {
-          // fallback below
+        } catch (err) {
+          // The person closed the share sheet: don't download a file they didn't ask for
+          if ((err as Error)?.name === 'AbortError') return;
         }
       }
       handleDownload();

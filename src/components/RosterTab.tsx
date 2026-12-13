@@ -77,7 +77,8 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
                   <div>
                     <div className="font-semibold text-sm flex items-center gap-1.5 flex-wrap">
                       <span>{p.displayName}</span>
-                      {p.hasSubmittedPhase && (
+                      {/* Night check-ins stay private: no per-player ticks at night */}
+                      {p.hasSubmittedPhase && pub.phase !== 'NIGHT' && (
                         <span
                           title="Locked move for current phase"
                           className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-success/20 text-success"
