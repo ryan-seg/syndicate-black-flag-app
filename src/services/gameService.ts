@@ -459,11 +459,36 @@ export class GameService {
 
   /** Host option: written evidence on the ballot and the day-by-day case file. */
   public async setEvidenceAids(gameId: string, on: boolean): Promise<void> {
+    return this.setGameOption(gameId, 'evidenceAids', on);
+  }
+
+  /** Host options that can change mid-game. */
+  public async setGameOption(
+    gameId: string,
+    key: 'evidenceAids' | 'moleTasks' | 'prizePot',
+    on: boolean
+  ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
-      localDemoEngine.setEvidenceAids(on);
+      localDemoEngine.setGameOption(key, on);
       return;
     }
-    await callBackend('organiserSetEvidenceAids', { gameId, on });
+    await callBackend('organiserSetOption', { gameId, key, on });
+  }
+
+  /** Hidden: mark today's secret task as done. */
+  public async markMoleTaskDone(gameId: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      throw new Error('Secret tasks run in live games only.');
+    }
+    await callBackend('moleTaskDone', { gameId });
+  }
+
+  /** Anyone: call out a player you think is doing a secret task. */
+  public async callOut(gameId: string, targetUid: string): Promise<{ left: number }> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      throw new Error('Call-outs run in live games only.');
+    }
+    return callBackend<{ left: number }>('callOut', { gameId, targetUid });
   }
 
   public async togglePause(gameId: string): Promise<void> {

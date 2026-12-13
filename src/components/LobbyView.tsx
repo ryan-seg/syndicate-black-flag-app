@@ -1312,6 +1312,42 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
+                    Secret tasks & call-outs
+                    <InfoTip
+                      title="Secret tasks & call-outs"
+                      text="Each day every Hidden player gets a secret task to sneak into real life or the group chat (for example, get someone to say a word). Done and not called out: their vote counts double at the next vote. Everyone gets two call-outs per game to foil a task. Can be changed at any time."
+                    />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={config.moleTasks !== false}
+                    onChange={(e) =>
+                      gameService.setGameOption(pub.gameId, 'moleTasks', e.target.checked).catch(() => undefined)
+                    }
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    Prize pot
+                    <InfoTip
+                      title="Prize pot"
+                      text="Clean missions add $100 to a shared pot and sabotage takes $50. At the end, the winning side's survivors share it. Can be changed at any time."
+                    />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={config.prizePot !== false}
+                    onChange={(e) =>
+                      gameService.setGameOption(pub.gameId, 'prizePot', e.target.checked).catch(() => undefined)
+                    }
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
                     Evidence helpers
                     <InfoTip
                       title="Evidence helpers"
