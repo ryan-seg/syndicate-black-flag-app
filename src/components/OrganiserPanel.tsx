@@ -158,6 +158,12 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               </button>
             )}
           </div>
+          {pub.paused && pub.phase !== 'LOBBY' && pub.phase !== 'DAY_0' && (
+            <p className="text-[11px] text-ink-muted">
+              Resuming keeps the daily timetable. If the deadline is close or has passed, players
+              get back the time they had left when you paused (up to a short catch-up window).
+            </p>
+          )}
 
           {(pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && (
             <div className="pt-2 border-t border-border space-y-2">

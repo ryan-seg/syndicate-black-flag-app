@@ -199,6 +199,60 @@ export function computeNextScheduledTimeMs(
   return nowMs + Math.max(minDelayMs, 3600_000);
 }
 
+/**
+ * The deadline after the organiser un-pauses. The daily timetable wins: a pause doesn't push
+ * the deadline (or the rest of the day) later. Players still get back the time they had left
+ * when the pause began, up to the phase's catch-up window, if the deadline is now too close
+ * or has already passed. Phases after it then snap back onto the usual times.
+ */
+export function deadlineAfterResume(
+  phase: string,
+  prevEndsAt: number,
+  pausedAt: number,
+  now: number
+): number {
+  const catchUp = PHASE_TIMING[phase]?.catchUpMs ?? 30 * 60_000;
+  const leftAtPause = pausedAt > 0 && prevEndsAt > 0 ? Math.max(0, prevEndsAt - pausedAt) : catchUp;
+  const owed = Math.max(15 * 60_000, Math.min(leftAtPause, catchUp));
+  return Math.max(prevEndsAt || 0, now + owed);
+}
+
+type SlotKey = 'morning' | 'midday' | 'evening' | 'night';
+const SLOT_ORDER: SlotKey[] = ['morning', 'midday', 'evening', 'night'];
+
+/** How each timed phase ends: its schedule slot, the least time it gets, and the short
+ * window it gets when it starts too late for today's slot. */
+export const PHASE_TIMING: Record<string, { endKey: SlotKey; minMs: number; catchUpMs: number }> = {
+  MORNING: { endKey: 'midday', minMs: 15 * 60_000, catchUpMs: 30 * 60_000 },
+  MIDDAY: { endKey: 'evening', minMs: 30 * 60_000, catchUpMs: 90 * 60_000 },
+  EVENING: { endKey: 'night', minMs: 30 * 60_000, catchUpMs: 60 * 60_000 },
+  FINALE: { endKey: 'night', minMs: 30 * 60_000, catchUpMs: 60 * 60_000 },
+  NIGHT: { endKey: 'morning', minMs: 60 * 60_000, catchUpMs: 120 * 60_000 },
+};
+
+/**
+ * When a phase starting now should end, keeping the game on its daily timetable.
+ *
+ * Normally that's the phase's next schedule slot. But if the phase starts too late for today's
+ * slot (after a pause, a server restart, a late manual Advance or a grace extension), the next
+ * slot is tomorrow and a whole day would be lost. In that case the phase gets a short catch-up
+ * window instead (at most half the time left before the following slot), and the phases after
+ * it snap back onto the usual times.
+ */
+export function computePhaseDeadline(
+  schedule: ServerScheduleConfig | undefined,
+  phase: string,
+  now: number = Date.now()
+): number {
+  const t = PHASE_TIMING[phase];
+  if (!t) return now + 30 * 60_000;
+  const natural = computeNextScheduledTimeMs(schedule, t.endKey, now, t.minMs);
+  const followKey = SLOT_ORDER[(SLOT_ORDER.indexOf(t.endKey) + 1) % SLOT_ORDER.length];
+  const following = computeNextScheduledTimeMs(schedule, followKey, now, 0);
+  if (natural <= following) return natural;
+  return now + Math.max(t.minMs, Math.min(t.catchUpMs, Math.floor((following - now) / 2)));
+}
+
 const WILDCARD_IDS: Record<ServerThemeId, string[]> = {
   mafia: ['citywide_blackout', 'grand_jury_subpoena', 'truce_night', 'rat_on_the_wire'],
   pirates: ['thick_fog', 'calm_seas', 'mutinous_whispers', 'storm_surge'],
@@ -523,22 +577,8 @@ const LIVE_PLAYER_FIELDS = ['avatarUrl', 'hasPin', 'newDeviceAlert', 'dyingDecla
 const LIVE_PUBLIC_FIELDS = ['paused', 'coHostUids', 'title', 'roomCode', 'joinCode', 'hostUid'];
 
 function phaseDeadlineAfterRewind(config: any, phase: string, now: number): number {
-  const sched = config?.schedule;
-  switch (phase) {
-    case 'DAY_0':
-      return computeNextScheduledTimeMs(sched, 'morning', now, 8 * 3600_000);
-    case 'MORNING':
-      return computeNextScheduledTimeMs(sched, 'midday', now, 15 * 60_000);
-    case 'MIDDAY':
-      return computeNextScheduledTimeMs(sched, 'evening', now, 30 * 60_000);
-    case 'EVENING':
-    case 'FINALE':
-      return computeNextScheduledTimeMs(sched, 'night', now, 30 * 60_000);
-    case 'NIGHT':
-      return computeNextScheduledTimeMs(sched, 'morning', now, 60 * 60_000);
-    default:
-      return now + 30 * 60_000;
-  }
+  if (phase === 'DAY_0') return computeNextScheduledTimeMs(config?.schedule, 'morning', now, 8 * 3600_000);
+  return computePhaseDeadline(config?.schedule, phase, now);
 }
 
 function buildRewindSnapshot(game: any): Record<string, any> {
@@ -731,7 +771,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         const finaleDaySubs = refreshed.submissions?.[`day_${finaleDay}`] || {};
         const finaleUpdates: Record<string, any> = {
           'public/phase': 'FINALE',
-          'public/phaseEndsAt': computeNextScheduledTimeMs(config?.schedule, 'night', now, 30 * 60_000),
+          'public/phaseEndsAt': computePhaseDeadline(config?.schedule, 'FINALE', now),
           'serverMeta/earlyAdvanceAt': null,
           'serverMeta/jitterScheduledForPhase': null,
           // The finale keeps the same day number, so its ballots share submissions/day_N/vote
@@ -909,7 +949,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const updates: Record<string, any> = {
       'public/phase': 'MORNING',
       'public/day': nextDay,
-      'public/phaseEndsAt': computeNextScheduledTimeMs(latest.config?.schedule, 'midday', now, 15 * 60_000),
+      'public/phaseEndsAt': computePhaseDeadline(latest.config?.schedule, 'MORNING', now),
       'public/dangerMeter': danger,
       'public/activeEventId': activeEventId,
       'public/captainUid': captainUid,
@@ -959,7 +999,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
   if (pub.phase === 'MORNING') {
     const updates: Record<string, any> = {
       'public/phase': 'MIDDAY',
-      'public/phaseEndsAt': computeNextScheduledTimeMs(config?.schedule, 'evening', now, 30 * 60_000),
+      'public/phaseEndsAt': computePhaseDeadline(config?.schedule, 'MIDDAY', now),
       'serverMeta/earlyAdvanceAt': null,
       'serverMeta/jitterScheduledForPhase': null,
     };
@@ -1137,7 +1177,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     }
 
     updates['public/phase'] = 'EVENING';
-    updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'night', now, 30 * 60_000);
+    updates['public/phaseEndsAt'] = computePhaseDeadline(config?.schedule, 'EVENING', now);
     await gameRef.update(updates);
     return;
   }
@@ -1434,7 +1474,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     }
     const updates: Record<string, any> = {
       'public/phase': 'NIGHT',
-      'public/phaseEndsAt': computeNextScheduledTimeMs(config?.schedule, 'morning', now, 60 * 60_000),
+      'public/phaseEndsAt': computePhaseDeadline(config?.schedule, 'NIGHT', now),
       'public/nightAllIn': false,
       'serverMeta/nightCheckins': null,
       'serverMeta/earlyAdvanceAt': null,
