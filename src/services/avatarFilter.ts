@@ -86,8 +86,20 @@ export interface SelfieCropParams {
   panY: number; // -1.0 to 1.0
 }
 
+export type CropSource = ImageBitmap | HTMLImageElement | HTMLCanvasElement;
+
+function getSourceDims(src: CropSource): { width: number; height: number } {
+  if ('naturalWidth' in src) {
+    return {
+      width: src.naturalWidth || src.width || 200,
+      height: src.naturalHeight || src.height || 200,
+    };
+  }
+  return { width: src.width || 200, height: src.height || 200 };
+}
+
 export function stylizeCroppedAvatar(
-  bitmap: ImageBitmap,
+  source: CropSource,
   crop: SelfieCropParams,
   theme: ThemeId
 ): string {
@@ -97,19 +109,20 @@ export function stylizeCroppedAvatar(
   const ctx = canvas.getContext('2d');
   if (!ctx) return '';
 
+  const dims = getSourceDims(source);
   const zoom = Math.max(1, Math.min(3, crop.zoom || 1));
   const panX = Math.max(-1, Math.min(1, crop.panX || 0));
   const panY = Math.max(-1, Math.min(1, crop.panY || 0));
 
-  const minSide = Math.min(bitmap.width, bitmap.height);
+  const minSide = Math.min(dims.width, dims.height);
   const cropSize = minSide / zoom;
-  const maxPanX = Math.max(0, (bitmap.width - cropSize) / 2);
-  const maxPanY = Math.max(0, (bitmap.height - cropSize) / 2);
+  const maxPanX = Math.max(0, (dims.width - cropSize) / 2);
+  const maxPanY = Math.max(0, (dims.height - cropSize) / 2);
 
-  const sx = Math.max(0, Math.min(bitmap.width - cropSize, (bitmap.width - cropSize) / 2 - panX * maxPanX));
-  const sy = Math.max(0, Math.min(bitmap.height - cropSize, (bitmap.height - cropSize) / 2 - panY * maxPanY));
+  const sx = Math.max(0, Math.min(dims.width - cropSize, (dims.width - cropSize) / 2 - panX * maxPanX));
+  const sy = Math.max(0, Math.min(dims.height - cropSize, (dims.height - cropSize) / 2 - panY * maxPanY));
 
-  ctx.drawImage(bitmap, sx, sy, cropSize, cropSize, 0, 0, 200, 200);
+  ctx.drawImage(source, sx, sy, cropSize, cropSize, 0, 0, 200, 200);
 
   const imgData = ctx.getImageData(0, 0, 200, 200);
   const data = imgData.data;
@@ -141,10 +154,29 @@ export function stylizeCroppedAvatar(
     ctx.strokeRect(3, 3, 194, 194);
   }
 
-  return canvas.toDataURL('image/jpeg', 0.86);
+  let dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+  if (dataUrl.length > 200_000) {
+    dataUrl = canvas.toDataURL('image/jpeg', 0.68);
+  }
+  return dataUrl;
 }
 
 export async function stylizeUploadedAvatar(file: File, theme: ThemeId): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  return stylizeCroppedAvatar(bitmap, { zoom: 1, panX: 0, panY: 0 }, theme);
+  try {
+    const bitmap = await createImageBitmap(file);
+    return stylizeCroppedAvatar(bitmap, { zoom: 1, panX: 0, panY: 0 }, theme);
+  } catch {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Failed to load image'));
+        el.src = url;
+      });
+      return stylizeCroppedAvatar(img, { zoom: 1, panX: 0, panY: 0 }, theme);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
 }

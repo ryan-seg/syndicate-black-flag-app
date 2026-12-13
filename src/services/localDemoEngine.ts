@@ -1868,12 +1868,24 @@ class LocalDemoEngine {
     this.save();
   }
 
-  public updateDay0Options(opts: { day0Prompts?: string[]; phaseEndsAt?: number }): void {
+  public updateDay0Options(opts: {
+    day0Prompts?: string[];
+    phaseEndsAt?: number;
+    delayToTomorrowMorning?: boolean;
+  }): void {
     if (!this.store || this.store.bundle.public.phase !== 'DAY_0') return;
     if (Array.isArray(opts.day0Prompts) && opts.day0Prompts.length > 0) {
       this.store.bundle.config.day0Prompts = opts.day0Prompts.slice(0, 6);
     }
-    if (typeof opts.phaseEndsAt === 'number' && opts.phaseEndsAt > Date.now() + 60_000) {
+    if (opts.delayToTomorrowMorning) {
+      const [hh, mm] = (this.store.bundle.config.schedule?.morning || '07:30')
+        .split(':')
+        .map(Number);
+      const target = new Date();
+      target.setDate(target.getDate() + 1);
+      target.setHours(Number.isFinite(hh) ? hh : 7, Number.isFinite(mm) ? mm : 30, 0, 0);
+      this.store.bundle.public.phaseEndsAt = target.getTime();
+    } else if (typeof opts.phaseEndsAt === 'number' && opts.phaseEndsAt > Date.now() + 60_000) {
       this.store.bundle.public.phaseEndsAt = opts.phaseEndsAt;
     }
     this.save();
@@ -1897,6 +1909,32 @@ class LocalDemoEngine {
       return { ...sq, missionId: m.id };
     });
     pub.lastMissionBucket = bucket;
+    this.resetMissionEntries();
+  }
+
+  public setCoHost(targetUid: string, isCoHost: boolean): void {
+    if (!this.store) return;
+    const pub = this.store.bundle.public;
+    const next = { ...(pub.coHostUids ?? {}) };
+    if (isCoHost) {
+      next[targetUid] = true;
+    } else {
+      delete next[targetUid];
+    }
+    pub.coHostUids = next;
+    this.save();
+  }
+
+  public resetMissionEntries(): void {
+    if (!this.store) return;
+    const pub = this.store.bundle.public;
+    if (pub.phase !== 'MORNING' && pub.phase !== 'MIDDAY') return;
+    this.store.bundle.mySubmissions.mission = null;
+    if (pub.phase === 'MIDDAY') {
+      Object.values(pub.players).forEach((p) => {
+        p.hasSubmittedPhase = false;
+      });
+    }
     this.save();
   }
 

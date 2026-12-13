@@ -10,16 +10,59 @@ interface RecordsTabProps {
 }
 
 export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
-  const { config, public: pub } = bundle;
+  const { config, public: pub, secret } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
-  const days = Object.values(pub.history.days).sort((a, b) => b.day - a.day);
-  const players = Object.values(pub.players);
+  const days = Object.values(pub.history?.days ?? {}).sort((a, b) => b.day - a.day);
+  const players = Object.values(pub.players ?? {});
   const winStats = getPlayerWinStats();
   const pastGames = getCompletedGames();
+  const privateIntel = Array.isArray(secret?.privateIntel) ? secret.privateIntel : [];
+  const currentSuspectName = bundle.mySubmissions?.nightAction?.suspectTargetUid
+    ? pub.players?.[bundle.mySubmissions.nightAction.suspectTargetUid]?.displayName
+    : null;
 
   return (
     <div className="space-y-4 pb-24">
-      <h2 className="font-display text-lg font-bold">Records & Vote-Audit Grid</h2>
+      <h2 className="font-display text-lg font-bold">Records, Ledger &amp; Vote-Audit</h2>
+
+      {/* Private Suspect Ledger & Intel */}
+      <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-xs font-mono uppercase text-accent-2 font-bold">
+            Your Private Ledger
+          </div>
+          {currentSuspectName && (
+            <span className="text-[11px] font-mono text-ink-muted">
+              Tonight&apos;s Pick: <strong className="text-ink">{currentSuspectName}</strong>
+            </span>
+          )}
+        </div>
+        {privateIntel.length === 0 ? (
+          <p className="text-xs text-ink-muted">
+            {currentSuspectName
+              ? `You logged ${currentSuspectName} in your private suspect ledger for tonight.`
+              : `Private suspect picks, specialist intel, and ${copy.economyName} receipts appear here as the game unfolds.`}
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            {privateIntel
+              .slice()
+              .reverse()
+              .slice(0, 12)
+              .map((item, idx) => (
+                <div
+                  key={`${item.day}-${idx}`}
+                  className="rounded-lg border border-border bg-bg px-2.5 py-2 text-xs text-ink-muted"
+                >
+                  <span className="font-mono text-[10px] uppercase text-accent-2 mr-1.5">
+                    Day {item.day} • {item.category}
+                  </span>
+                  <span className="text-ink">{item.text}</span>
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
 
       {days.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-4 text-sm text-ink-muted">
@@ -58,7 +101,8 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
                           d.eventId === 'citywide_blackout' ||
                           d.eventId === 'thick_fog' ||
                           d.eventId === 'candlelit_table';
-                        const entry = d.voteRevealOrder.find((v) => v.voterUid === p.uid);
+                        const votes = Array.isArray(d.voteRevealOrder) ? d.voteRevealOrder : [];
+                        const entry = votes.find((v) => v.voterUid === p.uid);
                         return (
                           <td key={d.day} className="py-1.5 px-2 text-ink-muted">
                             {anonymous ? 'ANON' : entry ? entry.targetName : '—'}
@@ -73,35 +117,42 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
 
           {/* Squad Mission History */}
           <div className="space-y-3">
-            {days.map((d) => (
-              <div key={d.day} className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-display font-bold text-sm">Day {d.day}</span>
-                  {d.eliminatedUid && (
-                    <span className="ink-stamp text-danger">
-                      {pub.players[d.eliminatedUid]?.displayName} {copy.eliminatedStamp}
-                    </span>
+            {days.map((d) => {
+              const squadResults = Object.values(d.squadResults ?? {});
+              return (
+                <div key={d.day} className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="font-display font-bold text-sm">Day {d.day}</span>
+                    {d.eliminatedUid && (
+                      <span className="ink-stamp text-danger">
+                        {pub.players[d.eliminatedUid]?.displayName} {copy.eliminatedStamp}
+                      </span>
+                    )}
+                  </div>
+
+                  {squadResults.length === 0 && !d.nightSummary && !d.eliminatedUid && (
+                    <p className="text-xs text-ink-muted">Day {d.day} in progress…</p>
+                  )}
+
+                  {squadResults.map((res) => (
+                    <div
+                      key={res.squadId}
+                      className={`rounded-lg border px-2.5 py-2 text-xs ${
+                        res.outcome === 'SABOTAGED'
+                          ? 'border-danger/60 bg-danger/10 text-danger'
+                          : 'border-success/50 bg-success/10 text-success'
+                      }`}
+                    >
+                      {res.summary}
+                    </div>
+                  ))}
+
+                  {d.nightSummary && (
+                    <p className="text-xs text-ink-muted">{d.nightSummary}</p>
                   )}
                 </div>
-
-                {Object.values(d.squadResults).map((res) => (
-                  <div
-                    key={res.squadId}
-                    className={`rounded-lg border px-2.5 py-2 text-xs ${
-                      res.outcome === 'SABOTAGED'
-                        ? 'border-danger/60 bg-danger/10 text-danger'
-                        : 'border-success/50 bg-success/10 text-success'
-                    }`}
-                  >
-                    {res.summary}
-                  </div>
-                ))}
-
-                {d.nightSummary && (
-                  <p className="text-xs text-ink-muted">{d.nightSummary}</p>
-                )}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </>
       )}

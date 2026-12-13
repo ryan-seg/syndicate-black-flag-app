@@ -88,6 +88,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     config.winRateHandicapsEnabled ?? false
   );
   const [day0Hours, setDay0Hours] = useState<number>(config.schedule?.day0Hours ?? 24);
+  const [morningTime, setMorningTime] = useState<string>(config.schedule?.morning ?? '07:30');
+  const [middayTime, setMiddayTime] = useState<string>(config.schedule?.midday ?? '08:00');
+  const [eveningTime, setEveningTime] = useState<string>(config.schedule?.evening ?? '13:30');
+  const [nightTime, setNightTime] = useState<string>(config.schedule?.night ?? '19:30');
+  const hostTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const hostUtcOffset = -new Date().getTimezoneOffset();
   const [allowedMissionBuckets, setAllowedMissionBuckets] = useState<
     Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>
   >(
@@ -226,6 +232,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         winRateHandicapsEnabled,
         day0Hours,
         allowedMissionBuckets,
+        schedule: {
+          morning: morningTime,
+          midday: middayTime,
+          evening: eveningTime,
+          night: nightTime,
+          day0Hours,
+          timezone: hostTimezone,
+          utcOffsetMinutes: hostUtcOffset,
+        },
       });
       setSettingsSaved(true);
       setTimeout(() => setSettingsSaved(false), 2200);
@@ -267,6 +282,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         winRateHandicapsEnabled,
         day0Hours,
         allowedMissionBuckets,
+        schedule: {
+          morning: morningTime,
+          midday: middayTime,
+          evening: eveningTime,
+          night: nightTime,
+          day0Hours,
+          timezone: hostTimezone,
+          utcOffsetMinutes: hostUtcOffset,
+        },
       });
       onGameCreated?.(res.gameId);
     } catch (err) {
@@ -378,7 +402,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <img
-              src="./icons/alibi-192.png"
+              src="./icons/alibi-192.png?v=3"
               alt="Alibi"
               className="w-12 h-12 rounded-xl border border-border object-cover shrink-0"
             />
@@ -1060,6 +1084,51 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               <option value={12}>12 Hours</option>
               <option value={2}>2 Hours (Quick)</option>
             </select>
+          </div>
+
+          <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
+            <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted">
+              <span className="uppercase">Daily Phase Times (Your Time)</span>
+              <span className="text-accent-2">{hostTimezone}</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <label className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2 py-1">
+                <span className="text-ink-muted">{copy.morningPhase}</span>
+                <input
+                  type="time"
+                  value={morningTime}
+                  onChange={(e) => setMorningTime(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-ink"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2 py-1">
+                <span className="text-ink-muted">{copy.middayPhase}</span>
+                <input
+                  type="time"
+                  value={middayTime}
+                  onChange={(e) => setMiddayTime(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-ink"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2 py-1">
+                <span className="text-ink-muted">{copy.eveningPhase}</span>
+                <input
+                  type="time"
+                  value={eveningTime}
+                  onChange={(e) => setEveningTime(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-ink"
+                />
+              </label>
+              <label className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2 py-1">
+                <span className="text-ink-muted">{copy.nightPhase}</span>
+                <input
+                  type="time"
+                  value={nightTime}
+                  onChange={(e) => setNightTime(e.target.value)}
+                  className="bg-transparent font-mono text-xs text-ink"
+                />
+              </label>
+            </div>
           </div>
 
           <button

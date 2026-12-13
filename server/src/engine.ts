@@ -12,6 +12,126 @@ function shuffle<T>(arr: T[]): T[] {
   return copy;
 }
 
+export interface ServerScheduleConfig {
+  morning?: string;
+  midday?: string;
+  evening?: string;
+  night?: string;
+  day0Hours?: number;
+  timezone?: string;
+  utcOffsetMinutes?: number;
+}
+
+const DEFAULT_SCHEDULE_TIMES: Record<'morning' | 'midday' | 'evening' | 'night', string> = {
+  morning: '07:30',
+  midday: '08:00',
+  evening: '13:30',
+  night: '19:30',
+};
+
+function parseHm(raw: string | undefined, fallback: string): [number, number] {
+  const str = typeof raw === 'string' && /^\d{1,2}:\d{2}$/.test(raw.trim()) ? raw.trim() : fallback;
+  const [h, m] = str.split(':').map(Number);
+  return [
+    Number.isFinite(h) && h >= 0 && h <= 23 ? h : 7,
+    Number.isFinite(m) && m >= 0 && m <= 59 ? m : 30,
+  ];
+}
+
+function getZonedParts(ms: number, timeZone: string): { year: number; month: number; day: number; hour: number; minute: number } {
+  const dtf = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const parts = dtf.formatToParts(new Date(ms));
+  const map: Record<string, number> = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = Number(p.value);
+  }
+  return {
+    year: map.year,
+    month: map.month,
+    day: map.day,
+    hour: map.hour === 24 ? 0 : map.hour,
+    minute: map.minute,
+  };
+}
+
+function zonedWallClockToUtcMs(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone: string | undefined,
+  fallbackOffsetMin: number
+): number {
+  const baseUtc = Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+  if (timeZone) {
+    try {
+      let guess = baseUtc;
+      for (let i = 0; i < 2; i++) {
+        const zp = getZonedParts(guess, timeZone);
+        const zpAsUtc = Date.UTC(zp.year, zp.month - 1, zp.day, zp.hour, zp.minute, 0, 0);
+        const diff = baseUtc - zpAsUtc;
+        if (diff === 0) break;
+        guess += diff;
+      }
+      return guess;
+    } catch {
+      // Invalid IANA timezone; fall back to fixed offset
+    }
+  }
+  return baseUtc - fallbackOffsetMin * 60_000;
+}
+
+export function computeNextScheduledTimeMs(
+  schedule: ServerScheduleConfig | undefined,
+  targetKey: 'morning' | 'midday' | 'evening' | 'night',
+  nowMs: number = Date.now(),
+  minDelayMs: number = 15 * 60_000
+): number {
+  const [hh, mm] = parseHm(schedule?.[targetKey], DEFAULT_SCHEDULE_TIMES[targetKey]);
+  const timeZone = typeof schedule?.timezone === 'string' && schedule.timezone ? schedule.timezone : undefined;
+  const offsetMin = Number.isFinite(schedule?.utcOffsetMinutes) ? Number(schedule!.utcOffsetMinutes) : 0;
+
+  let baseDate: { year: number; month: number; day: number };
+  if (timeZone) {
+    try {
+      const p = getZonedParts(nowMs, timeZone);
+      baseDate = { year: p.year, month: p.month, day: p.day };
+    } catch {
+      const d = new Date(nowMs + offsetMin * 60_000);
+      baseDate = { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+    }
+  } else {
+    const d = new Date(nowMs + offsetMin * 60_000);
+    baseDate = { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+  }
+
+  for (let dayOffset = 0; dayOffset <= 3; dayOffset++) {
+    const norm = new Date(Date.UTC(baseDate.year, baseDate.month - 1, baseDate.day + dayOffset));
+    const candidate = zonedWallClockToUtcMs(
+      norm.getUTCFullYear(),
+      norm.getUTCMonth() + 1,
+      norm.getUTCDate(),
+      hh,
+      mm,
+      timeZone,
+      offsetMin
+    );
+    if (candidate >= nowMs + minDelayMs) {
+      return candidate;
+    }
+  }
+  return nowMs + Math.max(minDelayMs, 3600_000);
+}
+
 const WILDCARD_IDS: Record<ServerThemeId, string[]> = {
   mafia: ['citywide_blackout', 'grand_jury_subpoena', 'truce_night', 'rat_on_the_wire'],
   pirates: ['thick_fog', 'calm_seas', 'mutinous_whispers', 'storm_surge'],
@@ -378,9 +498,20 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
   if (pub.phase === 'LOBBY') {
     await dealRolesServer(gameRef, game);
     const day0Hours = Math.max(1, Math.min(48, Number(config?.schedule?.day0Hours ?? 24)));
+    const phaseEndsAt =
+      day0Hours >= 12
+        ? computeNextScheduledTimeMs(
+            config?.schedule,
+            'morning',
+            now,
+            Math.max(4, day0Hours - 12) * 3600_000
+          )
+        : now + day0Hours * 3600_000;
     await gameRef.update({
       'public/phase': 'DAY_0',
-      'public/phaseEndsAt': now + day0Hours * 3600_000,
+      'public/phaseEndsAt': phaseEndsAt,
+      'serverMeta/earlyAdvanceAt': null,
+      'serverMeta/jitterScheduledForPhase': null,
     });
     return;
   }
@@ -400,7 +531,8 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
       if ((refreshed.public.day || 1) >= (refreshed.config?.scaling?.targetDays || 5)) {
         const finaleUpdates: Record<string, any> = {
           'public/phase': 'FINALE',
-          'public/phaseEndsAt': now + 3600_000,
+          'public/phaseEndsAt': computeNextScheduledTimeMs(config?.schedule, 'night', now, 30 * 60_000),
+          'serverMeta/earlyAdvanceAt': null,
           'serverMeta/jitterScheduledForPhase': null,
         };
         Object.keys(refreshed.public.players || {}).forEach((u) => {
@@ -566,7 +698,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     const updates: Record<string, any> = {
       'public/phase': 'MORNING',
       'public/day': nextDay,
-      'public/phaseEndsAt': now + 2 * 3600_000,
+      'public/phaseEndsAt': computeNextScheduledTimeMs(latest.config?.schedule, 'midday', now, 15 * 60_000),
       'public/dangerMeter': danger,
       'public/activeEventId': activeEventId,
       'public/captainUid': captainUid,
@@ -608,7 +740,8 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
   if (pub.phase === 'MORNING') {
     const updates: Record<string, any> = {
       'public/phase': 'MIDDAY',
-      'public/phaseEndsAt': now + 4 * 3600_000,
+      'public/phaseEndsAt': computeNextScheduledTimeMs(config?.schedule, 'evening', now, 30 * 60_000),
+      'serverMeta/earlyAdvanceAt': null,
       'serverMeta/jitterScheduledForPhase': null,
     };
     Object.keys(pub.players || {}).forEach((u) => {
@@ -750,6 +883,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     updates[`public/history/days/${pub.day}/squadResults`] = squadResults;
     updates['serverMeta/delaySabotageActive'] = delayActive;
     updates['serverMeta/delayedDangerPending'] = delayedPending;
+    updates['serverMeta/earlyAdvanceAt'] = null;
     updates['serverMeta/jitterScheduledForPhase'] = null;
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
@@ -763,7 +897,7 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     }
 
     updates['public/phase'] = 'EVENING';
-    updates['public/phaseEndsAt'] = now + 4 * 3600_000;
+    updates['public/phaseEndsAt'] = computeNextScheduledTimeMs(config?.schedule, 'night', now, 30 * 60_000);
     await gameRef.update(updates);
     return;
   }
@@ -968,6 +1102,8 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     updates[`public/history/days/${pub.day}/eliminatedReason`] = reason;
     updates['public/phase'] = 'REVEAL';
     updates['public/phaseEndsAt'] = now + 1800_000;
+    updates['serverMeta/earlyAdvanceAt'] = null;
+    updates['serverMeta/jitterScheduledForPhase'] = null;
 
     await gameRef.update(updates);
 
@@ -987,7 +1123,8 @@ export async function advanceGamePhaseServer(gameId: string): Promise<void> {
     }
     const updates: Record<string, any> = {
       'public/phase': 'NIGHT',
-      'public/phaseEndsAt': now + 4 * 3600_000,
+      'public/phaseEndsAt': computeNextScheduledTimeMs(config?.schedule, 'morning', now, 60 * 60_000),
+      'serverMeta/earlyAdvanceAt': null,
       'serverMeta/jitterScheduledForPhase': null,
     };
     Object.keys(pub.players || {}).forEach((u) => {

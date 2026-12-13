@@ -382,10 +382,52 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         </button>
 
         {isOrganiser && (
-          <div className="pt-2 border-t border-border space-y-2">
+          <div className="pt-2 border-t border-border space-y-2.5">
             <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
-              Organiser Controls
+              Organiser &amp; Co-Host Controls
             </div>
+            {(() => {
+              const missing = playersList.filter((p) => !p.day0Completed);
+              return (
+                <div className="rounded-lg border border-border bg-bg p-2.5 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] text-ink-muted">
+                      Waiting on Day 0 answers ({missing.length}):
+                    </span>
+                    {missing.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const names = missing.map((m) => m.displayName).join(', ');
+                          const msg = `Hey ${names} — quick reminder to finish your Day 0 questions in Alibi before ${copy.morningPhase} starts!`;
+                          navigator.clipboard?.writeText(msg).catch(() => undefined);
+                          setSavedNotice('Copied WhatsApp reminder for missing players!');
+                        }}
+                        className="rounded border border-accent-2/60 px-2 py-0.5 text-[10px] font-mono text-accent-2 hover:bg-surface-alt"
+                      >
+                        Copy Reminder
+                      </button>
+                    )}
+                  </div>
+                  {missing.length === 0 ? (
+                    <div className="text-[11px] text-success font-medium">
+                      Everyone has submitted their Day 0 dossier!
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap gap-1">
+                      {missing.map((m) => (
+                        <span
+                          key={m.uid}
+                          className="rounded-full border border-border bg-surface px-2 py-0.5 text-[11px] text-ink"
+                        >
+                          {m.displayName}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <button
                 type="button"
@@ -424,26 +466,11 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
                   setSavedNotice(null);
                   setSaving(true);
                   try {
-                    const [hh, mm] = (config.schedule?.morning || '07:30')
-                      .split(':')
-                      .map(Number);
-                    const target = new Date();
-                    target.setDate(target.getDate() + 1);
-                    target.setHours(
-                      Number.isFinite(hh) ? hh : 7,
-                      Number.isFinite(mm) ? mm : 30,
-                      0,
-                      0
-                    );
                     await gameService.updateDay0Options(pub.gameId, {
-                      phaseEndsAt: target.getTime(),
+                      delayToTomorrowMorning: true,
                     });
                     setSavedNotice(
-                      `Start delayed until tomorrow's ${copy.morningPhase} (${target.toLocaleString([], {
-                        weekday: 'short',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}).`
+                      `Start delayed until tomorrow's ${copy.morningPhase} (${config.schedule?.morning || '07:30'} host time).`
                     );
                   } catch (err) {
                     setValidationError(

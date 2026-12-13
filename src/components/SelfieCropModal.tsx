@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Move, X, ZoomIn, ZoomOut } from 'lucide-react';
-import { stylizeCroppedAvatar } from '../services/avatarFilter';
+import { CropSource, stylizeCroppedAvatar } from '../services/avatarFilter';
 import type { ThemeId } from '../types/game';
 
 interface SelfieCropModalProps {
@@ -18,7 +18,9 @@ export const SelfieCropModal: React.FC<SelfieCropModalProps> = ({
   onCancel,
   onConfirm,
 }) => {
-  const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
+  const [source, setSource] = useState<CropSource | null>(null);
+  const [dims, setDims] = useState<{ w: number; h: number }>({ w: 240, h: 240 });
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [panX, setPanX] = useState(0);
@@ -32,22 +34,48 @@ export const SelfieCropModal: React.FC<SelfieCropModalProps> = ({
 
   useEffect(() => {
     if (!file) {
-      setBitmap(null);
+      setSource(null);
       setPreviewUrl(null);
+      setLoadError(null);
       return;
     }
     const objUrl = URL.createObjectURL(file);
     setPreviewUrl(objUrl);
+    setSource(null);
+    setLoadError(null);
     setZoom(1);
     setPanX(0);
     setPanY(0);
 
     let cancelled = false;
-    createImageBitmap(file)
-      .then((bmp) => {
-        if (!cancelled) setBitmap(bmp);
-      })
-      .catch(() => undefined);
+    const loadViaImg = () => {
+      const img = new Image();
+      img.onload = () => {
+        if (!cancelled) {
+          setSource(img);
+          setDims({ w: img.naturalWidth || img.width || 240, h: img.naturalHeight || img.height || 240 });
+        }
+      };
+      img.onerror = () => {
+        if (!cancelled) {
+          setLoadError('Could not read this photo format. Try a JPEG/PNG photo or screenshot.');
+        }
+      };
+      img.src = objUrl;
+    };
+
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(file)
+        .then((bmp) => {
+          if (!cancelled) {
+            setSource(bmp);
+            setDims({ w: bmp.width || 240, h: bmp.height || 240 });
+          }
+        })
+        .catch(loadViaImg);
+    } else {
+      loadViaImg();
+    }
 
     return () => {
       cancelled = true;
@@ -57,8 +85,8 @@ export const SelfieCropModal: React.FC<SelfieCropModalProps> = ({
 
   if (!file || !previewUrl) return null;
 
-  const w = bitmap?.width ?? 240;
-  const h = bitmap?.height ?? 240;
+  const w = dims.w;
+  const h = dims.h;
   const minSide = Math.min(w, h);
   const cropSize = minSide / zoom;
   const scale = VIEWPORT / cropSize;
@@ -94,8 +122,8 @@ export const SelfieCropModal: React.FC<SelfieCropModalProps> = ({
   };
 
   const handleApply = () => {
-    if (!bitmap) return;
-    const dataUrl = stylizeCroppedAvatar(bitmap, { zoom, panX, panY }, theme);
+    if (!source) return;
+    const dataUrl = stylizeCroppedAvatar(source, { zoom, panX, panY }, theme);
     if (dataUrl) onConfirm(dataUrl);
   };
 
@@ -180,6 +208,12 @@ export const SelfieCropModal: React.FC<SelfieCropModalProps> = ({
           </div>
         </div>
 
+        {loadError && (
+          <div className="rounded-lg border border-danger/50 bg-danger/10 px-3 py-2 text-xs text-danger">
+            {loadError}
+          </div>
+        )}
+
         <div className="flex gap-2">
           <button
             type="button"
@@ -190,7 +224,7 @@ export const SelfieCropModal: React.FC<SelfieCropModalProps> = ({
           </button>
           <button
             type="button"
-            disabled={!bitmap}
+            disabled={!source}
             onClick={handleApply}
             className="flex-1 rounded-lg bg-accent text-white py-2 text-xs font-semibold disabled:opacity-50"
           >

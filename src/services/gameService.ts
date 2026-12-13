@@ -209,13 +209,27 @@ export class GameService {
         onValue(ref(db, `games/${gameId}/public`), (snap) => {
           const raw = snap.val() as Partial<PublicGameState> | null;
           if (!raw) return;
+          const rawDays = raw.history?.days ?? {};
+          const normalizedDays: PublicGameState['history']['days'] = {};
+          for (const [k, d] of Object.entries(rawDays)) {
+            if (!d) continue;
+            normalizedDays[k] = {
+              ...d,
+              squadResults: d.squadResults ?? {},
+              voteRevealOrder: Array.isArray(d.voteRevealOrder)
+                ? d.voteRevealOrder
+                : d.voteRevealOrder && typeof d.voteRevealOrder === 'object'
+                ? Object.values(d.voteRevealOrder)
+                : [],
+            };
+          }
           state.public = {
             ...(raw as PublicGameState),
             players: raw.players ?? {},
             currentSquads: Array.isArray(raw.currentSquads) ? raw.currentSquads : [],
             recentMissionIds: Array.isArray(raw.recentMissionIds) ? raw.recentMissionIds : [],
             manifestRoleIds: Array.isArray(raw.manifestRoleIds) ? raw.manifestRoleIds : [],
-            history: { days: raw.history?.days ?? {} },
+            history: { days: normalizedDays },
           };
           syncDaySubscriptions(uid, state.public.day || 0);
           emitIfReady();
@@ -315,6 +329,7 @@ export class GameService {
     blindEliminations?: boolean;
     day0Hours?: number;
     allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
+    schedule?: GameConfig['schedule'];
   }): Promise<{ gameId: string; joinCode: string }> {
     return callBackend<{ gameId: string; joinCode: string }>('createGame', opts);
   }
@@ -341,6 +356,7 @@ export class GameService {
       blindEliminations?: boolean;
       day0Hours?: number;
       allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
+      schedule?: GameConfig['schedule'];
     }
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
@@ -352,7 +368,7 @@ export class GameService {
 
   public async updateDay0Options(
     gameId: string,
-    opts: { day0Prompts?: string[]; phaseEndsAt?: number }
+    opts: { day0Prompts?: string[]; phaseEndsAt?: number; delayToTomorrowMorning?: boolean }
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.updateDay0Options(opts);
@@ -371,6 +387,22 @@ export class GameService {
       return;
     }
     await callBackend('organiserSwapMission', { gameId, bucket, allowedMissionBuckets });
+  }
+
+  public async setCoHost(gameId: string, targetUid: string, isCoHost: boolean): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      localDemoEngine.setCoHost(targetUid, isCoHost);
+      return;
+    }
+    await callBackend('organiserSetCoHost', { gameId, targetUid, isCoHost });
+  }
+
+  public async resetMissionEntries(gameId: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      localDemoEngine.resetMissionEntries();
+      return;
+    }
+    await callBackend('organiserResetMissionEntries', { gameId });
   }
 
   public switchDemoPerspective(uid: string): void {
