@@ -55,12 +55,12 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     bracketLabel: '12–16 Players',
     minPlayers: 12,
     maxPlayers: 16,
-    hiddenCount: 3, // 2 at 12 players
+    hiddenCount: 3,
     loyalSpecialists: 4,
     targetDays: 6, // 7 at 15–16 players
     dailySquads: 3,
-    nightMode: 'STANDARD',
-    sabotageDelta: 6, // 22 at 12 players, 10 at 14–16 players
+    nightMode: 'STANDARD', // COMPROMISE at 12 players
+    sabotageDelta: 6, // 10 at 14–16 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
@@ -107,14 +107,22 @@ export function computeScalingProfile(activePlayerCount: number): ScalingProfile
     SCALING_BRACKETS.find((b) => n >= b.minPlayers && n <= b.maxPlayers) ?? SCALING_BRACKETS[2];
 
   const profile: ScalingProfile = { ...base };
-  if (n === 7) {
+  if (n === 5) {
+    profile.sabotageDelta = 40;
+    profile.passiveNightDanger = 10;
+  } else if (n === 8) {
+    profile.sabotageDelta = 8;
+  } else if (n === 7) {
     profile.hiddenCount = 2;
     profile.sabotageDelta = 12;
-  } else if (n >= 10 && n <= 11) {
-    profile.sabotageDelta = 15;
-  } else if (n === 12) {
-    profile.hiddenCount = 2;
+  } else if (n === 10) {
+    profile.sabotageDelta = 18;
+  } else if (n === 11) {
     profile.sabotageDelta = 22;
+  } else if (n === 12) {
+    profile.nightMode = 'COMPROMISE';
+    profile.sabotageDelta = 6;
+    profile.passiveNightDanger = 0;
   } else if (n >= 14 && n <= 16) {
     profile.sabotageDelta = 10;
     if (n >= 15) profile.targetDays = 7;
