@@ -265,6 +265,8 @@ export interface PlayerSecret {
   } | null;
   calloutsUsed?: number;
   calloutDay?: number;
+  /** Private Gold from secret tasks; spendable at the silent bid, never shown publicly. */
+  bonusGold?: number;
 }
 
 export interface ChatMessage {

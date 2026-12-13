@@ -7,6 +7,7 @@ import {
   potDeltaForSquad,
   settleMoleTasks,
   splitPrizePot,
+  TASK_REWARD_GOLD,
 } from './moleTasks.ts';
 
 // The engine talks to RTDB through this provider so tests can run it against an in-memory
@@ -986,7 +987,18 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
     // Secret tasks for the moles (host option, on unless switched off)
     if (optionOn(latest.config, 'moleTasks')) {
-      Object.assign(updates, assignMoleTasks(latest.public.players || {}, latest.secrets || {}, nextDay));
+      const taskUpdates = assignMoleTasks(latest.public.players || {}, latest.secrets || {}, nextDay);
+      Object.assign(updates, taskUpdates);
+      // A Ledger line points the mole at their task. Loyal players get their own morning Ledger
+      // line from last night's suspect pick, so a new-entry dot doesn't single anyone out.
+      for (const [path, task] of Object.entries(taskUpdates)) {
+        const uid = path.match(/^secrets\/([^/]+)\/moleTask$/)?.[1];
+        if (!uid || !task || latest.secrets?.[uid]?.moleTask?.day === nextDay) continue;
+        updates[`secrets/${uid}/powerResults`] = [
+          ...ledgerList(latest.secrets?.[uid]?.powerResults),
+          { day: nextDay, summary: `Secret task for today: ${(task as any).text}` },
+        ];
+      }
     }
 
     // Reset daily flags & Day-0 drop-off protection
@@ -1512,7 +1524,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     for (const uid of settled.rewarded) {
       updates[`secrets/${uid}/powerResults`] = [
         ...ledgerList(secrets[uid]?.powerResults),
-        { day: pub.day, summary: 'Secret task paid off: your vote counts double at the next vote.' },
+        {
+          day: pub.day,
+          summary: `Secret task paid off: +${TASK_REWARD_GOLD} private Gold for the silent bid.`,
+        },
       ];
     }
     await gameRef.update(updates);
@@ -1590,17 +1605,32 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
 
   // Blind auction (The Armoury / The Envelope / Smuggler's Cove) with fair random tie-breaking on equal bids
   if (features.signatureMechanic) {
+    // Track balances across perks so one player can't spend the same Gold on two wins.
+    const cashLeft: Record<string, number> = {};
+    const bonusLeft: Record<string, number> = {};
+    const spendable = (uid: string) =>
+      (cashLeft[uid] ?? (pub.players?.[uid]?.dirtyCash || 0)) +
+      (bonusLeft[uid] ?? Number(secrets[uid]?.bonusGold || 0));
     for (const perk of ['alibi', 'extra_ballot', 'leaked_tally'] as const) {
       const bids = shuffle(
         Object.entries(auctionSubs).filter(
           ([uid, b]: [string, any]) =>
-            b.perk === perk && b.amount > 0 && (pub.players?.[uid]?.dirtyCash || 0) >= b.amount
+            b.perk === perk && b.amount > 0 && spendable(uid) >= b.amount
         )
       ).sort((a: any, b: any) => b[1].amount - a[1].amount);
       if (bids.length === 0) continue;
       const [winUid, winBid] = bids[0] as [string, any];
-      updates[`public/players/${winUid}/dirtyCash`] =
-        (pub.players[winUid].dirtyCash || 0) - winBid.amount;
+      // Public Gold is spent first, so a winner with enough public Gold looks the same whichever
+      // side they're on; private task Gold only covers any shortfall.
+      const pubCash = cashLeft[winUid] ?? (pub.players[winUid].dirtyCash || 0);
+      const fromPublic = Math.min(pubCash, winBid.amount);
+      const fromBonus = winBid.amount - fromPublic;
+      cashLeft[winUid] = pubCash - fromPublic;
+      updates[`public/players/${winUid}/dirtyCash`] = cashLeft[winUid];
+      if (fromBonus > 0) {
+        bonusLeft[winUid] = (bonusLeft[winUid] ?? Number(secrets[winUid]?.bonusGold || 0)) - fromBonus;
+        updates[`secrets/${winUid}/bonusGold`] = bonusLeft[winUid];
+      }
       if (perk === 'alibi') updates[`secrets/${winUid}/activePerks/alibi`] = true;
       if (perk === 'extra_ballot') updates[`secrets/${winUid}/activePerks/extraBallot`] = true;
       if (perk === 'leaked_tally' && pub.currentSquads?.length > 0) {
@@ -1768,6 +1798,14 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
     if (!pub.players?.[uid] || !sub?.suspectPick) return;
     const name = pub.players?.[sub.suspectPick]?.displayName;
     if (name) addLedger(uid, `Suspect Ledger: you marked ${name} as your top suspect.`);
+  });
+  // The Hidden pick a target instead of a suspect. Give them a Ledger line too, so everyone who
+  // checks in gets a new entry overnight and the Ledger's new-entry dot looks the same for both sides.
+  Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
+    if (!pub.players?.[uid] || sub?.suspectPick || !sub?.targetUid) return;
+    if (secrets[uid]?.faction !== 'HIDDEN') return;
+    const name = pub.players?.[sub.targetUid]?.displayName;
+    if (name) addLedger(uid, `Night plan: you chose ${name}.`);
   });
   for (const [uid, entries] of Object.entries(ledgerAdds)) {
     updates[`secrets/${uid}/powerResults`] = [...ledgerList(secrets[uid]?.powerResults), ...entries];

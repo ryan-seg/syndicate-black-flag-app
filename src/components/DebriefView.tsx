@@ -25,12 +25,14 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode }) 
         <p className="text-sm text-ink-muted">{pub.winReason}</p>
         {pub.prizePotResult && (
           <p className="text-sm text-ink pt-1">
-            <strong className="text-accent-2">Prize pot ${pub.prizePotResult.total}</strong>
+            <strong className="text-accent-2">
+              Prize pot: {pub.prizePotResult.total} {copy.currencyName}
+            </strong>
             {pub.prizePotResult.winnerUids.length > 0
               ? ` goes to ${pub.prizePotResult.winnerUids
                   .map((u) => pub.players[u]?.displayName)
                   .filter(Boolean)
-                  .join(', ')} ($${pub.prizePotResult.share} each).`
+                  .join(', ')} (${pub.prizePotResult.share} each).`
               : '.'}
           </p>
         )}

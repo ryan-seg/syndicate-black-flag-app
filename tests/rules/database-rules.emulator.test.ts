@@ -76,7 +76,7 @@ function seedGame(phase: string, day: number, extra: Record<string, unknown> = {
   return {
     public: { phase, day, phaseEndsAt: Date.now() + 3600_000, players, ...extra },
     secrets: {
-      h1: { faction: 'HIDDEN', roleId: 'undercover' },
+      h1: { faction: 'HIDDEN', roleId: 'undercover', bonusGold: 40 },
       l1: { faction: 'LOYAL', roleId: 'soldier' },
       l2: { faction: 'LOYAL', roleId: 'soldier' },
       dead: { faction: 'LOYAL', roleId: 'soldier' },
@@ -173,6 +173,9 @@ describe('RTDB rules: night actions & auction', () => {
     await allowed(set(ref(as('l1'), sub('auction', 2, 'l1')), { amount: 100, perk: 'alibi', updatedAt: 1 }));
     await denied(set(ref(as('l1'), sub('auction', 2, 'l1')), { amount: 101, perk: 'alibi', updatedAt: 1 }));
     await denied(set(ref(as('l1'), sub('auction', 2, 'l1')), { amount: 10, perk: 'free_win', updatedAt: 1 }));
+    // Private secret-task Gold counts too, but only your own
+    await allowed(set(ref(as('h1'), sub('auction', 2, 'h1')), { amount: 140, perk: 'alibi', updatedAt: 1 }));
+    await denied(set(ref(as('h1'), sub('auction', 2, 'h1')), { amount: 141, perk: 'alibi', updatedAt: 1 }));
   });
 });
 

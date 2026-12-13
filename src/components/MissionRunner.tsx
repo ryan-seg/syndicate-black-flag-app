@@ -693,16 +693,17 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
       )}
 
       {canSabotage && (
-        <div className="rounded-lg border border-danger/60 bg-danger/10 p-3 space-y-2">
+        // Styled like any other mission option, so a glance at the screen gives nothing away
+        <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
           <label className="flex items-center justify-between cursor-pointer">
-            <span className="text-xs font-mono uppercase text-danger font-bold">
-              Covert Sabotage (+{config.scaling.sabotageDelta}% {copy.dangerMeterName})
+            <span className="text-xs font-mono uppercase text-ink-muted font-semibold">
+              Tamper (+{config.scaling.sabotageDelta}% {copy.dangerMeterName})
             </span>
             <input
               type="checkbox"
               checked={sabotage}
               onChange={(e) => setSabotage(e.target.checked)}
-              className="w-4 h-4 accent-[var(--color-danger)]"
+              className="w-4 h-4 accent-[var(--color-accent-2)]"
             />
           </label>
           <p className="text-[11px] text-ink-muted">
@@ -712,8 +713,8 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
       )}
 
       <PressHoldButton
-        label={sabotage ? 'Lock Sabotage Action' : `Lock ${copy.middayPhase} Action`}
-        variant={sabotage ? 'danger' : 'accent'}
+        label={`Lock ${copy.middayPhase} Action`}
+        variant="accent"
         onConfirm={() =>
           gameService.submitMission(pub.gameId, pub.day, myUid, submissionChoice, sabotage)
         }

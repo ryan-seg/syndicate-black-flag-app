@@ -100,6 +100,8 @@ export const App: React.FC = () => {
     getNotificationPreset
   );
   const [covertSeenCount, setCovertSeenCount] = useState<number>(0);
+  // Ledger entries seen, so the tab dot lights up for everyone (not only the Hidden team)
+  const [ledgerSeenCount, setLedgerSeenCount] = useState<number>(-1);
   const [pinPromptDismissed, setPinPromptDismissed] = useState(false);
   const [notifPromptDismissed, setNotifPromptDismissed] = useState(false);
   // The header keeps an install button, so the big banner can be put away for a week
@@ -247,6 +249,31 @@ export const App: React.FC = () => {
     const timer = window.setInterval(checkNudge, 60_000);
     return () => window.clearInterval(timer);
   }, [bundle, notificationPreset, serverPushActive]);
+
+  const ledgerCount = Array.isArray(bundle?.secret?.powerResults)
+    ? bundle!.secret!.powerResults!.length
+    : Object.keys(bundle?.secret?.powerResults || {}).length;
+  const ledgerKey = bundle ? `alibi_ledger_seen_${bundle.public.gameId}_${bundle.myUid}` : '';
+  useEffect(() => {
+    if (!ledgerKey) return;
+    try {
+      const saved = localStorage.getItem(ledgerKey);
+      setLedgerSeenCount(saved === null ? ledgerCount : Number(saved));
+    } catch {
+      setLedgerSeenCount(ledgerCount);
+    }
+    // Only when the game or player changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ledgerKey]);
+  useEffect(() => {
+    if (!ledgerKey || activeTab !== 'backroom' || coverIdActive) return;
+    setLedgerSeenCount(ledgerCount);
+    try {
+      localStorage.setItem(ledgerKey, String(ledgerCount));
+    } catch {
+      /* private mode */
+    }
+  }, [ledgerKey, ledgerCount, activeTab, coverIdActive]);
 
   // Mark covert messages as read only when Backroom is open without Cover ID
   useEffect(() => {
@@ -587,10 +614,11 @@ export const App: React.FC = () => {
           onSelect={setActiveTab}
           bundle={bundle}
           coverIdActive={coverIdActive}
-          hasUnreadCovert={
-            bundle.secret?.faction === 'HIDDEN' &&
+          hasUnread={
             !coverIdActive &&
-            bundle.covertMessages.length > covertSeenCount
+            ((bundle.secret?.faction === 'HIDDEN' &&
+              bundle.covertMessages.length > covertSeenCount) ||
+              (ledgerSeenCount >= 0 && ledgerCount > ledgerSeenCount))
           }
         />
       )}

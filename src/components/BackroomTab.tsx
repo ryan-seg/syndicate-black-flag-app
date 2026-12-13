@@ -6,6 +6,7 @@ import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { MoleTaskCard } from './SecretTasks';
 
 interface BackroomTabProps {
   bundle: GameBundle;
@@ -302,6 +303,9 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
         </h2>
         <p className="text-xs text-ink-muted">{displayedRole.abilityText}</p>
       </div>
+
+      {/* The secret task lives here, not on Today, so a glance at Today shows nothing different */}
+      <MoleTaskCard bundle={bundle} coverIdActive={coverIdActive} />
 
       {isTrueHidden ? (
         <>

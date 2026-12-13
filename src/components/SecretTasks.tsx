@@ -7,6 +7,7 @@ import { PressHoldButton } from './PressHoldButton';
 
 const TASK_PHASES = new Set(['MORNING', 'MIDDAY', 'EVENING']);
 const CALLOUTS_PER_GAME = 2;
+const TASK_REWARD_GOLD = 40;
 /** The offline demo has no server, so tasks, call-outs and the pot only run in live games. */
 const isDemo = (gameId: string) => gameId.startsWith('demo_');
 
@@ -22,12 +23,15 @@ export const PrizePotCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = (
         <span>
           <strong>Prize pot</strong>
           <span className="block text-[11px] text-ink-muted">
-            Clean missions add $100, sabotage takes $50. Surviving {copy.loyalFaction} share it, or{' '}
-            {copy.hiddenFaction} take it all.
+            Shared by the winners at the end. Can&apos;t be spent or bid. Clean missions add 100,
+            sabotage takes 50.
           </span>
         </span>
       </span>
-      <span className="font-mono text-lg font-bold text-accent-2">${pub.prizePot ?? 0}</span>
+      <span className="font-mono text-lg font-bold text-accent-2 text-right leading-tight">
+        {pub.prizePot ?? 0}
+        <span className="block text-[10px] font-sans font-medium">{copy.currencyName}</span>
+      </span>
     </div>
   );
 };
@@ -60,13 +64,14 @@ export const MoleTaskCard: React.FC<{ bundle: GameBundle; coverIdActive: boolean
       </div>
       <p className="text-sm text-ink font-medium">{task.text}</p>
       <p className="text-[11px] text-ink-muted">
-        Do it in real life or the group chat before voting closes. If nobody calls you out, your vote
-        counts double at the next vote. Only you can see this.
+        Do it in real life or the group chat before voting closes. If nobody calls you out, you get
+        {` ${TASK_REWARD_GOLD}`} private Gold for the silent bid (it never shows on your public
+        balance). Only you can see this.
       </p>
       {task.status === 'OPEN' && (
         <PressHoldButton
           label="I did it"
-          variant="danger"
+          variant="accent"
           onConfirm={() =>
             gameService
               .markMoleTaskDone(pub.gameId)
@@ -112,7 +117,8 @@ export const CallOutCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({
       <p className="text-[11px] text-ink-muted">
         Each day the {copy.hiddenFaction} get a secret task to sneak into real life or the group chat.
         Spot one? Call out who&apos;s doing it. If you&apos;re right, their task fails. Nobody is told who
-        you called or whether you were right; the morning news says how many tasks were foiled.
+        you called or whether you were right; the morning news only says whether any task was
+        foiled.
       </p>
       {calledToday ? (
         <p className="text-success font-medium">Your call-out for today is in.</p>
