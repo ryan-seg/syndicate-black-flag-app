@@ -49,6 +49,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   const [nightSecondUid, setNightSecondUid] = useState<string | null>(null);
   const [inspectorMode, setInspectorMode] = useState<'squad' | 'ballot'>('squad');
   const [useFlip, setUseFlip] = useState(false);
+  const [lieLow, setLieLow] = useState(false);
   const [suspectPick, setSuspectPick] = useState<string | null>(null);
   const [auctionPerk, setAuctionPerk] = useState<'alibi' | 'extra_ballot' | 'leaked_tally' | null>(null);
   const [auctionBid, setAuctionBid] = useState<number>(50);
@@ -560,9 +561,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         <button
                           key={p.uid}
                           type="button"
-                          onClick={() => setNightTargetUid(p.uid)}
+                          onClick={() => {
+                            setNightTargetUid(p.uid);
+                            setLieLow(false);
+                          }}
                           className={`rounded-lg border p-2 text-xs text-left ${
-                            nightTargetUid === p.uid
+                            nightTargetUid === p.uid && !lieLow
                               ? 'border-accent-2 bg-surface-alt font-bold'
                               : 'border-border bg-bg text-ink-muted'
                           }`}
@@ -571,6 +575,23 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         </button>
                       ))}
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLieLow(true);
+                        setNightTargetUid(null);
+                        setUseFlip(false);
+                      }}
+                      className={`w-full rounded-lg border border-dashed p-2 text-xs text-left ${
+                        lieLow ? 'border-accent-2 bg-surface-alt font-bold' : 'border-border bg-bg text-ink-muted'
+                      }`}
+                    >
+                      Lie low tonight (no hit)
+                      <span className="block font-normal text-[11px] text-ink-muted">
+                        Everyone just sees a quiet night. Useful in small games, where every hit narrows down who
+                        you are.
+                      </span>
+                    </button>
                   </div>
                 ) : (
                   <div className="space-y-3">
