@@ -1,7 +1,6 @@
 import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth, signInAnonymously } from 'firebase/auth';
 import { getDatabase, Database } from 'firebase/database';
-import { getFunctions, Functions } from 'firebase/functions';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -20,13 +19,11 @@ export const isFirebaseConfigured = Boolean(
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
 let db: Database | null = null;
-let functions: Functions | null = null;
 
 if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getDatabase(app);
-  functions = getFunctions(app);
 }
 
 export async function ensureAnonymousAuth(): Promise<string | null> {
@@ -36,4 +33,4 @@ export async function ensureAnonymousAuth(): Promise<string | null> {
   return cred.user.uid;
 }
 
-export { app, auth, db, functions };
+export { app, auth, db };

@@ -1,5 +1,4 @@
 import { get, onValue, push, ref, set } from 'firebase/database';
-import { httpsCallable } from 'firebase/functions';
 import type {
   ChatMessage,
   DebriefData,
@@ -12,7 +11,7 @@ import type {
   SquadAssignment,
   ThemeId,
 } from '../types/game';
-import { auth, db, ensureAnonymousAuth, functions, isFirebaseConfigured } from './firebase';
+import { auth, db, ensureAnonymousAuth, isFirebaseConfigured } from './firebase';
 import { localDemoEngine } from './localDemoEngine';
 
 const rawBackendUrl = (import.meta.env.VITE_BACKEND_URL as string | undefined)?.trim().replace(/\/+$/, '') || '';
@@ -37,14 +36,19 @@ async function callBackend<T = unknown>(name: string, payload: Record<string, un
     });
     if (!res.ok) {
       const body = (await res.text()).trim();
-      throw new Error(body || `HTTP ${res.status} ${res.statusText || ''} from ${url}`.trim());
+      let message = body;
+      try {
+        const parsed = JSON.parse(body) as { error?: unknown };
+        if (typeof parsed?.error === 'string' && parsed.error) message = parsed.error;
+      } catch {
+        // not JSON: keep the raw text
+      }
+      throw new Error(message || `HTTP ${res.status} ${res.statusText || ''} from ${url}`.trim());
     }
     return (await res.json()) as T;
   }
-  if (!functions) throw new Error('VITE_BACKEND_URL is not set and Firebase Functions is not initialized');
-  const fn = httpsCallable<Record<string, unknown>, T>(functions, name);
-  const res = await fn(payload);
-  return res.data;
+  // The legacy Cloud Functions backend has been retired; the Express API is the only backend.
+  throw new Error(`VITE_BACKEND_URL is not set, so "${name}" cannot reach the game server.`);
 }
 
 export class GameService {
@@ -425,12 +429,23 @@ export class GameService {
     localDemoEngine.addDemoBots(targetTotal);
   }
 
-  public async advancePhase(gameId: string): Promise<void> {
+  /**
+   * Advance one phase. Pass the phase/day the organiser was looking at so a double tap, or a
+   * tap that races the scheduler, can't skip an extra phase.
+   */
+  public async advancePhase(
+    gameId: string,
+    expected?: { phase?: string; day?: number }
+  ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.advancePhase();
       return;
     }
-    await callBackend('organiserAdvancePhase', { gameId });
+    await callBackend('organiserAdvancePhase', {
+      gameId,
+      ...(expected?.phase ? { expectedPhase: expected.phase } : {}),
+      ...(typeof expected?.day === 'number' ? { expectedDay: expected.day } : {}),
+    });
   }
 
   public async rewindPhase(gameId: string): Promise<void> {
@@ -947,7 +962,7 @@ export class GameService {
     title: string;
     phase: string;
     joinCode: string;
-    players: Array<{ uid: string; displayName: string; hasPin: boolean }>;
+    players: Array<{ uid: string; displayName: string; hasPin: boolean; pinResetOpen?: boolean }>;
   }> {
     if (!BACKEND_URL) throw new Error('VITE_BACKEND_URL is not configured on this build.');
     const clean = codeOrId.trim().toLowerCase().replace(/\s+/g, '-');

@@ -501,7 +501,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
             </button>
             <button
               type="button"
-              onClick={() => gameService.advancePhase(pub.gameId)}
+              onClick={() => gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day })}
               className="w-full rounded-lg border border-accent-2 text-accent-2 font-mono text-xs py-2 uppercase tracking-wider"
             >
               Organiser: Launch Day 1 ({copy.morningPhase}) Now

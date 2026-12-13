@@ -22,6 +22,9 @@ import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore'
 import { GameBundle, PresetId, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
 
+const NO_PIN_RECLAIM_MESSAGE =
+  'This seat has no PIN, so it can’t be reclaimed by name. Open a seat-transfer link from your original device, or ask the game admin to reset your PIN.';
+
 interface LobbyViewProps {
   bundle: GameBundle;
   isDemoMode: boolean;
@@ -128,7 +131,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     title: string;
     phase: string;
     joinCode: string;
-    players: Array<{ uid: string; displayName: string; hasPin: boolean }>;
+    players: Array<{ uid: string; displayName: string; hasPin: boolean; pinResetOpen?: boolean }>;
   } | null>(null);
 
   const canCreateLive = !gameService.isDemoMode() && isDemoMode;
@@ -519,6 +522,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       setRejoinError('Tap your name from the list above.');
                       return;
                     }
+                    if (!selected.hasPin && !selected.pinResetOpen) {
+                      setRejoinError(NO_PIN_RECLAIM_MESSAGE);
+                      return;
+                    }
                     if (!selected.hasPin) {
                       const check = validateHardenedPin(rejoinPin);
                       if (!check.valid) {
@@ -575,6 +582,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       (p) => p.displayName.toLowerCase() === rejoinName.toLowerCase()
                     );
                     const needsNewPin = selected && !selected.hasPin;
+                    if (needsNewPin && !selected.pinResetOpen) {
+                      return (
+                        <div className="pt-1 border-t border-border text-[11px] text-ink-muted">
+                          {NO_PIN_RECLAIM_MESSAGE}
+                        </div>
+                      );
+                    }
                     return (
                       <div className="space-y-1.5 pt-1 border-t border-border">
                         <label className="text-[11px] font-mono text-ink-muted block">
@@ -1406,7 +1420,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   disabled={!canStart || creatingLive}
                   onClick={async () => {
                     await handleSaveSettings();
-                    await gameService.advancePhase(pub.gameId);
+                    await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
                   }}
                   className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
                 >
@@ -1421,7 +1435,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 disabled={!canStart || creatingLive}
                 onClick={async () => {
                   await handleSaveSettings();
-                  await gameService.advancePhase(pub.gameId);
+                  await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
                 }}
                 className="w-full rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
               >

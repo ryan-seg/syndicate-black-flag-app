@@ -1,5 +1,71 @@
 import * as admin from 'firebase-admin';
-import { computeServerScaling } from './scaling';
+import { computeServerScaling } from './scaling.ts';
+
+// The engine talks to RTDB through this provider so tests can run it against an in-memory
+// fake. Production code never calls setEngineDatabase and gets the Admin SDK database.
+type EngineDatabase = Pick<admin.database.Database, 'ref'>;
+let databaseProvider: () => EngineDatabase = () => admin.database();
+
+export function setEngineDatabase(provider: (() => EngineDatabase) | null): void {
+  databaseProvider = provider ?? (() => admin.database());
+}
+
+function getDb(): EngineDatabase {
+  return databaseProvider();
+}
+
+export interface AdvanceOptions {
+  /** Ignore the paused flag (organiser override). */
+  force?: boolean;
+  /** Only advance if the game is still in this phase (guards double clicks and racing ticks). */
+  expectedPhase?: string;
+  /** Only advance if the game is still on this day. */
+  expectedDay?: number;
+}
+
+export interface AdvanceResult {
+  advanced: boolean;
+  reason?: 'busy' | 'stale' | 'paused';
+}
+
+// Phase transitions are read-modify-write sequences spanning several awaits. Two of them
+// running for the same game (scheduler tick + organiser click, overlapping ticks, a second
+// server instance during a redeploy) would e.g. resolve the same night twice. Every mutation
+// therefore holds both an in-process lock and an RTDB lease for the game.
+const PHASE_LOCK_TTL_MS = 2 * 60_000;
+const localPhaseLocks = new Set<string>();
+
+async function withPhaseLock<T>(gameId: string, fn: () => Promise<T>): Promise<T | null> {
+  if (localPhaseLocks.has(gameId)) return null;
+  localPhaseLocks.add(gameId);
+  const token = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+  const lockRef = getDb().ref(`games/${gameId}/serverMeta/phaseLock`);
+  let acquired = false;
+  try {
+    const now = Date.now();
+    const tx = await lockRef.transaction((current: any) => {
+      if (current && typeof current.at === 'number' && now - current.at < PHASE_LOCK_TTL_MS) {
+        return undefined; // held by someone else: abort
+      }
+      return { token, at: now };
+    });
+    acquired = Boolean(tx.committed && tx.snapshot.val()?.token === token);
+    if (!acquired) return null;
+    return await fn();
+  } finally {
+    if (acquired) {
+      // Only release our own lease. A transaction may first run against a stale local null:
+      // answer null there too (not undefined, which would abort without asking the server);
+      // the server then re-runs it with the real value if that differs.
+      await lockRef
+        .transaction((current: any) =>
+          current == null || current.token === token ? null : undefined
+        )
+        .catch(() => undefined);
+    }
+    localPhaseLocks.delete(gameId);
+  }
+}
 
 type ServerThemeId = 'mafia' | 'pirates' | 'traitors';
 
@@ -482,8 +548,14 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
 }
 
 export async function rewindGamePhaseServer(gameId: string): Promise<{ phase: string; day: number }> {
-  const db = admin.database();
-  const gameRef = db.ref(`games/${gameId}`);
+  const result = await withPhaseLock(gameId, () => rewindGamePhaseUnlocked(gameId));
+  if (!result) throw new Error('Another phase change is in progress — try again in a moment');
+  return result;
+}
+
+async function rewindGamePhaseUnlocked(gameId: string): Promise<{ phase: string; day: number }> {
+  const db = getDb();
+  const gameRef = db.ref(`games/${gameId}`) as admin.database.Reference;
   const snap = await gameRef.get();
   if (!snap.exists()) throw new Error('Game not found');
 
@@ -544,18 +616,38 @@ export async function rewindGamePhaseServer(gameId: string): Promise<{ phase: st
 
 export async function advanceGamePhaseServer(
   gameId: string,
-  options?: { force?: boolean }
-): Promise<void> {
-  const db = admin.database();
-  const gameRef = db.ref(`games/${gameId}`);
+  options?: AdvanceOptions
+): Promise<AdvanceResult> {
+  const result = await withPhaseLock(gameId, () => advanceGamePhaseUnlocked(gameId, options));
+  return result ?? { advanced: false, reason: 'busy' };
+}
+
+async function advanceGamePhaseUnlocked(
+  gameId: string,
+  options?: AdvanceOptions
+): Promise<AdvanceResult> {
+  const db = getDb();
+  const gameRef = db.ref(`games/${gameId}`) as admin.database.Reference;
   const snap = await gameRef.get();
   if (!snap.exists()) throw new Error('Game not found');
 
   const game = snap.val();
   const pub = game.public || {};
-  if (pub.paused && !options?.force) {
-    return;
+  if (options?.expectedPhase !== undefined && pub.phase !== options.expectedPhase) {
+    return { advanced: false, reason: 'stale' };
   }
+  if (options?.expectedDay !== undefined && Number(pub.day || 0) !== options.expectedDay) {
+    return { advanced: false, reason: 'stale' };
+  }
+  if (pub.paused && !options?.force) {
+    return { advanced: false, reason: 'paused' };
+  }
+  await runPhaseTransition(gameRef, game);
+  return { advanced: true };
+}
+
+async function runPhaseTransition(gameRef: admin.database.Reference, game: any): Promise<void> {
+  const pub = game.public || {};
   const config = game.config || {};
   const secrets = game.secrets || {};
   const serverMeta = game.serverMeta || {};
@@ -596,12 +688,21 @@ export async function advanceGamePhaseServer(
         return;
       }
       if ((refreshed.public.day || 1) >= (refreshed.config?.scaling?.targetDays || 5)) {
+        const finaleDay = refreshed.public.day || 1;
+        const finaleDaySubs = refreshed.submissions?.[`day_${finaleDay}`] || {};
         const finaleUpdates: Record<string, any> = {
           'public/phase': 'FINALE',
           'public/phaseEndsAt': computeNextScheduledTimeMs(config?.schedule, 'night', now, 30 * 60_000),
           'serverMeta/earlyAdvanceAt': null,
           'serverMeta/jitterScheduledForPhase': null,
+          // The finale keeps the same day number, so its ballots share submissions/day_N/vote
+          // with that day's evening vote. Archive the evening ballots and start the finale with
+          // an empty ballot box; otherwise stale evening votes would be counted at the finale.
+          [`submissions/day_${finaleDay}/vote`]: null,
         };
+        if (finaleDaySubs.vote && !finaleDaySubs.eveningVote) {
+          finaleUpdates[`submissions/day_${finaleDay}/eveningVote`] = finaleDaySubs.vote;
+        }
         Object.keys(refreshed.public.players || {}).forEach((u) => {
           finaleUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
         });
@@ -1098,7 +1199,18 @@ export async function advanceGamePhaseServer(
       });
     }
 
-    const colBallots = Object.values(game.eliminatedChat?.collectiveBallots || {}) as string[];
+    // Ghost ballots only count for today: the voter must actually be eliminated and the target
+    // must still be in play. They are cleared after every tally so yesterday's pick never
+    // carries over into later days.
+    const colBallots = Object.entries(game.eliminatedChat?.collectiveBallots || {})
+      .filter(([voterUid, target]) => {
+        if (typeof target !== 'string' || !target) return false;
+        if (pub.players?.[voterUid]?.status !== 'ELIMINATED') return false;
+        const st = pub.players?.[target]?.status;
+        return st === 'ACTIVE' || st === 'COMPROMISED';
+      })
+      .map(([, target]) => target as string);
+    updates['eliminatedChat/collectiveBallots'] = null;
     const colWeight =
       pub.activeEventId === 'mutinous_whispers'
         ? (config.scaling?.eliminatedCollectiveVoteWeight || 0) * 2
@@ -1487,7 +1599,11 @@ async function enterDebriefServer(
         suspectHits[uid] = (suspectHits[uid] || 0) + 1;
       }
     });
-    Object.entries(daySubs?.vote || {}).forEach(([uid, sub]: [string, any]) => {
+    const ballots = [
+      ...Object.entries(daySubs?.eveningVote || {}),
+      ...Object.entries(daySubs?.vote || {}),
+    ];
+    ballots.forEach(([uid, sub]: [string, any]) => {
       if (typeof sub?.changesCount === 'number') {
         voteChanges[uid] = (voteChanges[uid] || 0) + sub.changesCount;
       }
@@ -1544,7 +1660,7 @@ async function enterDebriefServer(
   await gameRef.update(updates);
 
   // Persist server-side player win stats for live Win-Rate Handicaps
-  const db = admin.database();
+  const db = getDb();
   await Promise.all(
     players.map(async (p) => {
       const key = String(p.displayName || '')
