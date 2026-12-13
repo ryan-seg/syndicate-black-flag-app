@@ -1,14 +1,15 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Eye, MessageSquareQuote, Share2, Sparkles } from 'lucide-react';
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { getActiveFeatures } from '../config/unlocks';
-import { DispatchPayload } from '../services/dispatchCanvas';
+import { buildDispatchPayload } from '../services/dispatchPayload';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
+import { CheckInProgress } from './CheckInProgress';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
 import { OrganiserPanel } from './OrganiserPanel';
@@ -52,23 +53,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   const myRole = secret ? ROLES[secret.roleId] : null;
   const isAlive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
 
-  const dispatchPayload: DispatchPayload = {
-    headline:
-      pub.phase === 'REVEAL' && dayHist?.eliminatedUid
-        ? `${pub.players[dayHist.eliminatedUid]?.displayName} ${copy.eliminatedVerb}!`
-        : dayHist?.dispatchHeadline ?? `Day ${pub.day} Update`,
-    bodyLines: [
-      activeEvent ? `Event: ${activeEvent.title}` : `Phase: ${pub.phase}`,
-      ...Object.values(dayHist?.squadResults ?? {}).map((r) => r.summary),
-      dayHist?.nightSummary ?? 'Review the group chat before the next phase.',
-    ].slice(0, 4),
-    stampText:
-      pub.phase === 'REVEAL' && dayHist?.eliminatedUid
-        ? copy.eliminatedStamp
-        : pub.dangerMeter >= 75
-        ? 'HIGH ALERT'
-        : copy.clearedStamp,
-  };
+  const dispatchPayload = useMemo(
+    () => buildDispatchPayload(pub, copy, activeEvent?.title ?? null),
+    [pub, copy, activeEvent]
+  );
 
   const scrollToAction = () => {
     const el = document.getElementById('phase-action-card');
@@ -80,6 +68,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
       <DangerMeter value={pub.dangerMeter} theme={config.theme} tone={config.tone} />
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
+
+      <CheckInProgress pub={pub} nightName={copy.nightPhase} />
 
       {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (
         <button

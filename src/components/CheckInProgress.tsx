@@ -1,0 +1,74 @@
+import React from 'react';
+import { CheckCircle2, Moon, Users } from 'lucide-react';
+import { checkInStatus } from '../services/checkIns';
+import type { PublicGameState } from '../types/game';
+
+/** "Who's still to go" for the current phase. Night shows only whether everyone's in. */
+export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string }> = ({
+  pub,
+  nightName,
+}) => {
+  if (pub.phase === 'DAY_0') return null; // the Day 0 screen has its own tracker
+  const status = checkInStatus(pub);
+  if (status.kind === 'none') return null;
+
+  if (status.kind === 'night') {
+    return (
+      <div className="rounded-xl border border-border bg-surface p-3 text-xs flex items-start gap-2.5">
+        {status.allIn ? (
+          <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
+        ) : (
+          <Moon className="w-4 h-4 text-accent-2 shrink-0 mt-0.5" />
+        )}
+        <div>
+          <div className="font-semibold">
+            {status.allIn
+              ? `Everyone has checked in for ${nightName}.`
+              : `Waiting on ${nightName} check-ins.`}
+          </div>
+          <div className="text-ink-muted mt-0.5">
+            {status.allIn
+              ? 'Morning will come a little early.'
+              : 'Names stay hidden at night, so nobody can read anything into who acts when.'}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const { done, expected, waitingOn, excused } = status;
+  const pct = expected > 0 ? Math.round((done / expected) * 100) : 0;
+  const allIn = waitingOn.length === 0;
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3 text-xs space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 font-semibold">
+          {allIn ? (
+            <CheckCircle2 className="w-4 h-4 text-success" />
+          ) : (
+            <Users className="w-4 h-4 text-accent-2" />
+          )}
+          {done} of {expected} locked in
+        </div>
+        <span className="font-mono text-ink-muted">{pct}%</span>
+      </div>
+      <div className="h-1.5 rounded-full bg-bg overflow-hidden">
+        <div
+          className={`h-full ${allIn ? 'bg-success' : 'bg-accent-2'}`}
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+      {waitingOn.length > 0 && (
+        <div className="text-ink-muted">
+          <span className="text-ink font-medium">Still to go:</span> {waitingOn.join(', ')}
+        </div>
+      )}
+      {excused.length > 0 && (
+        <div className="text-ink-muted">
+          <span className="text-ink font-medium">Away today:</span> {excused.join(', ')}
+        </div>
+      )}
+      {allIn && <div className="text-ink-muted">Everyone's in — the next phase will start shortly.</div>}
+    </div>
+  );
+};

@@ -260,14 +260,19 @@ export async function maybeSendNudges(
   const markerRef = db.ref(`games/${gameId}/serverMeta/pushNudged`);
   if ((await markerRef.get()).val() === marker) return 0;
   await markerRef.set(marker);
-  const [players, title] = await Promise.all([
+  const [players, title, nightCheckins] = await Promise.all([
     db.ref(`games/${gameId}/public/players`).get().then((s) => s.val() || {}),
     db.ref(`games/${gameId}/public/title`).get().then((s) => s.val()),
+    view.phase === 'NIGHT'
+      ? db.ref(`games/${gameId}/serverMeta/nightCheckins`).get().then((s) => s.val() || {})
+      : Promise.resolve({}),
   ]);
   const pub = { ...view, title };
   const messages: Record<string, PushMessage | null> = {};
   for (const [uid, player] of Object.entries<any>(players)) {
-    messages[uid] = deadlineNudge(gameId, pub, player, now);
+    // Night check-ins are kept off the public player record
+    const p = nightCheckins[uid] ? { ...player, hasSubmittedPhase: true } : player;
+    messages[uid] = deadlineNudge(gameId, pub, p, now);
   }
   return sendToPlayers(db, gameId, messages, 'nudge');
 }

@@ -205,7 +205,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         hiddenBadgeStamp: 'CROWN',
         compromisedStamp: 'MAROONED',
         eliminatedStamp: 'PLANKED',
-        clearedStamp: 'MUTINY',
+        clearedStamp: 'ALL HANDS',
         dispatchHeader: "ALIBI: BLACK FLAG — CAPTAIN'S LOG",
         omertaReminder:
           'Pirate Code: Keep all parley in the main WhatsApp group. No private DMs about roles and no screenshots.',
@@ -238,7 +238,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         hiddenBadgeStamp: 'NAVY',
         compromisedStamp: 'MAROONED',
         eliminatedStamp: 'PLANKED',
-        clearedStamp: 'MUTINY',
+        clearedStamp: 'ALL HANDS',
         dispatchHeader: 'ALIBI: BLACK FLAG — BROADSHEET',
         omertaReminder:
           'Dead men tell no tales: No 1-on-1 WhatsApp DMs and no app screenshots.',
