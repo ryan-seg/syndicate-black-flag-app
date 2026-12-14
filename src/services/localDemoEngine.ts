@@ -1001,7 +1001,7 @@ class LocalDemoEngine {
         voterUid: p.uid,
         voterName: p.displayName,
         targetUid,
-        targetName: targetUid ? pub.players[targetUid]?.displayName ?? 'Unknown' : 'Abstain',
+        targetName: targetUid ? pub.players[targetUid]?.displayName ?? 'Unknown' : 'No vote',
         weight,
         nullified,
       });
@@ -1273,7 +1273,7 @@ class LocalDemoEngine {
           const ballot = dayHist?.voteRevealOrder.find((v) => v.voterUid === sub.targetUid);
           sec.powerResults.push({
             day: pub.day,
-            summary: `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName ?? 'Abstain'}.`,
+            summary: `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName ?? 'No vote'}.`,
           });
         } else {
           const sq = pub.currentSquads[0];

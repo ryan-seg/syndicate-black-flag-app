@@ -154,7 +154,7 @@ describe('Evening ballots', () => {
     assert.equal(g.public.history.days['2'].eliminatedUid, 'u5');
     assert.equal(g.public.players.u8.status, 'ELIMINATED');
     const u1 = g.public.history.days['2'].voteRevealOrder.find((b: any) => b.voterUid === 'u1');
-    assert.equal(u1.targetName, 'Abstain');
+    assert.equal(u1.targetName, 'No vote');
   });
 
   it('lets the Captain break a tie only by having voted for one of the tied players', async () => {

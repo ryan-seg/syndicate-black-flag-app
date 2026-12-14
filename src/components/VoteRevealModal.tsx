@@ -148,7 +148,7 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
                 {anonymous ? `Ballot #${i + 1}` : b.voterName}
               </span>
               <span className="font-bold text-ink">
-                → {b.targetName} {b.weight > 1 ? `(x${b.weight})` : ''}
+                → {b.targetName === 'Abstain' ? 'No vote' : b.targetName} {b.weight > 1 ? `(x${b.weight})` : ''}
                 {b.nullified ? ' [VOID]' : ''}
               </span>
             </div>

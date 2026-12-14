@@ -127,7 +127,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                         const entry = votes.find((v) => v.voterUid === p.uid);
                         return (
                           <td key={d.day} className="py-1.5 px-2 text-ink-muted">
-                            {anonymous ? 'ANON' : entry ? entry.targetName : '—'}
+                            {anonymous ? 'ANON' : entry ? (entry.targetName === 'Abstain' ? 'No vote' : entry.targetName) : '—'}
                           </td>
                         );
                       })}

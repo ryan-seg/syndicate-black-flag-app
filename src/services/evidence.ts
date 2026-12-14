@@ -34,7 +34,7 @@ export function playerEvidence(pub: PublicGameState, uid: string, max = 3): Evid
     const ballot = (h.voteRevealOrder ?? []).find((b) => b.voterUid === uid);
     if (ballot && !String(ballot.voterUid).startsWith('anon_')) {
       chips.push({
-        text: ballot.targetUid ? `Day ${d}: voted ${ballot.targetName}` : `Day ${d}: abstained`,
+        text: ballot.targetUid ? `Day ${d}: voted ${ballot.targetName}` : `Day ${d}: didn't vote for anyone`,
         tone: 'neutral',
       });
     }
