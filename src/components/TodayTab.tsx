@@ -12,7 +12,7 @@ import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
 import { CollapsibleCard } from './CollapsibleCard';
 import { CallOutCard, PrizePotCard } from './SecretTasks';
-import { ComebackBanner } from './Extras';
+import { AnswerReveals, ComebackBanner } from './Extras';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
@@ -83,10 +83,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
       <DangerMeter value={pub.dangerMeter} theme={config.theme} tone={config.tone} />
       <PrizePotCard bundle={bundle} copy={copy} />
       <ComebackBanner bundle={bundle} copy={copy} />
+      {(pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (
+        <AnswerReveals results={Object.values(pub.history.days[String(pub.day)]?.squadResults || {})} />
+      )}
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
-      <CheckInProgress pub={pub} nightName={copy.nightPhase} />
+      <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} />
 
 
       {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (
@@ -135,6 +138,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   {failedSquads.length > 0
                     ? `Sabotaged: ${failedSquads.join(', ')}`
                     : 'All squads passed clean'}
+                  <AnswerReveals results={Object.values(prevHist.squadResults || {})} compact />
                 </li>
               )}
               {(todayHist?.haunts?.length ?? 0) > 0 && (

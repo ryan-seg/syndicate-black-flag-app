@@ -408,7 +408,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
         Object.entries(setupExtrasUpdates(extras)).map(([k, v]) => [k.replace('config/', ''), v])
       ),
       tieBreakerMode: 'hung_or_captain',
-      earlyAutoAdvance: true,
+      earlyAutoAdvance: extras?.earlyAutoAdvance !== false,
       allowedMissionBuckets: finalAllowedBuckets,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
@@ -1024,6 +1024,7 @@ const LIVE_OPTIONS = new Set([
   'ghostHaunting',
   'comebacks',
   'nightChoice',
+  'earlyAutoAdvance',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
@@ -1042,7 +1043,13 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
     res.status(400).json({ error: 'This game has finished' });
     return;
   }
-  await db.ref(`games/${gameId}/config/${key}`).set(Boolean(on));
+  const optionUpdates: Record<string, any> = { [`config/${key}`]: Boolean(on) };
+  if (key === 'earlyAutoAdvance') {
+    // Drop any early finish already lined up, so the phase follows the new setting
+    optionUpdates['serverMeta/earlyAdvanceAt'] = null;
+    optionUpdates['serverMeta/jitterScheduledForPhase'] = null;
+  }
+  await db.ref(`games/${gameId}`).update(optionUpdates);
   res.json({ [key]: Boolean(on) });
 });
 

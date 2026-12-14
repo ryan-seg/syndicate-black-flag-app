@@ -15,6 +15,9 @@ export function extraOptionOn(config: GameConfig, phase: string, key: ExtraOptio
   return Number(config.rulesVersion || 1) >= 3;
 }
 
+export const EARLY_FINISH_HELP =
+  'On: once everyone has locked in, the next phase starts 5–15 minutes later; deadlines stay on the timetable. Off: every phase runs to its scheduled time.';
+
 export const EXTRA_OPTIONS: Array<{ key: ExtraOption; label: string; help: string }> = [
   {
     key: 'ghostHaunting',

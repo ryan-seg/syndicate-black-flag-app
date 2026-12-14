@@ -1,0 +1,104 @@
+// Player quizzes and Two Truths & a Lie: the right answer is kept private while the mission is
+// open, then revealed with the results; a right guess pays in full, a wrong one 75%.
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { FakeRtdb } from './helpers/fakeRtdb.ts';
+import { GAME_ID, makeGame } from './helpers/gameFixture.ts';
+
+let engine: typeof import('../server/src/engine.ts');
+let db: FakeRtdb;
+beforeEach(async () => {
+  engine ??= await import('../server/src/engine.ts');
+  db = new FakeRtdb();
+  engine.setEngineDatabase(() => db as any);
+});
+afterEach(() => engine.setEngineDatabase(null));
+const read = async () => (await db.ref(`games/${GAME_ID}`).get()).val();
+
+describe('Quiz answers', () => {
+  it('keeps the answer off the public squad list', () => {
+    const { squads, keys } = engine.splitMissionAnswers([
+      { squadId: 'sq_1_1', triviaClue: { prompt: 'P', answer: 'A', candidateNames: ['X', 'Y'], __answer: 'Y' } },
+      { squadId: 'sq_1_2', twoTruthsClue: { playerName: 'Z', statements: ['a', 'b', 'c'], __answer: 'b' } },
+      { squadId: 'sq_1_3', triviaClue: null },
+    ]);
+    assert.deepEqual(keys, { sq_1_1: 'Y', sq_1_2: 'b' });
+    assert.equal(JSON.stringify(squads).includes('__answer'), false);
+  });
+
+  it('reveals who wrote it when missions close and pays right guesses in full', async () => {
+    const game = makeGame({ phase: 'MIDDAY', day: 2, playerCount: 8 });
+    const names = Object.fromEntries(Object.values<any>(game.public.players).map((p) => [p.uid, p.displayName]));
+    const members = ['u3', 'u4', 'u5'];
+    game.public.currentSquads = [
+      {
+        squadId: 'sq_2_1',
+        name: 'Team 1',
+        memberUids: members,
+        leadUid: 'u3',
+        missionId: 'breakfast_alibis',
+        triviaClue: { prompt: 'Favourite film?', answer: 'Jaws', candidateNames: [names.u6, names.u7, names.u8] },
+      },
+    ];
+    game.serverMeta = { ...(game.serverMeta || {}), missionAnswers: { sq_2_1: names.u7 } };
+    game.submissions = {
+      day_2: {
+        mission: {
+          u3: { choice: names.u7, sabotage: false },
+          u4: { choice: names.u6, sabotage: false },
+          u5: { choice: names.u7, sabotage: false },
+        },
+      },
+    };
+    const cashBefore = Object.fromEntries(members.map((u) => [u, game.public.players[u].dirtyCash || 0]));
+    await db.ref(`games/${GAME_ID}`).set(game);
+
+    await engine.advanceGamePhaseServer(GAME_ID, { force: true }); // MIDDAY -> EVENING
+    const after = await read();
+    const result = after.public.history.days['2'].squadResults.sq_2_1;
+    assert.deepEqual(result.answerReveal, {
+      kind: 'quiz',
+      prompt: 'Favourite film?',
+      answer: 'Jaws',
+      writer: names.u7,
+      correct: 2,
+      total: 3,
+    });
+    assert.equal(after.public.players.u3.dirtyCash - cashBefore.u3, 100);
+    assert.equal(after.public.players.u4.dirtyCash - cashBefore.u4, 75);
+    assert.equal(after.serverMeta?.missionAnswers ?? null, null);
+  });
+
+  it('pays everyone in full when no answer was recorded (squads set before this update)', () => {
+    const r = engine.cleanMissionReward('breakfast_alibis', 'Anyone', { day: 1, squadId: 's', thresholdHit: false });
+    assert.equal(r, 100);
+  });
+});
+
+describe('Estimates, Group Sync and code puzzles', () => {
+  it('pays estimates within the tolerance in full', () => {
+    const ctx = { day: 1, squadId: 's', thresholdHit: false };
+    assert.equal(engine.cleanMissionReward('castle_gold_estimate', 'EST:13', ctx), 120);
+    assert.equal(engine.cleanMissionReward('castle_gold_estimate', 'EST:25', ctx), 90);
+    assert.equal(engine.cleanMissionReward('nyc_blackout_estimate', 'EST:1977', ctx), 120);
+    assert.equal(engine.cleanMissionReward('nyc_blackout_estimate', 'EST:1978', ctx), 90);
+  });
+
+  it('finds the Group Sync pick only when more than half agree', () => {
+    assert.deepEqual(engine.syncPick(['Ana', 'Ana', 'Ben']), { pick: 'Ana', matched: 2 });
+    assert.deepEqual(engine.syncPick(['Ana', 'Ben']), { pick: '', matched: 0 });
+    assert.deepEqual(engine.syncPick(['Ana', 'Ana', 'Ben', 'Cat']), { pick: '', matched: 0 });
+    const ctx = { day: 1, squadId: 's', thresholdHit: false, squadChoices: ['Ana', 'Ana', 'Ben'] };
+    assert.equal(engine.cleanMissionReward('torchlight_march', 'Ana', ctx), 100);
+    assert.equal(engine.cleanMissionReward('torchlight_march', 'Ben', ctx), 75);
+  });
+
+  it('reveals the answer to estimates, codes and Group Sync', () => {
+    const est = engine.missionAnswerReveal({ missionId: 'castle_gold_estimate' }, undefined, ['EST:11', 'EST:20']);
+    assert.deepEqual(est, { kind: 'estimate', answer: 12.4, unit: 'kg', closest: 11, correct: 1, total: 2 });
+    const code = engine.missionAnswerReveal({ missionId: 'midtown_numbers' }, undefined, ['482', '111']);
+    assert.deepEqual(code, { kind: 'code', answer: '482', correct: 1, total: 2 });
+    const sync = engine.missionAnswerReveal({ missionId: 'torchlight_march' }, undefined, ['Ana', 'Ana']);
+    assert.deepEqual(sync, { kind: 'sync', pick: 'Ana', matched: 2, total: 2 });
+  });
+});

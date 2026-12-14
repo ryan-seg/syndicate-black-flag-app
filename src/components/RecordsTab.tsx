@@ -5,6 +5,7 @@ import { gameService } from '../services/gameService';
 import { getCompletedGames, getPlayerWinStats, PlayerWinStats } from '../services/statsStore';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { AnswerReveals } from './Extras';
 import { CaseFile } from './CaseFile';
 
 interface RecordsTabProps {
@@ -167,6 +168,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                       {res.summary}
                     </div>
                   ))}
+                  <AnswerReveals results={squadResults} compact />
 
                   {d.nightSummary && (
                     <p className="text-xs text-ink-muted">{d.nightSummary}</p>

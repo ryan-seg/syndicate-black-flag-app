@@ -13,6 +13,7 @@ export interface MissionCatalogEntry {
   answer?: string;
   connectionsCount?: number;
   thresholdTarget?: { minPerPlayer: number; maxPerPlayer: number };
+  estimate?: { answer: number; tolerance: number; unit: string };
 }
 
 export const MISSION_CATALOG: Record<string, MissionCatalogEntry> = {
@@ -174,7 +175,12 @@ export const MISSION_CATALOG: Record<string, MissionCatalogEntry> = {
     "theme": "traitors",
     "bucket": "STRATEGY",
     "gameKind": "estimation_blitz",
-    "cleanRewardCash": 120
+    "cleanRewardCash": 120,
+    "estimate": {
+      "answer": 12.4,
+      "tolerance": 2,
+      "unit": "kg"
+    }
   },
   "the_laundry": {
     "theme": "mafia",
@@ -334,7 +340,12 @@ export const MISSION_CATALOG: Record<string, MissionCatalogEntry> = {
     "theme": "mafia",
     "bucket": "STRATEGY",
     "gameKind": "estimation_blitz",
-    "cleanRewardCash": 120
+    "cleanRewardCash": 120,
+    "estimate": {
+      "answer": 1977,
+      "tolerance": 0,
+      "unit": ""
+    }
   },
   "charting_the_reef": {
     "theme": "pirates",
@@ -494,6 +505,11 @@ export const MISSION_CATALOG: Record<string, MissionCatalogEntry> = {
     "theme": "pirates",
     "bucket": "STRATEGY",
     "gameKind": "estimation_blitz",
-    "cleanRewardCash": 120
+    "cleanRewardCash": 120,
+    "estimate": {
+      "answer": 103,
+      "tolerance": 10,
+      "unit": "ft"
+    }
   }
 };

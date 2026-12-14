@@ -10,7 +10,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { gameService } from '../services/gameService';
-import { EXTRA_OPTIONS, extraOptionOn } from '../services/options';
+import { EARLY_FINISH_HELP, EXTRA_OPTIONS, extraOptionOn } from '../services/options';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 
@@ -159,6 +159,24 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               </button>
             )}
           </div>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Move on early when everyone's in</span>
+              <span className="block text-[11px] text-ink-muted">
+                {EARLY_FINISH_HELP}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={config.earlyAutoAdvance !== false}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'earlyAutoAdvance', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Evidence helpers</span>
