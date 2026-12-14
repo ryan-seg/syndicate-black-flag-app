@@ -174,7 +174,13 @@ export interface SquadResult {
   dangerDelta: number;
   potDelta?: number;
   summary: string;
+  /** Player quiz / Two Truths & a Lie: the right answer, shown once missions close */
+  answerReveal?: MissionAnswerReveal;
 }
+
+export type MissionAnswerReveal =
+  | { kind: 'quiz'; prompt: string; answer: string; writer: string; correct: number; total: number }
+  | { kind: 'two_truths'; playerName: string; lie: string; correct: number; total: number };
 
 export interface VoteRevealEntry {
   voterUid: string;

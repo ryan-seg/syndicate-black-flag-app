@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Ghost, TrendingUp } from 'lucide-react';
 import { gameService } from '../services/gameService';
 import { extraOptionOn } from '../services/options';
-import type { GameBundle } from '../types/game';
+import type { GameBundle, SquadResult } from '../types/game';
 import type { ThemeCopy } from '../config/themes';
 import { PressHoldButton } from './PressHoldButton';
 import { SETUP_GROUPS, ruleFor, setupFromConfig, setupHelp, setupLabel } from '../config/gameSetup';
@@ -166,5 +166,46 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
         on the Ledger tab.
       </p>
     </CollapsibleCard>
+  );
+};
+
+/** The right answers to the day's player quizzes, once missions have closed. */
+export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean }> = ({ results, compact }) => {
+  const reveals = results.filter((r) => r.answerReveal);
+  if (reveals.length === 0) return null;
+  const line = (r: SquadResult) => {
+    const a = r.answerReveal!;
+    const score = a.total > 0 ? ` ${a.correct} of ${a.total} got it right.` : '';
+    return a.kind === 'quiz' ? (
+      <>
+        <span className="text-ink">{r.name}:</span> &ldquo;{a.answer}&rdquo; was written by{' '}
+        <strong className="text-ink">{a.writer}</strong>.{score}
+      </>
+    ) : (
+      <>
+        <span className="text-ink">{r.name}:</span> {a.playerName}&apos;s lie was &ldquo;{a.lie}&rdquo;.{score}
+      </>
+    );
+  };
+  if (compact) {
+    return (
+      <>
+        {reveals.map((r) => (
+          <div key={r.squadId} className="text-xs text-ink-muted">
+            {line(r)}
+          </div>
+        ))}
+      </>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-1 text-xs">
+      <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">Quiz answers</div>
+      {reveals.map((r) => (
+        <div key={r.squadId} className="text-ink-muted">
+          {line(r)}
+        </div>
+      ))}
+    </div>
   );
 };

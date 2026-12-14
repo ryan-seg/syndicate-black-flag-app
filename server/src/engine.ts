@@ -301,6 +301,45 @@ const ANONYMOUS_BALLOT_EVENTS = new Set(['citywide_blackout', 'thick_fog', 'cand
 
 const isTriviaMission = (id: string) => missionEntry(id)?.gameKind === 'player_quiz';
 const isTwoTruthsMission = (id: string) => missionEntry(id)?.gameKind === 'two_truths_lie';
+
+/**
+ * Player quizzes and Two Truths & a Lie: the right answer (who wrote it, which one is the lie)
+ * is kept server-side while the mission is open, then revealed with the results.
+ */
+const ANSWER_KEY = '__answer';
+export function splitMissionAnswers(squads: any[]): { squads: any[]; keys: Record<string, string> } {
+  const keys: Record<string, string> = {};
+  const out = squads.map((sq) => {
+    const copy = { ...sq };
+    for (const field of ['triviaClue', 'twoTruthsClue']) {
+      const clue = copy[field];
+      if (clue && typeof clue === 'object' && ANSWER_KEY in clue) {
+        const { [ANSWER_KEY]: answer, ...rest } = clue;
+        if (answer) keys[String(sq.squadId)] = String(answer);
+        copy[field] = rest;
+      }
+    }
+    return copy;
+  });
+  return { squads: out, keys };
+}
+
+/** What the squad learns once its quiz closes: the answer and how many got it right. */
+export function missionAnswerReveal(
+  sq: any,
+  answer: string | undefined,
+  choices: Array<unknown>
+): Record<string, unknown> | null {
+  if (!answer) return null;
+  const correct = choices.filter((c) => String(c ?? '') === answer).length;
+  if (sq.triviaClue) {
+    return { kind: 'quiz', prompt: sq.triviaClue.prompt, answer: sq.triviaClue.answer, writer: answer, correct, total: choices.length };
+  }
+  if (sq.twoTruthsClue) {
+    return { kind: 'two_truths', playerName: sq.twoTruthsClue.playerName, lie: answer, correct, total: choices.length };
+  }
+  return null;
+}
 const isDilemmaMission = (id: string) => missionEntry(id)?.gameKind === 'secret_dilemma';
 const isThresholdMission = (id: string) => missionEntry(id)?.gameKind === 'threshold_sum';
 
@@ -364,7 +403,7 @@ const MISSED_THRESHOLD_SHARE = 0.4;
 export function cleanMissionReward(
   missionId: string,
   choice: unknown,
-  ctx: { day: number; squadId: string; thresholdHit: boolean }
+  ctx: { day: number; squadId: string; thresholdHit: boolean; answer?: string }
 ): number {
   const entry = missionEntry(missionId);
   const base = entry?.cleanRewardCash ?? 100;
@@ -379,6 +418,10 @@ export function cleanMissionReward(
     return isVerifiedSolve(missionId, choice, ctx.day, ctx.squadId)
       ? base
       : Math.round(base * UNSOLVED_PUZZLE_SHARE);
+  }
+  // Quizzes with a recorded answer: a right guess pays in full, a wrong one most of it
+  if (ctx.answer && (entry.gameKind === 'player_quiz' || entry.gameKind === 'two_truths_lie')) {
+    return String(choice ?? '') === ctx.answer ? base : Math.round(base * UNSOLVED_PUZZLE_SHARE);
   }
   return base;
 }
@@ -606,6 +649,7 @@ const SNAPSHOT_META_KEYS = [
   'flipUsed',
   'ballots',
   'nightCheckins',
+  'missionAnswers',
 ] as const;
 /** Per-player fields that belong to the device/player rather than to the game clock. */
 const LIVE_PLAYER_FIELDS = ['avatarUrl', 'hasPin', 'newDeviceAlert', 'dyingDeclaration', 'ghostPredictionUid'];
@@ -883,6 +927,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         prompt: pick.prompt,
         answer: pick.answer,
         candidateNames: shuffle([ownerName, ...decoys]),
+        [ANSWER_KEY]: ownerName,
       };
     };
 
@@ -900,6 +945,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       return {
         playerName: ownerName,
         statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
+        [ANSWER_KEY]: String(tt.lie),
       };
     };
 
@@ -990,7 +1036,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       'public/activeEventId': activeEventId,
       'public/captainUid': captainUid,
       'public/lastCaptainUid': lastCaptainUid,
-      'public/currentSquads': squads,
+      'public/currentSquads': splitMissionAnswers(squads).squads,
+      'serverMeta/missionAnswers': splitMissionAnswers(squads).keys,
       'public/recentMissionIds': recentMissions,
       'public/lastMissionBucket': pickedBucket,
       'serverMeta/delayedDangerPending': 0,
@@ -1116,6 +1163,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     };
 
     let leakNote = '';
+    const missionAnswers: Record<string, string> = game.serverMeta?.missionAnswers || {};
     const resolveCleanSquad = (sq: any, members: string[], isThreshold: boolean) => {
       let cool = -5 * (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? 2 : 1);
       let extraSummary = '';
@@ -1151,6 +1199,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             day: Number(pub.day || 1),
             squadId: String(sq.squadId || ''),
             thresholdHit,
+            answer: missionAnswers[String(sq.squadId)],
           });
           updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
           addReceipt(uid, `${sq.name}: clean mission, +$${reward}.`);
@@ -1241,7 +1290,14 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       } else {
         squadResults[sq.squadId] = resolveCleanSquad(sq, members, isThreshold).result;
       }
+      const reveal = missionAnswerReveal(
+        sq,
+        missionAnswers[String(sq.squadId)],
+        members.filter((u) => missionSubs[u]).map((u) => missionSubs[u]?.choice)
+      );
+      if (reveal) squadResults[sq.squadId].answerReveal = reveal;
     }
+    updates['serverMeta/missionAnswers'] = null;
 
     updates['public/dangerMeter'] = danger;
     if (optionOn(config, 'prizePot')) {
@@ -2065,6 +2121,7 @@ export async function swapTodaysMissionServer(
       prompt: pick.prompt,
       answer: pick.answer,
       candidateNames: shuffle([ownerName, ...decoys]),
+      [ANSWER_KEY]: ownerName,
     };
   };
 
@@ -2080,6 +2137,7 @@ export async function swapTodaysMissionServer(
     return {
       playerName: ownerName,
       statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
+      [ANSWER_KEY]: String(tt.lie),
     };
   };
 
@@ -2097,7 +2155,8 @@ export async function swapTodaysMissionServer(
   });
 
   const updates: Record<string, any> = {
-    'public/currentSquads': nextSquads,
+    'public/currentSquads': splitMissionAnswers(nextSquads).squads,
+    'serverMeta/missionAnswers': splitMissionAnswers(nextSquads).keys,
     'public/recentMissionIds': recent.slice(-24),
     'public/lastMissionBucket': targetBucket,
   };

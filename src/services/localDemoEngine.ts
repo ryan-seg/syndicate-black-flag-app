@@ -644,11 +644,13 @@ class LocalDemoEngine {
           .filter((p) => p.uid !== pick.uid)
           .map((p) => p.displayName)
       ).slice(0, 2);
+      // The demo runs on one device, so the answer can sit on the clue (the server keeps it private)
       return {
         prompt: pick.prompt,
         answer: pick.answer,
         candidateNames: shuffle([ownerName, ...decoys]),
-      };
+        demoAnswer: ownerName,
+      } as Day0TriviaClue;
     };
 
     const buildTwoTruthsClue = (): TwoTruthsClue | null => {
@@ -666,7 +668,8 @@ class LocalDemoEngine {
       return {
         playerName: ownerName,
         statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
-      };
+        demoAnswer: tt.lie,
+      } as TwoTruthsClue;
     };
 
     // Graceful Day-0 Fallback: players who miss the Day 0 deadline are excluded from being
@@ -915,6 +918,17 @@ class LocalDemoEngine {
       }
     });
 
+    for (const sq of pub.currentSquads) {
+      const r = results[sq.squadId];
+      const clue = (sq.triviaClue || sq.twoTruthsClue) as { demoAnswer?: string } | null | undefined;
+      const answer = clue?.demoAnswer;
+      if (!r || !answer) continue;
+      const choices = sq.memberUids.filter((u) => s.missionSubmissions[u]).map((u) => s.missionSubmissions[u].choice);
+      const correct = choices.filter((c) => c === answer).length;
+      r.answerReveal = sq.triviaClue
+        ? { kind: 'quiz', prompt: sq.triviaClue.prompt, answer: sq.triviaClue.answer, writer: answer, correct, total: choices.length }
+        : { kind: 'two_truths', playerName: sq.twoTruthsClue!.playerName, lie: answer, correct, total: choices.length };
+    }
     if (dayHist) dayHist.squadResults = results;
 
     if (this.checkWinConditions()) {
