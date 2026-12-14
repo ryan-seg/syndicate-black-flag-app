@@ -324,12 +324,63 @@ export function splitMissionAnswers(squads: any[]): { squads: any[]; keys: Recor
   return { squads: out, keys };
 }
 
-/** What the squad learns once its quiz closes: the answer and how many got it right. */
+/** Estimates: "EST:12.5" within the mission's tolerance of the true value. */
+function estimateRight(missionId: string, choice: unknown): boolean {
+  const est = missionEntry(missionId)?.estimate;
+  const m = String(choice ?? '').match(/^EST:(-?\d+(?:\.\d+)?)/);
+  return Boolean(est && m && Math.abs(Number(m[1]) - est.answer) <= est.tolerance + 1e-9);
+}
+
+/** Group Sync: the squad's most-picked name, if more than half of those who took part chose it. */
+export function syncPick(choices: Array<unknown>): { pick: string; matched: number } | null {
+  const counts: Record<string, number> = {};
+  for (const c of choices) {
+    const k = String(c ?? '').trim();
+    if (k) counts[k] = (counts[k] || 0) + 1;
+  }
+  const top = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  if (top.length === 0) return null;
+  if (top[1] && top[1][1] === top[0][1]) return { pick: '', matched: 0 };
+  return top[0][1] * 2 > choices.length ? { pick: top[0][0], matched: top[0][1] } : { pick: '', matched: 0 };
+}
+
+/** What the squad learns once its mission closes: the answer and how many got it right. */
 export function missionAnswerReveal(
   sq: any,
   answer: string | undefined,
   choices: Array<unknown>
 ): Record<string, unknown> | null {
+  const entry = missionEntry(sq.missionId);
+  const total = choices.length;
+  if (entry?.gameKind === 'estimation_blitz' && entry.estimate) {
+    const guesses = choices
+      .map((c) => String(c ?? '').match(/^EST:(-?\d+(?:\.\d+)?)/))
+      .filter(Boolean)
+      .map((m) => Number(m![1]));
+    const closest = guesses.length
+      ? guesses.reduce((b, g) => (Math.abs(g - entry.estimate!.answer) < Math.abs(b - entry.estimate!.answer) ? g : b))
+      : null;
+    return {
+      kind: 'estimate',
+      answer: entry.estimate.answer,
+      unit: entry.estimate.unit,
+      closest,
+      correct: choices.filter((c) => estimateRight(sq.missionId, c)).length,
+      total,
+    };
+  }
+  if (entry?.gameKind === 'consensus_vote') {
+    const sync = syncPick(choices);
+    return { kind: 'sync', pick: sync?.pick || '', matched: sync?.matched || 0, total };
+  }
+  if ((entry?.gameKind === 'cipher_puzzle' || entry?.gameKind === 'emoji_cryptogram') && entry.answer) {
+    return {
+      kind: 'code',
+      answer: entry.answer,
+      correct: choices.filter((c) => isVerifiedSolve(sq.missionId, c, 0, '')).length,
+      total,
+    };
+  }
   if (!answer) return null;
   const correct = choices.filter((c) => String(c ?? '') === answer).length;
   if (sq.triviaClue) {
@@ -403,7 +454,7 @@ const MISSED_THRESHOLD_SHARE = 0.4;
 export function cleanMissionReward(
   missionId: string,
   choice: unknown,
-  ctx: { day: number; squadId: string; thresholdHit: boolean; answer?: string }
+  ctx: { day: number; squadId: string; thresholdHit: boolean; answer?: string; squadChoices?: unknown[] }
 ): number {
   const entry = missionEntry(missionId);
   const base = entry?.cleanRewardCash ?? 100;
@@ -422,6 +473,14 @@ export function cleanMissionReward(
   // Quizzes with a recorded answer: a right guess pays in full, a wrong one most of it
   if (ctx.answer && (entry.gameKind === 'player_quiz' || entry.gameKind === 'two_truths_lie')) {
     return String(choice ?? '') === ctx.answer ? base : Math.round(base * UNSOLVED_PUZZLE_SHARE);
+  }
+  if (entry.gameKind === 'estimation_blitz' && entry.estimate) {
+    return estimateRight(missionId, choice) ? base : Math.round(base * UNSOLVED_PUZZLE_SHARE);
+  }
+  // Group Sync: full pay for picking the name most of the squad picked
+  if (entry.gameKind === 'consensus_vote' && ctx.squadChoices) {
+    const sync = syncPick(ctx.squadChoices);
+    return sync?.pick && String(choice ?? '').trim() === sync.pick ? base : Math.round(base * UNSOLVED_PUZZLE_SHARE);
   }
   return base;
 }
@@ -1200,6 +1259,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             squadId: String(sq.squadId || ''),
             thresholdHit,
             answer: missionAnswers[String(sq.squadId)],
+            squadChoices: members.filter((u) => missionSubs[u]).map((u) => missionSubs[u]?.choice),
           });
           updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
           addReceipt(uid, `${sq.name}: clean mission, +$${reward}.`);

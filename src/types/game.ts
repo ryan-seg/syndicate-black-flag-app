@@ -180,7 +180,10 @@ export interface SquadResult {
 
 export type MissionAnswerReveal =
   | { kind: 'quiz'; prompt: string; answer: string; writer: string; correct: number; total: number }
-  | { kind: 'two_truths'; playerName: string; lie: string; correct: number; total: number };
+  | { kind: 'two_truths'; playerName: string; lie: string; correct: number; total: number }
+  | { kind: 'estimate'; answer: number; unit: string; closest: number | null; correct: number; total: number }
+  | { kind: 'sync'; pick: string; matched: number; total: number }
+  | { kind: 'code'; answer: string; correct: number; total: number };
 
 export interface VoteRevealEntry {
   voterUid: string;

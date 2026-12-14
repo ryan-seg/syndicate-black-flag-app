@@ -169,23 +169,52 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
   );
 };
 
-/** The right answers to the day's player quizzes, once missions have closed. */
+/** The right answers to the day's missions (quizzes, codes, estimates, Group Sync), once missions close. */
 export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean }> = ({ results, compact }) => {
   const reveals = results.filter((r) => r.answerReveal);
   if (reveals.length === 0) return null;
   const line = (r: SquadResult) => {
     const a = r.answerReveal!;
-    const score = a.total > 0 ? ` ${a.correct} of ${a.total} got it right.` : '';
-    return a.kind === 'quiz' ? (
-      <>
-        <span className="text-ink">{r.name}:</span> &ldquo;{a.answer}&rdquo; was written by{' '}
-        <strong className="text-ink">{a.writer}</strong>.{score}
-      </>
-    ) : (
-      <>
-        <span className="text-ink">{r.name}:</span> {a.playerName}&apos;s lie was &ldquo;{a.lie}&rdquo;.{score}
-      </>
-    );
+    const score = 'correct' in a && a.total > 0 ? ` ${a.correct} of ${a.total} got it right.` : '';
+    const name = <span className="text-ink">{r.name}:</span>;
+    switch (a.kind) {
+      case 'quiz':
+        return (
+          <>
+            {name} &ldquo;{a.answer}&rdquo; was written by <strong className="text-ink">{a.writer}</strong>.{score}
+          </>
+        );
+      case 'two_truths':
+        return (
+          <>
+            {name} {a.playerName}&apos;s lie was &ldquo;{a.lie}&rdquo;.{score}
+          </>
+        );
+      case 'estimate':
+        return (
+          <>
+            {name} the answer was{' '}
+            <strong className="text-ink">
+              {a.answer} {a.unit}
+            </strong>
+            {a.closest !== null ? ` (closest guess: ${a.closest} ${a.unit})` : ''}.{score}
+          </>
+        );
+      case 'code':
+        return (
+          <>
+            {name} the answer was <strong className="text-ink">&ldquo;{a.answer}&rdquo;</strong>.{score}
+          </>
+        );
+      case 'sync':
+        return a.pick ? (
+          <>
+            {name} in sync on <strong className="text-ink">{a.pick}</strong> ({a.matched} of {a.total}).
+          </>
+        ) : (
+          <>{name} no majority pick, so nobody was in sync.</>
+        );
+    }
   };
   if (compact) {
     return (
@@ -200,7 +229,7 @@ export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean
   }
   return (
     <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-1 text-xs">
-      <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">Quiz answers</div>
+      <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">Mission answers</div>
       {reveals.map((r) => (
         <div key={r.squadId} className="text-ink-muted">
           {line(r)}

@@ -74,3 +74,31 @@ describe('Quiz answers', () => {
     assert.equal(r, 100);
   });
 });
+
+describe('Estimates, Group Sync and code puzzles', () => {
+  it('pays estimates within the tolerance in full', () => {
+    const ctx = { day: 1, squadId: 's', thresholdHit: false };
+    assert.equal(engine.cleanMissionReward('castle_gold_estimate', 'EST:13', ctx), 120);
+    assert.equal(engine.cleanMissionReward('castle_gold_estimate', 'EST:25', ctx), 90);
+    assert.equal(engine.cleanMissionReward('nyc_blackout_estimate', 'EST:1977', ctx), 120);
+    assert.equal(engine.cleanMissionReward('nyc_blackout_estimate', 'EST:1978', ctx), 90);
+  });
+
+  it('finds the Group Sync pick only when more than half agree', () => {
+    assert.deepEqual(engine.syncPick(['Ana', 'Ana', 'Ben']), { pick: 'Ana', matched: 2 });
+    assert.deepEqual(engine.syncPick(['Ana', 'Ben']), { pick: '', matched: 0 });
+    assert.deepEqual(engine.syncPick(['Ana', 'Ana', 'Ben', 'Cat']), { pick: '', matched: 0 });
+    const ctx = { day: 1, squadId: 's', thresholdHit: false, squadChoices: ['Ana', 'Ana', 'Ben'] };
+    assert.equal(engine.cleanMissionReward('torchlight_march', 'Ana', ctx), 100);
+    assert.equal(engine.cleanMissionReward('torchlight_march', 'Ben', ctx), 75);
+  });
+
+  it('reveals the answer to estimates, codes and Group Sync', () => {
+    const est = engine.missionAnswerReveal({ missionId: 'castle_gold_estimate' }, undefined, ['EST:11', 'EST:20']);
+    assert.deepEqual(est, { kind: 'estimate', answer: 12.4, unit: 'kg', closest: 11, correct: 1, total: 2 });
+    const code = engine.missionAnswerReveal({ missionId: 'midtown_numbers' }, undefined, ['482', '111']);
+    assert.deepEqual(code, { kind: 'code', answer: '482', correct: 1, total: 2 });
+    const sync = engine.missionAnswerReveal({ missionId: 'torchlight_march' }, undefined, ['Ana', 'Ana']);
+    assert.deepEqual(sync, { kind: 'sync', pick: 'Ana', matched: 2, total: 2 });
+  });
+});

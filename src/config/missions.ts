@@ -62,6 +62,10 @@ export interface MissionDefinition {
     max: number;
     unit: string;
     hint: string;
+    /** The true value, revealed with the results */
+    answer: number;
+    /** Guesses within this much of the answer count as right */
+    tolerance: number;
   };
   cleanRewardCash: number;
 }
@@ -329,7 +333,9 @@ export const MISSIONS: MissionDefinition[] = [
       min: 2,
       max: 30,
       unit: 'kg',
-      hint: 'A standard Good Delivery gold bar weighs about 12.4 kg.',
+      hint: 'Heavier than a bowling ball, lighter than a sack of cement.',
+      answer: 12.4,
+      tolerance: 2,
     },
     cleanRewardCash: 120,
   },
@@ -596,7 +602,9 @@ export const MISSIONS: MissionDefinition[] = [
       min: 1970,
       max: 1979,
       unit: '',
-      hint: 'It happened in July 1977.',
+      hint: 'It was in the second half of the decade, in the middle of a heatwave.',
+      answer: 1977,
+      tolerance: 0,
     },
     cleanRewardCash: 120,
   },
@@ -863,7 +871,9 @@ export const MISSIONS: MissionDefinition[] = [
       min: 40,
       max: 180,
       unit: 'ft',
-      hint: 'It was a large frigate, right around 103 feet.',
+      hint: 'Longer than a tennis court (78 ft), shorter than a football pitch.',
+      answer: 103,
+      tolerance: 10,
     },
     cleanRewardCash: 120,
   },

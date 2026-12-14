@@ -46,6 +46,13 @@ export function buildCatalog(): Record<string, unknown> {
     if (m.cipherPuzzle) entry.answer = m.cipherPuzzle.answer;
     if (m.emojiClue) entry.answer = m.emojiClue.answer;
     if (m.connectionsPuzzle) entry.connectionsCount = m.connectionsPuzzle.categories.length;
+    if (m.estimationQuestion) {
+      entry.estimate = {
+        answer: m.estimationQuestion.answer,
+        tolerance: m.estimationQuestion.tolerance,
+        unit: m.estimationQuestion.unit,
+      };
+    }
     if (m.gameKind === 'threshold_sum') {
       entry.thresholdTarget = m.thresholdTarget ?? { minPerPlayer: 4, maxPerPlayer: 6 };
     }
@@ -70,6 +77,7 @@ export interface MissionCatalogEntry {
   answer?: string;
   connectionsCount?: number;
   thresholdTarget?: { minPerPlayer: number; maxPerPlayer: number };
+  estimate?: { answer: number; tolerance: number; unit: string };
 }
 
 export const MISSION_CATALOG: Record<string, MissionCatalogEntry> = ${JSON.stringify(
