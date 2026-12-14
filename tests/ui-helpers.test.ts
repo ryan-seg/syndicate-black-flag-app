@@ -117,7 +117,7 @@ describe('Case file', () => {
     const days = buildCaseFile(pub);
     assert.deepEqual(days.map((d) => d.day), [1, 2]);
     assert.deepEqual(days[0].squads[0], { name: 'Team 1', members: ['A', 'B'], outcome: 'SABOTAGED', summary: 'x' });
-    assert.deepEqual(days[0].ballots, ['A → Abstain']);
+    assert.deepEqual(days[0].ballots, ['A → No vote']);
     assert.equal(days[0].vote, 'Tied vote.');
     assert.equal(days[0].night, 'A quiet night.');
     assert.equal(days[1].ballots, null, 'anonymous day names nobody');

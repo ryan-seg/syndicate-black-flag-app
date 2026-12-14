@@ -36,7 +36,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     ? WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId)
     : undefined;
 
-  // undefined = nothing chosen yet (so nobody locks in an abstain by accident); null = Abstain
+  // undefined = nothing chosen yet (so nobody locks in a skip by accident); null = skipped (no vote)
   const [selectedVoteUid, setSelectedVoteUid] = useState<string | null | undefined>(
     pub.players[myUid]?.hasSubmittedPhase ? mySubmissions.voteTargetUid : undefined
   );
@@ -353,14 +353,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                       }`}
                     >
                       {me.busyToday
-                        ? 'Away Today (Abstaining)'
+                        ? 'Away today (not voting)'
                         : capReached
                         ? `Away Cap (${usedBusy}/${maxBusy})`
                         : `Mark Away Today (${maxBusy - usedBusy} left)`}
                     </button>
                     <InfoTip
                       title="Busy Today (Away Today)"
-                      text={`Tap this if you can't vote today (up to ${maxBusy} uses per game). It logs an excused abstain and shows a neutral "Away Today" badge on the Roster.`}
+                      text={`Tap this if you can't vote today (up to ${maxBusy} uses per game). Your vote is skipped without penalty and shows a neutral "Away Today" badge on the Roster.`}
                     />
                   </div>
                 );
@@ -386,7 +386,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                       ? pub.players[mySubmissions.voteTargetUid]?.displayName
                       : pub.phase === 'FINALE' && config.firePitFinale
                       ? 'End Game'
-                      : 'Abstain'}
+                      : 'no one (skipped)'}
                     . You can change it until the deadline.
                   </p>
                 )}
@@ -453,7 +453,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   >
                     {pub.phase === 'FINALE' && config.firePitFinale
                       ? 'End Game (No Banish)'
-                      : 'Abstain'}
+                      : 'Skip: vote for no one'}
                   </button>
                 </div>
 
@@ -461,12 +461,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   disabled={selectedVoteUid === undefined}
                   label={
                     selectedVoteUid === undefined
-                      ? 'Pick a name (or Abstain) first'
+                      ? 'Pick a name (or skip) first'
                       : selectedVoteUid
                       ? `${me.hasSubmittedPhase ? 'Change vote to' : 'Lock vote:'} ${pub.players[selectedVoteUid]?.displayName}`
                       : pub.phase === 'FINALE' && config.firePitFinale
                       ? 'Lock Vote: End Game'
-                      : 'Lock Abstain Ballot'
+                      : 'Lock in: no vote'
                   }
                   onConfirm={() =>
                     selectedVoteUid !== undefined &&

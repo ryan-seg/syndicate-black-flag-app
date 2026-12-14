@@ -43,7 +43,7 @@ export function buildCaseFile(pub: PublicGameState): CaseFileDay[] {
             ? anonymous
               ? null
               : []
-            : ballotsRaw.map((b) => `${b.voterName} → ${b.targetUid ? b.targetName : 'Abstain'}`),
+            : ballotsRaw.map((b) => `${b.voterName} → ${b.targetUid ? b.targetName : 'No vote'}`),
         night: d.nightSummary ?? null,
       };
     });

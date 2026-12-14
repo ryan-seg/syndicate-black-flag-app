@@ -72,7 +72,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
       summary: `Vote secretly at ${copy.eveningPhase} to eliminate who you suspect most.`,
       steps: [
         `Discuss mission outcomes and alibis in your WhatsApp group.`,
-        `Pick a player below (or Abstain / Mark Busy Today if you cannot participate).`,
+        `Pick a player below (or skip the vote, or mark yourself away today if you can't take part).`,
         `Press and hold for 1.5 seconds to lock your ballot—nobody sees votes until Reveal.`,
       ],
     },
@@ -142,7 +142,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
               ? pub.players[bundle.mySubmissions.voteTargetUid]?.displayName
               : pub.phase === 'FINALE' && config.firePitFinale
               ? 'End Game'
-              : 'Abstain'
+              : 'no one (skipped)'
           }. You can change it until ${nextTime}.`
         : pub.phase === 'NIGHT'
         ? `Check-in locked. ${copy.morningPhase} comes at ${nextTime}.`
@@ -152,7 +152,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
   else if (pub.phase === 'REVEAL') headline = `Votes are in. Watch the reveal below. ${copy.nightPhase} starts at ${nextTime}.`;
   else if (pub.phase === 'MIDDAY' && !inSquad) headline = `You're not in a squad today. Nothing to do until ${copy.eveningPhase} at ${nextTime}.`;
   else if ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && me?.busyToday)
-    headline = "You're marked away today, so your vote counts as an abstain.";
+    headline = "You're marked away today, so your vote is skipped.";
   else if ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && !canVote)
     headline = "Compromised players can't vote today. Follow the discussion instead.";
   else headline = guide?.summary ?? '';

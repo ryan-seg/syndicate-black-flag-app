@@ -188,7 +188,7 @@ export type MissionAnswerReveal =
 export interface VoteRevealEntry {
   voterUid: string;
   voterName: string;
-  targetUid: string | null; // null = Abstain
+  targetUid: string | null; // null = skipped (no vote)
   targetName: string;
   weight: number;
   nullified?: boolean;

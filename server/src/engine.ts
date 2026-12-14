@@ -1533,7 +1533,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         voterUid: p.uid,
         voterName: p.displayName,
         targetUid,
-        targetName: targetUid ? pub.players[targetUid]?.displayName || 'Unknown' : 'Abstain',
+        targetName: targetUid ? pub.players[targetUid]?.displayName || 'Unknown' : 'No vote',
         weight,
         nullified,
       });
@@ -1854,7 +1854,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         updates[`secrets/${uid}/powerUsed`] = true;
         if (sub.inspectorMode === 'ballot') {
           const ballot = privateBallots.find((v: any) => v.voterUid === sub.targetUid);
-          addLedger(uid, `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName || 'Abstain'}.`);
+          addLedger(uid, `Ballot Inspect: ${pub.players[sub.targetUid]?.displayName} voted for ${ballot?.targetName || 'No vote'}.`);
         } else {
           // Scan the squad the chosen player served in today
           const sq =
