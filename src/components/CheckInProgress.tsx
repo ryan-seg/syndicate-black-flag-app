@@ -4,9 +4,10 @@ import { checkInStatus } from '../services/checkIns';
 import type { PublicGameState } from '../types/game';
 
 /** "Who's still to go" for the current phase. Night shows only whether everyone's in. */
-export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string }> = ({
+export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string; early?: boolean }> = ({
   pub,
   nightName,
+  early = true,
 }) => {
   if (pub.phase === 'DAY_0') return null; // the Day 0 screen has its own tracker
   const status = checkInStatus(pub);
@@ -34,7 +35,9 @@ export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string
           </div>
           <div className="text-ink-muted mt-0.5">
             {status.allIn
-              ? 'Morning will come a little early.'
+              ? early
+                ? 'Morning will come a little early.'
+                : 'Morning comes at its usual time.'
               : 'Names stay hidden at night, so nobody can read anything into who acts when.'}
           </div>
           {graceNote}
@@ -75,7 +78,13 @@ export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string
           <span className="text-ink font-medium">Away today:</span> {excused.join(', ')}
         </div>
       )}
-      {allIn && <div className="text-ink-muted">Everyone's in — the next phase will start shortly.</div>}
+      {allIn && (
+        <div className="text-ink-muted">
+          {early
+            ? "Everyone's in — the next phase will start shortly."
+            : "Everyone's in. The next phase starts at its usual time."}
+        </div>
+      )}
       {graceNote}
     </div>
   );

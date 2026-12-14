@@ -89,7 +89,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
-      <CheckInProgress pub={pub} nightName={copy.nightPhase} />
+      <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} />
 
 
       {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (

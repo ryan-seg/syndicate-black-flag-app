@@ -116,7 +116,7 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
   const effectiveEnd =
     v.phase === 'DAY_0'
       ? v.phaseEndsAt ?? Infinity
-      : Math.min(v.phaseEndsAt ?? Infinity, v.earlyAdvanceAt ?? Infinity);
+      : Math.min(v.phaseEndsAt ?? Infinity, v.earlyAutoAdvance ? v.earlyAdvanceAt ?? Infinity : Infinity);
   return Number.isFinite(effectiveEnd) && now >= effectiveEnd ? { kind: 'advance' } : { kind: 'none' };
 }
 

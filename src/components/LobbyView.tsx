@@ -29,6 +29,7 @@ import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore'
 import { GameBundle, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { GameSetupCard } from './GameSetupCard';
+import { EARLY_FINISH_HELP } from '../services/options';
 
 const NO_PIN_RECLAIM_MESSAGE =
   'This seat has no PIN, so it can’t be reclaimed by name. Open a seat-transfer link from your original device, or ask the game admin to reset your PIN.';
@@ -84,6 +85,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     blindEliminations,
     firePitFinale,
   } = setup;
+  const [earlyAutoAdvance, setEarlyAutoAdvance] = useState<boolean>(config.earlyAutoAdvance !== false);
   const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
     config.winRateHandicapsEnabled ?? false
   );
@@ -194,6 +196,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           comebacks: setup.comebacks,
           nightChoice: setup.nightChoice,
           evidenceAids: setup.evidenceAids,
+          earlyAutoAdvance,
         },
         day0Hours,
         allowedMissionBuckets,
@@ -254,6 +257,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           comebacks: setup.comebacks,
           nightChoice: setup.nightChoice,
           evidenceAids: setup.evidenceAids,
+          earlyAutoAdvance,
         },
         day0Hours,
         allowedMissionBuckets,
@@ -1102,6 +1106,19 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           {showAdvanced && (
             <div className="space-y-3 border-t border-border pt-3 text-xs">
               <div className="space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    Move on early when everyone's in
+                    <InfoTip title="Move on early" text={EARLY_FINISH_HELP} />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={earlyAutoAdvance}
+                    onChange={(e) => setEarlyAutoAdvance(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
                     Player Win-Rate Handicaps

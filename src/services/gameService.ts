@@ -20,7 +20,10 @@ export type SetupExtrasPayload = {
   experience?: 'new' | 'some' | 'veteran';
   neutralEnabled?: boolean;
   extras?: Partial<
-    Record<'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice' | 'evidenceAids', boolean>
+    Record<
+      'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice' | 'evidenceAids' | 'earlyAutoAdvance',
+      boolean
+    >
   >;
 };
 
@@ -474,7 +477,7 @@ export class GameService {
   /** Host options that can change mid-game. */
   public async setGameOption(
     gameId: string,
-    key: 'evidenceAids' | 'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice',
+    key: 'evidenceAids' | 'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice' | 'earlyAutoAdvance',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {

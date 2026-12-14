@@ -29,6 +29,14 @@ describe('Scheduler tick decisions', () => {
     assert.deepEqual(decideTick(view({ paused: true, phaseEndsAt: NOW - 1 }), NOW, 0), { kind: 'none' });
   });
 
+  it('with "move on early" off, waits for the scheduled deadline even when everyone is in', () => {
+    const players = { a: { uid: 'a', status: 'ACTIVE', hasSubmittedPhase: true } };
+    const off = view({ phase: 'MIDDAY', players, earlyAutoAdvance: false, earlyAdvanceAt: NOW - 1 });
+    assert.deepEqual(decideTick(off, NOW, 0), { kind: 'none' });
+    const on = view({ phase: 'MIDDAY', players, earlyAutoAdvance: true, earlyAdvanceAt: NOW - 1, jitterScheduledForPhase: '2_MIDDAY' });
+    assert.deepEqual(decideTick(on, NOW, 0), { kind: 'advance' });
+  });
+
   it('advances once the phase deadline has passed', () => {
     assert.deepEqual(decideTick(view({ phaseEndsAt: NOW + 1 }), NOW, 0), { kind: 'none' });
     assert.deepEqual(decideTick(view({ phaseEndsAt: NOW }), NOW, 0), { kind: 'advance' });
