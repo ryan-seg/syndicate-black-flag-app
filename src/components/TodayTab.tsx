@@ -1,5 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Eye, MessageSquareQuote, Share2, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarDays,
+  CheckCircle2,
+  Eye,
+  Ghost,
+  Gavel,
+  Megaphone,
+  MessageSquareQuote,
+  Moon,
+  Search,
+  Share2,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Unlock,
+  Users,
+  Anchor,
+} from 'lucide-react';
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
@@ -10,10 +28,11 @@ import { GameBundle } from '../types/game';
 import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
-import { CollapsibleCard } from './CollapsibleCard';
-import { CallOutCard, PrizePotCard } from './SecretTasks';
+import { CallOutCard, callOutsAvailable, callOutsLeft } from './SecretTasks';
 import { AnswerReveals, ComebackBanner, SuspicionBoard } from './Extras';
-import { GamePlanCard } from './GamePlanCard';
+import { GamePlanCard, gamePlanHeadline } from './GamePlanCard';
+import { InfoList, type InfoItem } from './InfoList';
+import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
@@ -60,6 +79,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   const [gossipText, setGossipText] = useState('');
   const [showReveal, setShowReveal] = useState(false);
   const [showDispatch, setShowDispatch] = useState(false);
+  // Night check-ins and whispers can be changed until the phase ends
+  const [editingNight, setEditingNight] = useState(false);
+  const [editingGossip, setEditingGossip] = useState(false);
+  useEffect(() => {
+    setEditingNight(false);
+    setEditingGossip(false);
+  }, [pub.day, pub.phase]);
+  const closesAt = new Date(pub.phaseEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const mySquad = pub.currentSquads.find((sq) => sq.memberUids.includes(myUid));
   const activeTargets = Object.values(pub.players).filter(
@@ -82,15 +109,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   const suspectSelect = (
     <div>
       <label className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
-        Who seems most suspicious right now?
+        Who seems most suspicious?
         <InfoTip
           title="Private Suspect Pick"
           text="Everyone makes this pick at night. Nobody sees yours. Tomorrow morning the suspicion board shows how many picks each name got, never who picked whom. Accurate picks also count toward end-game awards."
         />
       </label>
-      <p className="text-[11px] text-ink-muted mb-1.5">
-        Private. It goes into tomorrow&apos;s anonymous suspicion board.
-      </p>
       <select
         value={suspectPick ?? ''}
         onChange={(e) => setSuspectPick(e.target.value || null)}
@@ -106,224 +130,383 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     </div>
   );
 
-  const scrollToAction = () => {
-    const el = document.getElementById('phase-action-card');
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  };
+  // ---- News & clues: one tidy list of rows, each with the key fact on show ----
+  const icon = (I: React.ElementType) => <I className="w-4 h-4" />;
+  const name = (uid?: string | null) => (uid ? pub.players[uid]?.displayName ?? 'Someone' : '');
+  const prevHist = pub.day > 1 ? pub.history.days[String(pub.day - 1)] : undefined;
+  const dayTime = ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT', 'FINALE'].includes(pub.phase);
+  const afterMissions = ['EVENING', 'REVEAL', 'NIGHT', 'FINALE'].includes(pub.phase);
+  const news: InfoItem[] = [];
 
-  return (
-    <div className="space-y-4 pb-24">
-      <DangerMeter value={pub.dangerMeter} theme={config.theme} tone={config.tone} />
-      <PrizePotCard bundle={bundle} copy={copy} />
-      <ComebackBanner bundle={bundle} copy={copy} />
-      {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && (
-        <SuspicionBoard board={pub.history.days[String(pub.day - 1)]?.suspicionBoard} />
-      )}
-      {(pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (
-        <AnswerReveals results={Object.values(pub.history.days[String(pub.day)]?.squadResults || {})} />
-      )}
-      {(pub.phase === 'EVENING' || pub.phase === 'REVEAL' || pub.phase === 'NIGHT') &&
-        (() => {
-          const pending = pub.history.days[String(pub.day)]?.resultsPending;
-          if (!pending) return null;
-          const change = Number(pending.dangerChange || 0);
-          return (
-            <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 text-xs text-ink-muted">
-              <p className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold mb-1">
-                Mission results at dawn
-              </p>
-              <p>
-                {change > 0
-                  ? `Someone sabotaged a mission today: ${copy.dangerMeterName} rose ${change}%.`
-                  : change < 0
-                    ? `${copy.dangerMeterName} fell ${Math.abs(change)}% after today's missions.`
-                    : `${copy.dangerMeterName} didn't move after today's missions.`}{' '}
-                Which team was sabotaged, today&apos;s pay and any healing are revealed in the morning briefing.
-              </p>
-            </div>
-          );
-        })()}
+  if (me?.status === 'COMPROMISED') {
+    news.push({
+      id: 'injured',
+      icon: icon(AlertTriangle),
+      tone: 'alert',
+      title: `You're ${copy.compromisedStamp.toLowerCase()}`,
+      preview: 'One more attack and you’re out. A clean mission on your team heals you.',
+      children: (
+        <>
+          <p>You were attacked overnight and survived. One more attack and you are out.</p>
+          <p>
+            {Object.keys(pub.players).length <= 7
+              ? 'A clean mission on your team today heals you.'
+              : 'You can’t vote this evening unless a clean mission on your team heals you first.'}
+          </p>
+          {heldBack && <p>Until then you earn no mission Gold, your bids don’t count and your special power won’t work.</p>}
+        </>
+      ),
+    });
+  }
 
-      <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
+  if (afterMissions && dayTime) {
+    const pending = dayHist?.resultsPending;
+    const results = Object.values(dayHist?.squadResults || {});
+    if (pending) {
+      const change = Number(pending.dangerChange || 0);
+      news.push({
+        id: 'today-missions',
+        icon: icon(Target),
+        tone: change > 0 ? 'alert' : 'normal',
+        title: "Today's missions",
+        preview:
+          change > 0
+            ? `Someone sabotaged a mission: ${copy.dangerMeterName} rose ${change}%. Which team comes out at dawn.`
+            : change < 0
+              ? `${copy.dangerMeterName} fell ${Math.abs(change)}%. Team results come out at dawn.`
+              : `${copy.dangerMeterName} didn't move. Team results come out at dawn.`,
+      });
+    } else if (results.length > 0) {
+      const bad = results.filter((r) => r.outcome === 'SABOTAGED').map((r) => r.name);
+      news.push({
+        id: 'today-missions',
+        icon: icon(Target),
+        tone: bad.length ? 'alert' : 'good',
+        title: "Today's missions",
+        preview: bad.length ? `Sabotaged: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
+        children: (
+          <>
+            {results.map((r) => (
+              <p key={r.squadId}>{r.summary}</p>
+            ))}
+            <AnswerReveals results={results} compact />
+          </>
+        ),
+      });
+    }
+  }
 
-      <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} />
+  if (['MIDDAY', 'EVENING', 'REVEAL', 'NIGHT', 'FINALE'].includes(pub.phase) && pub.currentSquads.length > 0) {
+    news.push({
+      id: 'teams',
+      icon: icon(Users),
+      title: "Today's teams",
+      preview: mySquad
+        ? `You: ${mySquad.name} (${mySquad.memberUids.filter((u) => u !== myUid).map(name).join(', ') || 'just you'})`
+        : pub.currentSquads.map((sq) => sq.name).join(', '),
+      children: pub.currentSquads.map((sq) => (
+        <p key={sq.squadId}>
+          <strong className="text-ink">{sq.name}:</strong> {sq.memberUids.map(name).join(', ')}
+        </p>
+      )),
+    });
+  }
 
-      <GamePlanCard bundle={bundle} copy={copy} />
+  const todayTide = dayHist?.comeback || dayHist?.highTide;
+  if (todayTide && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
+    const cb = dayHist?.comeback;
+    news.push({
+      id: 'tide',
+      icon: icon(TrendingUp),
+      title: dayHist?.highTide && !cb ? 'High Tide' : 'The tide turns',
+      preview: dayHist?.highTide && !cb
+        ? 'Last day before the final vote: missions count double today.'
+        : cb?.secondWind
+          ? `Help for the ${copy.loyalFaction} today.`
+          : `Help for the ${copy.hiddenFaction} today.`,
+      children: <ComebackBanner bundle={bundle} copy={copy} />,
+    });
+  }
 
+  if (prevHist?.nightSummary && pub.phase !== 'NIGHT') {
+    news.push({
+      id: 'overnight',
+      icon: icon(Moon),
+      tone: /eliminated|injured|compromised/i.test(prevHist.nightSummary) ? 'alert' : 'normal',
+      title: 'Last night',
+      preview: prevHist.nightSummary,
+      children: <p>{prevHist.nightSummary}</p>,
+    });
+  }
 
-      {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (
-        <button
-          type="button"
-          onClick={() => setShowDispatch(true)}
-          className="w-full rounded-xl border border-accent-2/60 bg-surface-alt py-2.5 px-4 text-xs font-mono uppercase tracking-wider flex items-center justify-center gap-2 text-accent-2 hover:opacity-90"
-        >
-          <Share2 className="w-4 h-4" />
-          Share {pub.phase === 'MORNING' ? copy.morningPhase : 'Reveal'} Dispatch to WhatsApp
-        </button>
-      )}
+  if ((prevHist?.suspicionBoard?.length ?? 0) > 0 && ['MORNING', 'MIDDAY', 'EVENING'].includes(pub.phase)) {
+    news.push({
+      id: 'suspicion',
+      icon: icon(Search),
+      title: 'Most suspected overnight',
+      preview: <SuspicionBoard board={prevHist?.suspicionBoard} compact />,
+      children: (
+        <>
+          <p className="text-ink">
+            <SuspicionBoard board={prevHist?.suspicionBoard} compact />
+          </p>
+          <p>An anonymous count of everyone’s private night picks, {copy.hiddenFaction} included. Nobody can see who picked whom. Worth asking: why them?</p>
+        </>
+      ),
+    });
+  }
 
-      {pub.phase === 'MORNING' && (() => {
-        const prevHist = pub.day > 1 ? pub.history.days[String(pub.day - 1)] : undefined;
-        const todayHist = pub.history.days[String(pub.day)];
-        const failedSquads = prevHist
-          ? Object.values(prevHist.squadResults || {})
-              .filter((r) => r.outcome === 'SABOTAGED')
-              .map((r) => r.name)
-          : [];
-        return (
-          <CollapsibleCard
-            storageKey={`${pub.gameId}_${pub.day}_catchup`}
-            className="rounded-xl border border-accent-2/60 bg-surface p-3.5 text-xs"
-            title={
-              <span className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">
-                20-Second Morning Catch-Up (Day {pub.day})
-              </span>
-            }
-          >
-            <ul className="space-y-1 text-ink-muted">
-              <li>
-                <strong className="text-ink">Overnight:</strong>{' '}
-                {prevHist?.nightSummary || 'First dawn — everyone survived the night.'}
-              </li>
-              {(prevHist?.suspicionBoard?.length ?? 0) > 0 && (
-                <li>
-                  <strong className="text-ink">Most suspected overnight:</strong>{' '}
-                  <SuspicionBoard board={prevHist?.suspicionBoard} compact />
-                </li>
-              )}
-              {prevHist?.eliminatedReason && (
-                <li>
-                  <strong className="text-ink">Yesterday&apos;s Vote:</strong>{' '}
-                  {prevHist.eliminatedReason}
-                </li>
-              )}
-              {prevHist && (
-                <li>
-                  <strong className="text-ink">Squad Outcomes:</strong>{' '}
-                  {failedSquads.length > 0
-                    ? `Sabotaged: ${failedSquads.join(', ')}`
-                    : 'All squads passed clean'}
-                  <AnswerReveals results={Object.values(prevHist.squadResults || {})} compact />
-                </li>
-              )}
-              {(todayHist?.haunts?.length ?? 0) > 0 && (
-                <li>
-                  <strong className="text-ink">From beyond:</strong>{' '}
-                  {(todayHist?.haunts ?? []).map((h, i) => (
-                    <span key={i} className="block italic">
-                      &ldquo;{h}&rdquo;
-                    </span>
-                  ))}
-                </li>
-              )}
-              {prevHist?.moleTaskReport && (
-                <li>
-                  <strong className="text-ink">Secret tasks:</strong>{' '}
-                  {/* Yes/no only: counts would hint how many Hidden are left */}
-                  {[
-                    prevHist.moleTaskReport.done > 0 ? 'at least one was pulled off' : null,
-                    prevHist.moleTaskReport.foiled > 0 ? 'at least one was foiled by a call-out' : null,
-                  ]
-                    .filter(Boolean)
-                    .join('; ')}
-                </li>
-              )}
-              {config.prizePot !== false && prevHist && (
-                <li>
-                  <strong className="text-ink">Prize pot:</strong> {pub.prizePot ?? 0} {copy.currencyName}
-                </li>
-              )}
-              <li>
-                <strong className="text-ink">{copy.dangerMeterName}:</strong> {pub.dangerMeter}%
-                {activeEvent ? ` • Wildcard: ${activeEvent.title}` : ''}
-              </li>
-            </ul>
-          </CollapsibleCard>
-        );
-      })()}
+  if (prevHist?.eliminatedReason && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
+    news.push({
+      id: 'yesterday-vote',
+      icon: icon(Gavel),
+      title: "Yesterday's vote",
+      preview: prevHist.eliminatedReason,
+      children: <p>{prevHist.eliminatedReason}</p>,
+    });
+  }
 
-      {features.newlyUnlockedToday.length > 0 && pub.phase === 'MORNING' && (
-        <div className="rounded-xl border border-accent-2 bg-surface-alt p-3 text-xs">
-          <span className="font-mono uppercase text-accent-2 font-bold">
-            Unlocked Day {pub.day}:{' '}
-          </span>
-          <span className="text-ink">{features.newlyUnlockedToday.join(' • ')}</span>
-        </div>
-      )}
+  if (prevHist && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
+    const results = Object.values(prevHist.squadResults || {});
+    if (results.length > 0) {
+      const bad = results.filter((r) => r.outcome === 'SABOTAGED').map((r) => r.name);
+      news.push({
+        id: 'yesterday-missions',
+        icon: icon(Target),
+        tone: bad.length ? 'alert' : 'good',
+        title: "Yesterday's missions",
+        preview: bad.length ? `Sabotaged: ${bad.join(', ')}` : 'All clean',
+        children: (
+          <>
+            {results.map((r) => (
+              <p key={r.squadId}>{r.summary}</p>
+            ))}
+            <AnswerReveals results={results} compact />
+          </>
+        ),
+      });
+    }
+  }
 
-      {activeEvent && (
-        <CollapsibleCard
-          storageKey={`${pub.gameId}_${pub.day}_wildcard`}
-          className="rounded-xl border border-accent-2/50 bg-surface p-3.5"
-          title={
-            <span className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2 font-bold">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>Daily Wildcard: {activeEvent.title}</span>
-            </span>
-          }
-        >
-          <p className="text-xs text-ink-muted">{activeEvent.description}</p>
-          <p className="text-[11px] text-ink-muted mt-1">A one-day rule twist that affects everyone.</p>
-        </CollapsibleCard>
-      )}
+  if (activeEvent) {
+    news.push({
+      id: 'wildcard',
+      icon: icon(Sparkles),
+      title: `Wildcard: ${activeEvent.title}`,
+      preview: activeEvent.description,
+      children: (
+        <>
+          <p>{activeEvent.description}</p>
+          <p>A one-day rule twist that affects everyone.</p>
+        </>
+      ),
+    });
+  }
 
-      {config.theme === 'pirates' && features.signatureMechanic && pub.captainUid && (
-        <div className="rounded-xl border border-border bg-surface p-3 flex items-center justify-between text-xs">
-          <span className="font-mono uppercase text-ink-muted">
-            At The Helm Today
-            <InfoTip
-              title="The Helm (Rotating Captain)"
-              text="The Captain can swap crew between squads in the morning and breaks ties at the evening vote. Cannot serve two days in a row."
-            />
-          </span>
-          <span className="font-bold text-accent-2">
-            Capt. {pub.players[pub.captainUid]?.displayName}
-          </span>
-        </div>
-      )}
+  const whispers = features.gossip ? dayHist?.gossipPrinted ?? [] : [];
+  if (whispers.length > 0) {
+    news.push({
+      id: 'whispers',
+      icon: icon(MessageSquareQuote),
+      title: `${copy.gossipName} (${whispers.length})`,
+      preview: `“${whispers[0]}”`,
+      children: whispers.map((g, i) => (
+        <p key={i} className="italic border-l-2 border-accent-2 pl-2.5">
+          “{g}”
+        </p>
+      )),
+    });
+  }
 
-      {me?.status === 'COMPROMISED' && (
-        <div className="rounded-xl border border-danger bg-danger/10 p-3 text-xs text-danger font-medium">
-          Status: {copy.compromisedStamp} —{' '}
-          {Object.keys(pub.players).length <= 7
-            ? 'You were attacked overnight and survived. One more attack and you are out. A clean mission on your team today heals you.'
-            : 'You were attacked overnight and survived. One more attack and you are out. You can’t vote this evening unless a clean mission on your team heals you first.'}
-          {heldBack && ' Until then you earn no mission Gold, your bids don’t count and your special power won’t work.'}
-        </div>
-      )}
+  const haunts = dayHist?.haunts ?? [];
+  if (haunts.length > 0) {
+    news.push({
+      id: 'haunts',
+      icon: icon(Ghost),
+      title: 'From beyond',
+      preview: `“${haunts[0]}”`,
+      children: haunts.map((h, i) => (
+        <p key={i} className="italic">
+          “{h}”
+        </p>
+      )),
+    });
+  }
 
-      {features.gossip && dayHist && dayHist.gossipPrinted.length > 0 && (
-        <CollapsibleCard
-          storageKey={`${pub.gameId}_${pub.day}_gossip`}
-          className="rounded-xl border border-border bg-surface p-3.5"
-          title={
-            <span className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2">
-              <MessageSquareQuote className="w-3.5 h-3.5" />
-              {copy.gossipName} ({dayHist.gossipPrinted.length})
-            </span>
-          }
-        >
-          <div className="space-y-2">
-            {dayHist.gossipPrinted.map((g, idx) => (
-              <p key={idx} className="text-xs italic text-ink-muted border-l-2 border-accent-2 pl-2.5">
-                “{g}”
-              </p>
+  if (prevHist?.moleTaskReport && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
+    // Yes/no only: counts would hint how many Hidden are left
+    const text = [
+      prevHist.moleTaskReport.done > 0 ? 'at least one was pulled off' : null,
+      prevHist.moleTaskReport.foiled > 0 ? 'at least one was foiled by a call-out' : null,
+    ]
+      .filter(Boolean)
+      .join('; ');
+    if (text) news.push({ id: 'tasks', icon: icon(Megaphone), title: 'Secret tasks yesterday', preview: text });
+  }
+
+  if (features.newlyUnlockedToday.length > 0 && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
+    news.push({
+      id: 'unlocked',
+      icon: icon(Unlock),
+      title: `New today`,
+      preview: features.newlyUnlockedToday.join(' • '),
+    });
+  }
+
+  if (config.theme === 'pirates' && features.signatureMechanic && pub.captainUid) {
+    news.push({
+      id: 'helm',
+      icon: icon(Anchor),
+      title: `At the helm: Capt. ${name(pub.captainUid)}`,
+      preview: 'Can swap crew between squads in the morning and breaks ties at the vote.',
+    });
+  }
+
+  // ---- More: optional extras, out of the way until wanted ----
+  const more: InfoItem[] = [
+    {
+      id: 'plan',
+      icon: icon(CalendarDays),
+      title: 'Game plan',
+      preview: gamePlanHeadline(bundle, copy),
+      children: <GamePlanCard bundle={bundle} copy={copy} bare />,
+    },
+  ];
+  if (features.gossip && isAlive && pub.day >= 1) {
+    const sentText = mySubmissions.gossipText;
+    const showForm = !mySubmissions.gossipSubmitted || editingGossip;
+    more.push({
+      id: 'whisper',
+      icon: icon(MessageSquareQuote),
+      title: `Send an anonymous ${copy.gossipName.toLowerCase()} (optional)`,
+      preview: mySubmissions.gossipSubmitted
+        ? `Yours: “${sentText ?? 'sent'}”`
+        : 'A tip, a suspicion or a bluff. 2 or 3 appear anonymously tomorrow morning.',
+      defaultOpen: editingGossip,
+      children: showForm ? (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {(config.theme === 'traitors'
+              ? [
+                  'Watch who switched their vote at the last minute.',
+                  'Two people defended each other way too fast today.',
+                ]
+              : config.theme === 'pirates'
+              ? [
+                  'Someone steered our Voyage straight into sabotage today.',
+                  'Two crewmates have been covering for each other.',
+                ]
+              : [
+                  'Notice who stayed silent until the votes locked?',
+                  'Two people have been voting together since Day 1.',
+                ]
+            ).map((example, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setGossipText(example)}
+                className="text-left text-[11px] rounded-lg border border-border bg-bg hover:bg-surface-alt px-2.5 py-1 text-ink-muted"
+              >
+                “{example}”
+              </button>
             ))}
           </div>
-        </CollapsibleCard>
-      )}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              maxLength={100}
+              value={gossipText}
+              onChange={(e) => setGossipText(e.target.value)}
+              placeholder={`Write your ${copy.gossipName.toLowerCase()}...`}
+              className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                if (gossipText.trim()) {
+                  gameService.submitGossip(pub.gameId, pub.day, myUid, gossipText);
+                  setGossipText('');
+                  setEditingGossip(false);
+                }
+              }}
+              className="rounded-lg bg-surface-alt border border-border px-3 py-2 text-xs font-semibold text-ink"
+            >
+              {editingGossip ? 'Save' : 'Send'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <p className="italic">“{sentText}”</p>
+          <button
+            type="button"
+            onClick={() => {
+              setGossipText(sentText ?? '');
+              setEditingGossip(true);
+            }}
+            className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-semibold text-ink"
+          >
+            Change it
+          </button>
+          <p>You can change it until {closesAt}.</p>
+        </div>
+      ),
+    });
+  }
+  if (callOutsAvailable(bundle)) {
+    more.push({
+      id: 'callout',
+      icon: icon(Megaphone),
+      title: 'Noticed someone acting strangely? (optional)',
+      preview: `Not part of the mission. ${callOutsLeft(bundle)} call-outs left this game.`,
+      children: <CallOutCard bundle={bundle} copy={copy} bare />,
+    });
+  }
+  if (pub.phase === 'MORNING' || pub.phase === 'REVEAL') {
+    more.push({
+      id: 'share',
+      icon: icon(Share2),
+      title: `Share the ${pub.phase === 'MORNING' ? copy.morningPhase : 'Reveal'} news to WhatsApp`,
+      onClick: () => setShowDispatch(true),
+    });
+  }
+
+  const showProgress = pub.phase !== 'DAY_0' && checkInStatus(pub).kind !== 'none';
+
+  // What this player locked in at night, in plain words. Only the lines every player has, so a
+  // locked screen left open on the table looks the same whichever side you're on.
+  const night = mySubmissions.night;
+  const nightLines: string[] = [];
+  if (night?.suspectPick) nightLines.push(`Most suspicious: ${name(night.suspectPick)}`);
+  if (night?.auctionPerk && night.auctionAmount) nightLines.push(`Bid: ${night.auctionAmount} ${copy.currencyName}`);
+
+  return (
+    <div className="space-y-3 pb-24">
+      <DangerMeter
+        compact
+        value={pub.dangerMeter}
+        theme={config.theme}
+        tone={config.tone}
+        pot={
+          config.prizePot !== false && !pub.gameId.startsWith('demo_')
+            ? { amount: pub.prizePot ?? 0, currency: copy.currencyName }
+            : null
+        }
+      />
+
+      <TopActionBanner bundle={bundle}>
+        {showProgress ? (
+          <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} compact />
+        ) : undefined}
+      </TopActionBanner>
 
       {/* Phase Action Card */}
       <div id="phase-action-card" className="space-y-4">
         {pub.phase === 'MORNING' && (
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-            <h2 className="font-display text-lg font-bold">{copy.morningPhase}</h2>
-            {dayHist?.nightSummary && (
-              <p className="text-sm text-ink">{dayHist.nightSummary}</p>
-            )}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <div className="text-xs font-mono uppercase text-ink-muted">Today’s Squads</div>
+                <h2 className="font-display text-base font-bold">Today&apos;s teams</h2>
                 {config.theme === 'pirates' &&
                   pub.captainUid === myUid &&
                   pub.activeEventId !== 'storm_surge' &&
@@ -463,11 +646,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                     . You can change it until the deadline.
                   </p>
                 )}
-                {config.evidenceAids && (
-                  <p className="text-[11px] text-ink-muted">
-                    Under each name: their recent squad results and past votes, from the public record.
-                  </p>
-                )}
                 <div className="grid grid-cols-2 gap-2">
                   {activeTargets.map((p) => {
                     const evidence = config.evidenceAids ? playerEvidence(pub, p.uid) : [];
@@ -560,17 +738,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
 
         {pub.phase === 'REVEAL' && (
           <div className="rounded-xl border border-accent bg-surface p-4 space-y-3 text-center">
-            <h2 className="font-display text-lg font-bold">{copy.eveningPhase} Results Ready</h2>
-            <p className="text-xs text-ink-muted">
-              Watch ballots flip one-by-one before the final tally is revealed.
-            </p>
+            <h2 className="font-display text-lg font-bold">The votes are in</h2>
             <button
               type="button"
               onClick={() => setShowReveal(true)}
               className="w-full rounded-lg bg-accent text-white font-semibold py-2.5 text-sm flex items-center justify-center gap-2"
             >
               <Eye className="w-4 h-4" />
-              Open Staggered Vote Reveal
+              Watch the reveal
             </button>
           </div>
         )}
@@ -578,22 +753,50 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         {pub.phase === 'NIGHT' && isAlive && (
           <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
             <div>
-              <div className="text-xs font-mono uppercase text-accent-2">{copy.nightPhase} Check-In</div>
               <h2 className="font-display text-lg font-bold">
-                Night choices
+                {copy.nightPhase} check-in
+                <InfoTip
+                  title="Night check-in"
+                  text="Everyone checks in each night, whichever side they are on, so nobody can tell who is doing what. You can change your check-in until the night ends."
+                />
               </h2>
-              <p className="text-xs text-ink-muted mt-1">
-                Every surviving player completes this screen to preserve stealth parity.
-              </p>
               {/* Shown to everyone, so it gives nothing away */}
-              <p className="text-[11px] text-ink-muted mt-1">
-                Using Cover ID? Turn it off (tap the logo) before you lock in tonight.
-              </p>
+              <p className="text-[11px] text-ink-muted">Using Cover ID? Turn it off (tap the logo) before you lock in.</p>
             </div>
 
-            {mySubmissions.nightSubmitted ? (
-              <div className="text-sm text-success font-medium">
-                Night check-in recorded.
+            {mySubmissions.nightSubmitted && !editingNight ? (
+              <div className="space-y-2">
+                <div className="flex items-start gap-2 text-sm">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-success" />
+                  <div>
+                    <div className="font-semibold text-ink">Your check-in is in.</div>
+                    {nightLines.map((l) => (
+                      <div key={l} className="text-xs text-ink">
+                        {l}
+                      </div>
+                    ))}
+                    <div className="text-xs text-ink-muted mt-0.5">You can change it until {closesAt}.</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Start from what was locked in
+                    const n = mySubmissions.night;
+                    setNightTargetUid(n?.targetUid ?? null);
+                    setNightSecondUid(n?.secondTargetUid ?? null);
+                    setInspectorMode(n?.inspectorMode ?? 'squad');
+                    setUseFlip(Boolean(n?.useFlip));
+                    setSuspectPick(n?.suspectPick ?? null);
+                    setAuctionPerk(n?.auctionPerk ?? null);
+                    setAuctionBid(n?.auctionAmount || 50);
+                    setLieLow(isHiddenView && !n?.targetUid);
+                    setEditingNight(true);
+                  }}
+                  className="w-full rounded-lg border border-border bg-bg py-2 text-xs font-semibold text-ink"
+                >
+                  Change my check-in
+                </button>
               </div>
             ) : (
               <>
@@ -664,10 +867,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                       }`}
                     >
                       Lie low tonight (no hit)
-                      <span className="block font-normal text-[11px] text-ink-muted">
-                        Everyone just sees a quiet night. Useful in small games, where every hit narrows down who
-                        you are.
-                      </span>
+                      <span className="block font-normal text-[11px] text-ink-muted">Everyone just sees a quiet night.</span>
                     </button>
                     {suspectSelect}
                   </div>
@@ -812,106 +1012,43 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                   )}
 
                 <PressHoldButton
-                  label="Lock Night Check-In"
+                  label={editingNight ? 'Save my new check-in' : 'Lock Night Check-In'}
                   variant="accent"
                   onConfirm={() =>
-                    gameService.submitNight(pub.gameId, pub.day, myUid, {
-                      targetUid: nightTargetUid,
-                      secondTargetUid: nightSecondUid,
-                      inspectorMode,
-                      useFlip,
-                      suspectPick,
-                      // The number box doesn't stop typing more than you have; the rules would reject it
-                      auctionAmount: auctionPerk
-                        ? Math.max(0, Math.min(auctionBid, myGold))
-                        : 0,
-                      auctionPerk,
-                    })
+                    gameService
+                      .submitNight(pub.gameId, pub.day, myUid, {
+                        targetUid: nightTargetUid,
+                        secondTargetUid: nightSecondUid,
+                        inspectorMode,
+                        useFlip,
+                        suspectPick,
+                        // The number box doesn't stop typing more than you have; the rules would reject it
+                        auctionAmount: auctionPerk ? Math.max(0, Math.min(auctionBid, myGold)) : 0,
+                        auctionPerk,
+                      })
+                      .then(() => setEditingNight(false))
                   }
                   className="w-full"
                 />
+                {editingNight ? (
+                  <button
+                    type="button"
+                    onClick={() => setEditingNight(false)}
+                    className="w-full text-xs text-ink-muted underline"
+                  >
+                    Keep my earlier check-in
+                  </button>
+                ) : (
+                  <p className="text-[11px] text-ink-muted text-center">You can change it until {closesAt}.</p>
+                )}
               </>
             )}
           </div>
         )}
       </div>
 
-      {/* Anonymous Gossip Submission */}
-      {features.gossip && isAlive && !mySubmissions.gossipSubmitted && pub.day >= 1 && (
-        <CollapsibleCard
-          storageKey={`${pub.gameId}_${pub.day}_whisper`}
-          className="rounded-xl border border-border bg-surface p-3.5"
-          title={
-            <span className="text-xs font-mono uppercase text-ink-muted">
-              Optional: send anonymous {copy.gossipName}
-            </span>
-          }
-        >
-          <div className="space-y-2.5">
-          <p className="text-[11px] text-ink-muted">
-            Plant a genuine suspicion, a tip from today’s mission, or a bluff—2 to 3 random notes appear anonymously tomorrow morning.
-          </p>
-          <div className="space-y-1">
-            <div className="text-[10px] font-mono uppercase text-accent-2">
-              Example ideas (tap to fill & edit):
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {(config.theme === 'traitors'
-                ? [
-                    'Squad 1 went very quiet right before the mission was sabotaged.',
-                    'Watch who switched their Round Table vote at the last minute.',
-                    'Two people defended each other way too fast in WhatsApp today.',
-                  ]
-                : config.theme === 'pirates'
-                ? [
-                    'Someone steered our Voyage straight into sabotage today.',
-                    'Keep an eye on who pushed hardest to take The Helm.',
-                    'Two crewmates have been covering for each other at Parley.',
-                  ]
-                : [
-                    'Someone on today’s Job stalled right before the numbers went bad.',
-                    'Notice who stayed silent at the Sit-Down until votes locked?',
-                    'Two people have been voting together since Day 1.',
-                  ]
-              ).map((example, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setGossipText(example)}
-                  className="text-left text-[11px] rounded-lg border border-border bg-bg hover:bg-surface-alt px-2.5 py-1 text-ink-muted transition"
-                >
-                  “{example}”
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              maxLength={100}
-              value={gossipText}
-              onChange={(e) => setGossipText(e.target.value)}
-              placeholder={`Write your anonymous ${copy.gossipName.toLowerCase()}...`}
-              className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (gossipText.trim()) {
-                  gameService.submitGossip(pub.gameId, pub.day, myUid, gossipText);
-                  setGossipText('');
-                }
-              }}
-              className="rounded-lg bg-surface-alt border border-border px-3 py-2 text-xs font-semibold"
-            >
-              Send
-            </button>
-          </div>
-          </div>
-        </CollapsibleCard>
-      )}
-
-      <CallOutCard bundle={bundle} copy={copy} />
+      <InfoList heading="News & clues" items={news} />
+      <InfoList heading="More" items={more} />
 
       <OrganiserPanel bundle={bundle} />
 

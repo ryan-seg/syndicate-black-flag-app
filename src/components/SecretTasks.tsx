@@ -93,20 +93,35 @@ export const MoleTaskCard: React.FC<{ bundle: GameBundle; coverIdActive: boolean
   );
 };
 
+/** Whether the optional call-out is open to this player right now */
+export function callOutsAvailable(bundle: GameBundle): boolean {
+  const { config, public: pub, myUid } = bundle;
+  const me = pub.players[myUid];
+  const alive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
+  return config.moleTasks !== false && !isDemo(pub.gameId) && alive && TASK_PHASES.has(pub.phase);
+}
+
+/** Call-outs left this game, for a one-line preview */
+export function callOutsLeft(bundle: GameBundle): number {
+  return Math.max(0, CALLOUTS_PER_GAME - Number(bundle.secret?.calloutsUsed || 0));
+}
+
 /**
  * Everyone: an optional call-out if you think someone is secretly doing a Traitor task. It is not
  * part of the mission, so it starts folded away with a plain explanation, and looks the same for
  * both sides.
  */
-export const CallOutCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
-  const { config, public: pub, secret, myUid } = bundle;
+export const CallOutCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy; bare?: boolean }> = ({
+  bundle,
+  copy,
+  bare,
+}) => {
+  const { public: pub, secret, myUid } = bundle;
   const [target, setTarget] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
-  const [open, setOpen] = useState(false);
-  const me = pub.players[myUid];
-  const alive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
-  if (config.moleTasks === false || isDemo(pub.gameId) || !alive || !TASK_PHASES.has(pub.phase))
-    return null;
+  const [openState, setOpen] = useState(false);
+  const open = bare || openState;
+  if (!callOutsAvailable(bundle)) return null;
   const used = Number(secret?.calloutsUsed || 0);
   const left = Math.max(0, CALLOUTS_PER_GAME - used);
   const calledToday = secret?.calloutDay === pub.day;
@@ -114,7 +129,8 @@ export const CallOutCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({
     (p) => p.uid !== myUid && (p.status === 'ACTIVE' || p.status === 'COMPROMISED')
   );
   return (
-    <div className="rounded-xl border border-dashed border-border bg-surface p-3.5 space-y-2 text-xs">
+    <div className={bare ? 'space-y-2 text-xs' : 'rounded-xl border border-dashed border-border bg-surface p-3.5 space-y-2 text-xs'}>
+      {!bare && (
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -132,6 +148,7 @@ export const CallOutCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({
         </span>
         {open ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
       </button>
+      )}
       {open && (
         <>
           <p className="text-[11px] text-ink-muted">

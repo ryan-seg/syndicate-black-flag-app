@@ -13,8 +13,14 @@ const STEP_STYLE: Record<string, string> = {
 };
 
 /** The whole game at a glance: today's steps, the days ahead, and what each side can do. */
-export const GamePlanCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
+export const GamePlanCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy; bare?: boolean }> = ({
+  bundle,
+  copy,
+  bare,
+}) => {
   const plan = buildGamePlan(bundle, copy);
+  const body = <GamePlanBody plan={plan} />;
+  if (bare) return body;
   return (
     <CollapsibleCard
       storageKey={`${bundle.public.gameId}_${bundle.public.day}_plan`}
@@ -26,6 +32,17 @@ export const GamePlanCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = (
         </span>
       }
     >
+      {body}
+    </CollapsibleCard>
+  );
+};
+
+/** The headline of the plan, for a one-line preview */
+export function gamePlanHeadline(bundle: GameBundle, copy: ThemeCopy): string {
+  return buildGamePlan(bundle, copy).headline;
+}
+
+const GamePlanBody: React.FC<{ plan: ReturnType<typeof buildGamePlan> }> = ({ plan }) => (
       <div className="space-y-3">
         <p className="text-ink">{plan.headline}</p>
 
@@ -83,6 +100,4 @@ export const GamePlanCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = (
           ))}
         </div>
       </div>
-    </CollapsibleCard>
-  );
-};
+);

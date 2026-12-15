@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
   Flame,
   Grid2x2,
   HelpCircle,
@@ -61,6 +62,23 @@ const KIND_BADGE: Record<MissionGameKind, { label: string; icon: React.ReactNode
   estimation_blitz: { label: 'Estimation', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
 };
 
+/** A stored mission answer in plain words (never mentions sabotage). */
+function readableChoice(
+  raw: string | null | undefined,
+  mission: (typeof MISSIONS)[number],
+  players: GameBundle['public']['players']
+): string | null {
+  const c = String(raw ?? '').trim();
+  if (!c || c === 'NO_CODE' || c === 'UNSOLVED') return null;
+  if (c.startsWith('SOLVED:')) return 'Solved it';
+  if (c.startsWith('ATTEMPT:')) return `Last guess: ${c.slice(8)}`;
+  const conn = c.match(/^SOLVED_(\d+)_OF_(\d+)$/);
+  if (conn) return `${conn[1]} of ${conn[2]} groups found`;
+  const num = c.match(/^(NUM|EST):(-?\d+(?:\.\d+)?)$/);
+  if (num) return num[1] === 'EST' && mission.estimationQuestion?.unit ? `${num[2]} ${mission.estimationQuestion.unit}` : num[2];
+  return players[c]?.displayName ?? c;
+}
+
 export const MissionRunner: React.FC<MissionRunnerProps> = ({
   bundle,
   squad,
@@ -121,6 +139,9 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
     typeof initialDraft?.choice === 'string' ? initialDraft.choice : dynamicOptions[0] ?? 'Execute'
   );
   const [sabotage, setSabotage] = useState(false);
+  // Answers can be changed until the phase ends
+  const [editing, setEditing] = useState(false);
+  const submitted = mySubmissions.missionSubmitted && !editing;
 
   // Wordle state (with 2 free hint reveals)
   const [wordleGuesses, setWordleGuesses] = useState<string[]>(
@@ -181,7 +202,7 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
 
   // Zero-Loss Auto-Save to localStorage
   useEffect(() => {
-    if (mySubmissions.missionSubmitted) return;
+    if (submitted) return;
     try {
       localStorage.setItem(
         draftKey,
@@ -201,7 +222,7 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
     }
   }, [
     draftKey,
-    mySubmissions.missionSubmitted,
+    submitted,
     choice,
     wordleGuesses,
     wordleInput,
@@ -212,10 +233,40 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
     estValue,
   ]);
 
-  if (mySubmissions.missionSubmitted) {
+  const closesAt = new Date(pub.phaseEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+  if (submitted) {
+    const answer = readableChoice(mySubmissions.missionChoice, mission, pub.players);
     return (
-      <div className="rounded-xl border border-success/50 bg-surface p-4 text-sm text-success">
-        Mission action locked for {squad.name}. Results batch-compute when {copy.middayPhase} closes.
+      <div className="rounded-xl border border-success/50 bg-surface p-4 space-y-2">
+        <div className="flex items-start gap-2 text-sm">
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-success" />
+          <div>
+            <div className="font-semibold text-ink">
+              {mission.title}: your answer is in{answer ? ':' : '.'}
+            </div>
+            {answer && <div className="text-ink">{answer}</div>}
+            <div className="text-xs text-ink-muted mt-0.5">
+              You can change it until {closesAt}. Results come out when {copy.middayPhase} closes.
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            // Start from what was locked in
+            const prev = mySubmissions.missionChoice ?? '';
+            const num = prev.match(/^(NUM|EST):(-?\d+(?:\.\d+)?)$/);
+            if (num?.[1] === 'NUM') setThresholdPick(Number(num[2]));
+            else if (num?.[1] === 'EST') setEstValue(Number(num[2]));
+            else if (prev && dynamicOptions.includes(prev)) setChoice(prev);
+            setSabotage(Boolean(mySubmissions.missionSabotage));
+            setEditing(true);
+          }}
+          className="w-full rounded-lg border border-border bg-bg py-2 text-xs font-semibold text-ink"
+        >
+          Change my answer
+        </button>
       </div>
     );
   }
@@ -724,13 +775,26 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
       )}
 
       <PressHoldButton
-        label={`Lock ${copy.middayPhase} Action`}
+        label={editing ? 'Save my new answer' : `Lock ${copy.middayPhase} Action`}
         variant="accent"
         onConfirm={() =>
-          gameService.submitMission(pub.gameId, pub.day, myUid, submissionChoice, sabotage)
+          gameService
+            .submitMission(pub.gameId, pub.day, myUid, submissionChoice, sabotage)
+            .then(() => setEditing(false))
         }
         className="w-full"
       />
+      {editing ? (
+        <button
+          type="button"
+          onClick={() => setEditing(false)}
+          className="w-full text-xs text-ink-muted underline"
+        >
+          Keep my earlier answer
+        </button>
+      ) : (
+        <p className="text-[11px] text-ink-muted text-center">You can change your answer until {closesAt}.</p>
+      )}
     </div>
   );
 };
