@@ -64,7 +64,7 @@ export const EXTRA_OPTIONS: Array<{ key: ExtraOption; label: string; help: strin
   {
     key: 'comebacks',
     label: 'Catch-up help (the Tide)',
-    help: 'Checked each morning from things everyone can see, and announced to all. If the danger meter reaches 60%, clean missions cool it twice as much that day (three times from 80%). If half the Hidden have been caught, or from Day 3 the meter has gone cold, sabotage counts 1.25x (1.5x when both). Up to twice per game for each side, never on Day 1.',
+    help: 'Checked each morning from things everyone can see, and announced to all. Allies behind: at 60% danger clean missions cool the meter twice as much that day (three times from 80%), and if one more loss would leave them level with the Hidden, that night is calm (no strike or recruit). Hidden behind (half caught, or a cold meter from Day 3): fog, so that day’s mission results stay hidden until dawn, and sabotage counts 1.25x (1.5x when both). Up to twice per game for each side, never on Day 1.',
   },
   {
     key: 'nightChoice',

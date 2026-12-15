@@ -38,7 +38,21 @@ describe('tideForDay', () => {
   it('a single Hidden gets the cold tide from Day 3 only', () => {
     assert.equal(tideForDay({ day: 2, danger: 10, hiddenCount: 1, hiddenCaught: 0 }), null);
     assert.equal(tideForDay({ day: 3, danger: 25, hiddenCount: 1, hiddenCaught: 0 })?.level, 1);
-    assert.equal(tideForDay({ day: 3, danger: 15, hiddenCount: 1, hiddenCaught: 0 })?.level, 2);
+    assert.equal(tideForDay({ day: 3, danger: 31, hiddenCount: 1, hiddenCaught: 0 }), null);
+  });
+
+  it('a calm night when the Allies are one loss from being level on numbers', () => {
+    // 5 still in, 2 Hidden not yet caught: 3 v 2, one more loss would be level
+    const t = tideForDay({ day: 3, danger: 30, hiddenCount: 2, hiddenCaught: 0, alive: 5 });
+    assert.equal(t?.side, 'LOYAL');
+    assert.equal(t?.calmNight, true);
+    assert.equal(t?.reason, 'numbers');
+    assert.equal(tideForDay({ day: 3, danger: 30, hiddenCount: 2, hiddenCaught: 0, alive: 6 }), null);
+  });
+
+  it('the Hidden tide brings fog: results held until dawn', () => {
+    const t = tideForDay({ ...base, danger: 40, hiddenCaught: 1 });
+    assert.equal(t?.fog, true);
   });
 
   it('never on Day 1, at most twice per side, and a tie means no tide', () => {
@@ -93,6 +107,45 @@ describe('The Tide in the engine', () => {
     await seed(nightBefore({ day: 1, danger: 62, rulesVersion: 4, extra: (g) => (g.config.tide = true) }));
     await advance();
     assert.equal((await readGame()).public.history.days['2'].comeback.tide, true);
+  });
+
+  it('a calm night stops the night strike', async () => {
+    await seed(
+      makeGame({
+        phase: 'NIGHT',
+        day: 3,
+        rulesVersion: 6,
+        submissions: { day_3: { night: { u1: { targetUid: 'u3' }, u2: { targetUid: 'u3' } } } },
+        extra: (g) => {
+          g.public.history.days['3'] = { day: 3, comeback: { tide: true, secondWind: true, lastStand: false, calmNight: true } };
+        },
+      })
+    );
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.players.u3.status, 'ACTIVE');
+    assert.match(g.public.history.days['3'].nightSummary, /calm night/);
+  });
+
+  it('fog holds that day\'s mission results until dawn', async () => {
+    await seed(
+      makeGame({
+        phase: 'MIDDAY',
+        day: 3,
+        rulesVersion: 6,
+        submissions: { day_3: { mission: { u1: { choice: 'x', sabotage: true }, u3: { choice: 'x', sabotage: false } } } },
+        extra: (g) => {
+          g.public.history.days['3'] = { day: 3, comeback: { tide: true, secondWind: false, lastStand: true, fog: true, sabotageFactor: 1.25 } };
+          g.public.currentSquads = [
+            { squadId: 'sq_3_1', name: 'Crew A', memberUids: ['u1', 'u3'], leadUid: 'u1', missionId: 'the_laundry' },
+          ];
+        },
+      })
+    );
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.history.days['3'].squadResults ?? null, null);
+    assert.ok(g.serverMeta.dawnResults);
   });
 
   it('High Tide falls on the planned last day, and replaces the tide that day', async () => {

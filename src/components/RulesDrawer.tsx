@@ -175,9 +175,12 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             {extraOptionOn(config, pub.phase, 'comebacks') && (
               <p className="text-ink-muted">
                 When one side falls behind, the tide turns for them for a day, announced to everyone each
-                morning. {copy.dangerMeterName} at 60% or more: clean missions cool it twice as much (three
-                times from 80%). Half the {copy.hiddenFaction} caught, or a cold meter from Day 3: sabotage
-                counts a quarter more (half as much again when both). Up to twice per game for each side.
+                morning. For the {copy.loyalFaction}: at 60% {copy.dangerMeterName.toLowerCase()} or more,
+                clean missions cool it twice as much (three times from 80%); and if one more loss would leave
+                them level with the {copy.hiddenFaction}, that night is calm, with no strike or recruit. For
+                the {copy.hiddenFaction} (half caught, or a cold meter from Day 3): fog, so that day&apos;s
+                mission results stay hidden until dawn, and sabotage counts a quarter more (half as much
+                again when both). Up to twice per game for each side.
               </p>
             )}
             {highTideOn(config) && (

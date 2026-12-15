@@ -229,11 +229,15 @@ export interface DayHistory {
     secondWind: boolean;
     lastStand: boolean;
     secondWindFactor?: number;
-    reason?: 'caught' | 'cold' | 'meter';
+    reason?: 'caught' | 'cold' | 'meter' | 'numbers';
     /** The Tide (rules v6): level 2 is a strong tide; sabotageFactor applies to the Hidden tide */
     tide?: boolean;
     level?: 1 | 2;
     sabotageFactor?: number;
+    /** Allies' tide: tonight the Hidden can't strike or recruit */
+    calmNight?: boolean;
+    /** Hidden tide: today's mission results are held until dawn */
+    fog?: boolean;
   };
   /** High Tide: the planned last day, missions count double */
   highTide?: boolean;

@@ -107,20 +107,28 @@ export const TIDE_MAX_PER_SIDE = 2;
 export type TideDecision = {
   side: 'LOYAL' | 'HIDDEN';
   level: 1 | 2;
-  reason: 'meter' | 'caught' | 'cold';
+  reason: 'meter' | 'numbers' | 'caught' | 'cold';
   /** Clean missions cool the meter this many times as much (Allies' tide) */
   secondWindFactor?: number;
+  /** Tonight the Hidden can't strike or recruit (Allies' tide when they're close to losing on numbers) */
+  calmNight?: boolean;
   /** Sabotage counts this many times as much (Hidden tide) */
   sabotageFactor?: number;
+  /** Today's mission results are held until dawn (Hidden tide: cover) */
+  fog?: boolean;
 };
 
 /**
- * Decided each morning from public facts only (the meter, the day, and Hidden players whose side
- * was revealed when they were voted out), so it never says anything about who is who.
- * - Allies behind: the meter is at 60% (strong tide at 80%). Clean missions cool it 2x (3x).
- * - Hidden behind: half of them have been caught, or from Day 3 the meter has gone cold
- *   (30% or less with a single Hidden, 20% otherwise). Both, or a very cold meter with a single
- *   Hidden (15% or less), is a strong tide. Sabotage counts 1.25x (1.5x).
+ * Decided each morning from public facts only (the meter, the day, how many are still in, and
+ * Hidden players whose side was revealed when they were voted out), so it never says anything
+ * about who is who.
+ * Allies behind:
+ * - the meter is at 60%: clean missions cool it 2x today (3x from 80%);
+ * - one more loss would leave the Hidden level on numbers (counting the Hidden not yet caught):
+ *   a calm night, the Hidden can't strike or recruit tonight.
+ * Hidden behind: half of them have been caught, or from Day 3 the meter has gone cold (30% or
+ * less with a single Hidden, 20% otherwise). Fog: today's mission results are held until dawn,
+ * and sabotage counts 1.25x (1.5x when both apply).
  * Not on Day 1. If both sides qualify, the one further behind gets it; a tie means no tide.
  * Each side gets it at most twice per game.
  */
@@ -129,6 +137,8 @@ export function tideForDay(opts: {
   day: number;
   hiddenCount: number;
   hiddenCaught: number;
+  /** Players still in (active or injured) */
+  alive?: number;
   uses?: { LOYAL?: number; HIDDEN?: number } | null;
 }): TideDecision | null {
   if (opts.day < 2) return null;
@@ -138,21 +148,33 @@ export function tideForDay(opts: {
   const uses = opts.uses || {};
 
   let loyal: TideDecision | null = null;
-  const loyalLevel = d >= 80 ? 2 : d >= 60 ? 1 : 0;
-  if (loyalLevel && Number(uses.LOYAL || 0) < TIDE_MAX_PER_SIDE) {
-    loyal = { side: 'LOYAL', level: loyalLevel as 1 | 2, reason: 'meter', secondWindFactor: loyalLevel + 1 };
+  if (Number(uses.LOYAL || 0) < TIDE_MAX_PER_SIDE) {
+    const atLarge = Math.max(0, total - caught);
+    const alive = Number(opts.alive || 0);
+    const closeOnNumbers = alive > 0 && atLarge > 0 && alive - atLarge - atLarge <= 1;
+    const meterLevel = d >= 80 ? 2 : d >= 60 ? 1 : 0;
+    if (closeOnNumbers || meterLevel) {
+      const level = (closeOnNumbers ? 2 : meterLevel) as 1 | 2;
+      loyal = {
+        side: 'LOYAL',
+        level,
+        reason: closeOnNumbers ? 'numbers' : 'meter',
+        ...(meterLevel ? { secondWindFactor: meterLevel + 1 } : {}),
+        ...(closeOnNumbers ? { calmNight: true } : {}),
+      };
+    }
   }
 
   let hidden: TideDecision | null = null;
   const halfCaught = caught > 0 && caught < total && caught * 2 >= total;
   const cold = opts.day >= 3 && d <= (total === 1 ? 30 : 20);
-  const veryCold = total === 1 && opts.day >= 3 && d <= 15;
-  const hiddenLevel = (halfCaught && cold) || veryCold ? 2 : halfCaught || cold ? 1 : 0;
+  const hiddenLevel = halfCaught && cold ? 2 : halfCaught || cold ? 1 : 0;
   if (hiddenLevel && caught < total && Number(uses.HIDDEN || 0) < TIDE_MAX_PER_SIDE) {
     hidden = {
       side: 'HIDDEN',
       level: hiddenLevel as 1 | 2,
       reason: halfCaught ? 'caught' : 'cold',
+      fog: true,
       sabotageFactor: hiddenLevel === 2 ? 1.5 : 1.25,
     };
   }

@@ -1281,6 +1281,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             day: nextDay,
             hiddenCount: Number(latest.config?.scaling?.hiddenCount || 1),
             hiddenCaught,
+            alive: all.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED').length,
             uses,
           });
       if (tide) {
@@ -1292,6 +1293,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           reason: tide.reason,
           ...(tide.secondWindFactor ? { secondWindFactor: tide.secondWindFactor } : {}),
           ...(tide.sabotageFactor ? { sabotageFactor: tide.sabotageFactor } : {}),
+          ...(tide.calmNight ? { calmNight: true } : {}),
+          ...(tide.fog ? { fog: true } : {}),
         };
         updates[`serverMeta/tideUses/${tide.side}`] = Number(uses[tide.side] || 0) + 1;
       }
@@ -1538,7 +1541,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     } else {
       Object.values(squadResults).forEach((r: any) => delete r.potDelta);
     }
-    if (resultsAtDawn(config, Object.keys(pub.players || {}).length)) {
+    if (resultsAtDawn(config, Object.keys(pub.players || {}).length) || todayComeback?.fog) {
       // Hold back everything that would show which team was sabotaged until dawn: the team
       // results, pay (public Gold), healing, receipts and their pop-ups. Only the Danger Meter
       // (and the prize pot total) move now.
@@ -2127,7 +2130,12 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
     const legacyFlip = Boolean(pub.flipUnlocked && !game.serverMeta?.flipUsed);
     const nightRecruit = newGameOptionOn(config, 'nightChoice') && Boolean(pub.recruitOpen);
     const spotlit = flipTarget && nightRecruit && !legacyFlip && flipTarget === pub.recruitSpotlightUid;
-    if (spotlit) {
+    const calmNight = Boolean(pub.history?.days?.[String(pub.day)]?.comeback?.calmNight);
+    if (calmNight) {
+      // The Allies' tide: nobody is struck or recruited tonight
+      actingHidden.forEach((h) => addLedger(h.uid, 'A calm night: the tide stopped any strike or recruit tonight.'));
+      summaries.push('A calm night: the tide kept everyone safe.');
+    } else if (spotlit) {
       // The recruit falls through: no recruit and no hit tonight. Only the Hidden are told why.
       actingHidden.forEach((h) =>
         addLedger(

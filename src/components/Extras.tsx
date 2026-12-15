@@ -94,7 +94,13 @@ export const ComebackBanner: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> =
         <p>
           <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
           <strong>{cb.level === 2 ? 'A strong tide turns' : 'The tide turns'} for the {copy.loyalFaction}:</strong>{' '}
-          {copy.dangerMeterName} is high, so clean missions today cool it {times(Number(cb.secondWindFactor || 2))} as much.
+          {cb.calmNight
+            ? `one more loss would leave them level with the ${copy.hiddenFaction}, so tonight is a calm night: nobody can be struck or recruited.`
+            : ''}
+          {cb.calmNight && cb.secondWindFactor ? ' Also, ' : ''}
+          {cb.secondWindFactor
+            ? `${cb.calmNight ? copy.dangerMeterName.toLowerCase() : copy.dangerMeterName} is high, so clean missions today cool it ${times(Number(cb.secondWindFactor))} as much.`
+            : ''}
         </p>
       )}
       {cb?.tide && cb.lastStand && (
@@ -104,7 +110,8 @@ export const ComebackBanner: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> =
           {cb.reason === 'cold'
             ? `${copy.dangerMeterName} has gone cold`
             : `half the ${copy.hiddenFaction} have been caught`}
-          , so any sabotage today counts {Number(cb.sabotageFactor || 1.25) >= 1.5 ? 'one and a half times' : 'a quarter more'}.
+          , so fog rolls in: today&apos;s mission results stay hidden until dawn, and any sabotage counts{' '}
+          {Number(cb.sabotageFactor || 1.25) >= 1.5 ? 'one and a half times' : 'a quarter more'}.
         </p>
       )}
       {cb && !cb.tide && cb.secondWind && (
