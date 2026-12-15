@@ -8,7 +8,7 @@ const TONE = { alert: 'border-danger/40', good: 'border-success/40', normal: 'bo
 const DOT = { alert: 'bg-danger', good: 'bg-success', normal: 'bg-ink-muted' } as const;
 
 /** The clues so far in plain words, what each one means, and a question to get the chat going. */
-export const WhatWeKnowCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
+export const WhatWeKnowCard: React.FC<{ bundle: GameBundle; bare?: boolean }> = ({ bundle, bare = false }) => {
   const { public: pub, config } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const [tipsOpen, setTipsOpen] = useState(false);
@@ -34,11 +34,16 @@ export const WhatWeKnowCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => 
   };
 
   return (
-    <section className="rounded-xl border border-border bg-surface p-3.5 space-y-3" aria-label="What we know">
+    <section
+      className={bare ? 'space-y-3' : 'rounded-xl border border-border bg-surface p-3.5 space-y-3'}
+      aria-label="What we know"
+    >
       <div>
-        <h2 className="font-display text-base font-bold flex items-center gap-1.5">
-          <Lightbulb className="w-4 h-4 text-accent" /> What we know
-        </h2>
+        {!bare && (
+          <h2 className="font-display text-base font-bold flex items-center gap-1.5">
+            <Lightbulb className="w-4 h-4 text-accent" /> What we know
+          </h2>
+        )}
         <p className="text-xs text-ink-muted mt-0.5">{pack.countLine}</p>
       </div>
 

@@ -25,7 +25,7 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone, co
     const color = isCritical ? 'text-danger' : isRising ? 'text-accent-2' : 'text-success';
     return (
       <div
-        className={`rounded-xl border border-border bg-surface px-3.5 py-2.5 space-y-1.5 ${
+        className={`rounded-xl border border-border bg-surface px-3 py-2 space-y-1 ${
           isCritical ? 'danger-pulse border-danger' : ''
         }`}
       >

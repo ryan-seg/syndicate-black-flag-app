@@ -5,6 +5,9 @@ import { GameBundle, GamePhase } from '../types/game';
 
 interface PhaseTutorialCardProps {
   bundle: GameBundle;
+  /** Manually opened from the "Guide" button on the main screen */
+  forceOpen?: boolean;
+  onClose?: () => void;
 }
 
 const STORAGE_KEY = 'alibi_tutorial_dismissed_v1';
@@ -36,7 +39,11 @@ function saveTutorialState(state: TutorialState): void {
   }
 }
 
-export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) => {
+export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
+  bundle,
+  forceOpen = false,
+  onClose,
+}) => {
   const { config, public: pub, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const phase: GamePhase = pub.phase;
@@ -48,90 +55,73 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
 
   if (phase === 'LOBBY') return null;
   const phaseKey = `${myUid}:${phase}`;
-  if (state.dismissedAll || state.dismissedPhases[phaseKey]) return null;
+  const autoShow = !state.dismissedAll && !state.dismissedPhases[phaseKey];
+  if (!forceOpen && !autoShow) return null;
 
   const usesGold = Boolean(config.signatureMechanicEnabled);
-  const rewardLabel = usesGold ? copy.currencyName : 'Mission Rewards & Shields';
+  const rewardLabel = usesGold ? copy.currencyName : 'Shield & Danger';
 
   const content: Record<
     Exclude<GamePhase, 'LOBBY'>,
     { title: string; summary: string; purpose: string; economyNote: string }
   > = {
     DAY_0: {
-      title: 'Welcome to Day 0 • Pre-Game Dossier',
-      summary:
-        'Upload your selfie, set your role preference, and answer a few quick ice-breaker prompts.',
-      purpose:
-        'Your answers become clues in upcoming social missions and help deal balanced secret roles before Day 1 begins.',
+      title: 'Day 0 • Quick Setup',
+      summary: 'Upload a selfie and answer a few fun prompts about yourself.',
+      purpose: 'Your answers become anonymous clues in missions once Day 1 starts.',
       economyNote: usesGold
-        ? `Once Day 1 starts, clean missions earn ${copy.currencyName} that you can spend at Nightfall on shields, extra votes, or intel.`
-        : 'Once Day 1 starts, winning missions cools the Danger Meter and secretly awards 1 teammate tonight’s Night Shield.',
+        ? `Clean missions earn ${copy.currencyName} to bid on perks at night.`
+        : 'Winning missions cools Danger and gives 1 teammate a secret Night Shield.',
     },
     MORNING: {
-      title: `${copy.morningPhase} • Overnight Report`,
-      summary:
-        'See who survived the night, today’s teams, and any clues from yesterday.',
-      purpose:
-        'Read the briefing and drop theories in your WhatsApp group before the daily mission opens.',
+      title: `${copy.morningPhase} • Briefing`,
+      summary: 'Check who survived the night and see today’s teams.',
+      purpose: 'Share theories in WhatsApp before today’s mission opens.',
       economyNote: usesGold
-        ? `Check your ${copy.currencyName} balance in the header—clean missions add to your stash for tonight’s ${copy.signatureMechanicName}.`
-        : 'Winning today’s mission cools the Danger Meter and enters your team into tonight’s secret Shield draw.',
+        ? `Earn ${copy.currencyName} from clean missions for tonight’s ${copy.signatureMechanicName}.`
+        : 'Winning today’s mission cools Danger and enters you into tonight’s Shield draw.',
     },
     MIDDAY: {
       title: `${copy.middayPhase} • Team Mission`,
-      summary:
-        `Complete today’s quick challenge with your team. ${copy.loyalFaction} want to hit the mission goal; ${copy.hiddenFaction} can subtly throw it or sabotage it.`,
-      purpose:
-        'Winning cools the Danger Meter and reveals who picked what so you have real clues to discuss in WhatsApp.',
+      summary: `Answer today’s challenge. ${copy.loyalFaction} try to hit the goal; ${copy.hiddenFaction} can quietly throw or sabotage it.`,
+      purpose: 'Mission answers are shown afterwards — great ammo for WhatsApp!',
       economyNote: usesGold
-        ? `Every clean mission earns you ${copy.currencyName}. Save it for ${copy.nightPhase} to bid on Shields, +1 Vote daggers, or peeks.`
-        : 'When your team wins cleanly, Danger drops by 10% and one teammate secretly receives a Shield that blocks tonight’s attack.',
+        ? `Clean wins pay ${copy.currencyName} for tonight’s ${copy.signatureMechanicName}.`
+        : 'Clean wins drop Danger by 10% and secretly give 1 teammate tonight’s Shield.',
     },
     EVENING: {
-      title: `${copy.eveningPhase} • Blind Elimination Vote`,
-      summary:
-        'Debate in WhatsApp using today’s mission answers and "What we know", then cast your secret ballot.',
-      purpose:
-        `Eliminate ${copy.hiddenFaction} before they outnumber you or push the Danger Meter to 100%.`,
+      title: `${copy.eveningPhase} • Blind Vote`,
+      summary: 'Debate in WhatsApp, then cast your secret vote.',
+      purpose: `Eliminate ${copy.hiddenFaction} before they outnumber you or fill the Danger Meter.`,
       economyNote: usesGold
-        ? `If you won an extra-vote perk with ${copy.currencyName} last night, it boosts your ballot weight automatically.`
-        : 'Review who picked what in today’s mission — did someone deliberately answer wrong to make the team fail?',
+        ? `Any extra-vote perk won with ${copy.currencyName} applies automatically.`
+        : 'Check the Clues & News popups to see who picked what before voting.',
     },
     REVEAL: {
-      title: 'Vote Reveal • Live Ballot Flip',
-      summary:
-        'Watch the ballots flip and find out who was eliminated—and whether they were friend or foe.',
-      purpose:
-        'Note who voted for whom in Records & Vote-Audit to spot alliances and bluffs tomorrow.',
-      economyNote: usesGold
-        ? `Survive the vote and get ready to spend your ${copy.currencyName} in ${copy.nightPhase}.`
-        : `Survive the vote and head into ${copy.nightPhase} for your 10-second private check-in.`,
+      title: 'Vote Reveal',
+      summary: 'Watch the ballots flip to see who is out.',
+      purpose: 'Spot voting patterns to use tomorrow.',
+      economyNote: `Next up: ${copy.nightPhase} check-in.`,
     },
     NIGHT: {
       title: `${copy.nightPhase} • Private Check-In`,
-      summary:
-        'Every active player checks in at the same time (mark who you suspect most privately).',
-      purpose:
-        'Everyone submits at night so nobody can tell who has a secret night role.',
+      summary: 'Everyone checks in at once and marks their top suspect privately.',
+      purpose: 'Everyone taps at night so nobody can spot secret night roles.',
       economyNote: usesGold
-        ? `Spend your ${copy.currencyName} in ${copy.signatureMechanicName} to bid for a Night Shield, Extra Vote, or Intel Peek.`
-        : 'If you secretly won tonight’s Shield from the mission, it automatically protects you from any attack tonight!',
+        ? `Bid ${copy.currencyName} in ${copy.signatureMechanicName} for a Shield, Extra Vote, or Peek.`
+        : 'If you won tonight’s Shield from the mission, it blocks any attack automatically.',
     },
     FINALE: {
-      title: 'The Finale • Final Reckoning',
-      summary:
-        'Only a few players remain. Cast your decisive vote to banish a final suspect or end the game.',
-      purpose:
-        `If any ${copy.hiddenFaction} survive to the end, they steal the victory!`,
-      economyNote: 'All secret roles, clues, and detective picks unlock at Debrief.',
+      title: 'The Finale',
+      summary: 'Cast your final vote to banish a suspect or end the game.',
+      purpose: `If any ${copy.hiddenFaction} remain at the end, they win.`,
+      economyNote: 'All roles and awards unlock right after this vote.',
     },
     DEBRIEF: {
-      title: 'Game Over • Full Debrief',
-      summary:
-        'All secret roles, sabotages, night actions, and awards are now unlocked.',
-      purpose:
-        'Review the timeline, see who fooled whom, and check your Detective & Win-Rate stats in Records.',
-      economyNote: 'Thanks for playing! Vote to play again or start a rematch from the Lobby anytime.',
+      title: 'Game Over • Debrief',
+      summary: 'All secret roles, sabotages, and awards are now revealed.',
+      purpose: 'See who fooled whom and vote to play again.',
+      economyNote: 'Start a fresh game anytime from the Lobby.',
     },
   };
 
@@ -145,6 +135,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
     };
     setState(next);
     saveTutorialState(next);
+    onClose?.();
   };
 
   const dismissAll = () => {
@@ -154,53 +145,71 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
     };
     setState(next);
     saveTutorialState(next);
+    onClose?.();
   };
 
   return (
-    <div className="rounded-xl border border-accent-2/60 bg-surface-alt/90 p-3.5 space-y-2 shadow-sm">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-accent-2 font-bold">
-          <BookOpen className="w-4 h-4 shrink-0" />
-          <span>First-Time Phase Guide • {info.title}</span>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={info.title}
+      onClick={dismissPhase}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-2xl border border-accent-2/60 bg-surface p-4 space-y-3 shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-accent-2 font-bold">
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>{info.title}</span>
+          </div>
+          <button
+            type="button"
+            onClick={dismissPhase}
+            aria-label="Close phase guide"
+            className="rounded-lg p-1 text-ink-muted hover:text-ink hover:bg-bg"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={dismissPhase}
-          aria-label="Dismiss phase tutorial"
-          className="rounded p-1 text-ink-muted hover:text-ink hover:bg-bg"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
 
-      <p className="text-xs text-ink leading-relaxed">
-        <strong>What happens:</strong> {info.summary}
-      </p>
-      <p className="text-xs text-ink-muted leading-relaxed">
-        <strong className="text-ink">Goal:</strong> {info.purpose}
-      </p>
-      <p className="text-xs text-ink-muted leading-relaxed flex items-start gap-1.5">
-        <Coins className="w-3.5 h-3.5 text-accent-2 shrink-0 mt-0.5" />
-        <span>
-          <strong className="text-ink">{rewardLabel}:</strong> {info.economyNote}
-        </span>
-      </p>
+        <ul className="space-y-2 text-xs leading-relaxed">
+          <li className="text-ink">
+            <strong>Do this:</strong> {info.summary}
+          </li>
+          <li className="text-ink-muted">
+            <strong className="text-ink">Why:</strong> {info.purpose}
+          </li>
+          <li className="text-ink-muted flex items-start gap-1.5">
+            <Coins className="w-3.5 h-3.5 text-accent-2 shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-ink">{rewardLabel}:</strong> {info.economyNote}
+            </span>
+          </li>
+        </ul>
 
-      <div className="flex items-center justify-between pt-1">
-        <button
-          type="button"
-          onClick={dismissAll}
-          className="text-[11px] font-mono text-ink-muted underline hover:text-ink"
-        >
-          Skip all tutorials
-        </button>
-        <button
-          type="button"
-          onClick={dismissPhase}
-          className="rounded-lg bg-accent text-white px-3 py-1 text-xs font-semibold"
-        >
-          Got it
-        </button>
+        <div className="flex items-center justify-between pt-1">
+          {!state.dismissedAll ? (
+            <button
+              type="button"
+              onClick={dismissAll}
+              className="text-[11px] font-mono text-ink-muted underline hover:text-ink"
+            >
+              Don&apos;t auto-show guides
+            </button>
+          ) : (
+            <span className="text-[11px] text-ink-muted">Tap Guide anytime</span>
+          )}
+          <button
+            type="button"
+            onClick={dismissPhase}
+            className="rounded-lg bg-accent text-white px-4 py-1.5 text-xs font-semibold"
+          >
+            Got it
+          </button>
+        </div>
       </div>
     </div>
   );

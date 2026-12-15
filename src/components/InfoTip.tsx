@@ -26,10 +26,16 @@ export const InfoTip: React.FC<InfoTipProps> = ({ title, text }) => {
 
       {open && (
         <span
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(false);
+          }}
           className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
         >
-          <span className="w-full max-w-xs rounded-xl border border-accent-2/60 bg-surface p-4 shadow-2xl text-left space-y-2">
+          <span
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-xs rounded-xl border border-accent-2/60 bg-surface p-4 shadow-2xl text-left space-y-2"
+          >
             <span className="flex items-center justify-between gap-2">
               <span className="text-xs font-mono uppercase text-accent-2 font-bold">
                 {title || 'What is this?'}

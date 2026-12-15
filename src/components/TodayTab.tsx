@@ -1,25 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Anchor,
+  BookOpen,
   CalendarDays,
   CheckCircle2,
   Eye,
   Ghost,
+  Lightbulb,
   Megaphone,
   MessageSquareQuote,
+  Newspaper,
   Search,
   Share2,
+  ShieldAlert,
   Sparkles,
   Target,
   TrendingUp,
   Unlock,
   Users,
-  Anchor,
 } from 'lucide-react';
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { getActiveFeatures } from '../config/unlocks';
+import { buildClues } from '../services/clues';
 import { buildDispatchPayload } from '../services/dispatchPayload';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
@@ -34,6 +39,7 @@ import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
+import { ModalSheet } from './ModalSheet';
 import { OrganiserPanel } from './OrganiserPanel';
 import { PressHoldButton } from './PressHoldButton';
 import { TopActionBanner } from './TopActionBanner';
@@ -44,9 +50,10 @@ import { compromisedPenaltyOn } from '../services/options';
 interface TodayTabProps {
   bundle: GameBundle;
   coverIdActive: boolean;
+  onOpenGuide?: () => void;
 }
 
-export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => {
+export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpenGuide }) => {
   const { config, public: pub, secret, myUid, mySubmissions } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const features = getActiveFeatures(config, pub.day);
@@ -78,6 +85,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   const [gossipText, setGossipText] = useState('');
   const [showReveal, setShowReveal] = useState(false);
   const [showDispatch, setShowDispatch] = useState(false);
+  const [activeSheet, setActiveSheet] = useState<'clues' | 'news' | 'plan' | 'host' | null>(null);
   // Night check-ins and whispers can be changed until the phase ends
   const [editingNight, setEditingNight] = useState(false);
   const [editingGossip, setEditingGossip] = useState(false);
@@ -455,8 +463,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   if (night?.suspectPick) nightLines.push(`Most suspicious: ${name(night.suspectPick)}`);
   if (night?.auctionPerk && night.auctionAmount) nightLines.push(`Bid: ${night.auctionAmount} ${copy.currencyName}`);
 
+  const clueCount = useMemo(() => buildClues(pub, config, copy).clues.length, [pub, config, copy]);
+  const hasNewsAlert = news.some((item) => item.tone === 'alert');
+
   return (
-    <div className="space-y-3 pb-24">
+    <div className="space-y-2.5 pb-20">
       <DangerMeter
         compact
         value={pub.dangerMeter}
@@ -469,16 +480,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         }
       />
 
-      <TopActionBanner bundle={bundle}>
+      <TopActionBanner bundle={bundle} onOpenGuide={onOpenGuide}>
         {showProgress ? (
           <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} compact />
         ) : undefined}
       </TopActionBanner>
 
-      <WhatWeKnowCard bundle={bundle} />
-
-      {/* Phase Action Card */}
-      <div id="phase-action-card" className="space-y-4">
+      {/* Primary Phase Action Card — always immediately visible without scrolling */}
+      <div id="phase-action-card" className="space-y-3">
         {pub.phase === 'MORNING' && (
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
             <div className="space-y-2">
@@ -1047,10 +1056,146 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         )}
       </div>
 
-      <InfoList heading="News & clues" items={news} />
-      <InfoList heading="More" items={more} />
+      {/* Compact Quick-Access Info Bar — 1 tap opens clean popup modals */}
+      <div className="grid grid-cols-2 gap-2 pt-0.5">
+        {pub.phase !== 'REVEAL' && (
+          <button
+            type="button"
+            onClick={() => setActiveSheet('clues')}
+            className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+          >
+            <Lightbulb className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <span>Clues</span>
+                {clueCount > 0 && (
+                  <span className="rounded-full bg-accent-2/20 px-1.5 py-px text-[10px] font-mono text-accent-2">
+                    {clueCount}
+                  </span>
+                )}
+              </span>
+              <span className="block text-[10px] text-ink-muted truncate">Facts &amp; chat question</span>
+            </span>
+          </button>
+        )}
 
-      <OrganiserPanel bundle={bundle} />
+        <button
+          type="button"
+          onClick={() => setActiveSheet('news')}
+          className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
+            hasNewsAlert ? 'border-danger/60' : 'border-border'
+          }`}
+        >
+          <Newspaper className={`w-4 h-4 shrink-0 ${hasNewsAlert ? 'text-danger' : 'text-accent-2'}`} />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+              <span>News</span>
+              {news.length > 0 && (
+                <span
+                  className={`rounded-full px-1.5 py-px text-[10px] font-mono ${
+                    hasNewsAlert ? 'bg-danger/20 text-danger' : 'bg-surface-alt text-ink-muted'
+                  }`}
+                >
+                  {news.length}
+                </span>
+              )}
+            </span>
+            <span className="block text-[10px] text-ink-muted truncate">Results, teams &amp; picks</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSheet('plan')}
+          className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+        >
+          <CalendarDays className="w-4 h-4 text-accent-2 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold text-ink">Plan &amp; Extras</span>
+            <span className="block text-[10px] text-ink-muted truncate">Timetable, share &amp; tips</span>
+          </span>
+        </button>
+
+        {onOpenGuide && (
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+          >
+            <BookOpen className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold text-ink">Phase Guide</span>
+              <span className="block text-[10px] text-ink-muted truncate">Quick 10-sec rules</span>
+            </span>
+          </button>
+        )}
+
+        {bundle.isOrganiser && (
+          <button
+            type="button"
+            onClick={() => setActiveSheet('host')}
+            className={`col-span-2 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left hover:bg-surface-alt transition ${
+              pub.paused ? 'border-danger/70 bg-danger/10' : 'border-accent-2/50 bg-surface'
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <ShieldAlert className="w-4 h-4 text-accent-2 shrink-0" />
+              <span className="min-w-0">
+                <span className="text-xs font-semibold text-accent-2">Host Controls</span>
+                <span className="block text-[10px] text-ink-muted truncate">
+                  Clock, Back / Advance, swap mission &amp; rules
+                </span>
+              </span>
+            </span>
+            {pub.paused && (
+              <span className="shrink-0 rounded border border-danger/60 px-1.5 py-0.5 text-[10px] font-mono text-danger uppercase">
+                Paused
+              </span>
+            )}
+          </button>
+        )}
+      </div>
+
+      {/* Pop-up Modals for Clues, News, Plan & Extras, and Host Controls */}
+      <ModalSheet
+        open={activeSheet === 'clues'}
+        onClose={() => setActiveSheet(null)}
+        title="What We Know"
+        subtitle="Public facts so far & a question to spark your WhatsApp chat"
+      >
+        <WhatWeKnowCard bundle={bundle} bare />
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'news'}
+        onClose={() => setActiveSheet(null)}
+        title="News & Details"
+        subtitle="Overnight report, mission answers, teams & overnight suspicions"
+      >
+        {news.length === 0 ? (
+          <p className="text-xs text-ink-muted">No news yet today. Check back after the next phase closes.</p>
+        ) : (
+          <InfoList items={news} />
+        )}
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'plan'}
+        onClose={() => setActiveSheet(null)}
+        title="Game Plan & Extras"
+        subtitle="Daily timetable, WhatsApp dispatches & optional actions"
+      >
+        <InfoList items={more} />
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'host'}
+        onClose={() => setActiveSheet(null)}
+        title="Blind Host Controls"
+        subtitle="Manage clock, phases & rules without seeing secret roles or votes"
+      >
+        <OrganiserPanel bundle={bundle} defaultOpen bare />
+      </ModalSheet>
 
       <VoteRevealModal
         open={showReveal}

@@ -95,6 +95,7 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('today');
   const [coverIdActive, setCoverIdActive] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [notificationsOn, setNotificationsOn] = useState<boolean>(isNotificationsEnabled);
   const [notificationPreset, setNotificationPresetState] = useState<NotificationPreset>(
@@ -492,92 +493,81 @@ export const App: React.FC = () => {
         onLeaveGame={handleLeaveGame}
       />
 
-      <main className="max-w-lg mx-auto px-3 pt-4">
-        {!isDemoMode && pub.players[bundle.myUid]?.newDeviceAlert && (
-          <div className="mb-3 rounded-xl border border-accent-2/60 bg-surface px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
-            <div className="text-ink-muted">
-              <strong className="text-ink">New browser/device sign-in:</strong> Your seat was
-              recently accessed from another browser.
-            </div>
+      <main className="max-w-lg mx-auto px-3 pt-2.5">
+        {!isDemoMode && pub.players[bundle.myUid]?.newDeviceAlert ? (
+          <div className="mb-2.5 rounded-xl border border-accent-2/60 bg-surface px-3 py-2 flex items-center justify-between gap-2 text-xs">
+            <span className="text-ink-muted truncate">
+              <strong className="text-ink">New device sign-in</strong> detected on your seat.
+            </span>
             <button
               type="button"
               onClick={() => gameService.dismissDeviceAlert(pub.gameId).catch(() => undefined)}
-              className="shrink-0 rounded border border-border bg-bg px-2 py-1 text-[11px] font-mono text-ink-muted hover:text-ink"
+              className="shrink-0 rounded border border-border bg-bg px-2 py-0.5 text-[11px] font-mono text-ink-muted hover:text-ink"
             >
               Dismiss
             </button>
           </div>
-        )}
-
-        {!pwa.isInstalled && !installBannerHidden && (
-          <div className="mb-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 flex items-center justify-between gap-3">
-            <div className="text-xs">
-              <span className="font-semibold text-ink">Get the Alibi App</span>
-              <span className="block text-[11px] text-ink-muted">
-                {pwa.isIos
-                  ? 'On iPhone, game alerts only work once Alibi is on your Home Screen'
-                  : 'Install to your Home Screen for quick check-ins & alerts'}
-              </span>
+        ) : !pwa.isInstalled && !installBannerHidden ? (
+          <div className="mb-2.5 rounded-xl border border-border bg-surface px-3 py-2 flex items-center justify-between gap-2">
+            <span className="text-xs text-ink-muted truncate">
+              <strong className="text-ink">Install Alibi</strong> for faster check-ins &amp; alerts
+            </span>
+            <div className="shrink-0 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={pwa.openModal}
+                className="inline-flex items-center gap-1 rounded-lg bg-accent-2 text-bg font-semibold text-xs px-2.5 py-1"
+              >
+                <Download className="w-3 h-3" />
+                Install
+              </button>
+              <button
+                type="button"
+                aria-label="Hide for a week"
+                title="Hide for a week"
+                onClick={() => {
+                  try {
+                    localStorage.setItem(
+                      'alibi_install_banner_hidden_until',
+                      String(Date.now() + 7 * 24 * 3600_000)
+                    );
+                  } catch {
+                    // ignore
+                  }
+                  setInstallBannerHidden(true);
+                }}
+                className="text-ink-muted hover:text-ink text-base leading-none px-1"
+              >
+                ×
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={pwa.openModal}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-accent-2 text-bg font-semibold text-xs px-3 py-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Install App
-            </button>
-            <button
-              type="button"
-              aria-label="Hide for a week"
-              title="Hide for a week"
-              onClick={() => {
-                try {
-                  localStorage.setItem(
-                    'alibi_install_banner_hidden_until',
-                    String(Date.now() + 7 * 24 * 3600_000)
-                  );
-                } catch {
-                  // ignore
-                }
-                setInstallBannerHidden(true);
-              }}
-              className="shrink-0 text-ink-muted hover:text-ink text-lg leading-none px-1"
-            >
-              ×
-            </button>
           </div>
-        )}
-
-        {!notificationsOn &&
+        ) : !notificationsOn &&
           !notifPromptDismissed &&
-          getNotificationPermission() === 'default' && (
-            <div className="mb-4 rounded-xl border border-accent-2/50 bg-surface px-3.5 py-2.5 flex items-center justify-between gap-2">
-              <div className="text-xs">
-                <span className="font-semibold text-ink">Turn on Game Alerts</span>
-                <span className="block text-[11px] text-ink-muted">
-                  Get notified when new phases, missions, and vote reveals open
-                </span>
-              </div>
-              <div className="shrink-0 flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleToggleNotifications}
-                  className="inline-flex items-center gap-1 rounded-lg bg-accent text-white font-semibold text-xs px-2.5 py-1.5"
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  Enable
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setNotifPromptDismissed(true)}
-                  className="text-[11px] font-mono text-ink-muted hover:text-ink px-1"
-                >
-                  Later
-                </button>
-              </div>
+          getNotificationPermission() === 'default' ? (
+          <div className="mb-2.5 rounded-xl border border-accent-2/50 bg-surface px-3 py-2 flex items-center justify-between gap-2">
+            <span className="text-xs text-ink-muted truncate">
+              <strong className="text-ink">Game Alerts</strong> — get pinged when phases open
+            </span>
+            <div className="shrink-0 flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleToggleNotifications}
+                className="inline-flex items-center gap-1 rounded-lg bg-accent text-white font-semibold text-xs px-2.5 py-1"
+              >
+                <Bell className="w-3 h-3" />
+                Enable
+              </button>
+              <button
+                type="button"
+                onClick={() => setNotifPromptDismissed(true)}
+                className="text-[11px] font-mono text-ink-muted hover:text-ink px-1"
+              >
+                Later
+              </button>
             </div>
-          )}
+          </div>
+        ) : null}
 
         {pub.phase === 'LOBBY' && (
           <LobbyView
@@ -591,7 +581,13 @@ export const App: React.FC = () => {
             onLeaveLobby={handleLeaveGame}
           />
         )}
-        {pub.phase !== 'LOBBY' && <PhaseTutorialCard bundle={bundle} />}
+        {pub.phase !== 'LOBBY' && (
+          <PhaseTutorialCard
+            bundle={bundle}
+            forceOpen={guideOpen}
+            onClose={() => setGuideOpen(false)}
+          />
+        )}
         {pub.phase === 'DAY_0' && <Day0IntakeView bundle={bundle} />}
         {pub.phase === 'DEBRIEF' && (
           <DebriefView
@@ -609,7 +605,11 @@ export const App: React.FC = () => {
           <>
             <PlayerNoticeModal bundle={bundle} coverIdActive={coverIdActive} />
             {activeTab === 'today' && (
-              <TodayTab bundle={bundle} coverIdActive={coverIdActive} />
+              <TodayTab
+                bundle={bundle}
+                coverIdActive={coverIdActive}
+                onOpenGuide={() => setGuideOpen(true)}
+              />
             )}
             {activeTab === 'roster' && <RosterTab bundle={bundle} />}
             {activeTab === 'records' && <RecordsTab bundle={bundle} coverIdActive={coverIdActive} />}
