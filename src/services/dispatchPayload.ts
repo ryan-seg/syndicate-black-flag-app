@@ -1,6 +1,7 @@
 import type { ThemeCopy } from '../config/themes';
 import type { DayHistory, PublicGameState } from '../types/game';
 import { dailyQuestion } from './clues.ts';
+import { modernNightText } from './wording.ts';
 
 export interface DispatchPayload {
   headline: string;
@@ -68,7 +69,7 @@ export function buildDispatchPayload(
   // MORNING / MIDDAY (and any other phase it's opened from)
   const lines: string[] = [];
   const overnight =
-    pub.day <= 1 ? "First dawn — everyone's still standing." : yesterday?.nightSummary;
+    pub.day <= 1 ? "First dawn — everyone's still standing." : yesterday?.nightSummary ? modernNightText(yesterday.nightSummary) : yesterday?.nightSummary;
   if (overnight) lines.push(`Overnight: ${overnight}`);
   if (yesterday?.resultsAtDawn) {
     // "Results at dawn": yesterday's team results arrive with the morning news

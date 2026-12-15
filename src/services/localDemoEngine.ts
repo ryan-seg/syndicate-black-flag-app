@@ -1768,7 +1768,8 @@ class LocalDemoEngine {
       | 'temptation'
       | 'handoff'
       | 'threePhaseDay'
-      | 'missionStakes',
+      | 'missionStakes'
+      | 'smallTeams',
     on: boolean
   ): void {
     if (!this.store) return;

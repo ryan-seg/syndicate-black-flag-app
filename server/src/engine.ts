@@ -109,6 +109,11 @@ async function withPhaseLock<T>(gameId: string, fn: () => Promise<T>): Promise<T
 
 type ServerThemeId = 'mafia' | 'pirates' | 'traitors';
 
+/** The theme's money word, for receipts */
+function currencyWord(theme: ServerThemeId): string {
+  return theme === 'mafia' ? 'Dirty Cash' : theme === 'pirates' ? 'Doubloons' : 'Gold';
+}
+
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
   for (let i = copy.length - 1; i > 0; i--) {
@@ -607,6 +612,16 @@ export function threePhaseDayOn(config: any): boolean {
 }
 
 /** Real mission stakes: answers decide pass/fail, unified 4–5p squad, and Shield draw when Gold is off. */
+/**
+ * 4–5 players split into two teams of 2–3, so a sabotaged team narrows the suspects. On by
+ * default from rules v2 (unless Real Mission Stakes plays one table mission); older games can
+ * switch it on mid-game from Organiser Controls.
+ */
+export function smallTeamsOn(config: any): boolean {
+  if (typeof config?.smallTeams === 'boolean') return config.smallTeams;
+  return !missionStakesOn(config) && rulesVersionOf(config) >= 2;
+}
+
 export function missionStakesOn(config: any): boolean {
   return config?.missionStakes === true;
 }
@@ -1314,17 +1329,15 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     // Squads normally need 3 people. Under missionStakes, 4–5 players play ONE unified table
     // mission (no 2-person instant-expose squad!). Under legacy v2–v6 without missionStakes,
     // 4–5 players split into two squads of 2–3.
-    const minSquadSize =
-      !missionStakesOn(latest.config) &&
-      rulesVersionOf(latest.config) >= 2 &&
-      activeUids.length >= 4 &&
-      activeUids.length <= 5
-        ? 2
-        : 3;
-    const squadCount = Math.min(
-      latest.config?.scaling?.dailySquads || 1,
-      Math.max(1, Math.floor(activeUids.length / minSquadSize))
-    );
+    const smallTeams =
+      smallTeamsOn(latest.config) && activeUids.length >= 4 && activeUids.length <= 5;
+    const minSquadSize = smallTeams ? 2 : 3;
+    const squadCount = smallTeams
+      ? 2
+      : Math.min(
+          latest.config?.scaling?.dailySquads || 1,
+          Math.max(1, Math.floor(activeUids.length / minSquadSize))
+        );
     const recentMissions: string[] = latest.public.recentMissionIds || [];
     const missionPool = MISSION_IDS[theme];
 
@@ -1739,7 +1752,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             squadChoices: members.filter((u) => missionSubs[u]).map((u) => missionSubs[u]?.choice),
           });
           updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
-          addReceipt(uid, `${sq.name}: clean mission, +$${reward}.`);
+          addReceipt(uid, `${sq.name}: clean mission, +${reward} ${currencyWord(resolveTheme(config.theme))}.`);
         }
         if (pl.status === 'COMPROMISED') {
           updates[`public/players/${uid}/status`] = 'ACTIVE';
@@ -1790,7 +1803,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           } else {
             const key = `public/players/${uid}/dirtyCash`;
             updates[key] = Number(updates[key] ?? pl.dirtyCash ?? 0) + GREED_GOLD;
-            addReceipt(uid, `${sq.name}: you grabbed +$${GREED_GOLD}. Your team came back dirty.`);
+            addReceipt(uid, `${sq.name}: you grabbed +${GREED_GOLD} ${currencyWord(resolveTheme(config.theme))}. Your team came back dirty.`);
           }
         }
       };
@@ -1826,7 +1839,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             const dilemma = missionEntry(sq.missionId)?.dilemma;
             if (pl && dilemma && isSafeDilemmaChoice(sq.missionId, missionSubs[uid]?.choice)) {
               updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + dilemma.safeCash;
-              addReceipt(uid, `${sq.name}: sabotaged, but your safe choice still paid +$${dilemma.safeCash}.`);
+              addReceipt(uid, `${sq.name}: sabotaged, but your safe choice still paid +${dilemma.safeCash} ${currencyWord(resolveTheme(config.theme))}.`);
             }
           }
         }

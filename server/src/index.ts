@@ -1097,6 +1097,7 @@ const LIVE_OPTIONS = new Set([
   'handoff',
   'threePhaseDay',
   'missionStakes',
+  'smallTeams',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;

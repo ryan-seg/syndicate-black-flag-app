@@ -119,6 +119,8 @@ export interface GameConfig {
   evidenceAids?: boolean;
   /** 3-phase fast day: skip passive Morning and 30m Reveal waiting rooms (Mission -> Vote -> Night). */
   threePhaseDay?: boolean;
+  /** 4–5 players: two small teams each day */
+  smallTeams?: boolean;
   /** Real mission stakes: choices decide pass/fail, unified 4-5p squad, and Shield draw when Gold is off. */
   missionStakes?: boolean;
   /** Host's answer to "who's playing?" in the lobby setup card. */

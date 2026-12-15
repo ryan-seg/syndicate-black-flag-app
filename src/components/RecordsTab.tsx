@@ -7,6 +7,7 @@ import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { AnswerReveals, SuspicionBoard } from './Extras';
 import { CaseFile } from './CaseFile';
+import { modernNightText } from '../services/wording';
 
 interface RecordsTabProps {
   bundle: GameBundle;
@@ -171,7 +172,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                   <AnswerReveals results={squadResults} compact />
 
                   {d.nightSummary && (
-                    <p className="text-xs text-ink-muted">{d.nightSummary}</p>
+                    <p className="text-xs text-ink-muted">{modernNightText(d.nightSummary)}</p>
                   )}
                   {(d.suspicionBoard?.length ?? 0) > 0 && (
                     <p className="text-xs text-ink-muted">

@@ -51,7 +51,7 @@ describe('Mission payouts match the mission cards', () => {
     assert.equal(g.public.players.u4.dirtyCash, 100 + dilemma.boldCash);
     assert.equal(g.public.players.u5.dirtyCash, 100, 'no submission, no pay');
     const ledger = (uid: string) => (g.secrets[uid].powerResults || []).map((r: any) => r.summary).join(' | ');
-    assert.match(ledger('u3'), new RegExp(`\\+\\$${dilemma.safeCash}`));
+    assert.match(ledger('u3'), new RegExp(`\\+${dilemma.safeCash} Dirty Cash`));
     assert.match(ledger('u5'), /no mission submitted/);
   });
 

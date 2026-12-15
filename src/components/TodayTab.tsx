@@ -46,6 +46,7 @@ import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
 import { WhatWeKnowCard } from './WhatWeKnowCard';
 import { compromisedPenaltyOn } from '../services/options';
+import { modernNightText } from '../services/wording';
 
 interface TodayTabProps {
   bundle: GameBundle;
@@ -278,8 +279,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
       id: 'overnight-report',
       icon: icon(AlertTriangle),
       title: 'Overnight report',
-      preview: prevHist.nightSummary,
-      children: <p>{prevHist.nightSummary}</p>,
+      preview: modernNightText(prevHist.nightSummary),
+      children: <p>{modernNightText(prevHist.nightSummary)}</p>,
     });
   }
 

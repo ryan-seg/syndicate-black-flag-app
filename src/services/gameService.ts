@@ -30,7 +30,8 @@ export type SetupExtrasPayload = {
       | 'evidenceAids'
       | 'earlyAutoAdvance'
       | 'threePhaseDay'
-      | 'missionStakes',
+      | 'missionStakes'
+      | 'smallTeams',
       boolean
     >
   >;
@@ -535,7 +536,8 @@ export class GameService {
       | 'temptation'
       | 'handoff'
       | 'threePhaseDay'
-      | 'missionStakes',
+      | 'missionStakes'
+      | 'smallTeams',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
