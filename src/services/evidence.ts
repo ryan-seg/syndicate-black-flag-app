@@ -23,10 +23,16 @@ export function playerEvidence(pub: PublicGameState, uid: string, max = 3): Evid
     if (!h) continue;
     const squad = (h.squads ?? []).find((s) => (s.memberUids ?? []).includes(uid));
     const result = squad ? h.squadResults?.[squad.squadId] : undefined;
-    if (squad && result) {
+    const inPair = !result?.handoff || result.handoff.courierUid === uid || result.handoff.receiverUid === uid;
+    if (squad && result && !inPair) {
+      // A lookout on the handoff never held the cards
+      chips.push({ text: `Day ${d}: lookout on ${squad.name}'s handoff`, tone: 'neutral' });
+    } else if (squad && result) {
       chips.push(
-        result.outcome === 'SABOTAGED'
-          ? { text: `Day ${d}: ${squad.name} sabotaged`, tone: 'bad' }
+        result.handoff && result.outcome === 'SABOTAGED'
+          ? { text: `Day ${d}: in the pair that played a dirty card`, tone: 'bad' }
+          : result.outcome === 'SABOTAGED'
+          ? { text: `Day ${d}: ${squad.name} ${result.tempted ? 'came back dirty' : 'sabotaged'}`, tone: 'bad' }
           : { text: `Day ${d}: ${squad.name} clean`, tone: 'good' }
       );
     }

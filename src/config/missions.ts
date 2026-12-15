@@ -13,7 +13,8 @@ export type MissionGameKind =
   | 'threshold_sum'
   | 'two_truths_lie'
   | 'emoji_cryptogram'
-  | 'estimation_blitz';
+  | 'estimation_blitz'
+  | 'handoff';
 
 export interface MissionDefinition {
   id: string;
@@ -879,6 +880,46 @@ export const MISSIONS: MissionDefinition[] = [
   },
 ];
 
+/** The handoff mission, one per theme (dealt by the server on handoff days) */
+MISSIONS.push(
+  {
+    id: 'handoff_traitors',
+    theme: 'traitors',
+    title: 'The Sealed Letters',
+    bucket: 'STRATEGY',
+    mechanicType: 'dead_drop',
+    gameKind: 'handoff',
+    brief:
+      'Three sealed letters: some honest, some forged. One of you burns one and passes two on; the other sends one. A forged letter spoils the mission.',
+    promptLabel: 'Choose a letter:',
+    cleanRewardCash: 100,
+  },
+  {
+    id: 'handoff_mafia',
+    theme: 'mafia',
+    title: 'The Drop',
+    bucket: 'STRATEGY',
+    mechanicType: 'dead_drop',
+    gameKind: 'handoff',
+    brief:
+      'Three envelopes: some clean, some marked. One of you ditches one and passes two on; the other makes the drop. A marked envelope spoils the job.',
+    promptLabel: 'Choose an envelope:',
+    cleanRewardCash: 100,
+  },
+  {
+    id: 'handoff_pirates',
+    theme: 'pirates',
+    title: 'Passing the Powder',
+    bucket: 'STRATEGY',
+    mechanicType: 'dead_drop',
+    gameKind: 'handoff',
+    brief:
+      'Three powder kegs: some dry, some soaked. One of you tips one overboard and passes two on; the other loads one. A soaked keg spoils the raid.',
+    promptLabel: 'Choose a keg:',
+    cleanRewardCash: 100,
+  }
+);
+
 export function getMissionBucket(mission: MissionDefinition): MissionBucket {
   if (mission.bucket) return mission.bucket;
   if (
@@ -910,7 +951,8 @@ export function pickDailyMission(
     day?: number;
   }
 ): MissionDefinition {
-  const pool = MISSIONS.filter((m) => m.theme === theme);
+  // The handoff is only dealt on its own days, never picked at random
+  const pool = MISSIONS.filter((m) => m.theme === theme && m.gameKind !== 'handoff');
   let filtered = pool;
 
   const allowed =

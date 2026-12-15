@@ -175,12 +175,13 @@ export class GameService {
       };
       daySubUnsubs.push(
         onValue(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), (snap) => {
-          const val = snap.val() as { choice?: string; sabotage?: boolean } | null;
+          const val = snap.val() as { choice?: string; sabotage?: boolean; grab?: boolean } | null;
           state.mySubmissions = {
             ...state.mySubmissions!,
             missionSubmitted: snap.exists(),
             missionChoice: val?.choice ?? null,
             missionSabotage: Boolean(val?.sabotage),
+            missionGrab: Boolean(val?.grab),
           };
           emitIfReady();
         })
@@ -521,7 +522,10 @@ export class GameService {
       | 'resultsAtDawn'
       | 'highTide'
       | 'suspicionBoard'
-      | 'missionChoices',
+      | 'missionChoices'
+      | 'simpleMode'
+      | 'temptation'
+      | 'handoff',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
@@ -631,15 +635,18 @@ export class GameService {
     day: number,
     uid: string,
     choice: string,
-    sabotage: boolean
+    sabotage: boolean,
+    grab = false
   ): Promise<void> {
     if (!isFirebaseConfigured || !db) {
-      localDemoEngine.submitMission(choice, sabotage);
+      localDemoEngine.submitMission(choice, sabotage, grab);
       return;
     }
     await set(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), {
       choice,
       sabotage,
+      // Only sent when used, so games without ally temptation never depend on the newer rules
+      ...(grab ? { grab: true } : {}),
       updatedAt: Date.now(),
     });
     await callBackend('syncSubmissionFlag', { gameId, day, type: 'mission' }).catch(() => undefined);

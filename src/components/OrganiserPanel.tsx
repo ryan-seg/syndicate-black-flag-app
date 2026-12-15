@@ -36,6 +36,9 @@ interface OrganiserPanelProps {
 
 type Bucket = 'SOCIAL' | 'PUZZLE' | 'STRATEGY';
 
+const SIMPLE_MODE_HELP =
+  'Switches off the extras (secret tasks and call-outs, prize pot, special powers, the silent bid, wildcards, whispers, the Tide, results at dawn, ghost hauntings, kill-or-recruit and secret sides on removal) and switches on the clue helpers. The core game stays the same: missions, the vote and the night. Switching it off puts every extra back exactly as it was.';
+
 export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
   const [swapping, setSwapping] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -186,6 +189,27 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               </button>
             )}
           </div>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer rounded-lg border border-accent bg-accent/10 p-2.5">
+            <span>
+              <span className="font-semibold text-ink">Simple mode</span>
+              <InfoTip title="Simple mode" text={SIMPLE_MODE_HELP} />
+              <span className="block text-ink-muted mt-0.5">
+                {config.simpleMode
+                  ? 'On: just the core game plus the clue helpers. Switch off to bring your extras back.'
+                  : 'Too much going on? One tap turns the extras off. Nothing is lost.'}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(config.simpleMode)}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'simpleMode', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Move on early when everyone's in</span>

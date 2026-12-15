@@ -1,5 +1,6 @@
 import type { ThemeCopy } from '../config/themes';
 import type { DayHistory, PublicGameState } from '../types/game';
+import { dailyQuestion } from './clues.ts';
 
 export interface DispatchPayload {
   headline: string;
@@ -74,11 +75,13 @@ export function buildDispatchPayload(
     const failed = Object.values(yesterday.squadResults ?? {})
       .filter((r) => r.outcome === 'SABOTAGED')
       .map((r) => r.name);
-    lines.push(failed.length ? `Yesterday's missions: ${failed.join(', ')} sabotaged.` : "Yesterday's missions: all clean.");
+    const dirtyWord = Object.values(yesterday.squadResults ?? {}).some((r) => r.tempted) ? 'came back dirty' : 'sabotaged';
+    lines.push(failed.length ? `Yesterday's missions: ${failed.join(', ')} ${dirtyWord}.` : "Yesterday's missions: all clean.");
   }
   const board = yesterday?.suspicionBoard ?? [];
   if (board.length) lines.push(`Most suspected overnight: ${board.map((b) => `${b.name} (${b.count})`).join(', ')}`);
   if (eventTitle) lines.push(`Today's twist: ${eventTitle}`);
+  lines.push(`Question of the day: ${dailyQuestion(pub, copy)}`);
   lines.push(`${stillIn} still in play.`);
   lines.push(`${copy.middayPhase} opens soon — check your squad in the app.`);
   const casualties = /eliminated|injured|compromised/i.test(overnight ?? '');

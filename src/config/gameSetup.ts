@@ -10,6 +10,7 @@ import {
   type SetupKey,
 } from '../../server/src/setupRules.ts';
 import type { GameConfig, ThemeId } from '../types/game';
+import { HANDOFF_HELP, TEMPTATION_HELP } from '../services/options.ts';
 
 export { baseGameSetup, recommendSetup, resolveExperience, SETUP_RULES };
 export type { Experience, SetupKey };
@@ -34,13 +35,13 @@ export const SETUP_GROUPS: Array<{ id: string; title: string; hint: string; keys
     id: 'medium',
     title: 'More to play with',
     hint: 'Each adds one new thing to think about.',
-    keys: ['wildcardsEnabled', 'specialistsEnabled', 'signatureMechanicEnabled', 'gossipEnabled', 'moleTasks'],
+    keys: ['wildcardsEnabled', 'specialistsEnabled', 'signatureMechanicEnabled', 'gossipEnabled', 'moleTasks', 'handoff'],
   },
   {
     id: 'advanced',
     title: 'For experienced groups',
     hint: 'Bigger twists. Best once everyone knows the base game.',
-    keys: ['nightChoice', 'blindEliminations', 'neutralEnabled'],
+    keys: ['nightChoice', 'blindEliminations', 'neutralEnabled', 'temptation'],
   },
 ];
 
@@ -83,6 +84,10 @@ export function setupLabel(key: SetupKey, theme: ThemeId): string {
       return 'Blind eliminations';
     case 'neutralEnabled':
       return 'Wildcard player (Neutral)';
+    case 'handoff':
+      return 'The handoff mission';
+    case 'temptation':
+      return 'Ally temptation (grab extra Gold)';
   }
 }
 
@@ -120,6 +125,10 @@ export function setupHelp(key: SetupKey, theme: ThemeId): string {
       return 'Nobody learns which side a voted-out player was on until the end.';
     case 'neutralEnabled':
       return 'One player is on neither side and wins by getting voted out at the right time.';
+    case 'handoff':
+      return HANDOFF_HELP;
+    case 'temptation':
+      return TEMPTATION_HELP;
   }
 }
 
@@ -146,6 +155,8 @@ export function setupFromConfig(config: GameConfig): SetupState {
     nightChoice: true,
     blindEliminations: config.preset === 'hardcore',
     neutralEnabled: Boolean(config.neutralEnabled),
+    handoff: false,
+    temptation: false,
   };
   const out = {} as SetupState;
   for (const r of SETUP_RULES) {

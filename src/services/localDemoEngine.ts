@@ -33,6 +33,7 @@ import {
 } from './statsStore.ts';
 import { SMALL_DANGER } from '../../server/src/scaling.ts';
 import { resultsAtDawnOn } from './options.ts';
+import { simpleModeUpdates } from './simpleMode.ts';
 
 interface InternalDemoStore {
   bundle: GameBundle;
@@ -45,7 +46,7 @@ interface InternalDemoStore {
       twoTruths?: { truths: [string, string]; lie: string };
     }
   >;
-  missionSubmissions: Record<string, { choice: string; sabotage: boolean }>;
+  missionSubmissions: Record<string, { choice: string; sabotage: boolean; grab?: boolean }>;
   voteSubmissions: Record<string, { targetUid: string | null; changesCount: number }>;
   nightSubmissions: Record<
     string,
@@ -68,6 +69,15 @@ interface InternalDemoStore {
     heal: string[];
   } | null;
   spoofedUid: string | null;
+  /** Today's handoff mission, if any (see server/src/handoff.ts) */
+  handoff?: {
+    day: number;
+    squadId: string;
+    courierUid: string;
+    receiverUid: string;
+    hand: Array<'C' | 'D'>;
+    passed: Array<'C' | 'D'> | null;
+  } | null;
   delaySabotageActive: boolean;
   delayedDangerPending: number;
   flipUsed: boolean;
@@ -721,6 +731,29 @@ class LocalDemoEngine {
     });
     pub.currentSquads = squads;
 
+    // The handoff mission: one team, every other day from Day 2, when switched on
+    s.handoff = null;
+    if (s.bundle.config.handoff === true && day >= 2 && day % 2 === 0) {
+      const sq = squads.find((x) => x.memberUids.length >= 2);
+      if (sq) {
+        const [courierUid, receiverUid] = shuffle([...sq.memberUids]);
+        const hand = shuffle<'C' | 'D'>(Math.random() < 0.5 ? ['C', 'D', 'D'] : ['C', 'C', 'D']);
+        sq.missionId = `handoff_${s.bundle.config.theme}`;
+        sq.handoff = { courierUid, receiverUid };
+        // A bot courier passes straight away: honest bots keep a clean card, Hidden bots often don't
+        let passed: Array<'C' | 'D'> | null = null;
+        if (courierUid !== s.bundle.myUid) {
+          const hidden = s.allSecrets[courierUid]?.faction === 'HIDDEN';
+          const want: 'C' | 'D' = hidden && Math.random() < 0.55 ? 'C' : 'D';
+          const drop = hand.indexOf(want) >= 0 ? hand.indexOf(want) : 0;
+          passed = hand.filter((_, i) => i !== drop);
+        }
+        s.handoff = { day, squadId: sq.squadId, courierUid, receiverUid, hand, passed };
+        if (s.allSecrets[courierUid]) s.allSecrets[courierUid].handoff = { day, squadId: sq.squadId, role: 'courier', hand };
+        if (s.allSecrets[receiverUid]) s.allSecrets[receiverUid].handoff = { day, squadId: sq.squadId, role: 'receiver', hand: passed };
+      }
+    }
+
     // Publish 2-3 random gossip if any
     const gossipPool = shuffle(Object.values(s.gossipSubmissions).filter(Boolean)).slice(0, 3);
     s.gossipSubmissions = {};
@@ -817,16 +850,42 @@ class LocalDemoEngine {
     ]);
 
     pub.currentSquads.forEach((sq) => {
+      // Ally temptation: anyone may have grabbed extra Gold (demo bots do now and then)
+      const tempted = s.bundle.config.temptation === true && !(s.handoff && s.handoff.squadId === sq.squadId);
+      const grabbers = tempted
+        ? sq.memberUids.filter((u) =>
+            s.missionSubmissions[u] ? Boolean(s.missionSubmissions[u].grab) : u !== s.bundle.myUid && Math.random() < 0.12
+          )
+        : [];
+      const payGrabbers = () =>
+        grabbers.forEach((u) => {
+          const pl = pub.players[u];
+          if (pl && pl.status !== 'COMPROMISED') pl.dirtyCash += 150;
+        });
+      const dirtySummary = `${sq.name} came back dirty: someone sabotaged it or grabbed extra Gold.`;
       let sabotaged = false;
-      sq.memberUids.forEach((uid) => {
-        const sub = s.missionSubmissions[uid];
-        const sec = s.allSecrets[uid];
-        if (sub) {
-          if (sub.sabotage && sec?.faction === 'HIDDEN') sabotaged = true;
-        } else if (uid !== s.bundle.myUid && sec?.faction === 'HIDDEN') {
-          if (Math.random() < 0.55) sabotaged = true;
+      const ho = s.handoff && s.handoff.squadId === sq.squadId && s.handoff.day === pub.day ? s.handoff : null;
+      let hoPlayed: 'C' | 'D' | null = null;
+      if (ho) {
+        const passed = ho.passed ?? ho.hand.slice(1);
+        const mine = (s.missionSubmissions[ho.receiverUid]?.choice ?? '').match(/^PLAY:([01])$/);
+        if (mine) hoPlayed = passed[Number(mine[1])];
+        else {
+          const hidden = s.allSecrets[ho.receiverUid]?.faction === 'HIDDEN';
+          hoPlayed = passed.includes('D') && hidden && Math.random() < 0.55 ? 'D' : passed.includes('C') ? 'C' : 'D';
         }
-      });
+        sabotaged = hoPlayed === 'D';
+      } else {
+        sq.memberUids.forEach((uid) => {
+          const sub = s.missionSubmissions[uid];
+          const sec = s.allSecrets[uid];
+          if (sub) {
+            if (sub.sabotage && sec?.faction === 'HIDDEN') sabotaged = true;
+          } else if (uid !== s.bundle.myUid && sec?.faction === 'HIDDEN') {
+            if (Math.random() < 0.55) sabotaged = true;
+          }
+        });
+      }
 
       const isDilemma = dilemmaIds.has(sq.missionId);
       const isThreshold = thresholdIds.has(sq.missionId);
@@ -870,14 +929,16 @@ class LocalDemoEngine {
             summary: `${sq.name} reported clean (Counter-Intel delayed spike!).${leakNote}`,
           };
         } else {
-          pub.dangerMeter = Math.min(100, pub.dangerMeter + delta);
+          pub.dangerMeter = Math.min(100, pub.dangerMeter + delta + (grabbers.length ? 10 : 0));
+          payGrabbers();
           results[sq.squadId] = {
             squadId: sq.squadId,
             name: sq.name,
             missionId: sq.missionId,
             outcome: 'SABOTAGED',
-            dangerDelta: delta,
-            summary: `${sq.name} was sabotaged (+${delta}% Danger).${leakNote}`,
+            dangerDelta: tempted ? 0 : delta,
+            summary: tempted ? `${dirtySummary}${leakNote}` : `${sq.name} was sabotaged (+${delta}% Danger).${leakNote}`,
+            ...(tempted ? { tempted: true } : {}),
           };
         }
         s.timeline.push({
@@ -887,6 +948,18 @@ class LocalDemoEngine {
           text: `${sq.name} was sabotaged (+${delta}%).`,
           category: 'sabotage',
         });
+      } else if (grabbers.length > 0) {
+        if (!meterWasFull) pub.dangerMeter = Math.min(100, pub.dangerMeter + 10);
+        payGrabbers();
+        results[sq.squadId] = {
+          squadId: sq.squadId,
+          name: sq.name,
+          missionId: sq.missionId,
+          outcome: 'SABOTAGED',
+          dangerDelta: 0,
+          summary: `${dirtySummary}${leakNote}`,
+          tempted: true,
+        };
       } else {
         let cool = -5 * (doubleStakes ? 2 : 1);
         let extraSummary = '';
@@ -934,6 +1007,23 @@ class LocalDemoEngine {
       }
     });
 
+    // The handoff: name the pair and the card played (never what they held)
+    const hoToday = s.handoff && s.handoff.day === pub.day ? s.handoff : null;
+    if (hoToday && results[hoToday.squadId]) {
+      const r = results[hoToday.squadId];
+      const courier = pub.players[hoToday.courierUid]?.displayName ?? 'Someone';
+      const receiver = pub.players[hoToday.receiverUid]?.displayName ?? 'Someone';
+      r.handoff = {
+        courierUid: hoToday.courierUid,
+        receiverUid: hoToday.receiverUid,
+        card: r.outcome === 'SABOTAGED' ? 'dirty' : 'clean',
+      };
+      r.summary =
+        r.outcome === 'SABOTAGED'
+          ? `${r.name}: a dirty card was played. ${courier} passed two cards to ${receiver}.`
+          : `${r.summary} A clean card was played (${courier} passed to ${receiver}).`;
+    }
+
     // Who picked what (never who sabotaged)
     if (s.bundle.config.missionChoices !== false) {
       for (const sq of pub.currentSquads) {
@@ -943,6 +1033,14 @@ class LocalDemoEngine {
           .filter((u) => s.missionSubmissions[u])
           .map((u) => {
             const raw = String(s.missionSubmissions[u].choice ?? '').trim();
+            if (hoToday && sq.squadId === hoToday.squadId) {
+              const trust = raw.match(/^TRUST:(.+)$/);
+              const answer =
+                u === hoToday.courierUid ? 'passed two cards on'
+                : u === hoToday.receiverUid ? 'played a card'
+                : trust ? `trusted ${pub.players[trust[1]]?.displayName ?? 'someone'} more` : 'kept watch';
+              return { name: pub.players[u]?.displayName ?? 'Someone', answer };
+            }
             const num = raw.match(/^(?:NUM|EST):(-?\d+(?:\.\d+)?)$/);
             const answer = num ? num[1] : pub.players[raw]?.displayName ?? (raw.slice(0, 48) || 'no answer');
             return { name: pub.players[u]?.displayName ?? 'Someone', answer };
@@ -1594,10 +1692,18 @@ class LocalDemoEngine {
   }
 
   // Player actions
-  public submitMission(choice: string, sabotage: boolean): void {
+  public submitMission(choice: string, sabotage: boolean, grab = false): void {
     if (!this.store) return;
     const uid = this.store.bundle.myUid;
-    this.store.missionSubmissions[uid] = { choice, sabotage };
+    this.store.missionSubmissions[uid] = { choice, sabotage, ...(grab ? { grab: true } : {}) };
+    const ho = this.store.handoff;
+    const discard = choice.match(/^DISCARD:([0-2])$/);
+    if (ho && ho.courierUid === uid && !ho.passed && discard) {
+      ho.passed = ho.hand.filter((_, i) => i !== Number(discard[1]));
+      const rec = this.store.allSecrets[ho.receiverUid];
+      if (rec?.handoff) rec.handoff.hand = ho.passed;
+    }
+    this.store.bundle.mySubmissions.missionGrab = grab;
     this.store.bundle.public.players[uid].hasSubmittedPhase = true;
     this.store.bundle.mySubmissions.missionSubmitted = true;
     this.store.bundle.mySubmissions.missionChoice = choice;
@@ -1657,10 +1763,23 @@ class LocalDemoEngine {
       | 'resultsAtDawn'
       | 'highTide'
       | 'suspicionBoard'
-      | 'missionChoices',
+      | 'missionChoices'
+      | 'simpleMode'
+      | 'temptation'
+      | 'handoff',
     on: boolean
   ): void {
     if (!this.store) return;
+    if (key === 'simpleMode') {
+      const config = this.store.bundle.config as unknown as Record<string, unknown>;
+      for (const [path, value] of Object.entries(simpleModeUpdates(config, on))) {
+        const k = path.replace(/^config\//, '');
+        if (value === null) delete config[k];
+        else config[k] = value;
+      }
+      this.save();
+      return;
+    }
     if (key === 'slowDanger') {
       const row = SMALL_DANGER[Object.keys(this.store.bundle.public.players).length];
       if (row) {

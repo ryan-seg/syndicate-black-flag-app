@@ -4,6 +4,7 @@ import cors from 'cors';
 import * as admin from 'firebase-admin';
 import {
   advanceGamePhaseServer,
+  passHandoffCardsServer,
   computeEarlyAdvanceJitterMs,
   computeNextScheduledTimeMs,
   rewindGamePhaseServer,
@@ -44,6 +45,7 @@ import {
   subscriptionId,
 } from './push';
 import { SMALL_DANGER } from './scaling.ts';
+import { simpleModeUpdates } from './simpleMode.ts';
 
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
@@ -1088,6 +1090,9 @@ const LIVE_OPTIONS = new Set([
   'highTide',
   'suspicionBoard',
   'missionChoices',
+  'simpleMode',
+  'temptation',
+  'handoff',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
@@ -1133,6 +1138,14 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
     }
     delete optionUpdates['config/nightKills'];
     optionUpdates['config/scaling/nightMode'] = on ? 'STANDARD' : 'COMPROMISE';
+  }
+  if (key === 'simpleMode') {
+    // One switch for all the extras: saves them, switches them off (clue helpers on), and puts
+    // them back as they were when switched off again
+    const config = (await db.ref(`games/${gameId}/config`).get()).val() || {};
+    await db.ref(`games/${gameId}`).update(simpleModeUpdates(config, Boolean(on)));
+    res.json({ simpleMode: Boolean(on) });
+    return;
   }
   if (key === 'earlyAutoAdvance') {
     // Drop any early finish already lined up, so the phase follows the new setting
@@ -1578,6 +1591,19 @@ app.post('/api/syncSubmissionFlag', requireAuth, async (req: AuthedRequest, res:
     }
   }
   await db.ref(`games/${gameId}`).update(updates);
+  if (type === 'mission') {
+    // The handoff: a courier's pass goes to the receiver straight away
+    const receiverUid = await passHandoffCardsServer(gameId, uid).catch(() => null);
+    if (receiverUid) {
+      const message = {
+        title: 'Your cards have arrived',
+        body: 'Two cards were passed to you. Open the app and choose which one to play.',
+        tag: `alibi-handoff-${gameId}-${day}`,
+        url: `./?game=${encodeURIComponent(gameId)}`,
+      };
+      await sendToPlayers(db as any, gameId, { [receiverUid]: message }, 'phase').catch(() => 0);
+    }
+  }
   res.json({ ok: true });
 });
 
