@@ -93,6 +93,9 @@
                 "sabotage": {
                   ".validate": "newData.isBoolean() && (newData.val() === false || root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN')"
                 },
+                "grab": {
+                  ".validate": "newData.isBoolean() && root.child('games/' + $gid + '/config/temptation').val() === true"
+                },
                 "updatedAt": {
                   ".validate": "newData.isNumber()"
                 },

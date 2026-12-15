@@ -4,6 +4,7 @@ import cors from 'cors';
 import * as admin from 'firebase-admin';
 import {
   advanceGamePhaseServer,
+  passHandoffCardsServer,
   computeEarlyAdvanceJitterMs,
   computeNextScheduledTimeMs,
   rewindGamePhaseServer,
@@ -1090,6 +1091,8 @@ const LIVE_OPTIONS = new Set([
   'suspicionBoard',
   'missionChoices',
   'simpleMode',
+  'temptation',
+  'handoff',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
@@ -1588,6 +1591,19 @@ app.post('/api/syncSubmissionFlag', requireAuth, async (req: AuthedRequest, res:
     }
   }
   await db.ref(`games/${gameId}`).update(updates);
+  if (type === 'mission') {
+    // The handoff: a courier's pass goes to the receiver straight away
+    const receiverUid = await passHandoffCardsServer(gameId, uid).catch(() => null);
+    if (receiverUid) {
+      const message = {
+        title: 'Your cards have arrived',
+        body: 'Two cards were passed to you. Open the app and choose which one to play.',
+        tag: `alibi-handoff-${gameId}-${day}`,
+        url: `./?game=${encodeURIComponent(gameId)}`,
+      };
+      await sendToPlayers(db as any, gameId, { [receiverUid]: message }, 'phase').catch(() => 0);
+    }
+  }
   res.json({ ok: true });
 });
 

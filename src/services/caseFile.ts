@@ -6,6 +6,7 @@ export interface CaseFileDay {
     name: string;
     members: string[];
     outcome: 'CLEAN' | 'SABOTAGED' | null;
+    tempted?: boolean;
     summary: string | null;
   }>;
   vote: string | null;
@@ -34,6 +35,7 @@ export function buildCaseFile(pub: PublicGameState): CaseFileDay[] {
             name: sq.name,
             members: (sq.memberUids ?? []).map(nameOf),
             outcome: r?.outcome ?? null,
+            ...(r?.tempted ? { tempted: true } : {}),
             summary: r?.summary ?? null,
           };
         }),

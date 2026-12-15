@@ -17,6 +17,8 @@ export const SIMPLE_OFF = [
   'wildcardsEnabled',
   'signatureMechanicEnabled',
   'gossipEnabled',
+  'temptation',
+  'handoff',
 ] as const;
 
 /** Clue helpers switched on in Simple mode */

@@ -19,7 +19,9 @@ export type SetupKey =
   | 'moleTasks'
   | 'nightChoice'
   | 'blindEliminations'
-  | 'neutralEnabled';
+  | 'neutralEnabled'
+  | 'handoff'
+  | 'temptation';
 
 export interface SetupRule {
   key: SetupKey;
@@ -49,6 +51,8 @@ export const SETUP_RULES: SetupRule[] = [
   { key: 'nightChoice', minPlayers: 6, level: 'veteran', recommendFrom: 8 },
   { key: 'blindEliminations', minPlayers: 6, level: 'veteran', recommendFrom: 8 },
   { key: 'neutralEnabled', minPlayers: 10, level: 'veteran', recommendFrom: 10 },
+  { key: 'handoff', minPlayers: 4, level: 'veteran', recommendFrom: 5 },
+  { key: 'temptation', minPlayers: 5, level: 'veteran', recommendFrom: 6 },
 ];
 
 const RANK: Record<Experience, number> = { new: 0, some: 1, veteran: 2 };

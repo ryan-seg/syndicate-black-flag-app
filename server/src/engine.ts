@@ -13,6 +13,17 @@ import { buildAwards, buildHiddenReveal, buildHighlights } from './debrief.ts';
 import { openRematch, REMATCH_PENDING_PATH } from './rematch.ts';
 import { enforceSetupLimits } from './setupRules.ts';
 import {
+  dealHand,
+  handoffChoiceText,
+  handoffDay,
+  handoffMissionId,
+  isHandoffMissionId,
+  parseIndex,
+  passCards,
+  resolveHandoff,
+  type HandoffMeta,
+} from './handoff.ts';
+import {
   comebackForDay,
   tideForDay,
   LAST_STAND_MULTIPLIER,
@@ -294,7 +305,8 @@ const MISSION_IDS: Record<ServerThemeId, string[]> = {
   pirates: [],
   traitors: [],
 };
-for (const [id, m] of Object.entries(MISSION_CATALOG)) MISSION_IDS[m.theme].push(id);
+// The handoff mission is only ever dealt on its own days (see handoff.ts)
+for (const [id, m] of Object.entries(MISSION_CATALOG)) if (m.gameKind !== 'handoff') MISSION_IDS[m.theme].push(id);
 
 function missionEntry(missionId: string): MissionCatalogEntry | undefined {
   return MISSION_CATALOG[missionId];
@@ -632,6 +644,44 @@ async function applyDawnResults(gameRef: admin.database.Reference, game: any): P
   }
   await gameRef.update(updates);
   return (await gameRef.get()).val();
+}
+
+/**
+ * The handoff: when the courier locks in which card to throw away, the other two go to the
+ * receiver straight away (their private screen). The pass is final. Returns the receiver to alert.
+ */
+export async function passHandoffCardsServer(gameId: string, uid: string): Promise<string | null> {
+  const db = getDb();
+  const [metaSnap, daySnap] = await Promise.all([
+    db.ref(`games/${gameId}/serverMeta/handoff`).get(),
+    db.ref(`games/${gameId}/public/day`).get(),
+  ]);
+  const all = (metaSnap.val() || {}) as Record<string, HandoffMeta>;
+  for (const [squadId, meta] of Object.entries(all)) {
+    if (meta?.courierUid !== uid || (Array.isArray(meta.passed) && meta.passed.length === 2)) continue;
+    const day = Number(daySnap.val() || 0);
+    const sub = (await db.ref(`games/${gameId}/submissions/day_${day}/mission/${uid}`).get()).val();
+    const idx = parseIndex(sub?.choice, 'DISCARD', 3);
+    if (idx === null) return null;
+    const passed = passCards(meta.hand, idx);
+    await db.ref(`games/${gameId}`).update({
+      [`serverMeta/handoff/${squadId}/passed`]: passed,
+      [`secrets/${meta.receiverUid}/handoff/hand`]: passed,
+    });
+    return meta.receiverUid;
+  }
+  return null;
+}
+
+/** Ally temptation: anyone on a mission can grab extra Gold, which leaves the team "dirty". */
+export const GREED_GOLD = 150;
+export const GREED_DANGER = 10;
+export function temptationOn(config: any): boolean {
+  return config?.temptation === true;
+}
+
+function dirtySummary(team: string, leakNote = ''): string {
+  return `${team} came back dirty: someone sabotaged it or grabbed extra Gold.${leakNote}`;
 }
 
 export function compromisedPenalty(config: any, status: unknown): boolean {
@@ -1237,6 +1287,22 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       }
     }
 
+    // The handoff mission: one team, every other day from Day 2, when switched on
+    let handoffMeta: Record<string, HandoffMeta> | null = null;
+    const handoffSecrets: Record<string, any> = {};
+    if (handoffDay(latest.config, nextDay)) {
+      const sq: any = squads.find((x: any) => x.memberUids.length >= 2);
+      if (sq) {
+        const [courierUid, receiverUid] = shuffle([...sq.memberUids]);
+        const hand = dealHand();
+        sq.missionId = handoffMissionId(theme);
+        sq.handoff = { courierUid, receiverUid };
+        handoffMeta = { [sq.squadId]: { courierUid, receiverUid, hand, passed: null } };
+        handoffSecrets[`secrets/${courierUid}/handoff`] = { day: nextDay, squadId: sq.squadId, role: 'courier', hand };
+        handoffSecrets[`secrets/${receiverUid}/handoff`] = { day: nextDay, squadId: sq.squadId, role: 'receiver', hand: null };
+      }
+    }
+
     const activeEventId = features.wildcards
       ? WILDCARD_IDS[theme][Math.floor(Math.random() * WILDCARD_IDS[theme].length)]
       : null;
@@ -1272,6 +1338,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       'serverMeta/jitterScheduledForPhase': null,
       'serverMeta/earlyAdvanceAt': null,
       'serverMeta/nightCheckins': null,
+      'serverMeta/handoff': handoffMeta,
+      ...handoffSecrets,
       'public/nightAllIn': false,
       [`public/history/days/${nextDay}`]: {
         day: nextDay,
@@ -1495,11 +1563,33 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
     for (const sq of pub.currentSquads || []) {
       const members: string[] = sq.memberUids || [];
-      const hasSab = members.some(
-        (uid: string) => missionSubs[uid]?.sabotage && secrets[uid]?.faction === 'HIDDEN'
-      );
+      // The handoff: the card played decides it (the usual sabotage switch isn't shown)
+      const hoMeta: HandoffMeta | null = isHandoffMissionId(sq.missionId) ? serverMeta.handoff?.[sq.squadId] ?? null : null;
+      const hoOutcome = hoMeta
+        ? resolveHandoff(hoMeta, missionSubs[hoMeta.courierUid]?.choice, missionSubs[hoMeta.receiverUid]?.choice)
+        : null;
+      const hasSab = hoOutcome
+        ? hoOutcome.played === 'D'
+        : members.some((uid: string) => missionSubs[uid]?.sabotage && secrets[uid]?.faction === 'HIDDEN');
       const isDilemma = isDilemmaMission(sq.missionId);
       const isThreshold = isThresholdMission(sq.missionId);
+      // Ally temptation: anyone (either side) may have grabbed extra Gold (not on the handoff)
+      const tempted = temptationOn(config) && !hoMeta;
+      const grabbers = tempted ? members.filter((u) => missionSubs[u]?.grab === true) : [];
+      const payGrabbers = () => {
+        for (const uid of grabbers) {
+          const pl = pub.players?.[uid];
+          if (!pl) continue;
+          if (compromisedPenalty(config, pl.status)) {
+            addReceipt(uid, `${sq.name}: you grabbed extra Gold, but you get none while injured.`);
+          } else {
+            const key = `public/players/${uid}/dirtyCash`;
+            updates[key] = Number(updates[key] ?? pl.dirtyCash ?? 0) + GREED_GOLD;
+            addReceipt(uid, `${sq.name}: you grabbed +$${GREED_GOLD}. Your team came back dirty.`);
+          }
+        }
+      };
+      const greedDelta = grabbers.length > 0 ? GREED_DANGER * (doubleStakes ? 2 : 1) : 0;
 
       // Optional Wildcard leak of 1 random player's mission choice
       leakNote = '';
@@ -1544,22 +1634,62 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           delayedPending += delta - clean.cool;
           squadResults[sq.squadId] = clean.result;
         } else {
-          danger = Math.min(100, danger + delta);
+          danger = Math.min(100, danger + delta + greedDelta);
+          payGrabbers();
           for (const uid of members) {
-            if (!receipts[uid]) addReceipt(uid, `${sq.name}: sabotaged, no pay today.`);
+            if (!receipts[uid]) addReceipt(uid, tempted ? `${sq.name}: came back dirty, no pay today.` : `${sq.name}: sabotaged, no pay today.`);
           }
           squadResults[sq.squadId] = {
             squadId: sq.squadId,
             name: sq.name,
             missionId: sq.missionId,
             outcome: 'SABOTAGED',
-            dangerDelta: delta,
+            // With temptation on, a dirty team never says whether it was sabotage or greed
+            dangerDelta: tempted ? 0 : delta,
             potDelta: potDeltaForSquad('SABOTAGED'),
-            summary: `${sq.name} was sabotaged (+${delta}% Danger).${leakNote}`,
+            summary: tempted ? dirtySummary(sq.name, leakNote) : `${sq.name} was sabotaged (+${delta}% Danger).${leakNote}`,
+            ...(tempted ? { tempted: true } : {}),
           };
         }
+      } else if (grabbers.length > 0) {
+        // Greed only: the team comes back dirty, like a sabotage but with a smaller danger rise
+        danger = meterWasFull ? 100 : Math.min(100, danger + greedDelta);
+        payGrabbers();
+        for (const uid of members) {
+          if (!receipts[uid]) addReceipt(uid, `${sq.name}: came back dirty, no pay today.`);
+        }
+        squadResults[sq.squadId] = {
+          squadId: sq.squadId,
+          name: sq.name,
+          missionId: sq.missionId,
+          outcome: 'SABOTAGED',
+          dangerDelta: 0,
+          potDelta: potDeltaForSquad('SABOTAGED'),
+          summary: dirtySummary(sq.name, leakNote),
+          tempted: true,
+        };
       } else {
         squadResults[sq.squadId] = resolveCleanSquad(sq, members, isThreshold).result;
+      }
+      if (hoMeta && hoOutcome) {
+        const courier = String(pub.players?.[hoMeta.courierUid]?.displayName || 'Someone');
+        const receiver = String(pub.players?.[hoMeta.receiverUid]?.displayName || 'Someone');
+        const r = squadResults[sq.squadId];
+        const late = [
+          hoOutcome.autoPass ? `${courier} didn't pass in time, so a random card was thrown away.` : '',
+          hoOutcome.autoPlay ? `${receiver} didn't play in time, so a card was played at random.` : '',
+        ].filter(Boolean).join(' ');
+        r.handoff = {
+          courierUid: hoMeta.courierUid,
+          receiverUid: hoMeta.receiverUid,
+          card: hoOutcome.played === 'D' ? 'dirty' : 'clean',
+          autoPass: hoOutcome.autoPass,
+          autoPlay: hoOutcome.autoPlay,
+        };
+        r.summary =
+          r.outcome === 'SABOTAGED'
+            ? `${sq.name}: a dirty card was played. ${courier} passed two cards to ${receiver}.${late ? ` ${late}` : ''}`
+            : `${r.summary} A clean card was played (${courier} passed to ${receiver}).${late ? ` ${late}` : ''}`;
       }
       const reveal = missionAnswerReveal(
         sq,
@@ -1573,12 +1703,15 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           .filter((u) => missionSubs[u])
           .map((u) => ({
             name: String(pub.players?.[u]?.displayName || 'Someone'),
-            answer: formatMissionChoice(sq.missionId, missionSubs[u]?.choice, Number(pub.day || 1), String(sq.squadId), pub.players || {}),
+            answer: hoMeta
+              ? handoffChoiceText(u, hoMeta, missionSubs[u]?.choice, pub.players || {})
+              : formatMissionChoice(sq.missionId, missionSubs[u]?.choice, Number(pub.day || 1), String(sq.squadId), pub.players || {}),
           }));
         if (choices.length > 0) squadResults[sq.squadId].choices = choices;
       }
     }
     updates['serverMeta/missionAnswers'] = null;
+    updates['serverMeta/handoff'] = null;
 
     updates['public/dangerMeter'] = danger;
     if (optionOn(config, 'prizePot')) {

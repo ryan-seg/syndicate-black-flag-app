@@ -102,6 +102,10 @@ export interface GameConfig {
   suspicionBoard?: boolean;
   /** Simple mode: extras switched off and clue helpers on; the extras' earlier values are kept to put back */
   simpleMode?: boolean;
+  /** Ally temptation: anyone may grab extra Gold on a mission, leaving the team "dirty" (off unless switched on) */
+  temptation?: boolean;
+  /** The handoff mission ("The Drop") joins the mission rotation (off unless switched on) */
+  handoff?: boolean;
   simpleModeSaved?: Record<string, unknown> | null;
   /** Show who picked what in each mission once missions close (on unless switched off) */
   missionChoices?: boolean;
@@ -183,6 +187,8 @@ export interface SquadAssignment {
   missionId: string;
   triviaClue?: Day0TriviaClue | null;
   twoTruthsClue?: TwoTruthsClue | null;
+  /** The handoff mission: who passes the cards and who plays one */
+  handoff?: { courierUid: string; receiverUid: string } | null;
 }
 
 export interface SquadResult {
@@ -190,6 +196,16 @@ export interface SquadResult {
   name: string;
   missionId: string;
   outcome: 'CLEAN' | 'SABOTAGED';
+  /** Ally temptation was on: a SABOTAGED ("dirty") team may only have had someone grab extra Gold */
+  tempted?: boolean;
+  /** The handoff mission: the pair and the card played (never the cards they held) */
+  handoff?: {
+    courierUid: string;
+    receiverUid: string;
+    card: 'clean' | 'dirty';
+    autoPass?: boolean;
+    autoPlay?: boolean;
+  } | null;
   dangerDelta: number;
   potDelta?: number;
   summary: string;
@@ -332,6 +348,13 @@ export interface PlayerSecret {
   powerResults: PowerResult[];
   isRecruited: boolean;
   neutralTarget?: string;
+  /** The handoff mission: this player's private cards (C = clean, D = dirty) */
+  handoff?: {
+    day: number;
+    squadId: string;
+    role: 'courier' | 'receiver';
+    hand: Array<'C' | 'D'> | null;
+  } | null;
   activePerks?: {
     alibi?: boolean;
     extraBallot?: boolean;
@@ -431,6 +454,7 @@ export interface GameBundle {
     /** What this player locked in, so they can see it and change it until the phase ends */
     missionChoice?: string | null;
     missionSabotage?: boolean;
+    missionGrab?: boolean;
     night?: NightChoice | null;
     gossipText?: string | null;
   };

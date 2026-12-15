@@ -75,7 +75,8 @@ export function buildDispatchPayload(
     const failed = Object.values(yesterday.squadResults ?? {})
       .filter((r) => r.outcome === 'SABOTAGED')
       .map((r) => r.name);
-    lines.push(failed.length ? `Yesterday's missions: ${failed.join(', ')} sabotaged.` : "Yesterday's missions: all clean.");
+    const dirtyWord = Object.values(yesterday.squadResults ?? {}).some((r) => r.tempted) ? 'came back dirty' : 'sabotaged';
+    lines.push(failed.length ? `Yesterday's missions: ${failed.join(', ')} ${dirtyWord}.` : "Yesterday's missions: all clean.");
   }
   const board = yesterday?.suspicionBoard ?? [];
   if (board.length) lines.push(`Most suspected overnight: ${board.map((b) => `${b.name} (${b.count})`).join(', ')}`);

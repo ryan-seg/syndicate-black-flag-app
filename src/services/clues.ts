@@ -116,11 +116,27 @@ function missionClues(h: DayHistory | undefined, pub: PublicGameState, copy: The
   const clues: Clue[] = [];
   for (const r of results.filter((x) => x.outcome === 'SABOTAGED')) {
     const who = members(r.squadId);
+    if (r.handoff) {
+      const courier = name(r.handoff.courierUid);
+      const receiver = name(r.handoff.receiverUid);
+      const random = r.handoff.autoPass || r.handoff.autoPlay;
+      clues.push({
+        id: `sab_${h.day}_${r.squadId}`,
+        tone: 'alert',
+        fact: `${r.name}: a dirty card was played ${when}. ${courier} passed two cards to ${receiver}.`,
+        meaning: random
+          ? 'Someone ran out of time and a card was picked at random, so this one may be bad luck.'
+          : `Every hand has a clean card, so ${courier} or ${receiver} chose the dirty one. Each will blame the other: who do you believe?`,
+      });
+      continue;
+    }
     clues.push({
       id: `sab_${h.day}_${r.squadId}`,
       tone: 'alert',
-      fact: `${r.name}${who.length ? ` (${list(who)})` : ''} was sabotaged ${when}.`,
-      meaning: `At least one of them is probably one of the ${side(copy)}.`,
+      fact: `${r.name}${who.length ? ` (${list(who)})` : ''} ${r.tempted ? 'came back dirty' : 'was sabotaged'} ${when}.`,
+      meaning: r.tempted
+        ? `Someone sabotaged it, or just grabbed extra Gold. Ask who will own up: one of the ${side(copy)} could hide behind greed.`
+        : `At least one of them is probably one of the ${side(copy)}.`,
     });
   }
   const clean = results.filter((x) => x.outcome === 'CLEAN');
@@ -183,6 +199,7 @@ export function buildClues(pub: PublicGameState, config: GameConfig, copy: Theme
   if (config.evidenceAids) {
     const attacked = new Set<string>();
     const sabotagedTeams: string[][] = [];
+    let anyDirty = false;
     for (let d = 1; d <= pub.day; d++) {
       const h = days[String(d)];
       if (!h) continue;
@@ -190,8 +207,12 @@ export function buildClues(pub: PublicGameState, config: GameConfig, copy: Theme
         if ((e.kind === 'injured' || e.kind === 'protected') && e.name) attacked.add(e.name);
       for (const r of Object.values(h.squadResults || {})) {
         if (r.outcome !== 'SABOTAGED') continue;
+        if (r.tempted) anyDirty = true;
         const sq = (h.squads || []).find((s) => s.squadId === r.squadId);
-        if (sq) sabotagedTeams.push(sq.memberUids);
+        if (r.handoff) {
+          // Only the pair held the cards; a random play proves nothing
+          if (!r.handoff.autoPass && !r.handoff.autoPlay) sabotagedTeams.push([r.handoff.courierUid, r.handoff.receiverUid]);
+        } else if (sq) sabotagedTeams.push(sq.memberUids);
       }
     }
     const stillIn = (n: string) => players.some((p) => p.displayName === n && IN_PLAY.has(p.status));
@@ -206,8 +227,8 @@ export function buildClues(pub: PublicGameState, config: GameConfig, copy: Theme
       if (common.length)
         narrowing.push(
           sabotagedTeams.length === 1
-            ? `On the sabotaged team: ${list(common)}.`
-            : `On every sabotaged team so far: ${list(common)}.`
+            ? `On the ${anyDirty ? 'dirty' : 'sabotaged'} team: ${list(common)}.`
+            : `On every ${anyDirty ? 'sabotaged or dirty' : 'sabotaged'} team so far: ${list(common)}.`
         );
     }
   }
@@ -224,10 +245,17 @@ export function dailyQuestion(pub: PublicGameState, copy: ThemeCopy): string {
   const name = (uid: string) => pub.players?.[uid]?.displayName ?? 'Someone';
 
   const sab = Object.values(missionDay?.squadResults || {}).find((r) => r.outcome === 'SABOTAGED');
+  if (sab?.handoff) {
+    const courier = name(sab.handoff.courierUid);
+    const receiver = name(sab.handoff.receiverUid);
+    return `${courier}, what did you pass? ${receiver}, what did you get? One of you played the dirty card.`;
+  }
   if (sab) {
     const sq = (missionDay?.squads || []).find((s) => s.squadId === sab.squadId);
     const who = sq ? list(sq.memberUids.map(name)) : sab.name;
-    return `${who}: your mission was sabotaged. What did you each answer?`;
+    return sab.tempted
+      ? `${who}: your mission came back dirty. Did anyone grab the extra Gold?`
+      : `${who}: your mission was sabotaged. What did you each answer?`;
   }
   const attacked = parseNight(nightDay?.nightSummary).find((e) => e.kind === 'injured' || e.kind === 'protected' || e.kind === 'killed');
   if (attacked?.name && !late)

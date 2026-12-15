@@ -1,6 +1,6 @@
 import type { GameConfig } from '../types/game';
 
-export type ExtraOption = 'ghostHaunting' | 'comebacks' | 'nightChoice';
+export type ExtraOption = 'ghostHaunting' | 'comebacks' | 'nightChoice' | 'temptation' | 'handoff';
 
 /**
  * Whether an extra mechanic is on. Hauntings are on unless switched off. Catch-up help and the
@@ -13,6 +13,8 @@ export function extraOptionOn(config: GameConfig, phase: string, key: ExtraOptio
   const v = (config as unknown as Record<string, unknown>)[key];
   if (typeof v === 'boolean') return v;
   if (key === 'ghostHaunting') return true;
+  // Newer extras are off unless the host switched them on
+  if (key === 'temptation' || key === 'handoff') return false;
   if (phase === 'LOBBY' || phase === 'DAY_0') return true;
   return Number(config.rulesVersion || 1) >= 3;
 }
@@ -55,6 +57,11 @@ export const SLOW_DANGER_HELP =
 export const EARLY_FINISH_HELP =
   'On: once everyone has locked in, the next phase starts 5–15 minutes later; deadlines stay on the timetable. Off: every phase runs to its scheduled time.';
 
+export const TEMPTATION_HELP =
+  'Anyone on a mission, either side, can secretly grab 150 extra Gold. Their team then comes back "dirty", exactly like a sabotage: nobody on it is paid that day and the danger meter rises 10%. A dirty team never says whether it was sabotage or greed, so team results stop being proof, and the greedy have to decide whether to own up.';
+export const HANDOFF_HELP =
+  'Every other day from Day 2, one team gets The Handoff: one player gets three cards (clean or dirty), throws one away and passes two to a teammate, who plays one. A dirty card spoils the mission. Two Allies can always play clean, so a dirty card means one of the pair lied, and both will say it was the other.';
+
 export const EXTRA_OPTIONS: Array<{ key: ExtraOption; label: string; help: string }> = [
   {
     key: 'ghostHaunting',
@@ -71,6 +78,8 @@ export const EXTRA_OPTIONS: Array<{ key: ExtraOption; label: string; help: strin
     label: 'Kill or recruit',
     help: "Once the Hidden have lost someone (and while the danger meter is under 60%), they can choose each night between a hit and recruiting a player to their side (1 recruit per game, 2 at 13+ players). The day's most-voted player can't be recruited.",
   },
+  { key: 'temptation', label: 'Ally temptation (grab extra Gold)', help: TEMPTATION_HELP },
+  { key: 'handoff', label: 'The handoff mission', help: HANDOFF_HELP },
 ];
 
 /** Discussion aids are on unless the host switched them off. */

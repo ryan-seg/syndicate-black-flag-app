@@ -169,7 +169,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         icon: icon(Target),
         tone: bad.length ? 'alert' : 'good',
         title: "Today's missions: the details",
-        preview: bad.length ? `Sabotaged: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
+        preview: bad.length ? `${results.some((r) => r.tempted) ? 'Dirty' : 'Sabotaged'}: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
         children: (
           <>
             {results.map((r) => (
@@ -240,7 +240,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         icon: icon(Target),
         tone: bad.length ? 'alert' : 'good',
         title: "Yesterday's missions: the details",
-        preview: bad.length ? `Sabotaged: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
+        preview: bad.length ? `${results.some((r) => r.tempted) ? 'Dirty' : 'Sabotaged'}: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
         children: (
           <>
             {results.map((r) => (
