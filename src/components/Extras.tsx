@@ -73,21 +73,55 @@ export const HauntCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
   );
 };
 
-/** Today's catch-up help, shown to everyone during the day it applies. */
+/** Today's catch-up help (the Tide) and High Tide, shown to everyone during the day they apply. */
 export const ComebackBanner: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
   const pub = bundle.public;
-  const cb = pub.history?.days?.[String(pub.day)]?.comeback;
-  if (!cb || !['MORNING', 'MIDDAY'].includes(pub.phase)) return null;
+  const rec = pub.history?.days?.[String(pub.day)];
+  const cb = rec?.comeback;
+  const highTide = Boolean(rec?.highTide);
+  if ((!cb && !highTide) || !['MORNING', 'MIDDAY'].includes(pub.phase)) return null;
+  const times = (f: number) => (f >= 3 ? 'three times' : 'twice');
   return (
     <div className="rounded-xl border border-accent-2/60 bg-surface-alt px-3.5 py-2.5 text-xs space-y-1">
-      {cb.secondWind && (
+      {highTide && (
+        <p>
+          <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
+          <strong>High Tide:</strong> the last day before the final vote. Missions count double today:
+          sabotage pushes {copy.dangerMeterName} twice as far, and clean missions cool it twice as much.
+        </p>
+      )}
+      {cb?.tide && cb.secondWind && (
+        <p>
+          <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
+          <strong>{cb.level === 2 ? 'A strong tide turns' : 'The tide turns'} for the {copy.loyalFaction}:</strong>{' '}
+          {cb.calmNight
+            ? `one more loss would leave them level with the ${copy.hiddenFaction}, so tonight is a calm night: nobody can be struck or recruited.`
+            : ''}
+          {cb.calmNight && cb.secondWindFactor ? ' Also, ' : ''}
+          {cb.secondWindFactor
+            ? `${cb.calmNight ? copy.dangerMeterName.toLowerCase() : copy.dangerMeterName} is high, so clean missions today cool it ${times(Number(cb.secondWindFactor))} as much.`
+            : ''}
+        </p>
+      )}
+      {cb?.tide && cb.lastStand && (
+        <p>
+          <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-danger -mt-0.5" />
+          <strong>{cb.level === 2 ? 'A strong tide turns' : 'The tide turns'} for the {copy.hiddenFaction}:</strong>{' '}
+          {cb.reason === 'cold'
+            ? `${copy.dangerMeterName} has gone cold`
+            : `half the ${copy.hiddenFaction} have been caught`}
+          , so fog rolls in: today&apos;s mission results stay hidden until dawn, and any sabotage counts{' '}
+          {Number(cb.sabotageFactor || 1.25) >= 1.5 ? 'one and a half times' : 'a quarter more'}.
+        </p>
+      )}
+      {cb && !cb.tide && cb.secondWind && (
         <p>
           <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
           <strong>Second Wind:</strong> {copy.dangerMeterName} is high, so clean missions today cool it
           {Number(cb.secondWindFactor || 2) >= 3 ? ' three times' : ' twice'} as much.
         </p>
       )}
-      {cb.lastStand && (
+      {cb && !cb.tide && cb.lastStand && (
         <p>
           <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-danger -mt-0.5" />
           <strong>Last Stand:</strong>{' '}
@@ -174,9 +208,25 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
 
 /** The right answers to the day's missions (quizzes, codes, estimates, Group Sync), once missions close. */
 export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean }> = ({ results, compact }) => {
-  const reveals = results.filter((r) => r.answerReveal);
+  const reveals = results.filter((r) => r.answerReveal || (r.choices?.length ?? 0) > 0);
   if (reveals.length === 0) return null;
-  const line = (r: SquadResult) => {
+  const line = (r: SquadResult) => (
+    <>
+      {r.answerReveal && answerLine(r)}
+      {(r.choices?.length ?? 0) > 0 && (
+        <span className="block">
+          {!r.answerReveal && <span className="text-ink">{r.name}: </span>}
+          {r.choices!.map((c, i) => (
+            <span key={i}>
+              {i > 0 ? '; ' : ''}
+              <strong className="text-ink">{c.name}</strong> {c.answer}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  );
+  const answerLine = (r: SquadResult) => {
     const a = r.answerReveal!;
     const score = 'correct' in a && a.total > 0 ? ` ${a.correct} of ${a.total} got it right.` : '';
     const name = <span className="text-ink">{r.name}:</span>;
@@ -233,11 +283,36 @@ export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean
   return (
     <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-1 text-xs">
       <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">Mission answers</div>
+      {results.some((r) => r.choices?.length) && (
+        <p className="text-[11px] text-ink-muted">Who picked what. Sabotage is never shown here.</p>
+      )}
       {reveals.map((r) => (
         <div key={r.squadId} className="text-ink-muted">
           {line(r)}
         </div>
       ))}
+    </div>
+  );
+};
+
+/** The morning suspicion board: an anonymous count of last night's private suspect picks. */
+export const SuspicionBoard: React.FC<{
+  board?: Array<{ uid: string; name: string; count: number }> | null;
+  compact?: boolean;
+}> = ({ board, compact }) => {
+  if (!board || board.length === 0) return null;
+  const names = board.map((b) => `${b.name} (${b.count})`).join(', ');
+  if (compact) return <span>{names}</span>;
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3.5 space-y-1 text-xs">
+      <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">
+        Most suspected overnight
+      </div>
+      <p className="text-ink">{names}</p>
+      <p className="text-[11px] text-ink-muted">
+        An anonymous count of everyone&apos;s private night picks, Traitors included. Nobody can see who picked whom.
+        Worth asking: why them?
+      </p>
     </div>
   );
 };

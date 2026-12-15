@@ -12,7 +12,8 @@ import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
 import { CollapsibleCard } from './CollapsibleCard';
 import { CallOutCard, PrizePotCard } from './SecretTasks';
-import { AnswerReveals, ComebackBanner } from './Extras';
+import { AnswerReveals, ComebackBanner, SuspicionBoard } from './Extras';
+import { GamePlanCard } from './GamePlanCard';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
@@ -76,6 +77,35 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     [pub, copy, activeEvent]
   );
 
+  // The private suspect pick: the same on every screen, so it gives nothing away. Tomorrow
+  // morning an anonymous count of everyone's picks goes on the suspicion board.
+  const suspectSelect = (
+    <div>
+      <label className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
+        Who seems most suspicious right now?
+        <InfoTip
+          title="Private Suspect Pick"
+          text="Everyone makes this pick at night. Nobody sees yours. Tomorrow morning the suspicion board shows how many picks each name got, never who picked whom. Accurate picks also count toward end-game awards."
+        />
+      </label>
+      <p className="text-[11px] text-ink-muted mb-1.5">
+        Private. It goes into tomorrow&apos;s anonymous suspicion board.
+      </p>
+      <select
+        value={suspectPick ?? ''}
+        onChange={(e) => setSuspectPick(e.target.value || null)}
+        className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
+      >
+        <option value="">Choose who you suspect most...</option>
+        {activeTargets.map((p) => (
+          <option key={p.uid} value={p.uid}>
+            {p.displayName}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+
   const scrollToAction = () => {
     const el = document.getElementById('phase-action-card');
     el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -86,13 +116,39 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
       <DangerMeter value={pub.dangerMeter} theme={config.theme} tone={config.tone} />
       <PrizePotCard bundle={bundle} copy={copy} />
       <ComebackBanner bundle={bundle} copy={copy} />
+      {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && (
+        <SuspicionBoard board={pub.history.days[String(pub.day - 1)]?.suspicionBoard} />
+      )}
       {(pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (
         <AnswerReveals results={Object.values(pub.history.days[String(pub.day)]?.squadResults || {})} />
       )}
+      {(pub.phase === 'EVENING' || pub.phase === 'REVEAL' || pub.phase === 'NIGHT') &&
+        (() => {
+          const pending = pub.history.days[String(pub.day)]?.resultsPending;
+          if (!pending) return null;
+          const change = Number(pending.dangerChange || 0);
+          return (
+            <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 text-xs text-ink-muted">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold mb-1">
+                Mission results at dawn
+              </p>
+              <p>
+                {change > 0
+                  ? `Someone sabotaged a mission today: ${copy.dangerMeterName} rose ${change}%.`
+                  : change < 0
+                    ? `${copy.dangerMeterName} fell ${Math.abs(change)}% after today's missions.`
+                    : `${copy.dangerMeterName} didn't move after today's missions.`}{' '}
+                Which team was sabotaged, today&apos;s pay and any healing are revealed in the morning briefing.
+              </p>
+            </div>
+          );
+        })()}
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
       <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} />
+
+      <GamePlanCard bundle={bundle} copy={copy} />
 
 
       {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (
@@ -129,6 +185,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                 <strong className="text-ink">Overnight:</strong>{' '}
                 {prevHist?.nightSummary || 'First dawn — everyone survived the night.'}
               </li>
+              {(prevHist?.suspicionBoard?.length ?? 0) > 0 && (
+                <li>
+                  <strong className="text-ink">Most suspected overnight:</strong>{' '}
+                  <SuspicionBoard board={prevHist?.suspicionBoard} compact />
+                </li>
+              )}
               {prevHist?.eliminatedReason && (
                 <li>
                   <strong className="text-ink">Yesterday&apos;s Vote:</strong>{' '}
@@ -607,37 +669,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         you are.
                       </span>
                     </button>
+                    {suspectSelect}
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div>
-                      <label className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
-                        {config.theme === 'traitors'
-                          ? 'Who do you suspect is a Traitor most right now?'
-                          : config.theme === 'mafia'
-                          ? 'Who do you suspect is an Undercover Agent most right now?'
-                          : 'Who do you suspect is a Crown Spy most right now?'}
-                        <InfoTip
-                          title="Private Suspect Pick"
-                          text="Choose the player you currently think is on the Hidden team. It stays completely private in your ledger—everyone fills this out at night so nobody can spot secret night roles, and accurate picks count toward end-game Detective awards."
-                        />
-                      </label>
-                      <p className="text-[11px] text-ink-muted mb-1.5">
-                        Saved privately in your Suspect Ledger (required for night stealth parity & end-game awards).
-                      </p>
-                      <select
-                        value={suspectPick ?? ''}
-                        onChange={(e) => setSuspectPick(e.target.value || null)}
-                        className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
-                      >
-                        <option value="">Choose who you suspect most...</option>
-                        {activeTargets.map((p) => (
-                          <option key={p.uid} value={p.uid}>
-                            {p.displayName}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {suspectSelect}
 
                     {features.specialists && myRole && myRole.singleUse && !secret?.powerUsed && !coverIdActive && (
                       <div className="rounded-lg border border-accent-2/50 bg-bg p-3 space-y-2">

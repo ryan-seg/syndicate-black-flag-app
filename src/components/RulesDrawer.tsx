@@ -5,7 +5,7 @@ import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
-import { compromisedPenaltyOn } from '../services/options';
+import { compromisedPenaltyOn, extraOptionOn, highTideOn, resultsAtDawnOn, discussionAidOn } from '../services/options';
 
 interface RulesDrawerProps {
   open: boolean;
@@ -162,11 +162,66 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
           <p className="text-xs text-ink-muted">
             <strong>Injured:</strong> a player who was attacked at night and survived. One more attack
-            takes them out; a clean mission on their team heals them.
+            takes them out; a clean mission on their team heals them
+            {resultsAtDawnOn(config, Object.keys(bundle.public.players || {}).length) ? ' (at the next dawn)' : ''}.
             {compromisedPenaltyOn(config) &&
               ' Until it clears they earn no mission Gold, their bids don’t count and their special power won’t work.'}
           </p>
         </section>
+
+        {(highTideOn(config) || extraOptionOn(config, pub.phase, 'comebacks')) && (
+          <section className="space-y-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">The Tide</h3>
+            {extraOptionOn(config, pub.phase, 'comebacks') && (
+              <p className="text-ink-muted">
+                When one side falls behind, the tide turns for them for a day, announced to everyone each
+                morning. For the {copy.loyalFaction}: at 60% {copy.dangerMeterName.toLowerCase()} or more,
+                clean missions cool it twice as much (three times from 80%); and if one more loss would leave
+                them level with the {copy.hiddenFaction}, that night is calm, with no strike or recruit. For
+                the {copy.hiddenFaction} (half caught, or a cold meter from Day 3): fog, so that day&apos;s
+                mission results stay hidden until dawn, and sabotage counts a quarter more (half as much
+                again when both). Up to twice per game for each side.
+              </p>
+            )}
+            {highTideOn(config) && (
+              <p className="text-ink-muted">
+                <strong className="text-ink">High Tide:</strong> on the last day before the final vote,
+                missions count double in both directions.
+              </p>
+            )}
+          </section>
+        )}
+
+        {(discussionAidOn(config, 'suspicionBoard') || discussionAidOn(config, 'missionChoices')) && (
+          <section className="space-y-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Clues to talk about</h3>
+            {discussionAidOn(config, 'suspicionBoard') && (
+              <p className="text-ink-muted">
+                <strong className="text-ink">Suspicion board:</strong> each night everyone privately picks who
+                seems most suspicious, {copy.hiddenFaction} included. Next morning you see how many picks each
+                name got, never who picked whom.
+              </p>
+            )}
+            {discussionAidOn(config, 'missionChoices') && (
+              <p className="text-ink-muted">
+                <strong className="text-ink">Who picked what:</strong> once a team&apos;s mission results are out,
+                everyone sees what each member answered. Sabotage is separate and never shown, so an odd answer is
+                a reason to ask questions, not proof.
+              </p>
+            )}
+          </section>
+        )}
+
+        {resultsAtDawnOn(config, Object.keys(bundle.public.players || {}).length) && (
+          <section className="space-y-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Results at dawn</h3>
+            <p className="text-ink-muted">
+              When missions close, {copy.dangerMeterName} moves straight away, so you know that evening if
+              someone sabotaged. Which team it was, mission pay and healing are only revealed in the next
+              morning briefing. That evening&apos;s vote uses what you already know.
+            </p>
+          </section>
+        )}
 
         <section className="space-y-2.5">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Role Manifest</h3>

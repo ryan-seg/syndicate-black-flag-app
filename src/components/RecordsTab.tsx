@@ -5,7 +5,7 @@ import { gameService } from '../services/gameService';
 import { getCompletedGames, getPlayerWinStats, PlayerWinStats } from '../services/statsStore';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
-import { AnswerReveals } from './Extras';
+import { AnswerReveals, SuspicionBoard } from './Extras';
 import { CaseFile } from './CaseFile';
 
 interface RecordsTabProps {
@@ -172,6 +172,11 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
 
                   {d.nightSummary && (
                     <p className="text-xs text-ink-muted">{d.nightSummary}</p>
+                  )}
+                  {(d.suspicionBoard?.length ?? 0) > 0 && (
+                    <p className="text-xs text-ink-muted">
+                      Most suspected that night: <SuspicionBoard board={d.suspicionBoard} compact />
+                    </p>
                   )}
                 </div>
               );

@@ -99,6 +99,93 @@ export function comebackForDay(opts: {
   };
 }
 
+// ---- The Tide (catch-up help from rules v6) ----
+
+/** How many times each side can get the Tide in one game. */
+export const TIDE_MAX_PER_SIDE = 2;
+
+export type TideDecision = {
+  side: 'LOYAL' | 'HIDDEN';
+  level: 1 | 2;
+  reason: 'meter' | 'numbers' | 'caught' | 'cold';
+  /** Clean missions cool the meter this many times as much (Allies' tide) */
+  secondWindFactor?: number;
+  /** Tonight the Hidden can't strike or recruit (Allies' tide when they're close to losing on numbers) */
+  calmNight?: boolean;
+  /** Sabotage counts this many times as much (Hidden tide) */
+  sabotageFactor?: number;
+  /** Today's mission results are held until dawn (Hidden tide: cover) */
+  fog?: boolean;
+};
+
+/**
+ * Decided each morning from public facts only (the meter, the day, how many are still in, and
+ * Hidden players whose side was revealed when they were voted out), so it never says anything
+ * about who is who.
+ * Allies behind:
+ * - the meter is at 60%: clean missions cool it 2x today (3x from 80%);
+ * - one more loss would leave the Hidden level on numbers (counting the Hidden not yet caught):
+ *   a calm night, the Hidden can't strike or recruit tonight.
+ * Hidden behind: half of them have been caught, or from Day 3 the meter has gone cold (30% or
+ * less with a single Hidden, 20% otherwise). Fog: today's mission results are held until dawn,
+ * and sabotage counts 1.25x (1.5x when both apply).
+ * Not on Day 1. If both sides qualify, the one further behind gets it; a tie means no tide.
+ * Each side gets it at most twice per game.
+ */
+export function tideForDay(opts: {
+  danger: number;
+  day: number;
+  hiddenCount: number;
+  hiddenCaught: number;
+  /** Players still in (active or injured) */
+  alive?: number;
+  uses?: { LOYAL?: number; HIDDEN?: number } | null;
+}): TideDecision | null {
+  if (opts.day < 2) return null;
+  const d = Number(opts.danger || 0);
+  const total = Math.max(1, Number(opts.hiddenCount || 1));
+  const caught = Math.max(0, Number(opts.hiddenCaught || 0));
+  const uses = opts.uses || {};
+
+  let loyal: TideDecision | null = null;
+  if (Number(uses.LOYAL || 0) < TIDE_MAX_PER_SIDE) {
+    const atLarge = Math.max(0, total - caught);
+    const alive = Number(opts.alive || 0);
+    const closeOnNumbers = alive > 0 && atLarge > 0 && alive - atLarge - atLarge <= 1;
+    const meterLevel = d >= 80 ? 2 : d >= 60 ? 1 : 0;
+    if (closeOnNumbers || meterLevel) {
+      const level = (closeOnNumbers ? 2 : meterLevel) as 1 | 2;
+      loyal = {
+        side: 'LOYAL',
+        level,
+        reason: closeOnNumbers ? 'numbers' : 'meter',
+        ...(meterLevel ? { secondWindFactor: meterLevel + 1 } : {}),
+        ...(closeOnNumbers ? { calmNight: true } : {}),
+      };
+    }
+  }
+
+  let hidden: TideDecision | null = null;
+  const halfCaught = caught > 0 && caught < total && caught * 2 >= total;
+  const cold = opts.day >= 3 && d <= (total === 1 ? 30 : 20);
+  const hiddenLevel = halfCaught && cold ? 2 : halfCaught || cold ? 1 : 0;
+  if (hiddenLevel && caught < total && Number(uses.HIDDEN || 0) < TIDE_MAX_PER_SIDE) {
+    hidden = {
+      side: 'HIDDEN',
+      level: hiddenLevel as 1 | 2,
+      reason: halfCaught ? 'caught' : 'cold',
+      fog: true,
+      sabotageFactor: hiddenLevel === 2 ? 1.5 : 1.25,
+    };
+  }
+
+  if (loyal && hidden) {
+    if (loyal.level === hidden.level) return null;
+    return loyal.level > hidden.level ? loyal : hidden;
+  }
+  return loyal || hidden;
+}
+
 /** Small games (6 or fewer): stronger Second Wind, and a Last Stand for a lone Hidden. */
 export const SMALL_COMEBACK_MAX = 6;
 export const SMALL_SECOND_WIND_FACTOR = 3;
@@ -149,4 +236,38 @@ export function spotlightUid(ballots: Any[] | null | undefined, inPlay: (uid: st
   const ranked = Object.entries(totals).sort((a, b) => b[1] - a[1]);
   if (!ranked.length || (ranked[1] && ranked[1][1] === ranked[0][1])) return null;
   return ranked[0][0];
+}
+
+/** A discussion aid is on unless the host switched it off (works for games already running). */
+export function discussionAidOn(config: any, key: 'suspicionBoard' | 'missionChoices'): boolean {
+  return config?.[key] !== false;
+}
+
+export interface SuspicionEntry {
+  uid: string;
+  name: string;
+  count: number;
+}
+
+/**
+ * The suspicion board: an anonymous count of last night's private "who do you suspect most" picks.
+ * Everyone makes this pick (the Hidden too), so counts say nothing about who is on which side.
+ * Only picks of players still in the game count. Top three, most-suspected first.
+ */
+export function tallySuspicion(
+  nightSubs: Record<string, any>,
+  players: Record<string, any>,
+  stillIn: (uid: string) => boolean
+): SuspicionEntry[] {
+  const counts: Record<string, number> = {};
+  for (const [uid, sub] of Object.entries(nightSubs || {})) {
+    const pick = sub?.suspectPick;
+    if (!players?.[uid] || typeof pick !== 'string' || pick === uid) continue;
+    if (!players[pick] || !stillIn(pick)) continue;
+    counts[pick] = (counts[pick] || 0) + 1;
+  }
+  return Object.entries(counts)
+    .map(([uid, count]) => ({ uid, name: String(players[uid]?.displayName || 'Someone'), count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, 3);
 }

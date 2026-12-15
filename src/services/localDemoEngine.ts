@@ -32,6 +32,7 @@ import {
   recordDay0Prompts,
 } from './statsStore.ts';
 import { SMALL_DANGER } from '../../server/src/scaling.ts';
+import { resultsAtDawnOn } from './options.ts';
 
 interface InternalDemoStore {
   bundle: GameBundle;
@@ -59,6 +60,13 @@ interface InternalDemoStore {
   gossipSubmissions: Record<string, string>;
   auctionSubmissions: Record<string, { amount: number; perk: 'alibi' | 'extra_ballot' | 'leaked_tally' }>;
   suppressedUid: string | null;
+  /** "Results at dawn": mission results held until the night resolves */
+  pendingDawn?: {
+    day: number;
+    results: Record<string, SquadResult>;
+    cashInc: Record<string, number>;
+    heal: string[];
+  } | null;
   spoofedUid: string | null;
   delaySabotageActive: boolean;
   delayedDangerPending: number;
@@ -759,6 +767,10 @@ class LocalDemoEngine {
     const MAX_DAILY_SABOTAGE_DANGER = 45;
     // Once full, the meter stays full until the evening's last-chance vote.
     const meterWasFull = pub.dangerMeter >= 100;
+    const dangerBefore = pub.dangerMeter;
+    const before = Object.fromEntries(
+      Object.values(pub.players).map((p) => [p.uid, { cash: p.dirtyCash, status: p.status }])
+    );
     const doubleStakes =
       pub.activeEventId === 'truce_night' ||
       pub.activeEventId === 'calm_seas' ||
@@ -922,6 +934,22 @@ class LocalDemoEngine {
       }
     });
 
+    // Who picked what (never who sabotaged)
+    if (s.bundle.config.missionChoices !== false) {
+      for (const sq of pub.currentSquads) {
+        const r = results[sq.squadId];
+        if (!r) continue;
+        const choices = sq.memberUids
+          .filter((u) => s.missionSubmissions[u])
+          .map((u) => {
+            const raw = String(s.missionSubmissions[u].choice ?? '').trim();
+            const num = raw.match(/^(?:NUM|EST):(-?\d+(?:\.\d+)?)$/);
+            const answer = num ? num[1] : pub.players[raw]?.displayName ?? (raw.slice(0, 48) || 'no answer');
+            return { name: pub.players[u]?.displayName ?? 'Someone', answer };
+          });
+        if (choices.length) r.choices = choices;
+      }
+    }
     for (const sq of pub.currentSquads) {
       const r = results[sq.squadId];
       const clue = (sq.triviaClue || sq.twoTruthsClue) as { demoAnswer?: string } | null | undefined;
@@ -933,7 +961,23 @@ class LocalDemoEngine {
         ? { kind: 'quiz', prompt: sq.triviaClue.prompt, answer: sq.triviaClue.answer, writer: answer, correct, total: choices.length }
         : { kind: 'two_truths', playerName: sq.twoTruthsClue!.playerName, lie: answer, correct, total: choices.length };
     }
-    if (dayHist) dayHist.squadResults = results;
+    if (resultsAtDawnOn(s.bundle.config, Object.keys(pub.players).length)) {
+      // Hold back pay, healing and team results until the night resolves
+      const cashInc: Record<string, number> = {};
+      const heal: string[] = [];
+      for (const p of Object.values(pub.players)) {
+        const b = before[p.uid];
+        if (!b) continue;
+        if (p.dirtyCash !== b.cash) cashInc[p.uid] = p.dirtyCash - b.cash;
+        if (b.status === 'COMPROMISED' && p.status === 'ACTIVE') heal.push(p.uid);
+        p.dirtyCash = b.cash;
+        p.status = b.status;
+      }
+      s.pendingDawn = { day: pub.day, results, cashInc, heal };
+      if (dayHist) dayHist.resultsPending = { dangerChange: pub.dangerMeter - dangerBefore, teams: Object.keys(results).length };
+    } else if (dayHist) {
+      dayHist.squadResults = results;
+    }
 
     if (this.checkWinConditions(false, false)) {
       this.enterDebrief();
@@ -1197,7 +1241,29 @@ class LocalDemoEngine {
     this.save();
   }
 
+  /** "Results at dawn": publish the held-back mission results, pay and healing. */
+  private applyDawnResults(): void {
+    const s = this.store!;
+    const p = s.pendingDawn;
+    if (!p) return;
+    const pub = s.bundle.public;
+    const dayHist = pub.history.days[String(p.day)];
+    if (dayHist) {
+      dayHist.squadResults = p.results;
+      dayHist.resultsPending = null;
+      dayHist.resultsAtDawn = true;
+    }
+    for (const [uid, inc] of Object.entries(p.cashInc)) {
+      if (pub.players[uid]) pub.players[uid].dirtyCash += inc;
+    }
+    for (const uid of p.heal) {
+      if (pub.players[uid]?.status === 'COMPROMISED') pub.players[uid].status = 'ACTIVE';
+    }
+    s.pendingDawn = null;
+  }
+
   private resolveNight(): void {
+    this.applyDawnResults();
     const s = this.store!;
     const pub = s.bundle.public;
     const scaling = s.bundle.config.scaling;
@@ -1413,6 +1479,26 @@ class LocalDemoEngine {
     });
 
     if (dayHist) dayHist.nightSummary = nightSummary;
+
+    // The suspicion board: an anonymous count of tonight's private picks (bots pick at random)
+    if (dayHist && s.bundle.config.suspicionBoard !== false) {
+      const inPlay = Object.values(pub.players).filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED');
+      const counts: Record<string, number> = {};
+      for (const p of Object.values(pub.players)) {
+        let pick = s.nightSubmissions[p.uid]?.suspectPick ?? null;
+        if (!pick && p.uid !== s.bundle.myUid && s.nightSubmissions[p.uid]) {
+          const others = inPlay.filter((o) => o.uid !== p.uid);
+          pick = others.length ? others[Math.floor(Math.random() * others.length)].uid : null;
+        }
+        if (!pick || pick === p.uid || !inPlay.some((o) => o.uid === pick)) continue;
+        counts[pick] = (counts[pick] || 0) + 1;
+      }
+      const board = Object.entries(counts)
+        .map(([uid, count]) => ({ uid, name: pub.players[uid]?.displayName ?? 'Someone', count }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+        .slice(0, 3);
+      dayHist.suspicionBoard = board.length ? board : null;
+    }
   }
 
   // A full Danger Meter only ends the game after an evening vote (the last chance).
@@ -1452,6 +1538,7 @@ class LocalDemoEngine {
   }
 
   private enterDebrief(): void {
+    this.applyDawnResults();
     const s = this.store!;
     s.bundle.public.phase = 'DEBRIEF';
     const trueRoles: DebriefData['trueRoles'] = {};
@@ -1564,7 +1651,11 @@ class LocalDemoEngine {
       | 'earlyAutoAdvance'
       | 'compromisedPenalty'
       | 'nightKills'
-      | 'slowDanger',
+      | 'slowDanger'
+      | 'resultsAtDawn'
+      | 'highTide'
+      | 'suspicionBoard'
+      | 'missionChoices',
     on: boolean
   ): void {
     if (!this.store) return;
@@ -1585,6 +1676,8 @@ class LocalDemoEngine {
       this.save();
       return;
     }
+    // The catch-up switch now means the Tide
+    if (key === 'comebacks') this.store.bundle.config.tide = on;
     this.store.bundle.config[key] = on;
     this.save();
   }
