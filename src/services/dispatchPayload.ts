@@ -69,6 +69,13 @@ export function buildDispatchPayload(
   const overnight =
     pub.day <= 1 ? "First dawn — everyone's still standing." : yesterday?.nightSummary;
   if (overnight) lines.push(`Overnight: ${overnight}`);
+  if (yesterday?.resultsAtDawn) {
+    // "Results at dawn": yesterday's team results arrive with the morning news
+    const failed = Object.values(yesterday.squadResults ?? {})
+      .filter((r) => r.outcome === 'SABOTAGED')
+      .map((r) => r.name);
+    lines.push(failed.length ? `Yesterday's missions: ${failed.join(', ')} sabotaged.` : "Yesterday's missions: all clean.");
+  }
   if (eventTitle) lines.push(`Today's twist: ${eventTitle}`);
   lines.push(`${stillIn} still in play.`);
   lines.push(`${copy.middayPhase} opens soon — check your squad in the app.`);

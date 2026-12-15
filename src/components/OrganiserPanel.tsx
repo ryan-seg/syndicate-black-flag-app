@@ -15,9 +15,11 @@ import {
   EARLY_FINISH_HELP,
   EXTRA_OPTIONS,
   NIGHT_KILLS_HELP,
+  RESULTS_AT_DAWN_HELP,
   SLOW_DANGER_HELP,
   compromisedPenaltyOn,
   extraOptionOn,
+  resultsAtDawnOn,
 } from '../services/options';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -266,6 +268,22 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               />
             </label>
           ))}
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Results at dawn</span>
+              <span className="block text-[11px] text-ink-muted">{RESULTS_AT_DAWN_HELP}</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={resultsAtDawnOn(config, Object.keys(pub.players || {}).length)}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'resultsAtDawn', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Injured players are held back</span>

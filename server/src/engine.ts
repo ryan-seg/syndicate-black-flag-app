@@ -528,9 +528,55 @@ export function cleanMissionReward(
  *     choice are on by default (hosts can switch each one on or off in any game)
  *  4: being Compromised costs something: no mission Gold, no silent bids and no special power
  *     until a clean mission clears it
+ *  5: 5-player games reveal mission results at dawn instead of when missions close
  */
-export const CURRENT_RULES_VERSION = 4;
+export const CURRENT_RULES_VERSION = 5;
 /** Rules version 4+: a Compromised player is held back until a clean mission clears them. */
+/**
+ * "Results at dawn": which team was sabotaged, who was paid and who was healed stay secret until
+ * the next morning. The Danger Meter still moves when missions close, so everyone knows that
+ * evening whether someone sabotaged, but not which team. Host switch; on by default for 5-player
+ * games dealt under rules v5 (a lone Hidden on a team of 2 was exposed straight away).
+ */
+export function resultsAtDawn(config: any, playerCount: number): boolean {
+  if (typeof config?.resultsAtDawn === 'boolean') return config.resultsAtDawn;
+  return rulesVersionOf(config) >= 5 && playerCount === 5;
+}
+
+/**
+ * Publish mission results held back by "Results at dawn": team outcomes, pay, healing, receipts
+ * and the matching pop-ups. Runs at the start of the night's resolution (so healing counts
+ * before the night's attacks, as it would have at mission close) and before any debrief.
+ * Returns the refreshed game.
+ */
+async function applyDawnResults(gameRef: admin.database.Reference, game: any): Promise<any> {
+  const p = game?.serverMeta?.dawnResults;
+  if (!p) return game;
+  const players = game.public?.players || {};
+  const day = Number(p.day || game.public?.day || 1);
+  const updates: Record<string, any> = {
+    'serverMeta/dawnResults': null,
+    [`public/history/days/${day}/squadResults`]: p.squadResults || {},
+    [`public/history/days/${day}/resultsPending`]: null,
+    [`public/history/days/${day}/resultsAtDawn`]: true,
+  };
+  for (const [uid, inc] of Object.entries<any>(p.cashInc || {})) {
+    if (players[uid]) updates[`public/players/${uid}/dirtyCash`] = (players[uid].dirtyCash || 0) + Number(inc || 0);
+  }
+  for (const uid of Object.keys(p.heal || {})) {
+    if (players[uid]?.status === 'COMPROMISED') updates[`public/players/${uid}/status`] = 'ACTIVE';
+  }
+  for (const [uid, entries] of Object.entries<any>(p.receipts || {})) {
+    if (!game.secrets?.[uid]) continue;
+    updates[`secrets/${uid}/powerResults`] = [...ledgerList(game.secrets[uid]?.powerResults), ...ledgerList(entries)];
+  }
+  for (const [uid, notices] of Object.entries<any>(p.notices || {})) {
+    for (const [key, value] of Object.entries<any>(notices || {})) updates[`secrets/${uid}/notices/${key}`] = value;
+  }
+  await gameRef.update(updates);
+  return (await gameRef.get()).val();
+}
+
 export function compromisedPenalty(config: any, status: unknown): boolean {
   if (status !== 'COMPROMISED') return false;
   if (typeof config?.compromisedPenalty === 'boolean') return config.compromisedPenalty;
@@ -784,6 +830,7 @@ const SNAPSHOT_META_KEYS = [
   'ballots',
   'nightCheckins',
   'missionAnswers',
+  'dawnResults',
 ] as const;
 /** Per-player fields that belong to the device/player rather than to the game clock. */
 const LIVE_PLAYER_FIELDS = ['avatarUrl', 'hasPin', 'newDeviceAlert', 'dyingDeclaration', 'ghostPredictionUid'];
@@ -973,7 +1020,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         });
       }
     } else {
-      await resolveNightServer(gameRef, game);
+      await resolveNightServer(gameRef, await applyDawnResults(gameRef, game));
       const refreshed = (await gameRef.get()).val();
       const win = evaluateWinConditions(refreshed.public, refreshed.secrets, false, false);
       if (win) {
@@ -1435,10 +1482,43 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     } else {
       Object.values(squadResults).forEach((r: any) => delete r.potDelta);
     }
-    updates[`public/history/days/${pub.day}/squadResults`] = squadResults;
-    for (const [uid, entries] of Object.entries(receipts)) {
-      if (!secrets[uid]) continue;
-      updates[`secrets/${uid}/powerResults`] = [...ledgerList(secrets[uid]?.powerResults), ...entries];
+    if (resultsAtDawn(config, Object.keys(pub.players || {}).length)) {
+      // Hold back everything that would show which team was sabotaged until dawn: the team
+      // results, pay (public Gold), healing, receipts and their pop-ups. Only the Danger Meter
+      // (and the prize pot total) move now.
+      const cashInc: Record<string, number> = {};
+      const heal: Record<string, boolean> = {};
+      const notices: Record<string, Record<string, any>> = {};
+      for (const key of Object.keys(updates)) {
+        let m = key.match(/^public\/players\/([^/]+)\/dirtyCash$/);
+        if (m) {
+          cashInc[m[1]] = Number(updates[key] || 0) - Number(pub.players?.[m[1]]?.dirtyCash || 0);
+          delete updates[key];
+          continue;
+        }
+        m = key.match(/^public\/players\/([^/]+)\/status$/);
+        if (m) {
+          heal[m[1]] = true;
+          delete updates[key];
+          continue;
+        }
+        m = key.match(/^secrets\/([^/]+)\/notices\/(.+)$/);
+        if (m) {
+          (notices[m[1]] ||= {})[m[2]] = updates[key];
+          delete updates[key];
+        }
+      }
+      updates['serverMeta/dawnResults'] = { day: pub.day, squadResults, cashInc, heal, receipts, notices };
+      updates[`public/history/days/${pub.day}/resultsPending`] = {
+        dangerChange: danger - Number(pub.dangerMeter || 0),
+        teams: Object.keys(squadResults).length,
+      };
+    } else {
+      updates[`public/history/days/${pub.day}/squadResults`] = squadResults;
+      for (const [uid, entries] of Object.entries(receipts)) {
+        if (!secrets[uid]) continue;
+        updates[`secrets/${uid}/powerResults`] = [...ledgerList(secrets[uid]?.powerResults), ...entries];
+      }
     }
     updates['serverMeta/delaySabotageActive'] = delayActive;
     updates['serverMeta/delayedDangerPending'] = delayedPending;
@@ -2150,6 +2230,8 @@ async function enterDebriefServer(
   winner: string,
   winReason: string
 ): Promise<void> {
+  // A game that ends at the evening vote still shows that day's mission results
+  game = await applyDawnResults(gameRef, game);
   const pub = game.public || {};
   const config = game.config || {};
   const theme = resolveTheme(config.theme);

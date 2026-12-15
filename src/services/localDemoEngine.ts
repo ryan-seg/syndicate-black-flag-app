@@ -32,6 +32,7 @@ import {
   recordDay0Prompts,
 } from './statsStore.ts';
 import { SMALL_DANGER } from '../../server/src/scaling.ts';
+import { resultsAtDawnOn } from './options.ts';
 
 interface InternalDemoStore {
   bundle: GameBundle;
@@ -59,6 +60,13 @@ interface InternalDemoStore {
   gossipSubmissions: Record<string, string>;
   auctionSubmissions: Record<string, { amount: number; perk: 'alibi' | 'extra_ballot' | 'leaked_tally' }>;
   suppressedUid: string | null;
+  /** "Results at dawn": mission results held until the night resolves */
+  pendingDawn?: {
+    day: number;
+    results: Record<string, SquadResult>;
+    cashInc: Record<string, number>;
+    heal: string[];
+  } | null;
   spoofedUid: string | null;
   delaySabotageActive: boolean;
   delayedDangerPending: number;
@@ -759,6 +767,10 @@ class LocalDemoEngine {
     const MAX_DAILY_SABOTAGE_DANGER = 45;
     // Once full, the meter stays full until the evening's last-chance vote.
     const meterWasFull = pub.dangerMeter >= 100;
+    const dangerBefore = pub.dangerMeter;
+    const before = Object.fromEntries(
+      Object.values(pub.players).map((p) => [p.uid, { cash: p.dirtyCash, status: p.status }])
+    );
     const doubleStakes =
       pub.activeEventId === 'truce_night' ||
       pub.activeEventId === 'calm_seas' ||
@@ -933,7 +945,23 @@ class LocalDemoEngine {
         ? { kind: 'quiz', prompt: sq.triviaClue.prompt, answer: sq.triviaClue.answer, writer: answer, correct, total: choices.length }
         : { kind: 'two_truths', playerName: sq.twoTruthsClue!.playerName, lie: answer, correct, total: choices.length };
     }
-    if (dayHist) dayHist.squadResults = results;
+    if (resultsAtDawnOn(s.bundle.config, Object.keys(pub.players).length)) {
+      // Hold back pay, healing and team results until the night resolves
+      const cashInc: Record<string, number> = {};
+      const heal: string[] = [];
+      for (const p of Object.values(pub.players)) {
+        const b = before[p.uid];
+        if (!b) continue;
+        if (p.dirtyCash !== b.cash) cashInc[p.uid] = p.dirtyCash - b.cash;
+        if (b.status === 'COMPROMISED' && p.status === 'ACTIVE') heal.push(p.uid);
+        p.dirtyCash = b.cash;
+        p.status = b.status;
+      }
+      s.pendingDawn = { day: pub.day, results, cashInc, heal };
+      if (dayHist) dayHist.resultsPending = { dangerChange: pub.dangerMeter - dangerBefore, teams: Object.keys(results).length };
+    } else if (dayHist) {
+      dayHist.squadResults = results;
+    }
 
     if (this.checkWinConditions(false, false)) {
       this.enterDebrief();
@@ -1197,7 +1225,29 @@ class LocalDemoEngine {
     this.save();
   }
 
+  /** "Results at dawn": publish the held-back mission results, pay and healing. */
+  private applyDawnResults(): void {
+    const s = this.store!;
+    const p = s.pendingDawn;
+    if (!p) return;
+    const pub = s.bundle.public;
+    const dayHist = pub.history.days[String(p.day)];
+    if (dayHist) {
+      dayHist.squadResults = p.results;
+      dayHist.resultsPending = null;
+      dayHist.resultsAtDawn = true;
+    }
+    for (const [uid, inc] of Object.entries(p.cashInc)) {
+      if (pub.players[uid]) pub.players[uid].dirtyCash += inc;
+    }
+    for (const uid of p.heal) {
+      if (pub.players[uid]?.status === 'COMPROMISED') pub.players[uid].status = 'ACTIVE';
+    }
+    s.pendingDawn = null;
+  }
+
   private resolveNight(): void {
+    this.applyDawnResults();
     const s = this.store!;
     const pub = s.bundle.public;
     const scaling = s.bundle.config.scaling;
@@ -1452,6 +1502,7 @@ class LocalDemoEngine {
   }
 
   private enterDebrief(): void {
+    this.applyDawnResults();
     const s = this.store!;
     s.bundle.public.phase = 'DEBRIEF';
     const trueRoles: DebriefData['trueRoles'] = {};
@@ -1564,7 +1615,8 @@ class LocalDemoEngine {
       | 'earlyAutoAdvance'
       | 'compromisedPenalty'
       | 'nightKills'
-      | 'slowDanger',
+      | 'slowDanger'
+      | 'resultsAtDawn',
     on: boolean
   ): void {
     if (!this.store) return;

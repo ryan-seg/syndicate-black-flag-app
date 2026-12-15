@@ -5,7 +5,7 @@ import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
-import { compromisedPenaltyOn } from '../services/options';
+import { compromisedPenaltyOn, resultsAtDawnOn } from '../services/options';
 
 interface RulesDrawerProps {
   open: boolean;
@@ -162,11 +162,23 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
           <p className="text-xs text-ink-muted">
             <strong>Injured:</strong> a player who was attacked at night and survived. One more attack
-            takes them out; a clean mission on their team heals them.
+            takes them out; a clean mission on their team heals them
+            {resultsAtDawnOn(config, Object.keys(bundle.public.players || {}).length) ? ' (at the next dawn)' : ''}.
             {compromisedPenaltyOn(config) &&
               ' Until it clears they earn no mission Gold, their bids don’t count and their special power won’t work.'}
           </p>
         </section>
+
+        {resultsAtDawnOn(config, Object.keys(bundle.public.players || {}).length) && (
+          <section className="space-y-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Results at dawn</h3>
+            <p className="text-ink-muted">
+              When missions close, {copy.dangerMeterName} moves straight away, so you know that evening if
+              someone sabotaged. Which team it was, mission pay and healing are only revealed in the next
+              morning briefing. That evening&apos;s vote uses what you already know.
+            </p>
+          </section>
+        )}
 
         <section className="space-y-2.5">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Role Manifest</h3>

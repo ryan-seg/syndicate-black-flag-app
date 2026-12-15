@@ -500,7 +500,8 @@ export class GameService {
       | 'earlyAutoAdvance'
       | 'compromisedPenalty'
       | 'nightKills'
-      | 'slowDanger',
+      | 'slowDanger'
+      | 'resultsAtDawn',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {

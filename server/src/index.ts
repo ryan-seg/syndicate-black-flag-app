@@ -1084,6 +1084,7 @@ const LIVE_OPTIONS = new Set([
   'compromisedPenalty',
   'nightKills',
   'slowDanger',
+  'resultsAtDawn',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;

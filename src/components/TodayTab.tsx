@@ -89,6 +89,27 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
       {(pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (
         <AnswerReveals results={Object.values(pub.history.days[String(pub.day)]?.squadResults || {})} />
       )}
+      {(pub.phase === 'EVENING' || pub.phase === 'REVEAL' || pub.phase === 'NIGHT') &&
+        (() => {
+          const pending = pub.history.days[String(pub.day)]?.resultsPending;
+          if (!pending) return null;
+          const change = Number(pending.dangerChange || 0);
+          return (
+            <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 text-xs text-ink-muted">
+              <p className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold mb-1">
+                Mission results at dawn
+              </p>
+              <p>
+                {change > 0
+                  ? `Someone sabotaged a mission today: ${copy.dangerMeterName} rose ${change}%.`
+                  : change < 0
+                    ? `${copy.dangerMeterName} fell ${Math.abs(change)}% after today's missions.`
+                    : `${copy.dangerMeterName} didn't move after today's missions.`}{' '}
+                Which team was sabotaged, today&apos;s pay and any healing are revealed in the morning briefing.
+              </p>
+            </div>
+          );
+        })()}
 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 

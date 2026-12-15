@@ -92,6 +92,8 @@ export interface GameConfig {
   compromisedPenalty?: boolean;
   /** 4–6 players: the gentler Danger Meter table (set by the host switch) */
   slowDanger?: boolean;
+  /** Mission results (which team, pay, healing) are revealed at the next dawn. Default: 5 players, rules v5+ */
+  resultsAtDawn?: boolean;
   /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */
   moleTasks?: boolean;
   prizePot?: boolean;
@@ -220,6 +222,10 @@ export interface DayHistory {
   haunts?: string[];
   /** Catch-up help announced that morning */
   comeback?: { secondWind: boolean; lastStand: boolean; secondWindFactor?: number; reason?: 'caught' | 'cold' };
+  /** "Results at dawn": missions have closed but the team results are held until the morning */
+  resultsPending?: { dangerChange: number; teams: number } | null;
+  /** "Results at dawn": this day's team results were revealed the next morning */
+  resultsAtDawn?: boolean;
 }
 
 export interface PublicGameState {

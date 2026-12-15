@@ -22,6 +22,16 @@ export function compromisedPenaltyOn(config: GameConfig): boolean {
   return Number(config.rulesVersion || 1) >= 4;
 }
 
+/** Mission results held until the next morning (host switch; default on for 5-player games from rules v5). */
+export function resultsAtDawnOn(config: GameConfig, playerCount: number): boolean {
+  const v = (config as unknown as Record<string, unknown>).resultsAtDawn;
+  if (typeof v === 'boolean') return v;
+  return Number(config.rulesVersion || 1) >= 5 && playerCount === 5;
+}
+
+export const RESULTS_AT_DAWN_HELP =
+  'The danger meter still moves when missions close, so everyone knows that evening if someone sabotaged. Which team it was, mission pay and healing are revealed in the next morning briefing. Recommended for 5 players, where a team of 2 gives the Hidden away straight away.';
+
 export const COMPROMISED_PENALTY_HELP =
   'While injured (attacked at night but still in), a player earns no mission Gold, their bids don’t count and their special power won’t work, until a clean mission heals them.';
 
