@@ -102,3 +102,34 @@ describe('Estimates, Group Sync and code puzzles', () => {
     assert.deepEqual(sync, { kind: 'sync', pick: 'Ana', matched: 2, total: 2 });
   });
 });
+
+describe('Two Truths subject choice', () => {
+  const facts = (who: string) => ({ twoTruths: { truths: [`${who} t1`, `${who} t2`], lie: `${who} lie` } });
+  const players = Object.fromEntries(['u1', 'u2', 'u3', 'u4'].map((u) => [u, { uid: u, displayName: u.toUpperCase() }]));
+
+  it("never gives a team one of its own members' facts when someone else filled them in", () => {
+    for (let i = 0; i < 50; i++) {
+      const clue: any = engine.buildTwoTruthsClueFor({ u1: facts('u1'), u2: facts('u2'), u3: facts('u3') }, players, ['u1', 'u2'], new Set());
+      assert.equal(clue.subjectUid, 'u3');
+      assert.equal(clue.playerName, 'U3');
+      assert.deepEqual([...clue.statements].sort(), ['u3 lie', 'u3 t1', 'u3 t2']);
+    }
+  });
+
+  it('gives each team a different person where it can', () => {
+    for (let i = 0; i < 50; i++) {
+      const used = new Set<string>();
+      const intake = { u1: facts('u1'), u2: facts('u2'), u3: facts('u3'), u4: facts('u4') };
+      const a: any = engine.buildTwoTruthsClueFor(intake, players, ['u1', 'u2'], used);
+      const b: any = engine.buildTwoTruthsClueFor(intake, players, ['u3', 'u4'], used);
+      assert.notEqual(a.subjectUid, b.subjectUid);
+      assert.ok(!['u1', 'u2'].includes(a.subjectUid));
+      assert.ok(!['u3', 'u4'].includes(b.subjectUid));
+    }
+  });
+
+  it("falls back to a team member only when nobody else has facts", () => {
+    const clue: any = engine.buildTwoTruthsClueFor({ u1: facts('u1') }, players, ['u1', 'u2'], new Set());
+    assert.equal(clue.subjectUid, 'u1');
+  });
+});

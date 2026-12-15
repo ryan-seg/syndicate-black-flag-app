@@ -303,6 +303,37 @@ const isTriviaMission = (id: string) => missionEntry(id)?.gameKind === 'player_q
 const isTwoTruthsMission = (id: string) => missionEntry(id)?.gameKind === 'two_truths_lie';
 
 /**
+ * Two Truths & a Lie: pick whose three statements a team gets. Prefers someone who isn't on
+ * that team (so nobody guesses their own lie) and who hasn't been used by another team today.
+ * Falls back to a team member only when nobody else filled in their Day 0 facts.
+ */
+export function buildTwoTruthsClueFor(
+  intakeSubs: Record<string, any>,
+  players: Record<string, any>,
+  teamUids: string[],
+  usedToday: Set<string>
+): Record<string, unknown> | null {
+  const entries = Object.entries(intakeSubs || {}).filter(
+    ([, prof]: [string, any]) =>
+      prof?.twoTruths?.truths?.[0] && prof?.twoTruths?.truths?.[1] && prof?.twoTruths?.lie
+  ) as Array<[string, any]>;
+  if (entries.length === 0) return null;
+  const team = new Set(teamUids);
+  const outside = entries.filter(([uid]) => !team.has(uid));
+  const fresh = outside.filter(([uid]) => !usedToday.has(uid));
+  const pool = fresh.length > 0 ? fresh : outside.length > 0 ? outside : entries;
+  const [uid, prof] = pool[Math.floor(Math.random() * pool.length)];
+  usedToday.add(uid);
+  const tt = prof.twoTruths;
+  return {
+    playerName: players?.[uid]?.displayName || 'A Player',
+    subjectUid: uid,
+    statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
+    [ANSWER_KEY]: String(tt.lie),
+  };
+}
+
+/**
  * Player quizzes and Two Truths & a Lie: the right answer (who wrote it, which one is the lie)
  * is kept server-side while the mission is open, then revealed with the results.
  */
@@ -998,23 +1029,6 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       };
     };
 
-    const buildTwoTruthsClue = () => {
-      const entries = Object.entries(intakeSubs).filter(
-        ([, prof]: [string, any]) =>
-          prof?.twoTruths?.truths?.[0] &&
-          prof?.twoTruths?.truths?.[1] &&
-          prof?.twoTruths?.lie
-      );
-      if (entries.length === 0) return null;
-      const [uid, prof] = entries[Math.floor(Math.random() * entries.length)] as [string, any];
-      const ownerName = latest.public.players?.[uid]?.displayName || 'A Player';
-      const tt = prof.twoTruths;
-      return {
-        playerName: ownerName,
-        statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
-        [ANSWER_KEY]: String(tt.lie),
-      };
-    };
 
     const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
     const allowedBuckets: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'> = Array.isArray(
@@ -1066,7 +1080,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         leadUid: null as string | null,
         missionId: picked,
         triviaClue: isTriviaMission(picked) ? buildTriviaClue() : null,
-        twoTruthsClue: isTwoTruthsMission(picked) ? buildTwoTruthsClue() : null,
+        twoTruthsClue: null as Record<string, unknown> | null,
       };
     });
 
@@ -1075,6 +1089,13 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       sq.memberUids.push(uid);
       if (!sq.leadUid) sq.leadUid = uid;
     });
+    // Two Truths subjects are picked once teams are known, so nobody gets their own statements
+    const twoTruthsUsed = new Set<string>();
+    for (const sq of squads) {
+      if (isTwoTruthsMission(sq.missionId)) {
+        sq.twoTruthsClue = buildTwoTruthsClueFor(intakeSubs, latest.public.players || {}, sq.memberUids, twoTruthsUsed);
+      }
+    }
 
     const activeEventId = features.wildcards
       ? WILDCARD_IDS[theme][Math.floor(Math.random() * WILDCARD_IDS[theme].length)]
@@ -2207,21 +2228,7 @@ export async function swapTodaysMissionServer(
     };
   };
 
-  const buildTwoTruthsClue = () => {
-    const entries = Object.entries(intakeSubs).filter(
-      ([, prof]: [string, any]) =>
-        prof?.twoTruths?.truths?.[0] && prof?.twoTruths?.truths?.[1] && prof?.twoTruths?.lie
-    ) as Array<[string, any]>;
-    if (entries.length === 0) return null;
-    const [uid, prof] = entries[Math.floor(Math.random() * entries.length)];
-    const ownerName = pub.players?.[uid]?.displayName || 'A Guest';
-    const tt = prof.twoTruths;
-    return {
-      playerName: ownerName,
-      statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
-      [ANSWER_KEY]: String(tt.lie),
-    };
-  };
+  const twoTruthsUsed = new Set<string>();
 
   const nextSquads = squads.map((sq) => {
     const fresh = pool.filter((m) => !recent.includes(m));
@@ -2232,7 +2239,9 @@ export async function swapTodaysMissionServer(
       ...sq,
       missionId: picked,
       triviaClue: isTriviaMission(picked) ? buildTriviaClue() : null,
-      twoTruthsClue: isTwoTruthsMission(picked) ? buildTwoTruthsClue() : null,
+      twoTruthsClue: isTwoTruthsMission(picked)
+        ? buildTwoTruthsClueFor(intakeSubs, pub.players || {}, sq.memberUids || [], twoTruthsUsed)
+        : null,
     };
   });
 

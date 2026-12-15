@@ -667,6 +667,7 @@ class LocalDemoEngine {
       const tt = prof.twoTruths!;
       return {
         playerName: ownerName,
+        subjectUid: uid,
         statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
         demoAnswer: tt.lie,
       } as TwoTruthsClue;
