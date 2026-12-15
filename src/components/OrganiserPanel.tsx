@@ -189,9 +189,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Move on early when everyone's in</span>
-              <span className="block text-[11px] text-ink-muted">
-                {EARLY_FINISH_HELP}
-              </span>
+              <InfoTip title="Move on early when everyone's in" text={EARLY_FINISH_HELP} />
             </span>
             <input
               type="checkbox"
@@ -207,10 +205,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Evidence helpers</span>
-              <span className="block text-[11px] text-ink-muted">
-                Written clues on the ballot and a day-by-day case file in Records. Off means
-                players piece it together themselves.
-              </span>
+              <InfoTip title="Evidence helpers" text="Written clues on the ballot and a day-by-day case file in Records. Off means players piece it together themselves." />
             </span>
             <input
               type="checkbox"
@@ -226,7 +221,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Secret tasks & call-outs</span>
-              <span className="block text-[11px] text-ink-muted">A daily real-world task for each Hidden player, and two call-outs for everyone.</span>
+              <InfoTip title="Secret tasks & call-outs" text="A daily real-world task for each Hidden player, and two call-outs for everyone." />
             </span>
             <input
               type="checkbox"
@@ -242,7 +237,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Prize pot</span>
-              <span className="block text-[11px] text-ink-muted">Clean missions add to a shared pot; the winners share it.</span>
+              <InfoTip title="Prize pot" text="Clean missions add to a shared pot; the winners share it." />
             </span>
             <input
               type="checkbox"
@@ -259,7 +254,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
             <label key={opt.key} className="flex items-start justify-between gap-3 text-xs cursor-pointer">
               <span>
                 <span className="font-semibold text-ink">{opt.label}</span>
-                <span className="block text-[11px] text-ink-muted">{opt.help}</span>
+                <InfoTip title={opt.label} text={opt.help} />
               </span>
               <input
                 type="checkbox"
@@ -276,7 +271,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">High Tide on the last day</span>
-              <span className="block text-[11px] text-ink-muted">{HIGH_TIDE_HELP}</span>
+              <InfoTip title="High Tide on the last day" text={HIGH_TIDE_HELP} />
             </span>
             <input
               type="checkbox"
@@ -292,7 +287,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Results at dawn</span>
-              <span className="block text-[11px] text-ink-muted">{RESULTS_AT_DAWN_HELP}</span>
+              <InfoTip title="Results at dawn" text={RESULTS_AT_DAWN_HELP} />
             </span>
             <input
               type="checkbox"
@@ -308,7 +303,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Morning suspicion board</span>
-              <span className="block text-[11px] text-ink-muted">{SUSPICION_BOARD_HELP}</span>
+              <InfoTip title="Morning suspicion board" text={SUSPICION_BOARD_HELP} />
             </span>
             <input
               type="checkbox"
@@ -324,7 +319,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Show who picked what in missions</span>
-              <span className="block text-[11px] text-ink-muted">{MISSION_CHOICES_HELP}</span>
+              <InfoTip title="Show who picked what in missions" text={MISSION_CHOICES_HELP} />
             </span>
             <input
               type="checkbox"
@@ -340,7 +335,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Injured players are held back</span>
-              <span className="block text-[11px] text-ink-muted">{COMPROMISED_PENALTY_HELP}</span>
+              <InfoTip title="Injured players are held back" text={COMPROMISED_PENALTY_HELP} />
             </span>
             <input
               type="checkbox"
@@ -357,7 +352,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
             <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
               <span>
                 <span className="font-semibold text-ink">Slower Danger Meter</span>
-                <span className="block text-[11px] text-ink-muted">{SLOW_DANGER_HELP}</span>
+                <InfoTip title="Slower Danger Meter" text={SLOW_DANGER_HELP} />
               </span>
               <input
                 type="checkbox"
@@ -376,7 +371,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
                 <span>
                   <span className="font-semibold text-ink">Night hits take players out</span>
-                  <span className="block text-[11px] text-ink-muted">{NIGHT_KILLS_HELP}</span>
+                  <InfoTip title="Night hits take players out" text={NIGHT_KILLS_HELP} />
                 </span>
                 <input
                   type="checkbox"

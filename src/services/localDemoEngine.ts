@@ -1600,6 +1600,8 @@ class LocalDemoEngine {
     this.store.missionSubmissions[uid] = { choice, sabotage };
     this.store.bundle.public.players[uid].hasSubmittedPhase = true;
     this.store.bundle.mySubmissions.missionSubmitted = true;
+    this.store.bundle.mySubmissions.missionChoice = choice;
+    this.store.bundle.mySubmissions.missionSabotage = sabotage;
     this.save();
   }
 
@@ -1735,9 +1737,15 @@ class LocalDemoEngine {
       };
       this.store.bundle.mySubmissions.auctionBidAmount = payload.auctionAmount;
       this.store.bundle.mySubmissions.auctionPerk = payload.auctionPerk;
+    } else {
+      // A changed check-in without a bid takes the old bid back
+      delete this.store.auctionSubmissions[uid];
+      this.store.bundle.mySubmissions.auctionBidAmount = 0;
+      this.store.bundle.mySubmissions.auctionPerk = null;
     }
     this.store.bundle.public.players[uid].hasSubmittedPhase = true;
     this.store.bundle.mySubmissions.nightSubmitted = true;
+    this.store.bundle.mySubmissions.night = { ...payload, targetUid: payload.targetUid ?? null };
     this.save();
   }
 
@@ -1746,6 +1754,7 @@ class LocalDemoEngine {
     const uid = this.store.bundle.myUid;
     this.store.gossipSubmissions[uid] = text.slice(0, 100);
     this.store.bundle.mySubmissions.gossipSubmitted = true;
+    this.store.bundle.mySubmissions.gossipText = text.slice(0, 100);
     this.save();
   }
 

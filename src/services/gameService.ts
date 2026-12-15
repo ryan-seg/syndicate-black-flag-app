@@ -9,6 +9,7 @@ import type {
   RolePreference,
   SquadAssignment,
   ThemeId,
+  NightChoice,
 } from '../types/game';
 import { auth, db, ensureAnonymousAuth, isFirebaseConfigured } from './firebase';
 import { localDemoEngine } from './localDemoEngine';
@@ -174,7 +175,13 @@ export class GameService {
       };
       daySubUnsubs.push(
         onValue(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), (snap) => {
-          state.mySubmissions = { ...state.mySubmissions!, missionSubmitted: snap.exists() };
+          const val = snap.val() as { choice?: string; sabotage?: boolean } | null;
+          state.mySubmissions = {
+            ...state.mySubmissions!,
+            missionSubmitted: snap.exists(),
+            missionChoice: val?.choice ?? null,
+            missionSabotage: Boolean(val?.sabotage),
+          };
           emitIfReady();
         })
       );
@@ -191,13 +198,23 @@ export class GameService {
       );
       daySubUnsubs.push(
         onValue(ref(db, `games/${gameId}/submissions/day_${day}/night/${uid}`), (snap) => {
-          state.mySubmissions = { ...state.mySubmissions!, nightSubmitted: snap.exists() };
+          const val = snap.val() as NightChoice | null;
+          state.mySubmissions = {
+            ...state.mySubmissions!,
+            nightSubmitted: snap.exists(),
+            night: val ? { ...val, targetUid: val.targetUid ?? null } : null,
+          };
           emitIfReady();
         })
       );
       daySubUnsubs.push(
         onValue(ref(db, `games/${gameId}/submissions/day_${day}/gossip/${uid}`), (snap) => {
-          state.mySubmissions = { ...state.mySubmissions!, gossipSubmitted: snap.exists() };
+          const val = snap.val();
+          state.mySubmissions = {
+            ...state.mySubmissions!,
+            gossipSubmitted: snap.exists(),
+            gossipText: typeof val === 'string' ? val : null,
+          };
           emitIfReady();
         })
       );
@@ -750,13 +767,13 @@ export class GameService {
       ...payload,
       updatedAt: Date.now(),
     });
-    if (payload.auctionAmount && payload.auctionPerk) {
-      await set(ref(db, `games/${gameId}/submissions/day_${day}/auction/${uid}`), {
-        amount: payload.auctionAmount,
-        perk: payload.auctionPerk,
-        updatedAt: Date.now(),
-      });
-    }
+    // A changed check-in replaces the whole thing, so a bid that was taken out is removed too
+    await set(
+      ref(db, `games/${gameId}/submissions/day_${day}/auction/${uid}`),
+      payload.auctionAmount && payload.auctionPerk
+        ? { amount: payload.auctionAmount, perk: payload.auctionPerk, updatedAt: Date.now() }
+        : null
+    );
     await callBackend('syncSubmissionFlag', { gameId, day, type: 'night' }).catch(() => undefined);
   }
 

@@ -4,11 +4,13 @@ import { checkInStatus } from '../services/checkIns';
 import type { PublicGameState } from '../types/game';
 
 /** "Who's still to go" for the current phase. Night shows only whether everyone's in. */
-export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string; early?: boolean }> = ({
-  pub,
-  nightName,
-  early = true,
-}) => {
+export const CheckInProgress: React.FC<{
+  pub: PublicGameState;
+  nightName: string;
+  early?: boolean;
+  /** Short version shown inside the "what to do now" card */
+  compact?: boolean;
+}> = ({ pub, nightName, early = true, compact }) => {
   if (pub.phase === 'DAY_0') return null; // the Day 0 screen has its own tracker
   const status = checkInStatus(pub);
   if (status.kind === 'none') return null;
@@ -18,6 +20,44 @@ export const CheckInProgress: React.FC<{ pub: PublicGameState; nightName: string
       Deadline extended by 30 minutes: too few moves were in. It won't be extended again.
     </div>
   ) : null;
+
+  if (compact) {
+    if (status.kind === 'night') {
+      return (
+        <div className="text-xs text-ink-muted flex items-center gap-1.5">
+          {status.allIn ? <CheckCircle2 className="w-3.5 h-3.5 text-success" /> : <Moon className="w-3.5 h-3.5" />}
+          {status.allIn
+            ? `Everyone has checked in.${early ? ' Morning will come a little early.' : ''}`
+            : 'Waiting on night check-ins (names stay hidden at night).'}
+          {extended && <span className="text-accent-2"> Deadline extended 30 min.</span>}
+        </div>
+      );
+    }
+    const { done, expected, waitingOn } = status;
+    const allIn = waitingOn.length === 0;
+    return (
+      <div className="text-xs text-ink-muted space-y-1">
+        <div className="flex items-center gap-2">
+          {allIn ? <CheckCircle2 className="w-3.5 h-3.5 text-success" /> : <Users className="w-3.5 h-3.5" />}
+          <span className="text-ink font-medium">
+            {done} of {expected} in
+          </span>
+          <span className="h-1.5 flex-1 rounded-full bg-bg overflow-hidden">
+            <span
+              className={`block h-full ${allIn ? 'bg-success' : 'bg-accent-2'}`}
+              style={{ width: `${expected > 0 ? Math.round((done / expected) * 100) : 0}%` }}
+            />
+          </span>
+        </div>
+        {waitingOn.length > 0 ? (
+          <div className="line-clamp-2">Still to go: {waitingOn.join(', ')}</div>
+        ) : (
+          <div>{early ? 'Everyone’s in: the next phase starts shortly.' : 'Everyone’s in.'}</div>
+        )}
+        {extended && <div className="text-accent-2">Deadline extended by 30 minutes.</div>}
+      </div>
+    );
+  }
 
   if (status.kind === 'night') {
     return (

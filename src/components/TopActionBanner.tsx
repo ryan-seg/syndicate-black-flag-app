@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { ArrowDown, CheckCircle2, ChevronDown, ChevronUp, Clock, Info } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Clock, Info } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { GameBundle } from '../types/game';
 
 interface TopActionBannerProps {
   bundle: GameBundle;
-  onPrimaryAction: () => void;
+  /** Extra lines inside the card, e.g. who's still to go */
+  children?: React.ReactNode;
 }
 
-export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrimaryAction }) => {
+export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, children }) => {
   const { config, public: pub, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const countdown = useCountdown(pub.phaseEndsAt, pub.paused);
@@ -33,16 +34,6 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
     DEBRIEF: 'Post-Game Debrief',
   };
 
-  const ctaLabelMap: Record<string, string> = {
-    DAY_0: 'Complete Intake',
-    MORNING: 'See today’s squads',
-    MIDDAY: 'Go to my mission',
-    EVENING: 'Go to my vote',
-    REVEAL: 'Go to the reveal',
-    NIGHT: 'Go to my night check-in',
-    FINALE: 'Go to the final vote',
-  };
-
   const guideMap: Record<string, { summary: string; steps: string[] }> = {
     DAY_0: {
       summary: 'Set up your profile before roles are dealt for Day 1.',
@@ -55,21 +46,21 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
     MORNING: {
       summary: `Read who survived the night, check today’s squads, and discuss clues in WhatsApp.`,
       steps: [
-        `Check the overnight summary and any active Daily Wildcard twist below.`,
+        `Check "News & clues" below: last night, yesterday's results and any wildcard twist.`,
         `See which squad you are paired with for today’s ${copy.middayPhase}.`,
         `Check the Ledger tab to view your secret role (and remember: ${copy.hiddenFaction} can tap the top-left logo to toggle Cover ID).`,
       ],
     },
     MIDDAY: {
-      summary: `Complete today’s ${copy.middayPhase} with your squad before the timer ends.`,
+      summary: `Do your team’s mission below before it closes.`,
       steps: [
-        `Read the mission brief below and select your move.`,
+        `Read the mission brief below and pick your answer. You can change it until the deadline.`,
         `${copy.loyalFaction} try to complete the mission cleanly (without sabotage) to lower ${copy.dangerMeterName} and earn rewards.`,
         `${copy.hiddenFaction} may secretly toggle Sabotage to spike ${copy.dangerMeterName}—results are only revealed once the phase closes.`,
       ],
     },
     EVENING: {
-      summary: `Vote secretly at ${copy.eveningPhase} to eliminate who you suspect most.`,
+      summary: `Vote below for who you think should go. Nobody sees votes until the reveal.`,
       steps: [
         `Discuss mission outcomes and alibis in your WhatsApp group.`,
         `Pick a player below (or skip the vote, or mark yourself away today if you can't take part).`,
@@ -79,16 +70,16 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
     REVEAL: {
       summary: `All ballots are in—watch the staggered reveal to see who is eliminated.`,
       steps: [
-        `Tap "Open Staggered Vote Reveal" below to watch ballots flip one by one.`,
-        `Share the WhatsApp Visual Dispatch card to your group chat after the verdict.`,
+        `Tap "Watch the reveal" below to see the ballots flip one by one.`,
+        `Share the result to your group chat from "More" at the bottom.`,
       ],
     },
     NIGHT: {
-      summary: `Every surviving player completes a quick private check-in during ${copy.nightPhase}.`,
+      summary: `Do your quick private check-in below. Everyone does one, whichever side they’re on.`,
       steps: [
         `${copy.loyalFaction}: pick the player you suspect most for your private ledger (plus optional 1x specialist power if unlocked).`,
         `${copy.hiddenFaction}: coordinate in the Backroom tab and lock in tonight’s target.`,
-        `Press and hold to lock your Night Check-In before the deadline.`,
+        `Press and hold to lock your check-in. You can change it until the night ends.`,
       ],
     },
     FINALE: {
@@ -107,7 +98,6 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
     pub.phase === 'NIGHT'
       ? Boolean(bundle.mySubmissions?.nightSubmitted)
       : Boolean(me?.hasSubmittedPhase);
-  const cta = ctaLabelMap[pub.phase];
   const guide = guideMap[pub.phase];
 
   if (pub.phase === 'LOBBY' || pub.phase === 'DEBRIEF') return null;
@@ -145,8 +135,8 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
               : 'no one (skipped)'
           }. You can change it until ${nextTime}.`
         : pub.phase === 'NIGHT'
-        ? `Check-in locked. ${copy.morningPhase} comes at ${nextTime}.`
-        : `Locked in. Results at ${nextTime}.`;
+        ? `Check-in locked. You can change it until ${nextTime}.`
+        : `Locked in. You can change it until ${nextTime}, when results come out.`;
   } else if (pub.phase === 'MORNING')
     headline = `Nothing to lock in yet. Read the news and check your squad. ${copy.middayPhase} opens at ${nextTime}.`;
   else if (pub.phase === 'REVEAL') headline = `Votes are in. Watch the reveal below. ${copy.nightPhase} starts at ${nextTime}.`;
@@ -189,18 +179,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
         <p className={needsAction ? 'text-ink font-semibold' : 'text-ink'}>{headline}</p>
       </div>
 
-      {(needsAction || pub.phase === 'REVEAL') && cta && pub.phase !== 'DAY_0' && (
-        <button
-          type="button"
-          onClick={onPrimaryAction}
-          className={`mt-3 w-full rounded-lg font-semibold py-2.5 px-4 text-sm transition active:scale-[0.99] flex items-center justify-center gap-2 ${
-            needsAction ? 'bg-accent text-white' : 'border border-accent-2/70 text-accent-2'
-          }`}
-        >
-          <ArrowDown className="w-4 h-4" />
-          {cta}
-        </button>
-      )}
+      {children && <div className="mt-2.5 pt-2.5 border-t border-border/70">{children}</div>}
 
       {guide && (
         <button

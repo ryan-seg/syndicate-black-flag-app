@@ -425,5 +425,20 @@ export interface GameBundle {
     gossipSubmitted: boolean;
     auctionBidAmount: number;
     auctionPerk: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
+    /** What this player locked in, so they can see it and change it until the phase ends */
+    missionChoice?: string | null;
+    missionSabotage?: boolean;
+    night?: NightChoice | null;
+    gossipText?: string | null;
   };
+}
+
+export interface NightChoice {
+  targetUid: string | null;
+  secondTargetUid?: string | null;
+  inspectorMode?: 'squad' | 'ballot';
+  useFlip?: boolean;
+  suspectPick?: string | null;
+  auctionAmount?: number;
+  auctionPerk?: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
 }
