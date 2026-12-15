@@ -33,6 +33,7 @@ import {
 } from './statsStore.ts';
 import { SMALL_DANGER } from '../../server/src/scaling.ts';
 import { resultsAtDawnOn } from './options.ts';
+import { simpleModeUpdates } from './simpleMode.ts';
 
 interface InternalDemoStore {
   bundle: GameBundle;
@@ -1657,10 +1658,21 @@ class LocalDemoEngine {
       | 'resultsAtDawn'
       | 'highTide'
       | 'suspicionBoard'
-      | 'missionChoices',
+      | 'missionChoices'
+      | 'simpleMode',
     on: boolean
   ): void {
     if (!this.store) return;
+    if (key === 'simpleMode') {
+      const config = this.store.bundle.config as unknown as Record<string, unknown>;
+      for (const [path, value] of Object.entries(simpleModeUpdates(config, on))) {
+        const k = path.replace(/^config\//, '');
+        if (value === null) delete config[k];
+        else config[k] = value;
+      }
+      this.save();
+      return;
+    }
     if (key === 'slowDanger') {
       const row = SMALL_DANGER[Object.keys(this.store.bundle.public.players).length];
       if (row) {

@@ -521,7 +521,8 @@ export class GameService {
       | 'resultsAtDawn'
       | 'highTide'
       | 'suspicionBoard'
-      | 'missionChoices',
+      | 'missionChoices'
+      | 'simpleMode',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {

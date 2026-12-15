@@ -5,10 +5,8 @@ import {
   CheckCircle2,
   Eye,
   Ghost,
-  Gavel,
   Megaphone,
   MessageSquareQuote,
-  Moon,
   Search,
   Share2,
   Sparkles,
@@ -40,6 +38,7 @@ import { OrganiserPanel } from './OrganiserPanel';
 import { PressHoldButton } from './PressHoldButton';
 import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
+import { WhatWeKnowCard } from './WhatWeKnowCard';
 import { compromisedPenaltyOn } from '../services/options';
 
 interface TodayTabProps {
@@ -162,27 +161,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   if (afterMissions && dayTime) {
     const pending = dayHist?.resultsPending;
     const results = Object.values(dayHist?.squadResults || {});
-    if (pending) {
-      const change = Number(pending.dangerChange || 0);
-      news.push({
-        id: 'today-missions',
-        icon: icon(Target),
-        tone: change > 0 ? 'alert' : 'normal',
-        title: "Today's missions",
-        preview:
-          change > 0
-            ? `Someone sabotaged a mission: ${copy.dangerMeterName} rose ${change}%. Which team comes out at dawn.`
-            : change < 0
-              ? `${copy.dangerMeterName} fell ${Math.abs(change)}%. Team results come out at dawn.`
-              : `${copy.dangerMeterName} didn't move. Team results come out at dawn.`,
-      });
-    } else if (results.length > 0) {
+    // While results are held until dawn, "What we know" says whether anyone sabotaged.
+    if (!pending && results.length > 0) {
       const bad = results.filter((r) => r.outcome === 'SABOTAGED').map((r) => r.name);
       news.push({
         id: 'today-missions',
         icon: icon(Target),
         tone: bad.length ? 'alert' : 'good',
-        title: "Today's missions",
+        title: "Today's missions: the details",
         preview: bad.length ? `Sabotaged: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
         children: (
           <>
@@ -228,17 +214,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     });
   }
 
-  if (prevHist?.nightSummary && pub.phase !== 'NIGHT') {
-    news.push({
-      id: 'overnight',
-      icon: icon(Moon),
-      tone: /eliminated|injured|compromised/i.test(prevHist.nightSummary) ? 'alert' : 'normal',
-      title: 'Last night',
-      preview: prevHist.nightSummary,
-      children: <p>{prevHist.nightSummary}</p>,
-    });
-  }
-
   if ((prevHist?.suspicionBoard?.length ?? 0) > 0 && ['MORNING', 'MIDDAY', 'EVENING'].includes(pub.phase)) {
     news.push({
       id: 'suspicion',
@@ -256,16 +231,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     });
   }
 
-  if (prevHist?.eliminatedReason && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
-    news.push({
-      id: 'yesterday-vote',
-      icon: icon(Gavel),
-      title: "Yesterday's vote",
-      preview: prevHist.eliminatedReason,
-      children: <p>{prevHist.eliminatedReason}</p>,
-    });
-  }
-
   if (prevHist && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
     const results = Object.values(prevHist.squadResults || {});
     if (results.length > 0) {
@@ -274,8 +239,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         id: 'yesterday-missions',
         icon: icon(Target),
         tone: bad.length ? 'alert' : 'good',
-        title: "Yesterday's missions",
-        preview: bad.length ? `Sabotaged: ${bad.join(', ')}` : 'All clean',
+        title: "Yesterday's missions: the details",
+        preview: bad.length ? `Sabotaged: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
         children: (
           <>
             {results.map((r) => (
@@ -499,6 +464,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
           <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} compact />
         ) : undefined}
       </TopActionBanner>
+
+      <WhatWeKnowCard bundle={bundle} />
 
       {/* Phase Action Card */}
       <div id="phase-action-card" className="space-y-4">

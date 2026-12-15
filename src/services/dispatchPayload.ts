@@ -1,5 +1,6 @@
 import type { ThemeCopy } from '../config/themes';
 import type { DayHistory, PublicGameState } from '../types/game';
+import { dailyQuestion } from './clues.ts';
 
 export interface DispatchPayload {
   headline: string;
@@ -79,6 +80,7 @@ export function buildDispatchPayload(
   const board = yesterday?.suspicionBoard ?? [];
   if (board.length) lines.push(`Most suspected overnight: ${board.map((b) => `${b.name} (${b.count})`).join(', ')}`);
   if (eventTitle) lines.push(`Today's twist: ${eventTitle}`);
+  lines.push(`Question of the day: ${dailyQuestion(pub, copy)}`);
   lines.push(`${stillIn} still in play.`);
   lines.push(`${copy.middayPhase} opens soon — check your squad in the app.`);
   const casualties = /eliminated|injured|compromised/i.test(overnight ?? '');

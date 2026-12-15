@@ -100,6 +100,9 @@ export interface GameConfig {
   highTide?: boolean;
   /** Morning suspicion board from the private night picks (on unless switched off) */
   suspicionBoard?: boolean;
+  /** Simple mode: extras switched off and clue helpers on; the extras' earlier values are kept to put back */
+  simpleMode?: boolean;
+  simpleModeSaved?: Record<string, unknown> | null;
   /** Show who picked what in each mission once missions close (on unless switched off) */
   missionChoices?: boolean;
   /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */

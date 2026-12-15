@@ -44,6 +44,7 @@ import {
   subscriptionId,
 } from './push';
 import { SMALL_DANGER } from './scaling.ts';
+import { simpleModeUpdates } from './simpleMode.ts';
 
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
@@ -1088,6 +1089,7 @@ const LIVE_OPTIONS = new Set([
   'highTide',
   'suspicionBoard',
   'missionChoices',
+  'simpleMode',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
@@ -1133,6 +1135,14 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
     }
     delete optionUpdates['config/nightKills'];
     optionUpdates['config/scaling/nightMode'] = on ? 'STANDARD' : 'COMPROMISE';
+  }
+  if (key === 'simpleMode') {
+    // One switch for all the extras: saves them, switches them off (clue helpers on), and puts
+    // them back as they were when switched off again
+    const config = (await db.ref(`games/${gameId}/config`).get()).val() || {};
+    await db.ref(`games/${gameId}`).update(simpleModeUpdates(config, Boolean(on)));
+    res.json({ simpleMode: Boolean(on) });
+    return;
   }
   if (key === 'earlyAutoAdvance') {
     // Drop any early finish already lined up, so the phase follows the new setting
