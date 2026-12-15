@@ -105,7 +105,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
 
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 4);
-    assert.equal(b.config.scaling.nightMode, 'COMPROMISE');
+    assert.equal(b.config.scaling.nightMode, 'STANDARD');
     assert.equal(b.config.scaling.eliminatedCollectiveVoteWeight, 1);
 
     // LOBBY -> DAY_0 -> MORNING -> MIDDAY -> EVENING -> REVEAL -> NIGHT

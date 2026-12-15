@@ -1025,6 +1025,8 @@ const LIVE_OPTIONS = new Set([
   'comebacks',
   'nightChoice',
   'earlyAutoAdvance',
+  'compromisedPenalty',
+  'nightKills',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
@@ -1044,6 +1046,17 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
     return;
   }
   const optionUpdates: Record<string, any> = { [`config/${key}`]: Boolean(on) };
+  if (key === 'nightKills') {
+    // On: night 1 marks (day-1 mercy), later hits take players out. Off: hits only mark,
+    // and a second hit is needed. Games with two hits a night keep their own night rules.
+    const mode = (await db.ref(`games/${gameId}/config/scaling/nightMode`).get()).val();
+    if (mode !== 'STANDARD' && mode !== 'COMPROMISE') {
+      res.status(400).json({ error: "This game's night rules can't be changed" });
+      return;
+    }
+    delete optionUpdates['config/nightKills'];
+    optionUpdates['config/scaling/nightMode'] = on ? 'STANDARD' : 'COMPROMISE';
+  }
   if (key === 'earlyAutoAdvance') {
     // Drop any early finish already lined up, so the phase follows the new setting
     optionUpdates['serverMeta/earlyAdvanceAt'] = null;

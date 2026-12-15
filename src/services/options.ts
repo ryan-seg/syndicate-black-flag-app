@@ -15,6 +15,19 @@ export function extraOptionOn(config: GameConfig, phase: string, key: ExtraOptio
   return Number(config.rulesVersion || 1) >= 3;
 }
 
+/** Compromised players earn no mission Gold, can't bid and can't use powers (host switch; default on from rules v4). */
+export function compromisedPenaltyOn(config: GameConfig): boolean {
+  const v = (config as unknown as Record<string, unknown>).compromisedPenalty;
+  if (typeof v === 'boolean') return v;
+  return Number(config.rulesVersion || 1) >= 4;
+}
+
+export const COMPROMISED_PENALTY_HELP =
+  'While Compromised (hit at night but still in), a player earns no mission Gold, their bids don’t count and their special power won’t work, until a clean mission clears it.';
+
+export const NIGHT_KILLS_HELP =
+  'On: Night 1 only marks a player as Compromised; from Night 2 a hit takes them out. Off: night hits only mark, and a second hit is needed to take someone out.';
+
 export const EARLY_FINISH_HELP =
   'On: once everyone has locked in, the next phase starts 5–15 minutes later; deadlines stay on the timetable. Off: every phase runs to its scheduled time.';
 

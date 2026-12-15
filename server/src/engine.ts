@@ -495,8 +495,16 @@ export function cleanMissionReward(
 /*
  *  3: ghost hauntings, catch-up help (Second Wind / Last Stand) and the nightly kill-or-recruit
  *     choice are on by default (hosts can switch each one on or off in any game)
+ *  4: being Compromised costs something: no mission Gold, no silent bids and no special power
+ *     until a clean mission clears it
  */
-export const CURRENT_RULES_VERSION = 3;
+export const CURRENT_RULES_VERSION = 4;
+/** Rules version 4+: a Compromised player is held back until a clean mission clears them. */
+export function compromisedPenalty(config: any, status: unknown): boolean {
+  if (status !== 'COMPROMISED') return false;
+  if (typeof config?.compromisedPenalty === 'boolean') return config.compromisedPenalty;
+  return rulesVersionOf(config) >= 4;
+}
 export function rulesVersionOf(config: any): number {
   const v = Number(config?.rulesVersion);
   return Number.isFinite(v) && v > 0 ? v : 1;
@@ -1253,6 +1261,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         // (they can't be blamed for sabotage) but earn nothing.
         if (!missionSubs[uid] && rulesVersionOf(config) >= 2) {
           addReceipt(uid, `${sq.name}: no mission submitted, so no pay today.`);
+        } else if (compromisedPenalty(config, pl.status)) {
+          addReceipt(uid, `${sq.name}: clean mission. No Gold while Compromised, but your status is cleared.`);
         } else {
           const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
             day: Number(pub.day || 1),
@@ -1796,11 +1806,19 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
     const spendable = (uid: string) =>
       (cashLeft[uid] ?? (pub.players?.[uid]?.dirtyCash || 0)) +
       (bonusLeft[uid] ?? Number(secrets[uid]?.bonusGold || 0));
+    for (const [uid, b] of Object.entries<any>(auctionSubs)) {
+      if (b?.amount > 0 && compromisedPenalty(config, pub.players?.[uid]?.status)) {
+        addLedger(uid, "Your bid didn't count: you're Compromised. No Gold was spent.");
+      }
+    }
     for (const perk of ['alibi', 'extra_ballot', 'leaked_tally'] as const) {
       const bids = shuffle(
         Object.entries(auctionSubs).filter(
           ([uid, b]: [string, any]) =>
-            b.perk === perk && b.amount > 0 && spendable(uid) >= b.amount
+            b.perk === perk &&
+            b.amount > 0 &&
+            spendable(uid) >= b.amount &&
+            !compromisedPenalty(config, pub.players?.[uid]?.status)
         )
       ).sort((a: any, b: any) => b[1].amount - a[1].amount);
       if (bids.length === 0) continue;
@@ -1842,6 +1860,10 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
     Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
       const sec = secrets[uid];
       if (!sec || sec.powerUsed || !isInPlay(uid) || !isInPlay(sub?.targetUid)) return;
+      if (compromisedPenalty(config, pub.players?.[uid]?.status)) {
+        addLedger(uid, "Your power didn't work: you're Compromised. It's still yours once a clean mission clears you.");
+        return;
+      }
       if (
         ['accountant', 'quartermaster', 'seer'].includes(sec.roleId) &&
         isInPlay(sub.secondTargetUid) &&

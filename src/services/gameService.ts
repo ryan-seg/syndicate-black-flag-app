@@ -477,7 +477,16 @@ export class GameService {
   /** Host options that can change mid-game. */
   public async setGameOption(
     gameId: string,
-    key: 'evidenceAids' | 'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice' | 'earlyAutoAdvance',
+    key:
+      | 'evidenceAids'
+      | 'moleTasks'
+      | 'prizePot'
+      | 'ghostHaunting'
+      | 'comebacks'
+      | 'nightChoice'
+      | 'earlyAutoAdvance'
+      | 'compromisedPenalty'
+      | 'nightKills',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
