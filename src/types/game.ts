@@ -134,6 +134,8 @@ export interface Day0TriviaClue {
 
 export interface TwoTruthsClue {
   playerName: string;
+  /** Whose statements these are (set for games after the update) */
+  subjectUid?: string;
   statements: string[];
 }
 

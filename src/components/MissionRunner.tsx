@@ -583,6 +583,17 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         <div className="rounded-lg border border-accent-2/40 bg-bg p-2.5 text-xs">
           <span className="font-mono uppercase text-accent-2">Subject: </span>
           <span className="font-semibold text-ink">{twoTruthsDisplay.playerName}</span>
+          {'subjectUid' in twoTruthsDisplay && twoTruthsDisplay.subjectUid === myUid ? (
+            <p className="mt-1 text-ink-muted">
+              These are your own facts from Day 0. Pick the one you made up and lock it in, then
+              keep a straight face while your team guesses.
+            </p>
+          ) : (
+            <p className="mt-1 text-ink-muted">
+              {squad.twoTruthsClue ? `${twoTruthsDisplay.playerName} wrote these on Day 0: two` : 'Two'} are true and one is made up.
+              Talk it over with your team, then pick the one you think is the lie.
+            </p>
+          )}
         </div>
       )}
 

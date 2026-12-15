@@ -12,6 +12,7 @@ import {
   ledgerList,
   SUBMISSION_TYPE_FOR_PHASE,
   swapTodaysMissionServer,
+  repickOwnTwoTruthsServer,
 } from './engine';
 import { computeServerScaling } from './scaling';
 import { CALLOUTS_PER_GAME, checkCallOut, TASK_PHASES } from './moleTasks';
@@ -924,6 +925,43 @@ app.post('/api/organiserSwapMission', requireAuth, async (req: AuthedRequest, re
     res.json({ ok: true, ...result });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : 'Could not swap mission' });
+  }
+});
+
+// Today's Two Truths gave a team one of its own members' facts: give them someone else's
+app.post('/api/organiserRepickTwoTruths', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  try {
+    const result = await repickOwnTwoTruthsServer(db.ref(`games/${gameId}`));
+    if (result.teams.length > 0) {
+      const day = (await db.ref(`games/${gameId}/public/day`).get()).val();
+      const squads = ((await db.ref(`games/${gameId}/public/currentSquads`).get()).val() || []) as any[];
+      const uids = squads
+        .filter((s) => result.teams.includes(s?.name))
+        .flatMap((s) => (Array.isArray(s.memberUids) ? s.memberUids : []));
+      const message = {
+        title: 'Mission updated',
+        body: `Day ${day}: your Two Truths & a Lie has new statements. Please answer again.`,
+        tag: `alibi-mission-${gameId}-${day}`,
+        url: `./?game=${encodeURIComponent(gameId)}`,
+      };
+      await sendToPlayers(db as any, gameId, Object.fromEntries(uids.map((u) => [u, message])), 'phase').catch(
+        () => 0
+      );
+    }
+    res.json({ ok: true, ...result });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not change the mission' });
   }
 });
 
