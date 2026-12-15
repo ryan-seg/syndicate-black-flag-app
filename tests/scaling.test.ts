@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { getScalingProfile } from '../src/config/scaling.ts';
 
 describe('getScalingProfile (n = 4..30)', () => {
-  it('handles 4–5 players (COMPROMISE mode, no instant night kills, two small squads)', () => {
+  it('handles 4–5 players (night 1 marks, night kills from night 2, two small squads)', () => {
     for (const n of [4, 5]) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 1);
       assert.equal(p.loyalSpecialists, 1);
       assert.equal(p.targetDays, 3);
       assert.equal(p.dailySquads, 2);
-      assert.equal(p.nightMode, 'COMPROMISE');
+      assert.equal(p.nightMode, 'STANDARD');
       assert.equal(p.sabotageDelta, n === 5 ? 40 : 35);
       assert.equal(p.passiveNightDanger, n === 5 ? 10 : 5);
       assert.equal(p.sabotageCapPerDay, 2);

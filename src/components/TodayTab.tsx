@@ -31,6 +31,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   const copy = THEMES[config.theme].copy[config.tone];
   const features = getActiveFeatures(config, pub.day);
   const me = pub.players[myUid];
+  // Rules version 4+: Compromised players earn no mission Gold, can't bid and can't use powers
+  const heldBack = me?.status === 'COMPROMISED' && (config.rulesVersion ?? 1) >= 4;
   const dayHist = pub.history.days[String(pub.day)];
   const activeEvent = features.wildcards
     ? WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId)
@@ -223,6 +225,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
           {Object.keys(pub.players).length <= 7
             ? 'One more hit and you are out. A clean mission today clears it.'
             : 'Your evening vote is suspended unless your squad completes today’s mission without sabotage.'}
+          {heldBack && ' Until then you earn no mission Gold, your bids don’t count and your special power won’t work.'}
         </div>
       )}
 
@@ -634,6 +637,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                           1x Power: {myRole.name}
                         </div>
                         <p className="text-xs text-ink-muted">{myRole.abilityText}</p>
+                        {heldBack && (
+                          <p className="text-xs text-danger">
+                            You're Compromised, so your power won't work tonight. You keep it for later.
+                          </p>
+                        )}
                         {myRole.archetype === 'inspector' && (
                           <select
                             value={inspectorMode}
@@ -710,6 +718,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                           {copy.currencyName}: {myGold}
                         </span>
                       </div>
+                      {heldBack && (
+                        <p className="text-xs text-danger">
+                          You're Compromised, so a bid tonight won't count. No Gold is spent.
+                        </p>
+                      )}
                       <select
                         value={auctionPerk ?? ''}
                         onChange={(e) =>

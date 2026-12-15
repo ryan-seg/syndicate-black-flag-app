@@ -158,6 +158,12 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             <div>Day-1 Mercy: {config.scaling.day1Mercy ? 'ON' : 'OFF'}</div>
           </div>
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
+          <p className="text-xs text-ink-muted">
+            <strong>{copy.compromisedStamp} (Compromised):</strong> a player who survives a night hit. One more hit
+            takes them out; a clean mission clears it.
+            {(config.rulesVersion ?? 1) >= 4 &&
+              ' Until it clears they earn no mission Gold, their bids don’t count and their special power won’t work.'}
+          </p>
         </section>
 
         <section className="space-y-2.5">

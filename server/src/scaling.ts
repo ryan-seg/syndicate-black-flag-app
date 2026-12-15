@@ -37,7 +37,9 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       loyalSpecialists: 1,
       targetDays: 3,
       dailySquads: 2,
-      nightMode: 'COMPROMISE',
+      // Night 1 only marks (day1Mercy); from night 2 a hit takes the player out, so the lone
+      // Hidden has a real threat. (Before: every night only marked, which rarely mattered.)
+      nightMode: 'STANDARD',
       // 5 players: four voters catch a lone Hidden more often, so a bigger swing evens it out
       sabotageDelta: n === 5 ? 40 : 35,
       sabotageCapPerDay: 2,
