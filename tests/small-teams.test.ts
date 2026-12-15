@@ -54,11 +54,11 @@ describe('Old night wording', () => {
 });
 
 describe('How a player went out', () => {
-  it('says voted out or out at night, working it out for older games', async () => {
+  it('says voted out or killed, working it out for older games', async () => {
     const { outLabel } = await import('../src/services/wording.ts');
     const pub: any = { history: { days: { 1: { eliminatedUid: 'u3' }, 2: { eliminatedUid: null } } } };
     assert.equal(outLabel(pub, 'u3'), 'VOTED OUT');
-    assert.equal(outLabel(pub, 'u4'), 'OUT AT NIGHT');
+    assert.equal(outLabel(pub, 'u4'), 'KILLED');
     assert.equal(outLabel(pub, 'u4', 'vote'), 'VOTED OUT');
   });
 });

@@ -10,7 +10,7 @@ export function modernNightText(text: string | null | undefined): string {
 }
 
 /**
- * "Voted out" or "Out at night": games saved before this was recorded work it out from the
+ * "Voted out" or "Killed": games saved before this was recorded work it out from the
  * vote history (a vote names who went out; a night attack never does).
  */
 export function outLabel(pub: PublicGameState, uid: string, by?: 'vote' | 'night' | null): string {
@@ -19,5 +19,5 @@ export function outLabel(pub: PublicGameState, uid: string, by?: 'vote' | 'night
     const days = Object.values(pub.history?.days || {}) as Array<{ eliminatedUid?: string | null }>;
     how = days.some((d) => d?.eliminatedUid === uid) ? 'vote' : 'night';
   }
-  return how === 'vote' ? 'VOTED OUT' : 'OUT AT NIGHT';
+  return how === 'vote' ? 'VOTED OUT' : 'KILLED';
 }
