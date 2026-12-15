@@ -224,8 +224,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
         <div className="rounded-xl border border-danger bg-danger/10 p-3 text-xs text-danger font-medium">
           Status: {copy.compromisedStamp} —{' '}
           {Object.keys(pub.players).length <= 7
-            ? 'One more hit and you are out. A clean mission today clears it.'
-            : 'Your evening vote is suspended unless your squad completes today’s mission without sabotage.'}
+            ? 'You were attacked overnight and survived. One more attack and you are out. A clean mission on your team today heals you.'
+            : 'You were attacked overnight and survived. One more attack and you are out. You can’t vote this evening unless a clean mission on your team heals you first.'}
           {heldBack && ' Until then you earn no mission Gold, your bids don’t count and your special power won’t work.'}
         </div>
       )}
@@ -377,7 +377,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               Object.keys(pub.players).length <= 6 && (
                 <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-2 text-[11px] text-ink">
                   <strong>Warning vote:</strong> in small games nobody leaves on Day 1. The player
-                  with the most votes stays in but is marked as the table&apos;s top suspect.
+                  with the most votes stays in but is put on notice as the table&apos;s top suspect.
                 </p>
               )}
 
@@ -640,7 +640,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                         <p className="text-xs text-ink-muted">{myRole.abilityText}</p>
                         {heldBack && (
                           <p className="text-xs text-danger">
-                            You're Compromised, so your power won't work tonight. You keep it for later.
+                            You're injured, so your power won't work tonight. You keep it for later.
                           </p>
                         )}
                         {myRole.archetype === 'inspector' && (
@@ -721,7 +721,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
                       </div>
                       {heldBack && (
                         <p className="text-xs text-danger">
-                          You're Compromised, so a bid tonight won't count. No Gold is spent.
+                          You're injured, so a bid tonight won't count. No Gold is spent.
                         </p>
                       )}
                       <select

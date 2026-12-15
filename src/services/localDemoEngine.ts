@@ -31,6 +31,7 @@ import {
   recordCompletedGame,
   recordDay0Prompts,
 } from './statsStore.ts';
+import { SMALL_DANGER } from '../../server/src/scaling.ts';
 
 interface InternalDemoStore {
   bundle: GameBundle;
@@ -862,7 +863,7 @@ class LocalDemoEngine {
             missionId: sq.missionId,
             outcome: 'SABOTAGED',
             dangerDelta: delta,
-            summary: `${sq.name} returned compromised (+${delta}% Danger).${leakNote}`,
+            summary: `${sq.name} was sabotaged (+${delta}% Danger).${leakNote}`,
           };
         }
         s.timeline.push({
@@ -1385,7 +1386,7 @@ class LocalDemoEngine {
               summaries.push(`${target.displayName} took a second hit and was eliminated!`);
             } else {
               target.status = 'COMPROMISED';
-              summaries.push(`${target.displayName} was COMPROMISED overnight.`);
+              summaries.push(`${target.displayName} was injured overnight.`);
             }
           } else {
             target.status = 'ELIMINATED';
@@ -1558,10 +1559,22 @@ class LocalDemoEngine {
       | 'nightChoice'
       | 'earlyAutoAdvance'
       | 'compromisedPenalty'
-      | 'nightKills',
+      | 'nightKills'
+      | 'slowDanger',
     on: boolean
   ): void {
     if (!this.store) return;
+    if (key === 'slowDanger') {
+      const row = SMALL_DANGER[Object.keys(this.store.bundle.public.players).length];
+      if (row) {
+        const [d, p] = on ? row.slow : row.classic;
+        this.store.bundle.config.scaling.sabotageDelta = d;
+        this.store.bundle.config.scaling.passiveNightDanger = p;
+        this.store.bundle.config.slowDanger = on;
+      }
+      this.save();
+      return;
+    }
     if (key === 'nightKills') {
       const sc = this.store.bundle.config.scaling;
       if (sc.nightMode === 'STANDARD' || sc.nightMode === 'COMPROMISE') sc.nightMode = on ? 'STANDARD' : 'COMPROMISE';

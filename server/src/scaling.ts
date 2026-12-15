@@ -28,6 +28,17 @@ export interface ScalingProfile {
   day1Mercy: boolean;
 }
 
+/**
+ * 4–6 players: sabotage swing and nightly danger. "slow" (current) lets votes and night attacks
+ * decide more games than the Danger Meter, at about the same balance; "classic" is the earlier
+ * table, kept so a host can switch a running game either way.
+ */
+export const SMALL_DANGER: Record<number, { slow: [number, number]; classic: [number, number] }> = {
+  4: { slow: [25, 5], classic: [35, 5] },
+  5: { slow: [35, 5], classic: [40, 10] },
+  6: { slow: [25, 5], classic: [30, 5] },
+};
+
 export function computeServerScaling(playerCount: number): ScalingProfile {
   const n = Math.max(4, Math.min(30, playerCount));
   if (n <= 5) {
@@ -41,11 +52,11 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       // Hidden has a real threat. (Before: every night only marked, which rarely mattered.)
       nightMode: 'STANDARD',
       // 5 players: four voters catch a lone Hidden more often, so a bigger swing evens it out
-      sabotageDelta: n === 5 ? 40 : 35,
+      sabotageDelta: SMALL_DANGER[n].slow[0],
       sabotageCapPerDay: 2,
       // Eliminated players still get a say at the smallest tables
       eliminatedCollectiveVoteWeight: 1,
-      passiveNightDanger: n === 5 ? 10 : 5,
+      passiveNightDanger: SMALL_DANGER[n].slow[1],
       day1Mercy: true,
     };
   }
@@ -57,7 +68,7 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       targetDays: 4,
       dailySquads: 2,
       nightMode: 'STANDARD',
-      sabotageDelta: n === 6 ? 30 : 12,
+      sabotageDelta: n === 6 ? SMALL_DANGER[6].slow[0] : 12,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,

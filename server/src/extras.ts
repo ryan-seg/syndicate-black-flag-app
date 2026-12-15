@@ -73,14 +73,35 @@ export function comebackForDay(opts: {
   hiddenAlive: number;
   secondWindUsed: boolean;
   lastStandUsed: boolean;
-}): { secondWind: boolean; lastStand: boolean } {
+  /** Day the help would apply to, and the game's size (small games get their own triggers) */
+  day?: number;
+  totalPlayers?: number;
+}): { secondWind: boolean; lastStand: boolean; secondWindFactor?: number; reason?: 'caught' | 'cold' } {
   const caught = opts.hiddenTotal - opts.hiddenAlive;
+  const small = Number(opts.totalPlayers || 99) <= SMALL_COMEBACK_MAX;
+  const halfCaught = opts.hiddenAlive > 0 && caught > 0 && caught * 2 >= opts.hiddenTotal;
+  // A lone Hidden can never have "half caught" and still play, so in small games they get their
+  // Last Stand when the danger meter has gone cold instead (announced the same way to everyone).
+  const loneCold =
+    small &&
+    opts.hiddenTotal === 1 &&
+    opts.hiddenAlive === 1 &&
+    Number(opts.day || 0) >= 2 &&
+    opts.danger <= LONE_LAST_STAND_DANGER;
+  const secondWind = !opts.secondWindUsed && opts.danger >= SECOND_WIND_DANGER;
+  const lastStand = !opts.lastStandUsed && (halfCaught || loneCold);
   return {
-    secondWind: !opts.secondWindUsed && opts.danger >= SECOND_WIND_DANGER,
-    lastStand:
-      !opts.lastStandUsed && opts.hiddenAlive > 0 && caught > 0 && caught * 2 >= opts.hiddenTotal,
+    secondWind,
+    lastStand,
+    ...(secondWind ? { secondWindFactor: small ? SMALL_SECOND_WIND_FACTOR : 2 } : {}),
+    ...(lastStand ? { reason: halfCaught ? 'caught' : 'cold' } : {}),
   };
 }
+
+/** Small games (6 or fewer): stronger Second Wind, and a Last Stand for a lone Hidden. */
+export const SMALL_COMEBACK_MAX = 6;
+export const SMALL_SECOND_WIND_FACTOR = 3;
+export const LONE_LAST_STAND_DANGER = 30;
 
 // ---- Kill or recruit ----
 

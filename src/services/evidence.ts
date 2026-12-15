@@ -14,7 +14,7 @@ export function playerEvidence(pub: PublicGameState, uid: string, max = 3): Evid
   const chips: EvidenceChip[] = [];
   const player = pub.players?.[uid];
   if (!player) return chips;
-  if (player.status === 'COMPROMISED') chips.push({ text: 'Compromised', tone: 'neutral' });
+  if (player.status === 'COMPROMISED') chips.push({ text: 'Injured', tone: 'neutral' });
   if (player.warnedDay) chips.push({ text: `Top suspect Day ${player.warnedDay}`, tone: 'bad' });
 
   const days = pub.history?.days ?? {};

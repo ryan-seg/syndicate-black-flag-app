@@ -154,7 +154,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, onPrim
   else if ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && me?.busyToday)
     headline = "You're marked away today, so your vote is skipped.";
   else if ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && !canVote)
-    headline = "Compromised players can't vote today. Follow the discussion instead.";
+    headline = "Injured players can't vote today. Follow the discussion instead.";
   else headline = guide?.summary ?? '';
 
   const deadlineLabel =

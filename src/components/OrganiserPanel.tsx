@@ -15,11 +15,13 @@ import {
   EARLY_FINISH_HELP,
   EXTRA_OPTIONS,
   NIGHT_KILLS_HELP,
+  SLOW_DANGER_HELP,
   compromisedPenaltyOn,
   extraOptionOn,
 } from '../services/options';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { SMALL_DANGER } from '../../server/src/scaling.ts';
 
 interface OrganiserPanelProps {
   bundle: GameBundle;
@@ -36,6 +38,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
 
   if (!bundle.isOrganiser) return null;
   const { public: pub, config } = bundle;
+  const smallDangerRow = SMALL_DANGER[Object.keys(pub.players).length];
   // Teams whose Two Truths are one of their own members' (older clues have no subjectUid)
   const ownTwoTruthsTeams = (pub.currentSquads || [])
     .filter((sq) => {
@@ -265,7 +268,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
           ))}
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
-              <span className="font-semibold text-ink">Compromised players are held back</span>
+              <span className="font-semibold text-ink">Injured players are held back</span>
               <span className="block text-[11px] text-ink-muted">{COMPROMISED_PENALTY_HELP}</span>
             </span>
             <input
@@ -279,6 +282,24 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
             />
           </label>
+          {smallDangerRow && pub.phase !== 'LOBBY' && (
+            <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+              <span>
+                <span className="font-semibold text-ink">Slower Danger Meter</span>
+                <span className="block text-[11px] text-ink-muted">{SLOW_DANGER_HELP}</span>
+              </span>
+              <input
+                type="checkbox"
+                checked={config.slowDanger ?? config.scaling?.sabotageDelta === smallDangerRow.slow[0]}
+                onChange={(e) =>
+                  gameService
+                    .setGameOption(pub.gameId, 'slowDanger', e.target.checked)
+                    .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+                }
+                className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+              />
+            </label>
+          )}
           {(config.scaling?.nightMode === 'STANDARD' || config.scaling?.nightMode === 'COMPROMISE') &&
             pub.phase !== 'LOBBY' && (
               <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">

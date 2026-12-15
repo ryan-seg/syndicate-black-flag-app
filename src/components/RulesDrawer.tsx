@@ -160,8 +160,8 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </div>
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
           <p className="text-xs text-ink-muted">
-            <strong>{copy.compromisedStamp} (Compromised):</strong> a player who survives a night hit. One more hit
-            takes them out; a clean mission clears it.
+            <strong>Injured:</strong> a player who was attacked at night and survived. One more attack
+            takes them out; a clean mission on their team heals them.
             {compromisedPenaltyOn(config) &&
               ' Until it clears they earn no mission Gold, their bids don’t count and their special power won’t work.'}
           </p>

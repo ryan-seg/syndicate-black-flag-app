@@ -79,13 +79,29 @@ describe('Catch-up help', () => {
     assert.equal(comebackForDay({ ...base, hiddenAlive: 1, lastStandUsed: true }).lastStand, false);
   });
 
+  it('small games: Second Wind cools three times as much', () => {
+    assert.equal(comebackForDay({ ...base, danger: 75, totalPlayers: 5 }).secondWindFactor, 3);
+    assert.equal(comebackForDay({ ...base, danger: 75, totalPlayers: 8 }).secondWindFactor, 2);
+  });
+
+  it('small games: a lone Hidden gets a Last Stand when the danger meter has gone cold', () => {
+    const lone = { ...base, hiddenTotal: 1, hiddenAlive: 1, totalPlayers: 5 };
+    const cb = comebackForDay({ ...lone, danger: 25, day: 2 });
+    assert.equal(cb.lastStand, true);
+    assert.equal(cb.reason, 'cold');
+    assert.equal(comebackForDay({ ...lone, danger: 25, day: 1 }).lastStand, false, 'not on day 1');
+    assert.equal(comebackForDay({ ...lone, danger: 45, day: 2 }).lastStand, false, 'meter not cold');
+    assert.equal(comebackForDay({ ...lone, danger: 25, day: 2, totalPlayers: 8 }).lastStand, false);
+    assert.equal(comebackForDay({ ...lone, danger: 25, day: 3, lastStandUsed: true }).lastStand, false);
+  });
+
   it('Second Wind is announced at dawn and doubles the cooling of clean missions that day', async () => {
     const g = makeGame({ phase: 'NIGHT', day: 2, rulesVersion: 3 });
     g.public.dangerMeter = 75;
     await seed(g);
     await advance(); // -> MORNING day 3
     let s = await read();
-    assert.deepEqual(s.public.history.days['3'].comeback, { secondWind: true, lastStand: false });
+    assert.deepEqual(s.public.history.days['3'].comeback, { secondWind: true, lastStand: false, secondWindFactor: 2 });
     // Run a clean mission
     s.public.phase = 'MIDDAY';
     s.public.currentSquads = [{ squadId: 'sq', name: 'Team 1', memberUids: ['u3', 'u4'], missionId: 'two_truths' }];
