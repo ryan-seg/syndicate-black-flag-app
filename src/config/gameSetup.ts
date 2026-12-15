@@ -10,7 +10,7 @@ import {
   type SetupKey,
 } from '../../server/src/setupRules.ts';
 import type { GameConfig, ThemeId } from '../types/game';
-import { HANDOFF_HELP, TEMPTATION_HELP } from '../services/options.ts';
+import { HANDOFF_HELP, MISSION_SQUAD_HELP, TEMPTATION_HELP } from '../services/options.ts';
 
 export { baseGameSetup, recommendSetup, resolveExperience, SETUP_RULES };
 export type { Experience, SetupKey };
@@ -18,9 +18,10 @@ export type { Experience, SetupKey };
 export type SetupState = Record<SetupKey, boolean>;
 
 export const EXPERIENCE_OPTIONS: Array<{ id: Experience; label: string; hint: string }> = [
-  { id: 'new', label: 'New', hint: 'First game for most' },
-  { id: 'some', label: 'Played before', hint: 'Know the basics' },
-  { id: 'veteran', label: 'Veterans', hint: 'Want every twist' },
+  { id: 'new', label: 'First games', hint: 'Games 1–2 · core + clues' },
+  { id: 'settling', label: 'Settling in', hint: 'Games 3–4 · drama & Tide' },
+  { id: 'some', label: 'Experienced', hint: 'Games 5–7 · powers & Gold' },
+  { id: 'veteran', label: 'Veteran', hint: 'Games 8+ · every twist' },
 ];
 
 /** The extras the lobby can switch, besides the pacing setting (progressiveUnlocks). */
@@ -29,7 +30,15 @@ export const SETUP_GROUPS: Array<{ id: string; title: string; hint: string; keys
     id: 'light',
     title: 'Easy extras',
     hint: 'Nothing new to learn. Good for any group.',
-    keys: ['dyingDeclarationsEnabled', 'firePitFinale', 'prizePot', 'comebacks', 'ghostHaunting', 'evidenceAids'],
+    keys: [
+      'missionSquad',
+      'dyingDeclarationsEnabled',
+      'evidenceAids',
+      'firePitFinale',
+      'prizePot',
+      'comebacks',
+      'ghostHaunting',
+    ],
   },
   {
     id: 'medium',
@@ -52,6 +61,8 @@ export function setupLabel(key: SetupKey, theme: ThemeId): string {
   switch (key) {
     case 'progressiveUnlocks':
       return 'Ease in (unlock extras on Days 2–3)';
+    case 'missionSquad':
+      return 'Mission squad of 3';
     case 'dyingDeclarationsEnabled':
       return 'Last words';
     case 'firePitFinale':
@@ -95,6 +106,8 @@ export function setupHelp(key: SetupKey, theme: ThemeId): string {
   switch (key) {
     case 'progressiveUnlocks':
       return 'Day 1 is the base game only; the extras you pick switch on over Days 2–3, so nobody learns everything at once.';
+    case 'missionSquad':
+      return MISSION_SQUAD_HELP;
     case 'dyingDeclarationsEnabled':
       return 'Anyone voted out writes a short last message for the group.';
     case 'firePitFinale':
@@ -141,6 +154,7 @@ export function setupFromConfig(config: GameConfig): SetupState {
   const c = config as unknown as Record<string, unknown>;
   const fallback: Record<SetupKey, boolean> = {
     progressiveUnlocks: true,
+    missionSquad: false,
     dyingDeclarationsEnabled: config.preset !== 'casual',
     firePitFinale: config.theme === 'traitors',
     prizePot: true,
@@ -183,7 +197,7 @@ export function presetFor(s: SetupState): 'casual' | 'standard' | 'hardcore' {
 export function setupWarnings(s: SetupState, players: number, experience: Experience): string[] {
   const out: string[] = [];
   const learning = [...LEARNING_KEYS].filter((k) => s[k] && players >= ruleFor(k).minPlayers).length;
-  const limit = experience === 'new' ? 2 : experience === 'some' ? 5 : 99;
+  const limit = experience === 'new' ? 2 : experience === 'settling' ? 3 : experience === 'some' ? 6 : 99;
   if (learning > limit) {
     out.push(
       experience === 'new'

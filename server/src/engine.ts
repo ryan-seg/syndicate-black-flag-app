@@ -1681,6 +1681,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
     const stakesOn = missionStakesOn(config);
     const middayFeatures = getServerActiveFeatures(config, pub.day || 1);
+    const totalSquadsToday = Array.isArray(pub.currentSquads) ? pub.currentSquads.length : 1;
+    const coolMultiplier =
+      (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? Number(todayComeback.secondWindFactor || 2) : 1);
+    const maxDailyCleanCool = stakesOn ? 20 * coolMultiplier : Infinity;
+    let dailyCleanCoolUsed = 0;
+    const shieldCandidates: Array<{ uid: string; squadId: string; squadName: string }> = [];
     let leakNote = '';
     const missionAnswers: Record<string, string> = game.serverMeta?.missionAnswers || {};
     const resolveCleanSquad = (
@@ -1689,8 +1695,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       isThreshold: boolean,
       perf?: { passed: boolean; qualifiedUids: string[]; detail: string }
     ) => {
-      const baseCool = stakesOn ? -10 : -5;
-      let cool = baseCool * (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? Number(todayComeback.secondWindFactor || 2) : 1);
+      // Under missionStakes, 1–2 squads cool -10% each; 3+ squads (12–30p) cool -5% each and
+      // total daily clean cooling is capped so 5–6 clean squads can't wipe the meter to 0 in one day.
+      const baseCool = stakesOn ? (totalSquadsToday >= 3 ? -5 : -10) : -5;
+      let cool = baseCool * coolMultiplier;
       let extraSummary = '';
       let thresholdHit = false;
       if (isThreshold && !(stakesOn && perf)) {
@@ -1714,28 +1722,24 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         thresholdHit = isThreshold ? perf.passed : false;
         if (perf.detail) extraSummary = ` ${perf.detail}`;
       }
+      if (stakesOn && cool < 0) {
+        const remainingCool = Math.max(0, maxDailyCleanCool - dailyCleanCoolUsed);
+        const applied = Math.min(-cool, remainingCool);
+        dailyCleanCoolUsed += applied;
+        cool = -applied;
+      }
       danger = meterWasFull ? 100 : Math.max(0, danger + cool);
 
-      // Under missionStakes with Gold/Auction OFF: draw a secret Night Shield for 1 participant (valid tonight only)
-      let shieldWinnerUid: string | null = null;
+      // Under missionStakes with Gold/Auction OFF: pool eligible participants from clean squads;
+      // at most ONE player across the entire table secretly wins tonight's Shield after all squads resolve.
       if (stakesOn && !middayFeatures.signatureMechanic) {
         const submittedMembers = members.filter((u) => missionSubs[u] && pub.players?.[u]);
         const pool =
           perf && perf.qualifiedUids.length > 0
             ? perf.qualifiedUids.filter((u) => pub.players?.[u])
             : submittedMembers;
-        if (pool.length > 0) {
-          shieldWinnerUid = pool[Math.floor(Math.random() * pool.length)];
-          const alreadyHasPermanentShield =
-            Boolean(secrets[shieldWinnerUid]?.activePerks?.alibi) &&
-            !secrets[shieldWinnerUid]?.activePerks?.alibiExpiresDay;
-          updates[`secrets/${shieldWinnerUid}/activePerks/alibi`] = true;
-          if (!alreadyHasPermanentShield) {
-            updates[`secrets/${shieldWinnerUid}/activePerks/alibiExpiresDay`] = Number(pub.day || 1);
-          }
-          addPlayerNotice(updates, shieldWinnerUid, 'mission_shield', Number(pub.day || 1), {
-            team: sq.name,
-          });
+        for (const u of pool) {
+          shieldCandidates.push({ uid: u, squadId: String(sq.squadId), squadName: String(sq.name) });
         }
       }
 
@@ -1755,12 +1759,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           addReceipt(uid, `${sq.name}: clean mission. No Gold while injured, but you're healed.`);
           addPlayerNotice(updates, uid, 'no_pay_injured', Number(pub.day || 1), { team: sq.name });
         } else if (stakesOn && !middayFeatures.signatureMechanic) {
-          addReceipt(
-            uid,
-            uid === shieldWinnerUid
-              ? `${sq.name}: mission won — you secretly earned tonight's Shield!`
-              : `${sq.name}: mission won (${cool}% Danger).`
-          );
+          addReceipt(uid, `${sq.name}: mission won (${cool}% Danger).`);
         } else {
           const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
             day: Number(pub.day || 1),
@@ -1777,7 +1776,6 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           addPlayerNotice(updates, uid, 'healed', Number(pub.day || 1), { team: sq.name });
         }
       }
-      const shieldNote = shieldWinnerUid ? " One teammate secretly won tonight's Shield!" : '';
       return {
         cool,
         result: {
@@ -1787,8 +1785,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           outcome: 'CLEAN',
           dangerDelta: cool,
           potDelta: potDeltaForSquad('CLEAN', isThreshold && !thresholdHit),
-          ...(shieldWinnerUid ? { shieldAwarded: true } : {}),
-          summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${shieldNote}${leakNote}`,
+          summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
         },
       };
     };
@@ -1981,6 +1978,33 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
               : formatMissionChoice(sq.missionId, missionSubs[u]?.choice, Number(pub.day || 1), String(sq.squadId), pub.players || {}),
           }));
         if (choices.length > 0) squadResults[sq.squadId].choices = choices;
+      }
+    }
+    if (stakesOn && !middayFeatures.signatureMechanic && shieldCandidates.length > 0) {
+      const winner = shieldCandidates[Math.floor(Math.random() * shieldCandidates.length)];
+      const alreadyHasPermanentShield =
+        Boolean(secrets[winner.uid]?.activePerks?.alibi) &&
+        !secrets[winner.uid]?.activePerks?.alibiExpiresDay;
+      updates[`secrets/${winner.uid}/activePerks/alibi`] = true;
+      if (!alreadyHasPermanentShield) {
+        updates[`secrets/${winner.uid}/activePerks/alibiExpiresDay`] = Number(pub.day || 1);
+      }
+      addPlayerNotice(updates, winner.uid, 'mission_shield', Number(pub.day || 1), {
+        team: winner.squadName,
+      });
+      const list = receipts[winner.uid];
+      if (list && list.length > 0) {
+        list[list.length - 1] = {
+          day: pub.day,
+          summary: `${winner.squadName}: mission won — you secretly earned tonight's Shield!`,
+        };
+      } else {
+        addReceipt(winner.uid, `${winner.squadName}: mission won — you secretly earned tonight's Shield!`);
+      }
+      const winRes = squadResults[winner.squadId];
+      if (winRes) {
+        winRes.shieldAwarded = true;
+        winRes.summary = `${winRes.summary} One teammate secretly won tonight's Shield!`;
       }
     }
     updates['serverMeta/missionAnswers'] = null;

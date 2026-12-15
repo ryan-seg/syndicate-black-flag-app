@@ -144,4 +144,41 @@ describe('3-Phase Fast Day & Real Mission Stakes', () => {
     const winnerNotices = Object.values<any>(cur.secrets[shieldedUids[0]].notices || {});
     assert.ok(winnerNotices.some((n) => n.type === 'mission_shield'));
   });
+
+  it('caps Night Shields at 1 per night table-wide and caps clean cooling at -20% in a 25-player 5-squad game', async () => {
+    const g = makeGame({ phase: 'MIDDAY', day: 2, playerCount: 25 });
+    g.config.missionStakes = true;
+    g.config.signatureMechanicEnabled = false;
+    g.public.dangerMeter = 50;
+    const squads = Array.from({ length: 5 }, (_, i) => ({
+      squadId: `sq_2_${i + 1}`,
+      name: `Team ${i + 1}`,
+      memberUids: Array.from({ length: 5 }, (__, j) => `u${i * 5 + j + 1}`),
+      leadUid: `u${i * 5 + 1}`,
+      missionId: 'the_armoury_run',
+    }));
+    g.public.currentSquads = squads;
+    const missionSubs: Record<string, any> = {};
+    for (let i = 1; i <= 25; i++) {
+      missionSubs[`u${i}`] = { choice: 'Carry Heavy Gold Chest', sabotage: false };
+    }
+    g.submissions = { day_2: { mission: missionSubs } };
+    await db.ref(`games/${GAME_ID}`).set(g);
+
+    await engine.advanceGamePhaseServer(GAME_ID, { force: true });
+    const cur = (await db.ref(`games/${GAME_ID}`).get()).val();
+
+    // All 5 squads won cleanly, yet ONLY 1 player across the entire 25-player table gets tonight's Shield
+    const shieldedUids = Object.keys(cur.secrets || {}).filter(
+      (u) => cur.secrets?.[u]?.activePerks?.alibi === true
+    );
+    assert.equal(shieldedUids.length, 1, 'Night Shields must be capped at 1 per night table-wide');
+    const awardedSquads = Object.values<any>(cur.public.history.days['2'].squadResults || {}).filter(
+      (r) => r.shieldAwarded === true
+    );
+    assert.equal(awardedSquads.length, 1);
+
+    // 5 clean squads at -5% each would be -25%, capped at -20% total (50 -> 30)
+    assert.equal(cur.public.dangerMeter, 30, 'clean mission cooling should cap at -20% per day');
+  });
 });

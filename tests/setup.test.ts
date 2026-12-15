@@ -26,18 +26,55 @@ describe('Game setup recommendations', () => {
     assert.equal(presetFor(base), 'casual');
   });
 
-  it('new players get only the easy extras, with evidence helpers and an eased start', () => {
-    const r = recommendSetup(8, 'new');
-    for (const k of SETUP_GROUPS[0].keys) assert.equal(r[k], true, k);
-    for (const k of [...SETUP_GROUPS[1].keys, ...SETUP_GROUPS[2].keys]) assert.equal(r[k], false, k);
-    assert.equal(r.progressiveUnlocks, true);
-    assert.deepEqual(setupWarnings(r, 8, 'new'), []);
+  it('first games (new) get only the core helpers: clues, last words, and Mission squad of 3 at 4–7p', () => {
+    const r5 = recommendSetup(5, 'new');
+    assert.equal(r5.evidenceAids, true);
+    assert.equal(r5.dyingDeclarationsEnabled, true);
+    assert.equal(r5.missionSquad, true);
+    assert.equal(r5.progressiveUnlocks, true);
+    assert.equal(r5.specialistsEnabled, false);
+    assert.equal(r5.comebacks, false);
+
+    const r8 = recommendSetup(8, 'new');
+    assert.equal(r8.missionSquad, false, 'Mission squad of 3 is 4–7 players only');
+    assert.equal(r8.evidenceAids, true);
+    assert.equal(r8.dyingDeclarationsEnabled, true);
+    assert.equal(r8.progressiveUnlocks, true);
+    for (const k of [...SETUP_GROUPS[1].keys, ...SETUP_GROUPS[2].keys]) assert.equal(r8[k], false, k);
+    assert.deepEqual(setupWarnings(r8, 8, 'new'), []);
   });
 
-  it('groups who have played before add the everyday extras, not the big twists', () => {
+  it('settling in adds background drama & Tide, plus Specialists for 17+ players', () => {
+    const r8 = recommendSetup(8, 'settling');
+    assert.equal(r8.comebacks, true);
+    assert.equal(r8.prizePot, true);
+    assert.equal(r8.ghostHaunting, true);
+    assert.equal(r8.gossipEnabled, true);
+    assert.equal(r8.evidenceAids, true);
+    assert.equal(r8.specialistsEnabled, false);
+    assert.deepEqual(setupWarnings(r8, 8, 'settling'), []);
+
+    const r17 = recommendSetup(17, 'settling');
+    assert.equal(r17.specialistsEnabled, true, '17+ groups get Specialists from Stage 2');
+    assert.deepEqual(setupWarnings(r17, 17, 'settling'), []);
+  });
+
+  it('recommends Mission squad of 3 for 4–7 players at every experience stage and never above 7', () => {
+    for (const exp of ['new', 'settling', 'some', 'veteran'] as const) {
+      for (let n = 4; n <= 7; n++) {
+        assert.equal(recommendSetup(n, exp).missionSquad, true, `${n}p (${exp})`);
+      }
+      for (let n = 8; n <= 30; n++) {
+        assert.equal(recommendSetup(n, exp).missionSquad, false, `${n}p (${exp})`);
+      }
+    }
+  });
+
+  it('experienced groups add everyday tactics & economy, not the veteran twists', () => {
     const r = recommendSetup(8, 'some');
     assert.equal(r.specialistsEnabled, true);
     assert.equal(r.moleTasks, true);
+    assert.equal(r.handoff, true);
     assert.equal(r.evidenceAids, false);
     assert.equal(r.nightChoice, false);
     assert.equal(r.blindEliminations, false);
@@ -55,12 +92,15 @@ describe('Game setup recommendations', () => {
     assert.equal(r6.neutralEnabled, false);
   });
 
-  it('never recommends an extra below its minimum group size', () => {
-    for (const exp of ['new', 'some', 'veteran'] as const) {
+  it('never recommends an extra outside its valid group size across all 4 stages', () => {
+    for (const exp of ['new', 'settling', 'some', 'veteran'] as const) {
       for (let n = 4; n <= 30; n++) {
         const r = recommendSetup(n, exp);
         for (const rule of SETUP_RULES) {
           if (n < rule.minPlayers) assert.equal(r[rule.key], false, `${rule.key} at ${n} (${exp})`);
+          if (rule.maxPlayers !== undefined && n > rule.maxPlayers) {
+            assert.equal(r[rule.key], false, `${rule.key} at ${n} (${exp})`);
+          }
         }
         assert.deepEqual(setupWarnings(r, n, exp), [], `warnings at ${n} (${exp})`);
       }
@@ -73,8 +113,10 @@ describe('Game setup recommendations', () => {
     assert.equal(r.moleTasks, false);
   });
 
-  it('unknown experience reads as "played before"', () => {
+  it('resolves all 4 experience stages and defaults unknown to "some"', () => {
     assert.equal(resolveExperience(undefined), 'some');
+    assert.equal(resolveExperience('new'), 'new');
+    assert.equal(resolveExperience('settling'), 'settling');
     assert.equal(resolveExperience('veteran'), 'veteran');
   });
 });

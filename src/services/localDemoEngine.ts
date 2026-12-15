@@ -2058,7 +2058,7 @@ class LocalDemoEngine {
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
     day0Hours?: number;
-    experience?: 'new' | 'some' | 'veteran';
+    experience?: 'new' | 'settling' | 'some' | 'veteran';
     neutralEnabled?: boolean;
     extras?: Partial<Record<string, boolean>>;
   }): void {
