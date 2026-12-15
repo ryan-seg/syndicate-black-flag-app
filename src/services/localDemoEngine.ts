@@ -527,7 +527,7 @@ class LocalDemoEngine {
     }
     if (pub.phase === 'NIGHT') {
       this.resolveNight();
-      if (this.checkWinConditions()) {
+      if (this.checkWinConditions(false, false)) {
         this.enterDebrief();
       } else if (pub.day >= this.store.bundle.config.scaling.targetDays) {
         pub.phase = 'FINALE';
@@ -731,7 +731,7 @@ class LocalDemoEngine {
       dispatchHeadline: `Day ${day} Dawn Briefing`,
     };
 
-    if (this.checkWinConditions()) {
+    if (this.checkWinConditions(false, false)) {
       this.enterDebrief();
       return;
     }
@@ -757,6 +757,8 @@ class LocalDemoEngine {
     let totalSabotagesToday = 0;
     let dailySabotageDangerAdded = 0;
     const MAX_DAILY_SABOTAGE_DANGER = 45;
+    // Once full, the meter stays full until the evening's last-chance vote.
+    const meterWasFull = pub.dangerMeter >= 100;
     const doubleStakes =
       pub.activeEventId === 'truce_night' ||
       pub.activeEventId === 'calm_seas' ||
@@ -893,7 +895,7 @@ class LocalDemoEngine {
           }
         }
 
-        pub.dangerMeter = Math.max(0, pub.dangerMeter + cool);
+        if (!meterWasFull) pub.dangerMeter = Math.max(0, pub.dangerMeter + cool);
         sq.memberUids.forEach((uid) => {
           const pl = pub.players[uid];
           if (pl) {
@@ -933,7 +935,7 @@ class LocalDemoEngine {
     }
     if (dayHist) dayHist.squadResults = results;
 
-    if (this.checkWinConditions()) {
+    if (this.checkWinConditions(false, false)) {
       this.enterDebrief();
       return;
     }
@@ -1413,7 +1415,8 @@ class LocalDemoEngine {
     if (dayHist) dayHist.nightSummary = nightSummary;
   }
 
-  private checkWinConditions(isFinale = false): boolean {
+  // A full Danger Meter only ends the game after an evening vote (the last chance).
+  private checkWinConditions(isFinale = false, dangerCounts = true): boolean {
     const s = this.store!;
     const pub = s.bundle.public;
     if (pub.winner === 'NEUTRAL') return true;
@@ -1424,14 +1427,15 @@ class LocalDemoEngine {
     const hiddenAlive = alive.filter((p) => s.allSecrets[p.uid]?.faction === 'HIDDEN').length;
     const loyalAlive = alive.filter((p) => s.allSecrets[p.uid]?.faction === 'LOYAL').length;
 
-    if (pub.dangerMeter >= 100) {
-      pub.winner = 'HIDDEN';
-      pub.winReason = 'Danger Meter reached 100%!';
-      return true;
-    }
+    // Catching the last Hidden wins even when the meter is full (the vote was the last chance)
     if (hiddenAlive === 0) {
       pub.winner = 'LOYAL';
       pub.winReason = 'All Hidden operatives were eliminated!';
+      return true;
+    }
+    if (dangerCounts && pub.dangerMeter >= 100) {
+      pub.winner = 'HIDDEN';
+      pub.winReason = 'Danger Meter reached 100%!';
       return true;
     }
     if (hiddenAlive >= loyalAlive) {

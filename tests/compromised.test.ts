@@ -211,3 +211,77 @@ describe('Pop-up notices for the player affected', () => {
     assert.ok(noticeTypes(g, 'u8').includes('afk_warning'), '8 players: 2 misses allowed, warned after 1');
   });
 });
+
+describe('Full Danger Meter: the evening vote is a last chance', () => {
+  const fullMeterVote = (target: string) =>
+    makeGame({
+      phase: 'EVENING',
+      day: 2,
+      playerCount: 5,
+      submissions: {
+        day_2: {
+          vote: Object.fromEntries(
+            ['u2', 'u3', 'u4', 'u5'].map((u) => [u, { targetUid: target, changesCount: 1 }]).concat([['u1', { targetUid: 'u2', changesCount: 1 }]])
+          ),
+        },
+      },
+      extra: (g) => {
+        g.secrets.u2 = { ...g.secrets.u2, faction: 'LOYAL', roleId: 'soldier' };
+        g.public.dangerMeter = 100;
+      },
+    });
+
+  it('the Allies win if the vote removes the last Hidden player', async () => {
+    await seed(fullMeterVote('u1'));
+    await advance(); // vote -> reveal
+    await advance(); // reveal -> result
+    const g = await readGame();
+    assert.equal(g.public.winner, 'LOYAL');
+    assert.match(g.public.winReason, /last-chance vote/);
+  });
+
+  it('the Hidden win if the vote misses', async () => {
+    await seed(fullMeterVote('u3'));
+    await advance();
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.winner, 'HIDDEN');
+    assert.match(g.public.winReason, /Danger Meter/);
+  });
+});
+
+describe('Full Danger Meter: nothing ends the game before the evening vote', () => {
+  const missionGame = (danger: number, sabotage: boolean) =>
+    makeGame({
+      phase: 'MIDDAY',
+      day: 2,
+      playerCount: 5,
+      submissions: {
+        day_2: { mission: { u1: { choice: 'x', sabotage }, u3: { choice: 'x', sabotage: false } } },
+      },
+      extra: (g) => {
+        g.secrets.u2 = { ...g.secrets.u2, faction: 'LOYAL', roleId: 'soldier' };
+        g.public.dangerMeter = danger;
+        g.public.currentSquads = [
+          { squadId: 'sq_2_1', name: 'Crew A', memberUids: ['u1', 'u3'], leadUid: 'u1', missionId: 'the_laundry' },
+        ];
+      },
+    });
+
+  it('a sabotage that fills the meter goes to the vote, not straight to the end', async () => {
+    await seed(missionGame(90, true));
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.dangerMeter, 100);
+    assert.equal(g.public.phase, 'EVENING');
+    assert.equal(g.public.winner ?? null, null);
+  });
+
+  it('a clean mission cannot cool a meter that was already full', async () => {
+    await seed(missionGame(100, false));
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.dangerMeter, 100);
+    assert.equal(g.public.phase, 'EVENING');
+  });
+});

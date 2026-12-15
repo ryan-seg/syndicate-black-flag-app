@@ -96,11 +96,12 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Win Conditions</h3>
           <p className="text-ink-muted">
             <strong className="text-ink">{copy.loyalFaction}:</strong> Eliminate all {copy.hiddenFaction}{' '}
-            before {copy.dangerMeterName} hits 100% or parity is reached.
+            before parity is reached. If {copy.dangerMeterName} hits 100%, it stays full and that
+            evening's vote is your last chance to catch the last of them.
           </p>
           <p className="text-ink-muted">
-            <strong className="text-ink">{copy.hiddenFaction}:</strong> Push {copy.dangerMeterName} to 100%,
-            reach numerical parity, or survive the Final Tribunal.
+            <strong className="text-ink">{copy.hiddenFaction}:</strong> Fill {copy.dangerMeterName} to 100% and
+            survive that evening's vote, reach numerical parity, or survive the Final Tribunal.
           </p>
         </section>
 

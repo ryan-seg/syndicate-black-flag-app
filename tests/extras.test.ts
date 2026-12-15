@@ -86,12 +86,12 @@ describe('Catch-up help', () => {
 
   it('small games: a lone Hidden gets a Last Stand when the danger meter has gone cold', () => {
     const lone = { ...base, hiddenTotal: 1, hiddenAlive: 1, totalPlayers: 5 };
-    const cb = comebackForDay({ ...lone, danger: 25, day: 2 });
+    const cb = comebackForDay({ ...lone, danger: 25, day: 3 });
     assert.equal(cb.lastStand, true);
     assert.equal(cb.reason, 'cold');
-    assert.equal(comebackForDay({ ...lone, danger: 25, day: 1 }).lastStand, false, 'not on day 1');
-    assert.equal(comebackForDay({ ...lone, danger: 45, day: 2 }).lastStand, false, 'meter not cold');
-    assert.equal(comebackForDay({ ...lone, danger: 25, day: 2, totalPlayers: 8 }).lastStand, false);
+    assert.equal(comebackForDay({ ...lone, danger: 25, day: 2 }).lastStand, false, 'not on day 2: skipping day 1 must not earn it');
+    assert.equal(comebackForDay({ ...lone, danger: 45, day: 3 }).lastStand, false, 'meter not cold');
+    assert.equal(comebackForDay({ ...lone, danger: 25, day: 3, totalPlayers: 8 }).lastStand, false);
     assert.equal(comebackForDay({ ...lone, danger: 25, day: 3, lastStandUsed: true }).lastStand, false);
   });
 

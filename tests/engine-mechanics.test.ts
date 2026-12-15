@@ -324,7 +324,7 @@ describe('Night actions', () => {
 });
 
 describe('Endings', () => {
-  it('ends the game at dawn when delayed danger pushes the meter to 100%', async () => {
+  it('keeps playing to the evening vote when delayed danger fills the meter at dawn', async () => {
     await seed(
       makeGame({
         phase: 'NIGHT',
@@ -337,8 +337,9 @@ describe('Endings', () => {
     );
     await advance();
     const g = await readGame();
-    assert.equal(g.public.phase, 'DEBRIEF');
-    assert.equal(g.public.winner, 'HIDDEN');
+    assert.equal(g.public.dangerMeter, 100);
+    assert.notEqual(g.public.phase, 'DEBRIEF', 'the evening vote is the last chance');
+    assert.equal(g.public.winner ?? null, null);
   });
 
   it('explains a Loyal win that came from Hidden players being removed for inactivity', async () => {
