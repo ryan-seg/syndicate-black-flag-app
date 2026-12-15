@@ -23,6 +23,7 @@ import {
   resolveHandoff,
   type HandoffMeta,
 } from './handoff.ts';
+import { missionSquadOn, missionSquadPlan, parseWatchCall, pickOnMission, SQUAD_SIZE, WATCH_GOLD } from './missionSquad.ts';
 import {
   comebackForDay,
   tideForDay,
@@ -1329,10 +1330,14 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     // Squads normally need 3 people. Under missionStakes, 4–5 players play ONE unified table
     // mission (no 2-person instant-expose squad!). Under legacy v2–v6 without missionStakes,
     // 4–5 players split into two squads of 2–3.
+    // Mission squad of 3 (4–7 players): squads of 3, anyone left over watches as an Observer
+    const squadPlan = missionSquadOn(latest.config) ? missionSquadPlan(activeUids.length) : null;
     const smallTeams =
-      smallTeamsOn(latest.config) && activeUids.length >= 4 && activeUids.length <= 5;
+      !squadPlan && smallTeamsOn(latest.config) && activeUids.length >= 4 && activeUids.length <= 5;
     const minSquadSize = smallTeams ? 2 : 3;
-    const squadCount = smallTeams
+    const squadCount = squadPlan
+      ? squadPlan.squads
+      : smallTeams
       ? 2
       : Math.min(
           latest.config?.scaling?.dailySquads || 1,
@@ -1431,7 +1436,18 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       };
     });
 
-    activeUids.forEach((uid, idx) => {
+    let observers: string[] = [];
+    let onMissionUids = activeUids;
+    if (squadPlan) {
+      // Players drafted yesterday get a place first; the rest is down to chance
+      const draftSubs = latest.submissions?.[`day_${nextDay - 1}`]?.draft || {};
+      const drafts: Record<string, string> = {};
+      for (const [u, d] of Object.entries<any>(draftSubs)) if (d?.targetUid) drafts[u] = String(d.targetUid);
+      const pick = pickOnMission(activeUids, drafts, squadPlan.squads * SQUAD_SIZE);
+      onMissionUids = shuffle(pick.onMission);
+      observers = pick.observers;
+    }
+    onMissionUids.forEach((uid, idx) => {
       const sq = squads[idx % squads.length];
       sq.memberUids.push(uid);
       if (!sq.leadUid) sq.leadUid = uid;
@@ -1496,6 +1512,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       'public/captainUid': captainUid,
       'public/lastCaptainUid': lastCaptainUid,
       'public/currentSquads': split.squads,
+      'public/currentObservers': observers.length > 0 ? observers : null,
       'serverMeta/missionAnswers': split.keys,
       'public/recentMissionIds': recentMissions,
       'public/lastMissionBucket': pickedBucket,
@@ -1511,6 +1528,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         eventId: activeEventId,
         captainUid,
         squads: split.squads,
+        observers: observers.length > 0 ? observers : null,
         squadResults: {},
         voteRevealOrder: [],
         eliminatedUid: null,
@@ -1967,6 +1985,37 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     }
     updates['serverMeta/missionAnswers'] = null;
     updates['serverMeta/handoff'] = null;
+
+    // Observers: score the Watchtower calls and keep their play-along answers. Both ride on the
+    // first team's result, so "Results at dawn" holds them back with everything else.
+    const watchers: string[] = Array.isArray(pub.currentObservers) ? pub.currentObservers : [];
+    const firstSquadId = Object.keys(squadResults)[0];
+    if (watchers.length > 0 && firstSquadId) {
+      const anyDirty = Object.values(squadResults).some((r: any) => r?.outcome === 'SABOTAGED');
+      const watch: Array<{ name: string; call: 'CLEAN' | 'DIRTY'; right: boolean }> = [];
+      const asides: Array<{ name: string; answer: string }> = [];
+      for (const uid of watchers) {
+        const pl = pub.players?.[uid];
+        if (!pl || (pl.status !== 'ACTIVE' && pl.status !== 'COMPROMISED')) continue;
+        const name = String(pl.displayName || 'Someone');
+        const sub = missionSubs[uid];
+        const aside = typeof sub?.aside === 'string' ? sub.aside.trim().slice(0, 100) : '';
+        if (aside) asides.push({ name, answer: aside });
+        const call = parseWatchCall(sub?.choice);
+        if (!call) continue;
+        const right = (call === 'DIRTY') === anyDirty;
+        watch.push({ name, call, right });
+        if (right && !compromisedPenalty(config, pl.status)) {
+          const key = `public/players/${uid}/dirtyCash`;
+          updates[key] = Number(updates[key] ?? pl.dirtyCash ?? 0) + WATCH_GOLD;
+          addReceipt(uid, `Watchtower: you called it right, +${WATCH_GOLD} ${currencyWord(resolveTheme(config.theme))}.`);
+        } else {
+          addReceipt(uid, right ? 'Watchtower: you called it right, but no pay while injured.' : 'Watchtower: your call was wrong this time.');
+        }
+      }
+      if (watch.length > 0) squadResults[firstSquadId].watch = watch;
+      if (asides.length > 0) squadResults[firstSquadId].observerAnswers = asides;
+    }
 
     updates['public/dangerMeter'] = danger;
     if (optionOn(config, 'prizePot')) {

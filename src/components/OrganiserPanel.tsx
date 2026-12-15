@@ -26,6 +26,7 @@ import {
   SUSPICION_BOARD_HELP,
   MISSION_CHOICES_HELP,
   THREE_PHASE_DAY_HELP,
+  MISSION_SQUAD_HELP,
   MISSION_STAKES_HELP,
 } from '../services/options';
 import { GameBundle } from '../types/game';
@@ -244,6 +245,24 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
               className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
             />
           </label>
+          {pub.phase !== 'LOBBY' && (
+            <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+              <span>
+                <span className="font-semibold text-ink">Mission squad of 3 (4–7 players)</span>
+                <InfoTip title="Mission squad of 3" text={MISSION_SQUAD_HELP} />
+              </span>
+              <input
+                type="checkbox"
+                checked={config.missionSquad === true}
+                onChange={(e) =>
+                  gameService
+                    .setGameOption(pub.gameId, 'missionSquad', e.target.checked)
+                    .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+                }
+                className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+              />
+            </label>
+          )}
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Real Mission Stakes &amp; Night Shield</span>
@@ -459,7 +478,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
                 />
               </label>
             )}
-          {smallTable && pub.phase !== 'LOBBY' && (
+          {smallTable && pub.phase !== 'LOBBY' && config.missionSquad !== true && (
             <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
               <span>
                 <span className="font-semibold text-ink">Two small teams</span>

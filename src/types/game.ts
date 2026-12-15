@@ -121,6 +121,8 @@ export interface GameConfig {
   threePhaseDay?: boolean;
   /** 4–5 players: two small teams each day */
   smallTeams?: boolean;
+  /** 4–7 players: squads of 3, anyone left over watches as an Observer */
+  missionSquad?: boolean;
   /** Real mission stakes: choices decide pass/fail, unified 4-5p squad, and Shield draw when Gold is off. */
   missionStakes?: boolean;
   /** Host's answer to "who's playing?" in the lobby setup card. */
@@ -206,6 +208,10 @@ export interface SquadResult {
   outcome: 'CLEAN' | 'SABOTAGED';
   /** Ally temptation was on: a SABOTAGED ("dirty") team may only have had someone grab extra Gold */
   tempted?: boolean;
+  /** Mission squad of 3: the Observers' Watchtower calls (on the first team's result) */
+  watch?: Array<{ name: string; call: 'CLEAN' | 'DIRTY'; right: boolean }>;
+  /** Mission squad of 3: what the Observers answered when playing along */
+  observerAnswers?: Array<{ name: string; answer: string }>;
   /** The handoff mission: the pair and the card played (never the cards they held) */
   handoff?: {
     courierUid: string;
@@ -244,6 +250,8 @@ export interface VoteRevealEntry {
 }
 
 export interface DayHistory {
+  /** Mission squad of 3: who watched that day's mission */
+  observers?: string[] | null;
   day: number;
   eventId: string | null;
   captainUid: string | null;
@@ -333,6 +341,8 @@ export interface PublicGameState {
   recentMissionIds: string[];
   lastMissionBucket?: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null;
   currentSquads: SquadAssignment[];
+  /** Mission squad of 3: players watching today's mission instead of playing it */
+  currentObservers?: string[] | null;
   hostUid?: string;
   coHostUids?: Record<string, boolean>;
   roomCode?: string;

@@ -37,6 +37,9 @@ export function resultsAtDawnOn(config: GameConfig, playerCount: number): boolea
 export const THREE_PHASE_DAY_HELP =
   'Skips the passive Morning and 30-minute Reveal waiting rooms. Each day moves straight from Mission (with overnight news) → Evening Vote → Night (with an instant Watch Reveal card).';
 
+export const MISSION_SQUAD_HELP =
+  "4–7 players: each mission is played by squads of 3. With 4–5 players one squad goes and the rest watch as Observers; with 6 it's two squads of 3; with 7, two squads and one Observer. A sabotage narrows it to 3 and clears everyone else. Observers call clean or sabotaged for Gold, can play along with the prompt, and everyone picks one player they want tested on tomorrow's mission.";
+
 export const MISSION_STAKES_HELP =
   'Your actual mission answers decide pass or fail (giving Hidden players plausible deniability), 4–5 player games play together as one table squad (no instant-expose 2-person squad), and clean wins draw a secret Night Shield when Gold/Auction is off.';
 

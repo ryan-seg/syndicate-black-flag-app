@@ -21,7 +21,7 @@ describe('Firebase RTDB Security Rules static & policy verification', () => {
 
   it('(b) prevents reading other players ballots/submissions prior to REVEAL', () => {
     const types = Object.keys(gidRules.submissions.$dayKey);
-    assert.deepEqual(types.sort(), ['auction', 'gossip', 'intake', 'mission', 'night', 'vote']);
+    assert.deepEqual(types.sort(), ['auction', 'draft', 'gossip', 'intake', 'mission', 'night', 'vote']);
     for (const type of types) {
       const node = gidRules.submissions.$dayKey[type].$uid;
       assert.equal(node['.read'], 'auth != null && auth.uid === $uid', type);

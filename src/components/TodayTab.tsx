@@ -38,6 +38,7 @@ import { InfoList, type InfoItem } from './InfoList';
 import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
+import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
 import { MissionRunner } from './MissionRunner';
 import { ModalSheet } from './ModalSheet';
 import { OrganiserPanel } from './OrganiserPanel';
@@ -561,6 +562,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
 
         {pub.phase === 'MIDDAY' && isAlive && mySquad && (
           <MissionRunner bundle={bundle} squad={mySquad} coverIdActive={coverIdActive} />
+        )}
+
+        {pub.phase === 'MIDDAY' && isAlive && !mySquad && (pub.currentObservers || []).includes(myUid) && (
+          <ObserverCard bundle={bundle} coverIdActive={coverIdActive} />
+        )}
+
+        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle) && (
+          <DraftCard bundle={bundle} />
         )}
 
         {(pub.phase === 'EVENING' || pub.phase === 'FINALE') &&

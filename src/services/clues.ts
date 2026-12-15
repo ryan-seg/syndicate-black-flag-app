@@ -145,7 +145,11 @@ function missionClues(h: DayHistory | undefined, pub: PublicGameState, copy: The
       fact: `${r.name}${who.length ? ` (${list(who)})` : ''} ${r.tempted ? 'came back dirty' : 'was sabotaged'} ${when}.`,
       meaning: r.tempted
         ? `Someone sabotaged it, or just grabbed extra Gold. Ask who will own up: one of the ${side(copy)} could hide behind greed.`
-        : `At least one of them is probably one of the ${side(copy)}.`,
+        : `At least one of them is probably one of the ${side(copy)}.${
+            (h.observers?.length ?? 0) > 0
+              ? ` ${list(h.observers!.map(name))} ${h.observers!.length === 1 ? 'was' : 'were'} watching, so couldn't have done it.`
+              : ''
+          }`,
     });
   }
   const clean = results.filter((x) => x.outcome === 'CLEAN');

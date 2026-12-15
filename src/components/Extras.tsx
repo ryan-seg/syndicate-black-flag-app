@@ -208,7 +208,9 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
 
 /** The right answers to the day's missions (quizzes, codes, estimates, Group Sync), once missions close. */
 export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean }> = ({ results, compact }) => {
-  const reveals = results.filter((r) => r.answerReveal || (r.choices?.length ?? 0) > 0);
+  const reveals = results.filter(
+    (r) => r.answerReveal || (r.choices?.length ?? 0) > 0 || (r.watch?.length ?? 0) > 0 || (r.observerAnswers?.length ?? 0) > 0
+  );
   if (reveals.length === 0) return null;
   const line = (r: SquadResult) => (
     <>
@@ -220,6 +222,29 @@ export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean
             <span key={i}>
               {i > 0 ? '; ' : ''}
               <strong className="text-ink">{c.name}</strong> {c.answer}
+            </span>
+          ))}
+        </span>
+      )}
+      {(r.observerAnswers?.length ?? 0) > 0 && (
+        <span className="block">
+          <span className="text-ink">Observers played along: </span>
+          {r.observerAnswers!.map((c, i) => (
+            <span key={i}>
+              {i > 0 ? '; ' : ''}
+              <strong className="text-ink">{c.name}</strong> {c.answer}
+            </span>
+          ))}
+        </span>
+      )}
+      {(r.watch?.length ?? 0) > 0 && (
+        <span className="block">
+          <span className="text-ink">Watchtower calls: </span>
+          {r.watch!.map((w, i) => (
+            <span key={i}>
+              {i > 0 ? '; ' : ''}
+              <strong className="text-ink">{w.name}</strong> said {w.call === 'CLEAN' ? 'clean' : 'sabotaged'}{' '}
+              {w.right ? '✓' : '✗'}
             </span>
           ))}
         </span>

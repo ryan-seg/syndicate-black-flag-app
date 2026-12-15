@@ -49,6 +49,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
 
   const alive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
   const inSquad = pub.currentSquads?.some((sq) => sq.memberUids.includes(myUid));
+  const watching = !inSquad && (pub.currentObservers || []).includes(myUid);
   const canVote =
     me?.status === 'ACTIVE' ||
     (me?.status === 'COMPROMISED' &&
@@ -58,7 +59,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
           .length <= 3));
   const actionPhase =
     pub.phase === 'DAY_0' ||
-    (pub.phase === 'MIDDAY' && alive && inSquad) ||
+    (pub.phase === 'MIDDAY' && alive && (inSquad || watching)) ||
     ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && canVote && !me?.busyToday) ||
     (pub.phase === 'NIGHT' && alive);
   const needsAction = actionPhase && !hasDone && !pub.paused;
@@ -80,8 +81,11 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
           } (editable until ${nextTime})`
         : pub.phase === 'NIGHT'
         ? `Night check-in locked (editable until ${nextTime})`
+        : watching
+        ? `Watchtower call in (editable until ${nextTime})`
         : `Mission locked in (editable until ${nextTime})`;
   } else if (pub.phase === 'MORNING') headline = `Check News & Clues · Mission opens ${nextTime}.`;
+  else if (pub.phase === 'MIDDAY' && watching) headline = "You're watching today: make your Watchtower call below.";
   else if (pub.phase === 'MIDDAY' && !inSquad) headline = `Resting today · Vote opens ${nextTime}.`;
   else if (pub.phase === 'MIDDAY') headline = 'Lock in your mission below.';
   else if (pub.phase === 'EVENING') headline = 'Cast your secret vote below.';
