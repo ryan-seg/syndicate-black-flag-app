@@ -112,6 +112,7 @@ export function getStealthPhaseNotification(
   const morningLabel = MORNING_PHASE_LABEL[config.theme] || 'Morning Briefing';
   const isEliminated = me.status === 'ELIMINATED' || me.status === 'AFK_REMOVED';
   const title = pub.title || 'Alibi';
+  const fastDay = config.threePhaseDay === true;
 
   if (pub.phase === 'MORNING') {
     return {
@@ -125,6 +126,33 @@ export function getStealthPhaseNotification(
       title,
       body: 'Alibi: Ballots are sealed — watch the reveal live.',
       tag: `alibi-phase-${pub.day}-REVEAL`,
+    };
+  }
+  if (pub.phase === 'MIDDAY' && fastDay) {
+    if (pub.day > 1) {
+      return {
+        title,
+        body: isEliminated
+          ? `Alibi: ${morningLabel} is out.`
+          : `Alibi: ${morningLabel} is out — lock in today's mission.`,
+        tag: `alibi-phase-${pub.day}-MIDDAY`,
+      };
+    }
+    return {
+      title,
+      body: isEliminated
+        ? 'Alibi: Day 1 has begun.'
+        : "Alibi: Day 1 has begun — lock in today's mission.",
+      tag: `alibi-phase-${pub.day}-MIDDAY`,
+    };
+  }
+  if (pub.phase === 'NIGHT' && fastDay) {
+    return {
+      title,
+      body: isEliminated
+        ? 'Alibi: Ballots are sealed — watch the reveal live.'
+        : 'Alibi: Ballots are sealed — watch the reveal & complete your 2-min night check-in.',
+      tag: `alibi-phase-${pub.day}-NIGHT`,
     };
   }
   if (isEliminated) return null;

@@ -63,6 +63,44 @@ describe('Phase alerts', () => {
     await push.notifyPhaseChange(db as any, GAME_ID);
     assert.equal((await db.ref(`pushSubscriptions/${GAME_ID}/u3/gone`).get()).val(), null);
   });
+
+  it('sends dawn & reveal alerts to both active and eliminated players under threePhaseDay', async () => {
+    const game = makeGame({ phase: 'MIDDAY', day: 2, statuses: { u4: 'ELIMINATED' } });
+    game.config.threePhaseDay = true;
+    await db.ref(`games/${GAME_ID}`).set(game);
+    await db.ref(`pushSubscriptions/${GAME_ID}`).set({
+      u1: { a: sub('hidden') },
+      u3: { b: sub('loyal') },
+      u4: { c: sub('ghost') },
+    });
+    await push.notifyPhaseChange(db as any, GAME_ID);
+    assert.equal(sent.length, 3);
+    const hiddenMsg = sent.find((s) => s.endpoint.endsWith('/hidden'))?.payload.body;
+    const loyalMsg = sent.find((s) => s.endpoint.endsWith('/loyal'))?.payload.body;
+    const ghostMsg = sent.find((s) => s.endpoint.endsWith('/ghost'))?.payload.body;
+    assert.equal(hiddenMsg, loyalMsg, 'living players see identical dawn copy');
+    assert.match(ghostMsg, /overnight/i, 'eliminated players still receive morning dispatch');
+
+    sent = [];
+    await db.ref(`games/${GAME_ID}/public/phase`).set('NIGHT');
+    await push.notifyPhaseChange(db as any, GAME_ID);
+    assert.equal(sent.length, 3);
+    assert.equal(
+      sent.find((s) => s.endpoint.endsWith('/hidden'))?.payload.body,
+      sent.find((s) => s.endpoint.endsWith('/loyal'))?.payload.body,
+      'living players see identical night reveal copy'
+    );
+    assert.match(sent.find((s) => s.endpoint.endsWith('/ghost'))?.payload.body, /reveal/i);
+  });
+
+  it('keeps push subscriptions at DEBRIEF while a Play Again rematch vote is open', async () => {
+    const game = makeGame({ phase: 'DEBRIEF', day: 3 });
+    game.public.rematch = { status: 'OPEN', closesAt: Date.now() + 3600_000, nextHostUid: 'u1', votes: { u1: true } };
+    await db.ref(`games/${GAME_ID}`).set(game);
+    await db.ref(`pushSubscriptions/${GAME_ID}`).set({ u1: { a: sub('host') } });
+    await push.notifyPhaseChange(db as any, GAME_ID);
+    assert.ok((await db.ref(`pushSubscriptions/${GAME_ID}/u1`).get()).val(), 'subscriptions preserved for rematch alert');
+  });
 });
 
 describe('Deadline reminders', () => {

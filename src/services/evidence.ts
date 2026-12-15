@@ -31,6 +31,8 @@ export function playerEvidence(pub: PublicGameState, uid: string, max = 3): Evid
       chips.push(
         result.handoff && result.outcome === 'SABOTAGED'
           ? { text: `Day ${d}: in the pair that played a dirty card`, tone: 'bad' }
+          : result.outcome === 'SABOTAGED' && result.missedGoal
+          ? { text: `Day ${d}: ${squad.name} missed goal`, tone: 'neutral' }
           : result.outcome === 'SABOTAGED'
           ? { text: `Day ${d}: ${squad.name} ${result.tempted ? 'came back dirty' : 'sabotaged'}`, tone: 'bad' }
           : { text: `Day ${d}: ${squad.name} clean`, tone: 'good' }

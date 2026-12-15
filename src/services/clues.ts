@@ -130,6 +130,15 @@ function missionClues(h: DayHistory | undefined, pub: PublicGameState, copy: The
       });
       continue;
     }
+    if (r.missedGoal) {
+      clues.push({
+        id: `sab_${h.day}_${r.squadId}`,
+        tone: 'alert',
+        fact: `${r.name}${who.length ? ` (${list(who)})` : ''} missed the mission goal ${when}.`,
+        meaning: `Nobody pressed sabotage — either the team made an honest mistake, or one of the ${side(copy)} quietly threw their answer.`,
+      });
+      continue;
+    }
     clues.push({
       id: `sab_${h.day}_${r.squadId}`,
       tone: 'alert',

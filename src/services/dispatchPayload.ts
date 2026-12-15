@@ -33,7 +33,7 @@ export function buildDispatchPayload(
     (uid && pub.players?.[uid]?.displayName) || 'Someone';
   const highAlert = pub.dangerMeter >= 75;
 
-  if (pub.phase === 'REVEAL') {
+  if (pub.phase === 'REVEAL' || (pub.phase === 'NIGHT' && (today?.voteRevealOrder?.length ?? 0) > 0)) {
     const lines: string[] = [];
     const elim = today?.eliminatedUid ?? null;
     const warned = today?.warnedUid ?? null;
@@ -65,17 +65,20 @@ export function buildDispatchPayload(
     };
   }
 
-  // MORNING (and any other phase it's opened from)
+  // MORNING / MIDDAY (and any other phase it's opened from)
   const lines: string[] = [];
   const overnight =
     pub.day <= 1 ? "First dawn — everyone's still standing." : yesterday?.nightSummary;
   if (overnight) lines.push(`Overnight: ${overnight}`);
   if (yesterday?.resultsAtDawn) {
     // "Results at dawn": yesterday's team results arrive with the morning news
-    const failed = Object.values(yesterday.squadResults ?? {})
-      .filter((r) => r.outcome === 'SABOTAGED')
-      .map((r) => r.name);
-    const dirtyWord = Object.values(yesterday.squadResults ?? {}).some((r) => r.tempted) ? 'came back dirty' : 'sabotaged';
+    const failedRes = Object.values(yesterday.squadResults ?? {}).filter((r) => r.outcome === 'SABOTAGED');
+    const failed = failedRes.map((r) => r.name);
+    const dirtyWord = failedRes.every((r) => r.missedGoal)
+      ? 'missed the goal'
+      : failedRes.some((r) => r.tempted)
+        ? 'came back dirty'
+        : 'sabotaged';
     lines.push(failed.length ? `Yesterday's missions: ${failed.join(', ')} ${dirtyWord}.` : "Yesterday's missions: all clean.");
   }
   const board = yesterday?.suspicionBoard ?? [];
@@ -83,7 +86,11 @@ export function buildDispatchPayload(
   if (eventTitle) lines.push(`Today's twist: ${eventTitle}`);
   lines.push(`Question of the day: ${dailyQuestion(pub, copy)}`);
   lines.push(`${stillIn} still in play.`);
-  lines.push(`${copy.middayPhase} opens soon — check your squad in the app.`);
+  lines.push(
+    pub.phase === 'MIDDAY'
+      ? `${copy.middayPhase} is open now — lock in your mission in the app.`
+      : `${copy.middayPhase} opens soon — check your squad in the app.`
+  );
   const casualties = /eliminated|injured|compromised/i.test(overnight ?? '');
   return {
     headline: today?.dispatchHeadline || `Day ${pub.day} Dawn Briefing`,
