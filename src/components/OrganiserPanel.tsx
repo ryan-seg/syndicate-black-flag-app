@@ -36,6 +36,16 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
 
   if (!bundle.isOrganiser) return null;
   const { public: pub, config } = bundle;
+  // Teams whose Two Truths are one of their own members' (older clues have no subjectUid)
+  const ownTwoTruthsTeams = (pub.currentSquads || [])
+    .filter((sq) => {
+      const clue = sq.twoTruthsClue;
+      if (!clue) return false;
+      return clue.subjectUid
+        ? sq.memberUids.includes(clue.subjectUid)
+        : sq.memberUids.some((u) => pub.players[u]?.displayName === clue.playerName);
+    })
+    .map((sq) => sq.name);
   const allowed: Bucket[] =
     config.allowedMissionBuckets && config.allowedMissionBuckets.length > 0
       ? config.allowedMissionBuckets
@@ -295,6 +305,36 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
             </p>
           )}
 
+          {(pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && ownTwoTruthsTeams.length > 0 && (
+            <div className="pt-2 border-t border-border space-y-1.5">
+              <p className="text-[11px] text-ink-muted">
+                {ownTwoTruthsTeams.join(' and ')} got one of their own members' Two Truths. Give them
+                someone else's? Their answers so far are cleared so they can answer again.
+              </p>
+              <button
+                type="button"
+                disabled={swapping}
+                onClick={async () => {
+                  setSwapping(true);
+                  try {
+                    const teams = await gameService.repickTwoTruths(pub.gameId);
+                    setNotice(
+                      teams.length > 0
+                        ? `Done: ${teams.join(' and ')} now have someone else's statements.`
+                        : 'Nobody else has filled in their Day 0 facts, so nothing changed.'
+                    );
+                  } catch (err) {
+                    setNotice(err instanceof Error ? err.message : 'Could not change the mission');
+                  } finally {
+                    setSwapping(false);
+                  }
+                }}
+                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs font-semibold"
+              >
+                Use someone else's Two Truths
+              </button>
+            </div>
+          )}
           {(pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && (
             <div className="pt-2 border-t border-border space-y-2">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

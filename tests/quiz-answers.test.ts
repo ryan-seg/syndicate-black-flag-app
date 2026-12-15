@@ -133,3 +133,61 @@ describe('Two Truths subject choice', () => {
     assert.equal(clue.subjectUid, 'u1');
   });
 });
+
+describe("Organiser fix for a team given its own member's Two Truths", () => {
+  const facts = (who: string) => ({ twoTruths: { truths: [`${who} t1`, `${who} t2`], lie: `${who} lie` } });
+
+  it("gives the team someone else's statements and clears their answers", async () => {
+    await db.ref(`games/${GAME_ID}`).set(
+      makeGame({
+        phase: 'MIDDAY',
+        day: 2,
+        submissions: {
+          day_0: { intake: { u3: facts('u3'), u5: facts('u5') } },
+          day_2: { mission: { u4: { choice: 'u3 t1', sabotage: false }, u6: { choice: 'x', sabotage: false } } },
+        },
+        extra: (g) => {
+          g.public.players.u4.hasSubmittedPhase = true;
+          g.public.currentSquads = [
+            {
+              squadId: 'sq_2_1', name: 'Crew A', memberUids: ['u3', 'u4'], missionId: 'two_truths_parlour',
+              twoTruthsClue: { playerName: 'Player 3', statements: ['u3 t1', 'u3 lie', 'u3 t2'] },
+            },
+            { squadId: 'sq_2_2', name: 'Crew B', memberUids: ['u5', 'u6'], missionId: 'the_laundry' },
+          ];
+          g.serverMeta.missionAnswers = { sq_2_1: 'u3 lie' };
+        },
+      })
+    );
+    const res = await engine.repickOwnTwoTruthsServer(db.ref(`games/${GAME_ID}`) as any);
+    assert.deepEqual(res.teams, ['Crew A']);
+    const g = (await db.ref(`games/${GAME_ID}`).get()).val();
+    const clue = g.public.currentSquads[0].twoTruthsClue;
+    assert.equal(clue.subjectUid, 'u5');
+    assert.equal(clue.playerName, 'Player 5');
+    assert.ok(!('__answer' in clue), 'the lie stays on the server');
+    assert.equal(g.serverMeta.missionAnswers.sq_2_1, 'u5 lie');
+    assert.equal(g.submissions.day_2.mission.u4 ?? null, null, 'old answer cleared');
+    assert.equal(g.public.players.u4.hasSubmittedPhase, false);
+    assert.ok(g.submissions.day_2.mission.u6, 'other team untouched');
+  });
+
+  it('does nothing when no team has its own facts', async () => {
+    await db.ref(`games/${GAME_ID}`).set(
+      makeGame({
+        phase: 'MIDDAY',
+        day: 2,
+        extra: (g) => {
+          g.public.currentSquads = [
+            {
+              squadId: 'sq_2_1', name: 'Crew A', memberUids: ['u3', 'u4'], missionId: 'two_truths_parlour',
+              twoTruthsClue: { playerName: 'Player 5', subjectUid: 'u5', statements: ['a', 'b', 'c'] },
+            },
+          ];
+        },
+      })
+    );
+    const res = await engine.repickOwnTwoTruthsServer(db.ref(`games/${GAME_ID}`) as any);
+    assert.deepEqual(res.teams, []);
+  });
+});

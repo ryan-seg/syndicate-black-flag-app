@@ -2174,6 +2174,68 @@ async function enterDebriefServer(
   );
 }
 
+/** Teams whose Two Truths statements belong to one of their own members (older games lack subjectUid). */
+export function teamsWithOwnTwoTruths(squads: any[], players: Record<string, any>): number[] {
+  const out: number[] = [];
+  (squads || []).forEach((sq, i) => {
+    const clue = sq?.twoTruthsClue;
+    if (!clue || !isTwoTruthsMission(sq.missionId)) return;
+    const members: string[] = Array.isArray(sq.memberUids) ? sq.memberUids : [];
+    const own = clue.subjectUid
+      ? members.includes(clue.subjectUid)
+      : members.some((u) => players?.[u]?.displayName === clue.playerName);
+    if (own) out.push(i);
+  });
+  return out;
+}
+
+/**
+ * Organiser fix for today's Two Truths: a team that got one of its own members' statements is
+ * given someone else's instead, and that team's mission answers are cleared so they answer again.
+ */
+export async function repickOwnTwoTruthsServer(gameRef: admin.database.Reference): Promise<{ teams: string[] }> {
+  const game = (await gameRef.get()).val() || {};
+  const pub = game.public || {};
+  if (pub.phase !== 'MORNING' && pub.phase !== 'MIDDAY') {
+    throw new Error('Only possible before missions close');
+  }
+  const squads: any[] = Array.isArray(pub.currentSquads) ? pub.currentSquads : [];
+  const idxs = teamsWithOwnTwoTruths(squads, pub.players || {});
+  if (idxs.length === 0) return { teams: [] };
+  const intake = game.submissions?.day_0?.intake || {};
+  // Keep other teams' subjects off-limits where possible
+  const used = new Set<string>();
+  squads.forEach((sq, i) => {
+    if (idxs.includes(i) || !sq?.twoTruthsClue) return;
+    const uid =
+      sq.twoTruthsClue.subjectUid ||
+      Object.keys(pub.players || {}).find((u) => pub.players[u]?.displayName === sq.twoTruthsClue.playerName);
+    if (uid) used.add(uid);
+  });
+  const updates: Record<string, any> = {};
+  const teams: string[] = [];
+  for (const i of idxs) {
+    const sq = squads[i];
+    const members: string[] = sq.memberUids || [];
+    const clue = buildTwoTruthsClueFor(intake, pub.players || {}, members, used);
+    if (!clue || members.includes(String(clue.subjectUid))) continue; // nobody else has facts
+    const { [ANSWER_KEY]: answer, ...publicClue } = clue as any;
+    updates[`public/currentSquads/${i}/twoTruthsClue`] = publicClue;
+    updates[`serverMeta/missionAnswers/${sq.squadId}`] = String(answer);
+    for (const u of members) {
+      updates[`submissions/day_${pub.day}/mission/${u}`] = null;
+      updates[`public/players/${u}/hasSubmittedPhase`] = false;
+    }
+    teams.push(sq.name);
+  }
+  if (teams.length > 0) {
+    updates['serverMeta/earlyAdvanceAt'] = null;
+    updates['serverMeta/jitterScheduledForPhase'] = null;
+    await gameRef.update(updates);
+  }
+  return { teams };
+}
+
 export async function swapTodaysMissionServer(
   gameRef: admin.database.Reference,
   targetBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL',

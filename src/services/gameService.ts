@@ -394,6 +394,13 @@ export class GameService {
     await callBackend('organiserUpdateDay0', { gameId, ...opts });
   }
 
+  /** Give a team that got its own member's Two Truths someone else's statements. */
+  public async repickTwoTruths(gameId: string): Promise<string[]> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return [];
+    const res = (await callBackend('organiserRepickTwoTruths', { gameId })) as { teams?: string[] } | undefined;
+    return res?.teams ?? [];
+  }
+
   public async swapTodaysMission(
     gameId: string,
     bucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL',
