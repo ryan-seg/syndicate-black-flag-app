@@ -457,14 +457,14 @@ export const App: React.FC = () => {
       {updateAvailable && (
         <div className="bg-accent-2 text-bg px-3 py-2 text-xs font-mono font-bold flex items-center justify-between gap-2 max-w-lg mx-auto">
           <span>
-            Update ready{latestVersion ? ` (v${latestVersion})` : ''} — tap to refresh
+            New version{latestVersion ? ` (v${latestVersion})` : ''}: it installs itself when you next open the app, or tap now
           </span>
           <button
             type="button"
             onClick={applyUpdate}
             className="rounded bg-bg text-ink px-2.5 py-1 text-[11px] uppercase"
           >
-            Refresh
+            Update
           </button>
         </div>
       )}

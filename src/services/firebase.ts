@@ -1,6 +1,6 @@
 import { initializeApp, FirebaseApp } from 'firebase/app';
 import { getAuth, Auth, signInAnonymously } from 'firebase/auth';
-import { getDatabase, Database } from 'firebase/database';
+import { getDatabase, goOffline, goOnline, Database } from 'firebase/database';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -24,6 +24,27 @@ if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   db = getDatabase(app);
+
+  // Phones can leave a backgrounded app's live connection half-dead. When the app comes back
+  // after a while, reconnect so the screen catches up without anyone pressing refresh.
+  if (typeof document !== 'undefined') {
+    let hiddenAt: number | null = null;
+    document.addEventListener('visibilitychange', () => {
+      if (!db) return;
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+      } else if (hiddenAt !== null && Date.now() - hiddenAt > 30_000) {
+        hiddenAt = null;
+        goOffline(db);
+        goOnline(db);
+      } else {
+        hiddenAt = null;
+      }
+    });
+    window.addEventListener('online', () => {
+      if (db) goOnline(db);
+    });
+  }
 }
 
 export async function ensureAnonymousAuth(): Promise<string | null> {

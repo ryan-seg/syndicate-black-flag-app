@@ -3,6 +3,31 @@ import { useCallback, useEffect, useState } from 'react';
 export const CURRENT_APP_VERSION =
   typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.8.2-dev';
 
+// Auto-update: new versions are applied by themselves, but only when that can't interrupt
+// anyone: right after the app opens, when it's brought back after being away, or after a
+// couple of minutes with no tapping or typing. Otherwise the banner waits for a tap.
+const AWAY_MS = 20_000;
+const IDLE_MS = 2 * 60_000;
+const OPEN_WINDOW_MS = 15_000;
+const RELOAD_GUARD_KEY = 'alibi_auto_update_at';
+const RELOAD_GUARD_MS = 5 * 60_000;
+
+function recentlyAutoReloaded(): boolean {
+  try {
+    const at = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || 0);
+    return Date.now() - at < RELOAD_GUARD_MS;
+  } catch {
+    return false;
+  }
+}
+
+function isTyping(): boolean {
+  const el = document.activeElement as HTMLElement | null;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
+}
+
 export function useVersionCheck() {
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [latestVersion, setLatestVersion] = useState<string | null>(null);
@@ -46,7 +71,7 @@ export function useVersionCheck() {
 
   useEffect(() => {
     checkNow(false);
-    const intervalId = window.setInterval(() => checkNow(false), 5 * 60 * 1000);
+    const intervalId = window.setInterval(() => checkNow(false), 2 * 60 * 1000);
     const onVisible = () => {
       if (document.visibilityState === 'visible') checkNow(false);
     };
@@ -74,7 +99,7 @@ export function useVersionCheck() {
     };
   }, [checkNow]);
 
-  const applyUpdate = async () => {
+  const applyUpdate = useCallback(async () => {
     try {
       if ('caches' in window) {
         const keys = await caches.keys();
@@ -90,7 +115,50 @@ export function useVersionCheck() {
     } finally {
       window.location.reload();
     }
-  };
+  }, []);
+
+  // Apply updates by themselves at safe moments
+  useEffect(() => {
+    if (!updateAvailable) return;
+    const autoApply = () => {
+      if (recentlyAutoReloaded() || isTyping()) return false;
+      try {
+        sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+      } catch {
+        /* private mode: the guard just doesn't persist */
+      }
+      void applyUpdate();
+      return true;
+    };
+    // Just opened: nothing to lose yet
+    if (performance.now() < OPEN_WINDOW_MS && autoApply()) return;
+
+    let lastActive = Date.now();
+    let hiddenAt: number | null = document.visibilityState === 'hidden' ? Date.now() : null;
+    const onActivity = () => {
+      lastActive = Date.now();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+      } else {
+        const away = hiddenAt !== null && Date.now() - hiddenAt >= AWAY_MS;
+        hiddenAt = null;
+        if (away) autoApply();
+      }
+    };
+    const idleTimer = window.setInterval(() => {
+      if (document.visibilityState === 'visible' && Date.now() - lastActive >= IDLE_MS) autoApply();
+    }, 15_000);
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
+    events.forEach((e) => window.addEventListener(e, onActivity, { passive: true }));
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(idleTimer);
+      events.forEach((e) => window.removeEventListener(e, onActivity));
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [updateAvailable, applyUpdate]);
 
   return {
     currentVersion: CURRENT_APP_VERSION,
