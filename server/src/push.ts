@@ -125,18 +125,40 @@ export function phaseMessage(
   const alive = isAlive(player);
   const make = (body: string): PushMessage => ({ title, body, tag, url });
 
+  const fastDay = config?.threePhaseDay === true;
+  const morningLabel = MORNING_LABEL[config?.theme] || 'The morning briefing';
+
   switch (pub?.phase) {
     case 'DAY_0':
       return make('The game has started: fill in your Day 0 dossier.');
     case 'MORNING':
-      return make(`${MORNING_LABEL[config?.theme] || 'The morning briefing'} is out. See what happened overnight.`);
+      return make(`${morningLabel} is out. See what happened overnight.`);
     case 'MIDDAY':
+      if (fastDay) {
+        if (day > 1) {
+          return make(
+            alive
+              ? `${morningLabel} is out — see what happened overnight and lock in today's mission.`
+              : `${morningLabel} is out. See what happened overnight.`
+          );
+        }
+        return alive
+          ? make("Day 1 has begun — lock in today's mission.")
+          : make('Day 1 has begun.');
+      }
       return alive ? make("Missions are open. Lock in your squad's mission.") : null;
     case 'EVENING':
       return alive ? make('Voting is open. Cast your ballot.') : null;
     case 'REVEAL':
       return make('Ballots are sealed. Watch the reveal.');
     case 'NIGHT':
+      if (fastDay) {
+        return make(
+          alive
+            ? 'Ballots are sealed — watch the reveal and complete your 2-min night check-in.'
+            : 'Ballots are sealed. Watch the reveal.'
+        );
+      }
       return alive ? make('Night check-in is open. It takes about 2 minutes.') : null;
     case 'FINALE':
       return make('The final vote is open.');
@@ -238,8 +260,8 @@ export async function notifyPhaseChange(db: DbLike, gameId: string): Promise<num
     messages[uid] = phaseMessage(gameId, pub, config, player);
   }
   const sent = await sendToPlayers(db, gameId, messages, 'phase');
-  if (pub.phase === 'DEBRIEF') {
-    // The game is over: no more alerts will be sent for it
+  if (pub.phase === 'DEBRIEF' && pub.rematch?.status !== 'OPEN') {
+    // Keep subscriptions while the Play Again vote is open so rematch alerts can still send
     await db.ref(`${PUSH_SUBS_PATH}/${gameId}`).remove();
   }
   return sent;

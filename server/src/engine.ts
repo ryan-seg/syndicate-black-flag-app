@@ -957,7 +957,7 @@ function evaluateWinConditions(
         : 'All Hidden operatives were eliminated!',
     };
   }
-  if ((pub.dangerMeter || 0) >= 100) {
+  if (dangerCounts && (pub.dangerMeter || 0) >= 100) {
     return { winner: 'HIDDEN', reason: 'Danger Meter reached 100%!' };
   }
   if (hiddenAlive >= loyalAlive) {
@@ -1469,16 +1469,21 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const skipMorning =
       threePhaseDayOn(latest.config) && !(theme === 'pirates' && features.signatureMechanic);
     const dawnPhase = skipMorning ? 'MIDDAY' : 'MORNING';
+    const split = splitMissionAnswers(squads);
+    const dawnDeadline =
+      pub.phase === 'NIGHT' && dawnPhase === 'MIDDAY'
+        ? computeNextScheduledTimeMs(latest.config?.schedule, 'evening', now, PHASE_TIMING.MIDDAY.minMs)
+        : computePhaseDeadline(latest.config?.schedule, dawnPhase, now);
     const updates: Record<string, any> = {
       'public/phase': dawnPhase,
       'public/day': nextDay,
-      'public/phaseEndsAt': computePhaseDeadline(latest.config?.schedule, dawnPhase, now),
+      'public/phaseEndsAt': dawnDeadline,
       'public/dangerMeter': danger,
       'public/activeEventId': activeEventId,
       'public/captainUid': captainUid,
       'public/lastCaptainUid': lastCaptainUid,
-      'public/currentSquads': splitMissionAnswers(squads).squads,
-      'serverMeta/missionAnswers': splitMissionAnswers(squads).keys,
+      'public/currentSquads': split.squads,
+      'serverMeta/missionAnswers': split.keys,
       'public/recentMissionIds': recentMissions,
       'public/lastMissionBucket': pickedBucket,
       'serverMeta/delayedDangerPending': 0,
@@ -1492,7 +1497,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         day: nextDay,
         eventId: activeEventId,
         captainUid,
-        squads,
+        squads: split.squads,
         squadResults: {},
         voteRevealOrder: [],
         eliminatedUid: null,
@@ -1657,7 +1662,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       let cool = baseCool * (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? Number(todayComeback.secondWindFactor || 2) : 1);
       let extraSummary = '';
       let thresholdHit = false;
-      if (isThreshold) {
+      if (isThreshold && !(stakesOn && perf)) {
         const target = missionEntry(sq.missionId)?.thresholdTarget ?? { minPerPlayer: 4, maxPerPlayer: 6 };
         const nums = members.map((uid) => {
           const m = String(missionSubs[uid]?.choice || '').match(/^NUM:(\d+)/);
@@ -1674,12 +1679,13 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           cool = 0;
           extraSummary = ` Missed threshold (${sum} outside ${low}–${high}).`;
         }
-      } else if (stakesOn && perf?.detail) {
-        extraSummary = ` ${perf.detail}`;
+      } else if (stakesOn && perf) {
+        thresholdHit = isThreshold ? perf.passed : false;
+        if (perf.detail) extraSummary = ` ${perf.detail}`;
       }
       danger = meterWasFull ? 100 : Math.max(0, danger + cool);
 
-      // Under missionStakes with Gold/Auction OFF: draw a secret Night Shield for 1 participant
+      // Under missionStakes with Gold/Auction OFF: draw a secret Night Shield for 1 participant (valid tonight only)
       let shieldWinnerUid: string | null = null;
       if (stakesOn && !middayFeatures.signatureMechanic) {
         const submittedMembers = members.filter((u) => missionSubs[u] && pub.players?.[u]);
@@ -1689,7 +1695,13 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             : submittedMembers;
         if (pool.length > 0) {
           shieldWinnerUid = pool[Math.floor(Math.random() * pool.length)];
+          const alreadyHasPermanentShield =
+            Boolean(secrets[shieldWinnerUid]?.activePerks?.alibi) &&
+            !secrets[shieldWinnerUid]?.activePerks?.alibiExpiresDay;
           updates[`secrets/${shieldWinnerUid}/activePerks/alibi`] = true;
+          if (!alreadyHasPermanentShield) {
+            updates[`secrets/${shieldWinnerUid}/activePerks/alibiExpiresDay`] = Number(pub.day || 1);
+          }
           addPlayerNotice(updates, shieldWinnerUid, 'mission_shield', Number(pub.day || 1), {
             team: sq.name,
           });
@@ -2299,7 +2311,14 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     if (isFinale || fastNight) {
       const refreshed = (await gameRef.get()).val();
       const win = evaluateWinConditions(refreshed.public, refreshed.secrets, isFinale);
-      if (win) await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
+      if (win) {
+        await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
+      } else if (fastNight) {
+        const nightExtras = buildNightEntryExtras(refreshed, pub.day);
+        if (Object.keys(nightExtras).length > 0) {
+          await gameRef.update(nightExtras);
+        }
+      }
     }
     return;
   }
@@ -2321,30 +2340,38 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
     });
-    // Tonight's kill-or-recruit choice (host option): open once the Hidden have lost someone
-    if (newGameOptionOn(config, 'nightChoice')) {
-      Object.assign(updates, recruitStateForNight(game, pub.day));
-    } else {
-      updates['public/recruitOpen'] = null;
-      updates['public/recruitSpotlightUid'] = null;
-    }
-    // Settle today's secret tasks: rewards are private, the public only gets the counts
-    const settled = settleMoleTasks(secrets, pub.day);
-    Object.assign(updates, settled.updates);
-    if (settled.report.done + settled.report.foiled > 0) {
-      updates[`public/history/days/${pub.day}/moleTaskReport`] = settled.report;
-    }
-    for (const uid of settled.rewarded) {
-      updates[`secrets/${uid}/powerResults`] = [
-        ...ledgerList(secrets[uid]?.powerResults),
-        {
-          day: pub.day,
-          summary: `Secret task paid off: +${TASK_REWARD_GOLD} private Gold for the silent bid.`,
-        },
-      ];
-    }
+    Object.assign(updates, buildNightEntryExtras(game, pub.day));
     await gameRef.update(updates);
   }
+}
+
+function buildNightEntryExtras(game: any, day: number): Record<string, any> {
+  const config = game.config || {};
+  const secrets = game.secrets || {};
+  const updates: Record<string, any> = {};
+  // Tonight's kill-or-recruit choice (host option): open once the Hidden have lost someone
+  if (newGameOptionOn(config, 'nightChoice')) {
+    Object.assign(updates, recruitStateForNight(game, day));
+  } else {
+    updates['public/recruitOpen'] = null;
+    updates['public/recruitSpotlightUid'] = null;
+  }
+  // Settle today's secret tasks: rewards are private, the public only gets the counts
+  const settled = settleMoleTasks(secrets, day);
+  Object.assign(updates, settled.updates);
+  if (settled.report.done + settled.report.foiled > 0) {
+    updates[`public/history/days/${day}/moleTaskReport`] = settled.report;
+  }
+  for (const uid of settled.rewarded) {
+    updates[`secrets/${uid}/powerResults`] = [
+      ...ledgerList(secrets[uid]?.powerResults),
+      {
+        day,
+        summary: `Secret task paid off: +${TASK_REWARD_GOLD} private Gold for the silent bid.`,
+      },
+    ];
+  }
+  return updates;
 }
 
 /**
@@ -2453,7 +2480,10 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         bonusLeft[winUid] = (bonusLeft[winUid] ?? Number(secrets[winUid]?.bonusGold || 0)) - fromBonus;
         updates[`secrets/${winUid}/bonusGold`] = bonusLeft[winUid];
       }
-      if (perk === 'alibi') updates[`secrets/${winUid}/activePerks/alibi`] = true;
+      if (perk === 'alibi') {
+        updates[`secrets/${winUid}/activePerks/alibi`] = true;
+        updates[`secrets/${winUid}/activePerks/alibiExpiresDay`] = null;
+      }
       if (perk === 'extra_ballot') updates[`secrets/${winUid}/activePerks/extraBallot`] = true;
       if (perk === 'leaked_tally' && pub.currentSquads?.length > 0) {
         const sq = pub.currentSquads[Math.floor(Math.random() * pub.currentSquads.length)];
@@ -2509,7 +2539,15 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         }
       } else if (['enforcer', 'bosun', 'guardian'].includes(sec.roleId) && sub.targetUid !== uid) {
         updates[`secrets/${uid}/powerUsed`] = true;
+        const alreadyPermanent =
+          (Boolean(secrets[sub.targetUid]?.activePerks?.alibi) &&
+            !secrets[sub.targetUid]?.activePerks?.alibiExpiresDay) ||
+          (updates[`secrets/${sub.targetUid}/activePerks/alibi`] === true &&
+            updates[`secrets/${sub.targetUid}/activePerks/alibiExpiresDay`] === null);
         updates[`secrets/${sub.targetUid}/activePerks/alibi`] = true;
+        if (!alreadyPermanent) {
+          updates[`secrets/${sub.targetUid}/activePerks/alibiExpiresDay`] = Number(pub.day || 1);
+        }
         addLedger(uid, `Shielded ${pub.players[sub.targetUid]?.displayName} for the night.`);
       } else if (['consigliere', 'navigator', 'silencer'].includes(sec.roleId)) {
         updates[`secrets/${uid}/powerUsed`] = true;
@@ -2615,6 +2653,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         );
         if (shielded) {
           updates[`secrets/${targetUid}/activePerks/alibi`] = false;
+          updates[`secrets/${targetUid}/activePerks/alibiExpiresDay`] = null;
           summaries.push(`${target.displayName} survived an ambush thanks to protection!`);
           addPlayerNotice(updates, targetUid, 'protected', Number(pub.day || 1));
         } else if ((pub.day === 1 && scaling.day1Mercy) || scaling.nightMode === 'COMPROMISE') {
@@ -2646,6 +2685,18 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
           addPlayerNotice(updates, targetUid, 'killed', Number(pub.day || 1));
         }
       }
+    }
+  }
+
+  // Expire unused one-night shields (from clean missions or Guardian) at dawn so they don't stack forever.
+  // Paid Armoury alibi shields have no alibiExpiresDay and persist until used.
+  const currentDayNum = Number(pub.day || 1);
+  for (const uid of Object.keys(secrets || {})) {
+    const expKey = `secrets/${uid}/activePerks/alibiExpiresDay`;
+    const expDay = expKey in updates ? updates[expKey] : secrets[uid]?.activePerks?.alibiExpiresDay;
+    if (typeof expDay === 'number' && expDay > 0 && expDay <= currentDayNum) {
+      updates[`secrets/${uid}/activePerks/alibi`] = false;
+      updates[expKey] = null;
     }
   }
 
@@ -2924,6 +2975,7 @@ export async function swapTodaysMissionServer(
     return {
       ...sq,
       missionId: picked,
+      handoff: null,
       triviaClue: isTriviaMission(picked) ? buildTriviaClue() : null,
       twoTruthsClue: isTwoTruthsMission(picked)
         ? buildTwoTruthsClueFor(intakeSubs, pub.players || {}, sq.memberUids || [], twoTruthsUsed)
@@ -2931,12 +2983,29 @@ export async function swapTodaysMissionServer(
     };
   });
 
+  const split = splitMissionAnswers(nextSquads);
+  const dayNum = Number(pub.day || 1);
   const updates: Record<string, any> = {
-    'public/currentSquads': splitMissionAnswers(nextSquads).squads,
-    'serverMeta/missionAnswers': splitMissionAnswers(nextSquads).keys,
+    'public/currentSquads': split.squads,
+    [`public/history/days/${dayNum}/squads`]: split.squads,
+    'serverMeta/missionAnswers': split.keys,
+    'serverMeta/handoff': null,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+    [`submissions/day_${dayNum}/mission`]: null,
     'public/recentMissionIds': recent.slice(-24),
     'public/lastMissionBucket': targetBucket,
   };
+  for (const [uid, sec] of Object.entries<any>(game.secrets || {})) {
+    if (sec?.handoff) {
+      updates[`secrets/${uid}/handoff`] = null;
+    }
+  }
+  if (pub.phase === 'MIDDAY') {
+    Object.keys(pub.players || {}).forEach((u) => {
+      updates[`public/players/${u}/hasSubmittedPhase`] = false;
+    });
+  }
   if (Array.isArray(allowedMissionBuckets) && allowedMissionBuckets.length > 0) {
     updates['config/allowedMissionBuckets'] = allowedMissionBuckets;
   }

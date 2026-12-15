@@ -171,13 +171,19 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
     const results = Object.values(dayHist?.squadResults || {});
     // While results are held until dawn, "What we know" says whether anyone sabotaged.
     if (!pending && results.length > 0) {
-      const bad = results.filter((r) => r.outcome === 'SABOTAGED').map((r) => r.name);
+      const badResults = results.filter((r) => r.outcome === 'SABOTAGED');
+      const bad = badResults.map((r) => r.name);
+      const badLabel = badResults.every((r) => r.missedGoal)
+        ? 'Missed goal'
+        : badResults.some((r) => r.tempted)
+          ? 'Dirty'
+          : 'Sabotaged';
       news.push({
         id: 'today-missions',
         icon: icon(Target),
         tone: bad.length ? 'alert' : 'good',
         title: "Today's missions: the details",
-        preview: bad.length ? `${results.some((r) => r.tempted) ? 'Dirty' : 'Sabotaged'}: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
+        preview: bad.length ? `${badLabel}: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
         children: (
           <>
             {results.map((r) => (
@@ -242,13 +248,19 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
   if (prevHist && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
     const results = Object.values(prevHist.squadResults || {});
     if (results.length > 0) {
-      const bad = results.filter((r) => r.outcome === 'SABOTAGED').map((r) => r.name);
+      const badResults = results.filter((r) => r.outcome === 'SABOTAGED');
+      const bad = badResults.map((r) => r.name);
+      const badLabel = badResults.every((r) => r.missedGoal)
+        ? 'Missed goal'
+        : badResults.some((r) => r.tempted)
+          ? 'Dirty'
+          : 'Sabotaged';
       news.push({
         id: 'yesterday-missions',
         icon: icon(Target),
         tone: bad.length ? 'alert' : 'good',
         title: "Yesterday's missions: the details",
-        preview: bad.length ? `${results.some((r) => r.tempted) ? 'Dirty' : 'Sabotaged'}: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
+        preview: bad.length ? `${badLabel}: ${bad.join(', ')}. Tap for who answered what.` : 'All clean. Tap for who answered what.',
         children: (
           <>
             {results.map((r) => (
@@ -445,11 +457,18 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
       children: <CallOutCard bundle={bundle} copy={copy} bare />,
     });
   }
-  if (pub.phase === 'MORNING' || pub.phase === 'REVEAL') {
+  const canShareDispatch =
+    pub.phase === 'MORNING' ||
+    pub.phase === 'REVEAL' ||
+    (config.threePhaseDay === true &&
+      (pub.phase === 'MIDDAY' || (pub.phase === 'NIGHT' && (dayHist?.voteRevealOrder?.length ?? 0) > 0)));
+  if (canShareDispatch) {
+    const shareLabel =
+      pub.phase === 'REVEAL' || pub.phase === 'NIGHT' ? 'Reveal' : copy.morningPhase;
     more.push({
       id: 'share',
       icon: icon(Share2),
-      title: `Share the ${pub.phase === 'MORNING' ? copy.morningPhase : 'Reveal'} news to WhatsApp`,
+      title: `Share the ${shareLabel} news to WhatsApp`,
       onClick: () => setShowDispatch(true),
     });
   }

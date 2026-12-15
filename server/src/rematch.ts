@@ -85,6 +85,7 @@ export async function startRematch(
     await db.ref().update({
       [`games/${gameId}/public/rematch/status`]: 'CLOSED',
       [`${REMATCH_PENDING_PATH}/${gameId}`]: null,
+      [`pushSubscriptions/${gameId}`]: null,
     });
     return { ok: true, newGameId: null };
   }

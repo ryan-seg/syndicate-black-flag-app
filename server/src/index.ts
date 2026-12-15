@@ -1291,6 +1291,7 @@ async function announceRematch(oldGameId: string, newGameId: string | null): Pro
     };
   }
   await sendToPlayers(db, oldGameId, messages, 'phase').catch(() => 0);
+  await db.ref(`${PUSH_SUBS_PATH}/${oldGameId}`).remove().catch(() => undefined);
 }
 
 app.post('/api/rematchVote', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -1753,6 +1754,160 @@ app.post('/api/createSeatTransfer', requireAuth, async (req: AuthedRequest, res:
   res.json({ token, expiresAt });
 });
 
+function buildSeatMigrationUpdates(
+  game: any,
+  fromUid: string,
+  newUid: string,
+  playerExtra?: Record<string, any>
+): Record<string, any> {
+  const updates: Record<string, any> = {};
+  const players = game.public?.players || {};
+
+  // 1. Public player record
+  if (players[fromUid]) {
+    updates[`public/players/${newUid}`] = {
+      ...players[fromUid],
+      uid: newUid,
+      ...(playerExtra || {}),
+    };
+    updates[`public/players/${fromUid}`] = null;
+  }
+
+  // 2. Private secrets
+  if (game.secrets?.[fromUid]) {
+    updates[`secrets/${newUid}`] = game.secrets[fromUid];
+    updates[`secrets/${fromUid}`] = null;
+  }
+
+  // 3. Organiser / co-host / hostUid pointers
+  if (game.organisers?.[fromUid]) {
+    updates[`organisers/${newUid}`] = true;
+    updates[`organisers/${fromUid}`] = null;
+  }
+  if (game.public?.coHostUids?.[fromUid]) {
+    updates[`public/coHostUids/${newUid}`] = true;
+    updates[`public/coHostUids/${fromUid}`] = null;
+  }
+  if (game.public?.hostUid === fromUid) {
+    updates['public/hostUid'] = newUid;
+  }
+
+  // 4. Captain pointers
+  if (game.public?.captainUid === fromUid) {
+    updates['public/captainUid'] = newUid;
+  }
+  if (game.public?.lastCaptainUid === fromUid) {
+    updates['public/lastCaptainUid'] = newUid;
+  }
+
+  // 5. Current squads (including handoff courier/receiver pointers)
+  if (Array.isArray(game.public?.currentSquads)) {
+    let squadChanged = false;
+    const nextSquads = game.public.currentSquads.map((sq: any) => {
+      const members = Array.isArray(sq.memberUids)
+        ? sq.memberUids.map((u: string) => {
+            if (u === fromUid) {
+              squadChanged = true;
+              return newUid;
+            }
+            return u;
+          })
+        : [];
+      const leadUid = sq.leadUid === fromUid ? ((squadChanged = true), newUid) : sq.leadUid;
+      let handoff = sq.handoff;
+      if (handoff && typeof handoff === 'object') {
+        const nextCourier = handoff.courierUid === fromUid ? ((squadChanged = true), newUid) : handoff.courierUid;
+        const nextReceiver = handoff.receiverUid === fromUid ? ((squadChanged = true), newUid) : handoff.receiverUid;
+        handoff = { ...handoff, courierUid: nextCourier, receiverUid: nextReceiver };
+      }
+      return {
+        ...sq,
+        memberUids: members,
+        ...(leadUid !== undefined ? { leadUid } : {}),
+        ...(handoff !== undefined ? { handoff } : {}),
+      };
+    });
+    if (squadChanged) {
+      updates['public/currentSquads'] = nextSquads;
+    }
+  }
+
+  // 6. Invite claims
+  if (game.invites && typeof game.invites === 'object') {
+    for (const [invKey, inv] of Object.entries<any>(game.invites)) {
+      if (inv?.claimedByUid === fromUid) {
+        updates[`invites/${invKey}/claimedByUid`] = newUid;
+      }
+    }
+  }
+
+  // 7. Submissions across all days
+  if (game.submissions && typeof game.submissions === 'object') {
+    for (const [dayKey, buckets] of Object.entries<any>(game.submissions)) {
+      if (!buckets || typeof buckets !== 'object') continue;
+      for (const [bucketKey, entries] of Object.entries<any>(buckets)) {
+        if (entries && typeof entries === 'object' && entries[fromUid] !== undefined) {
+          updates[`submissions/${dayKey}/${bucketKey}/${newUid}`] = entries[fromUid];
+          updates[`submissions/${dayKey}/${bucketKey}/${fromUid}`] = null;
+        }
+      }
+    }
+  }
+
+  // 8. Eliminated collective ballots
+  if (game.eliminatedChat?.collectiveBallots?.[fromUid] !== undefined) {
+    updates[`eliminatedChat/collectiveBallots/${newUid}`] =
+      game.eliminatedChat.collectiveBallots[fromUid];
+    updates[`eliminatedChat/collectiveBallots/${fromUid}`] = null;
+  }
+
+  // 9. ServerMeta references (spoof, suppress, handoff, nightCheckins, pendingHaunts, PINs, Day 0)
+  if (game.serverMeta?.spoofedUid === fromUid) {
+    updates['serverMeta/spoofedUid'] = newUid;
+  }
+  if (game.serverMeta?.suppressedUid === fromUid) {
+    updates['serverMeta/suppressedUid'] = newUid;
+  }
+  if (game.serverMeta?.handoff && typeof game.serverMeta.handoff === 'object') {
+    for (const [sqId, ho] of Object.entries<any>(game.serverMeta.handoff)) {
+      if (!ho || typeof ho !== 'object') continue;
+      if (ho.courierUid === fromUid) updates[`serverMeta/handoff/${sqId}/courierUid`] = newUid;
+      if (ho.receiverUid === fromUid) updates[`serverMeta/handoff/${sqId}/receiverUid`] = newUid;
+    }
+  }
+  for (const metaMap of [
+    'day0Answers',
+    'twoTruths',
+    'rolePreferences',
+    'playerPins',
+    'nightCheckins',
+    'pendingHaunts',
+  ] as const) {
+    if (game.serverMeta?.[metaMap]?.[fromUid] !== undefined) {
+      updates[`serverMeta/${metaMap}/${newUid}`] = game.serverMeta[metaMap][fromUid];
+      updates[`serverMeta/${metaMap}/${fromUid}`] = null;
+    }
+  }
+
+  return updates;
+}
+
+async function migratePushSubscriptions(
+  db: admin.database.Database,
+  gameId: string,
+  fromUid: string,
+  newUid: string
+): Promise<void> {
+  const fromRef = db.ref(`${PUSH_SUBS_PATH}/${gameId}/${fromUid}`);
+  const snap = await fromRef.get();
+  if (!snap.exists()) return;
+  const subs = snap.val();
+  await db.ref(`${PUSH_SUBS_PATH}/${gameId}`).update({
+    [newUid]: subs,
+    [fromUid]: null,
+  });
+}
+
 app.post('/api/claimSeatTransfer', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, token } = req.body;
   const newUid = req.uid!;
@@ -1809,99 +1964,11 @@ app.post('/api/claimSeatTransfer', requireAuth, async (req: AuthedRequest, res: 
   const updates: Record<string, any> = {
     [`serverMeta/seatTransfers/${token}/used`]: true,
     [`serverMeta/seatTransfers/${token}/claimedByUid`]: newUid,
+    ...buildSeatMigrationUpdates(game, fromUid, newUid),
   };
 
-  // 1. Public player record
-  if (players[fromUid]) {
-    updates[`public/players/${newUid}`] = { ...players[fromUid], uid: newUid };
-    updates[`public/players/${fromUid}`] = null;
-  }
-
-  // 2. Private secrets
-  if (game.secrets?.[fromUid]) {
-    updates[`secrets/${newUid}`] = game.secrets[fromUid];
-    updates[`secrets/${fromUid}`] = null;
-  }
-
-  // 3. Organiser flag & hostUid
-  if (game.organisers?.[fromUid]) {
-    updates[`organisers/${newUid}`] = true;
-    updates[`organisers/${fromUid}`] = null;
-  }
-  if (game.public?.hostUid === fromUid) {
-    updates['public/hostUid'] = newUid;
-  }
-
-  // 4. Captain pointers
-  if (game.public?.captainUid === fromUid) {
-    updates['public/captainUid'] = newUid;
-  }
-  if (game.public?.lastCaptainUid === fromUid) {
-    updates['public/lastCaptainUid'] = newUid;
-  }
-
-  // 5. Current squads
-  if (Array.isArray(game.public?.currentSquads)) {
-    let squadChanged = false;
-    const nextSquads = game.public.currentSquads.map((sq: any) => {
-      const members = Array.isArray(sq.memberUids)
-        ? sq.memberUids.map((u: string) => {
-            if (u === fromUid) {
-              squadChanged = true;
-              return newUid;
-            }
-            return u;
-          })
-        : [];
-      const leadUid = sq.leadUid === fromUid ? ((squadChanged = true), newUid) : sq.leadUid;
-      return { ...sq, memberUids: members, ...(leadUid !== undefined ? { leadUid } : {}) };
-    });
-    if (squadChanged) {
-      updates['public/currentSquads'] = nextSquads;
-    }
-  }
-
-  // 6. Invite claims
-  if (game.invites && typeof game.invites === 'object') {
-    for (const [invKey, inv] of Object.entries<any>(game.invites)) {
-      if (inv?.claimedByUid === fromUid) {
-        updates[`invites/${invKey}/claimedByUid`] = newUid;
-      }
-    }
-  }
-
-  // 7. Submissions across all days
-  if (game.submissions && typeof game.submissions === 'object') {
-    for (const [dayKey, buckets] of Object.entries<any>(game.submissions)) {
-      if (!buckets || typeof buckets !== 'object') continue;
-      for (const [bucketKey, entries] of Object.entries<any>(buckets)) {
-        if (entries && typeof entries === 'object' && entries[fromUid] !== undefined) {
-          updates[`submissions/${dayKey}/${bucketKey}/${newUid}`] = entries[fromUid];
-          updates[`submissions/${dayKey}/${bucketKey}/${fromUid}`] = null;
-        }
-      }
-    }
-  }
-
-  // 8. Eliminated collective ballots
-  if (game.eliminatedChat?.collectiveBallots?.[fromUid] !== undefined) {
-    updates[`eliminatedChat/collectiveBallots/${newUid}`] =
-      game.eliminatedChat.collectiveBallots[fromUid];
-    updates[`eliminatedChat/collectiveBallots/${fromUid}`] = null;
-  }
-
-  // 9. ServerMeta references
-  if (game.serverMeta?.spoofedUid === fromUid) {
-    updates['serverMeta/spoofedUid'] = newUid;
-  }
-  for (const metaMap of ['day0Answers', 'twoTruths', 'rolePreferences', 'playerPins'] as const) {
-    if (game.serverMeta?.[metaMap]?.[fromUid] !== undefined) {
-      updates[`serverMeta/${metaMap}/${newUid}`] = game.serverMeta[metaMap][fromUid];
-      updates[`serverMeta/${metaMap}/${fromUid}`] = null;
-    }
-  }
-
   await gameRef.update(updates);
+  await migratePushSubscriptions(db, gameId, fromUid, newUid).catch(() => undefined);
   res.json({ ok: true, uid: newUid, gameId });
 });
 
@@ -2161,91 +2228,17 @@ app.post('/api/reclaimSeatByPin', requireAuth, async (req: AuthedRequest, res: R
     [`serverMeta/pinResetAllowedUntil/${fromUid}`]: null,
     [`serverMeta/deviceFingerprints/${newUid}`]: currentFp,
     [`serverMeta/deviceFingerprints/${fromUid}`]: null,
+    ...buildSeatMigrationUpdates(game, fromUid, newUid, {
+      ...(newPinHashToSave ? { hasPin: true } : {}),
+      ...(isDifferentDevice ? { newDeviceAlert: now } : {}),
+    }),
   };
   if (newPinHashToSave) {
     updates[`serverMeta/playerPins/${newUid}`] = newPinHashToSave;
   }
-  if (players[fromUid]) {
-    updates[`public/players/${newUid}`] = {
-      ...players[fromUid],
-      uid: newUid,
-      ...(newPinHashToSave ? { hasPin: true } : {}),
-      ...(isDifferentDevice ? { newDeviceAlert: now } : {}),
-    };
-    updates[`public/players/${fromUid}`] = null;
-  }
-  if (game.secrets?.[fromUid]) {
-    updates[`secrets/${newUid}`] = game.secrets[fromUid];
-    updates[`secrets/${fromUid}`] = null;
-  }
-  if (game.organisers?.[fromUid]) {
-    updates[`organisers/${newUid}`] = true;
-    updates[`organisers/${fromUid}`] = null;
-  }
-  if (game.public?.coHostUids?.[fromUid]) {
-    updates[`public/coHostUids/${newUid}`] = true;
-    updates[`public/coHostUids/${fromUid}`] = null;
-  }
-  if (game.public?.hostUid === fromUid) {
-    updates['public/hostUid'] = newUid;
-  }
-  if (game.public?.captainUid === fromUid) {
-    updates['public/captainUid'] = newUid;
-  }
-  if (game.public?.lastCaptainUid === fromUid) {
-    updates['public/lastCaptainUid'] = newUid;
-  }
-  if (Array.isArray(game.public?.currentSquads)) {
-    let squadChanged = false;
-    const nextSquads = game.public.currentSquads.map((sq: any) => {
-      const members = Array.isArray(sq.memberUids)
-        ? sq.memberUids.map((u: string) => {
-            if (u === fromUid) {
-              squadChanged = true;
-              return newUid;
-            }
-            return u;
-          })
-        : [];
-      const leadUid = sq.leadUid === fromUid ? ((squadChanged = true), newUid) : sq.leadUid;
-      return { ...sq, memberUids: members, ...(leadUid !== undefined ? { leadUid } : {}) };
-    });
-    if (squadChanged) updates['public/currentSquads'] = nextSquads;
-  }
-  if (game.invites && typeof game.invites === 'object') {
-    for (const [invKey, inv] of Object.entries<any>(game.invites)) {
-      if (inv?.claimedByUid === fromUid) {
-        updates[`invites/${invKey}/claimedByUid`] = newUid;
-      }
-    }
-  }
-  if (game.submissions && typeof game.submissions === 'object') {
-    for (const [dayKey, buckets] of Object.entries<any>(game.submissions)) {
-      if (!buckets || typeof buckets !== 'object') continue;
-      for (const [bucketKey, entries] of Object.entries<any>(buckets)) {
-        if (entries && typeof entries === 'object' && entries[fromUid] !== undefined) {
-          updates[`submissions/${dayKey}/${bucketKey}/${newUid}`] = entries[fromUid];
-          updates[`submissions/${dayKey}/${bucketKey}/${fromUid}`] = null;
-        }
-      }
-    }
-  }
-  if (game.eliminatedChat?.collectiveBallots?.[fromUid] !== undefined) {
-    updates[`eliminatedChat/collectiveBallots/${newUid}`] =
-      game.eliminatedChat.collectiveBallots[fromUid];
-    updates[`eliminatedChat/collectiveBallots/${fromUid}`] = null;
-  }
-  if (game.serverMeta?.spoofedUid === fromUid) {
-    updates['serverMeta/spoofedUid'] = newUid;
-  }
-  for (const metaMap of ['day0Answers', 'twoTruths', 'rolePreferences', 'playerPins'] as const) {
-    if (game.serverMeta?.[metaMap]?.[fromUid] !== undefined) {
-      updates[`serverMeta/${metaMap}/${newUid}`] = game.serverMeta[metaMap][fromUid];
-      updates[`serverMeta/${metaMap}/${fromUid}`] = null;
-    }
-  }
 
   await gameRef.update(updates);
+  await migratePushSubscriptions(db, gameId, fromUid, newUid).catch(() => undefined);
   res.json({ ok: true, uid: newUid, gameId });
 });
 
@@ -2525,6 +2518,8 @@ app.post('/api/admin/closeGame', requireAdminPassword, async (req: Request, res:
   }
 
   await db.ref(`${ACTIVE_GAMES_PATH}/${gameId}`).remove();
+  await db.ref(`${REMATCH_PENDING_PATH}/${gameId}`).remove();
+  await db.ref(`${PUSH_SUBS_PATH}/${gameId}`).remove();
   if (deleteGame) {
     await gameRef.remove();
     res.json({ ok: true, mode: 'deleted', gameId });

@@ -33,7 +33,11 @@ export const CaseFile: React.FC<{ pub: PublicGameState; nightName: string }> = (
                 >
                   {sq.name}
                   {sq.outcome === 'SABOTAGED'
-                    ? sq.tempted ? ' (dirty)' : ' (sabotaged)'
+                    ? sq.missedGoal
+                      ? ' (missed goal)'
+                      : sq.tempted
+                        ? ' (dirty)'
+                        : ' (sabotaged)'
                     : sq.outcome === 'CLEAN'
                       ? ' (clean)'
                       : ''}
