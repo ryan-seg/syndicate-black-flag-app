@@ -601,14 +601,151 @@ export function highTideOn(config: any): boolean {
   return rulesVersionOf(config) >= 6;
 }
 /** Rules version 4+: a Compromised player is held back until a clean mission clears them. */
+/** 3-phase fast day: skip passive Morning and 30m Reveal waiting rooms (Mission -> Vote -> Night). */
+export function threePhaseDayOn(config: any): boolean {
+  return config?.threePhaseDay === true;
+}
+
+/** Real mission stakes: answers decide pass/fail, unified 4–5p squad, and Shield draw when Gold is off. */
+export function missionStakesOn(config: any): boolean {
+  return config?.missionStakes === true;
+}
+
+/**
+ * Evaluate whether a squad's actual mission answers met the mission goal.
+ * Gives every player a real reason to play the mission and gives Hidden players
+ * plausible deniability ("I picked wrong by mistake!").
+ */
+export function evaluateMissionPerformance(
+  sq: any,
+  members: string[],
+  missionSubs: Record<string, any>,
+  day: number,
+  answer?: string
+): { passed: boolean; qualifiedUids: string[]; detail: string } {
+  const entry = missionEntry(sq.missionId);
+  const submittedUids = members.filter((u) => missionSubs[u] && String(missionSubs[u]?.choice ?? '').trim() !== '');
+  if (submittedUids.length === 0) {
+    return { passed: false, qualifiedUids: [], detail: 'Nobody locked in a mission answer.' };
+  }
+  if (!entry) return { passed: true, qualifiedUids: submittedUids, detail: '' };
+  const needed = Math.ceil(submittedUids.length / 2);
+
+  switch (entry.gameKind) {
+    case 'player_quiz':
+    case 'two_truths_lie': {
+      if (!answer) return { passed: true, qualifiedUids: submittedUids, detail: '' };
+      const right = submittedUids.filter((u) => String(missionSubs[u]?.choice ?? '') === answer);
+      return {
+        passed: right.length >= needed,
+        qualifiedUids: right,
+        detail: `${right.length} of ${submittedUids.length} guessed right (needed ${needed}).`,
+      };
+    }
+    case 'consensus_vote':
+    case 'tactical_choice': {
+      const counts = new Map<string, string[]>();
+      for (const u of submittedUids) {
+        const pick = String(missionSubs[u]?.choice ?? '').trim();
+        const arr = counts.get(pick) || [];
+        arr.push(u);
+        counts.set(pick, arr);
+      }
+      let bestPick = '';
+      let bestUids: string[] = [];
+      for (const [pick, uids] of counts.entries()) {
+        if (uids.length > bestUids.length) {
+          bestPick = pick;
+          bestUids = uids;
+        }
+      }
+      const needAgree = submittedUids.length === 1 ? 1 : Math.max(2, needed);
+      return {
+        passed: bestUids.length >= needAgree,
+        qualifiedUids: bestUids,
+        detail:
+          bestUids.length >= needAgree
+            ? `${bestUids.length} of ${submittedUids.length} agreed on "${bestPick}".`
+            : `Split team — only ${bestUids.length} of ${submittedUids.length} agreed (needed ${needAgree}).`,
+      };
+    }
+    case 'threshold_sum': {
+      const target = entry.thresholdTarget ?? { minPerPlayer: 4, maxPerPlayer: 6 };
+      const nums = submittedUids.map((u) => {
+        const m = String(missionSubs[u]?.choice || '').match(/^NUM:(\d+)/);
+        return m ? Math.max(1, Math.min(10, Number(m[1]))) : 5;
+      });
+      const sum = nums.reduce((a, b) => a + b, 0);
+      const low = target.minPerPlayer * Math.max(1, submittedUids.length);
+      const high = target.maxPerPlayer * Math.max(1, submittedUids.length);
+      const hit = sum >= low && sum <= high;
+      return {
+        passed: hit,
+        qualifiedUids: submittedUids,
+        detail: hit ? `Hit target (${sum} in ${low}–${high}).` : `Missed target (${sum}, needed ${low}–${high}).`,
+      };
+    }
+    case 'estimation_blitz': {
+      if (!entry.estimate) return { passed: true, qualifiedUids: submittedUids, detail: '' };
+      const nums: Array<{ uid: string; val: number }> = [];
+      for (const u of submittedUids) {
+        const m = String(missionSubs[u]?.choice ?? '').match(/^EST:(-?\d+(?:\.\d+)?)$/);
+        if (m) nums.push({ uid: u, val: Number(m[1]) });
+      }
+      if (nums.length === 0) return { passed: false, qualifiedUids: [], detail: 'No estimates submitted.' };
+      const avg = nums.reduce((s, x) => s + x.val, 0) / nums.length;
+      const right = nums
+        .filter((x) => Math.abs(x.val - entry.estimate!.answer) <= entry.estimate!.tolerance)
+        .map((x) => x.uid);
+      const avgHit = Math.abs(avg - entry.estimate.answer) <= entry.estimate.tolerance;
+      const passed = avgHit || right.length >= needed;
+      return {
+        passed,
+        qualifiedUids: right.length > 0 ? right : submittedUids,
+        detail: `Team average ${avg.toFixed(1)} ${entry.estimate.unit} vs ${entry.estimate.answer} ${entry.estimate.unit}.`,
+      };
+    }
+    case 'secret_dilemma': {
+      const bold = submittedUids.filter((u) => !isSafeDilemmaChoice(sq.missionId, missionSubs[u]?.choice));
+      const safe = submittedUids.filter((u) => isSafeDilemmaChoice(sq.missionId, missionSubs[u]?.choice));
+      const maxBold = submittedUids.length <= 2 ? 1 : Math.floor(submittedUids.length / 2);
+      const passed = bold.length <= maxBold;
+      return {
+        passed,
+        qualifiedUids: safe.length > 0 ? safe : submittedUids,
+        detail: passed
+          ? `${bold.length} risked bold, ${safe.length} played safe — haul secured.`
+          : `Too many gambled (${bold.length} of ${submittedUids.length}) — the haul collapsed!`,
+      };
+    }
+    case 'wordle_puzzle':
+    case 'cipher_puzzle':
+    case 'emoji_cryptogram':
+    case 'connections_puzzle': {
+      const solved = submittedUids.filter((u) =>
+        isVerifiedSolve(sq.missionId, missionSubs[u]?.choice, day, String(sq.squadId || ''))
+      );
+      return {
+        passed: solved.length >= needed,
+        qualifiedUids: solved,
+        detail: `${solved.length} of ${submittedUids.length} cracked it (needed ${needed}).`,
+      };
+    }
+    default:
+      return { passed: true, qualifiedUids: submittedUids, detail: '' };
+  }
+}
+
 /**
  * "Results at dawn": which team was sabotaged, who was paid and who was healed stay secret until
  * the next morning. The Danger Meter still moves when missions close, so everyone knows that
  * evening whether someone sabotaged, but not which team. Host switch; on by default for 5-player
- * games dealt under rules v5 (a lone Hidden on a team of 2 was exposed straight away).
+ * games dealt under rules v5 (a lone Hidden on a team of 2 was exposed straight away), unless
+ * missionStakes is enabled (which replaces 2-player squads with a unified 4–5p table mission).
  */
 export function resultsAtDawn(config: any, playerCount: number): boolean {
   if (typeof config?.resultsAtDawn === 'boolean') return config.resultsAtDawn;
+  if (missionStakesOn(config)) return false;
   return rulesVersionOf(config) >= 5 && playerCount === 5;
 }
 
@@ -1173,10 +1310,16 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         .map((p: any) => p.uid)
     );
 
-    // Squads normally need 3 people. v2: at 4–5 players, split into two squads of 2–3 so a
-    // failed mission narrows the suspects (with one squad of everyone it says nothing).
+    // Squads normally need 3 people. Under missionStakes, 4–5 players play ONE unified table
+    // mission (no 2-person instant-expose squad!). Under legacy v2–v6 without missionStakes,
+    // 4–5 players split into two squads of 2–3.
     const minSquadSize =
-      rulesVersionOf(latest.config) >= 2 && activeUids.length >= 4 && activeUids.length <= 5 ? 2 : 3;
+      !missionStakesOn(latest.config) &&
+      rulesVersionOf(latest.config) >= 2 &&
+      activeUids.length >= 4 &&
+      activeUids.length <= 5
+        ? 2
+        : 3;
     const squadCount = Math.min(
       latest.config?.scaling?.dailySquads || 1,
       Math.max(1, Math.floor(activeUids.length / minSquadSize))
@@ -1322,10 +1465,13 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const gossipMap = features.gossip ? latest.submissions?.[`day_${nextDay - 1}`]?.gossip || {} : {};
     const gossipPrinted = shuffle(Object.values(gossipMap).filter(Boolean)).slice(0, 3);
 
+    const skipMorning =
+      threePhaseDayOn(latest.config) && !(theme === 'pirates' && features.signatureMechanic);
+    const dawnPhase = skipMorning ? 'MIDDAY' : 'MORNING';
     const updates: Record<string, any> = {
-      'public/phase': 'MORNING',
+      'public/phase': dawnPhase,
       'public/day': nextDay,
-      'public/phaseEndsAt': computePhaseDeadline(latest.config?.schedule, 'MORNING', now),
+      'public/phaseEndsAt': computePhaseDeadline(latest.config?.schedule, dawnPhase, now),
       'public/dangerMeter': danger,
       'public/activeEventId': activeEventId,
       'public/captainUid': captainUid,
@@ -1496,10 +1642,18 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       (receipts[uid] ||= []).push({ day: pub.day, summary });
     };
 
+    const stakesOn = missionStakesOn(config);
+    const middayFeatures = getServerActiveFeatures(config, pub.day || 1);
     let leakNote = '';
     const missionAnswers: Record<string, string> = game.serverMeta?.missionAnswers || {};
-    const resolveCleanSquad = (sq: any, members: string[], isThreshold: boolean) => {
-      let cool = -5 * (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? Number(todayComeback.secondWindFactor || 2) : 1);
+    const resolveCleanSquad = (
+      sq: any,
+      members: string[],
+      isThreshold: boolean,
+      perf?: { passed: boolean; qualifiedUids: string[]; detail: string }
+    ) => {
+      const baseCool = stakesOn ? -10 : -5;
+      let cool = baseCool * (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? Number(todayComeback.secondWindFactor || 2) : 1);
       let extraSummary = '';
       let thresholdHit = false;
       if (isThreshold) {
@@ -1513,24 +1667,56 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         const high = target.maxPerPlayer * Math.max(1, members.length);
         thresholdHit = sum >= low && sum <= high;
         if (thresholdHit) {
-          cool -= 5;
+          if (!stakesOn) cool -= 5;
           extraSummary = ` Hit threshold (${sum} in ${low}–${high}).`;
         } else {
           cool = 0;
           extraSummary = ` Missed threshold (${sum} outside ${low}–${high}).`;
         }
+      } else if (stakesOn && perf?.detail) {
+        extraSummary = ` ${perf.detail}`;
       }
       danger = meterWasFull ? 100 : Math.max(0, danger + cool);
+
+      // Under missionStakes with Gold/Auction OFF: draw a secret Night Shield for 1 participant
+      let shieldWinnerUid: string | null = null;
+      if (stakesOn && !middayFeatures.signatureMechanic) {
+        const submittedMembers = members.filter((u) => missionSubs[u] && pub.players?.[u]);
+        const pool =
+          perf && perf.qualifiedUids.length > 0
+            ? perf.qualifiedUids.filter((u) => pub.players?.[u])
+            : submittedMembers;
+        if (pool.length > 0) {
+          shieldWinnerUid = pool[Math.floor(Math.random() * pool.length)];
+          updates[`secrets/${shieldWinnerUid}/activePerks/alibi`] = true;
+          addPlayerNotice(updates, shieldWinnerUid, 'mission_shield', Number(pub.day || 1), {
+            team: sq.name,
+          });
+        }
+      }
+
       for (const uid of members) {
         const pl = pub.players?.[uid];
         if (!pl) continue;
         // Only players who actually took part get paid; no-shows still count for the squad
         // (they can't be blamed for sabotage) but earn nothing.
         if (!missionSubs[uid] && rulesVersionOf(config) >= 2) {
-          addReceipt(uid, `${sq.name}: no mission submitted, so no pay today.`);
+          addReceipt(
+            uid,
+            stakesOn && !middayFeatures.signatureMechanic
+              ? `${sq.name}: no mission submitted today.`
+              : `${sq.name}: no mission submitted, so no pay today.`
+          );
         } else if (compromisedPenalty(config, pl.status)) {
           addReceipt(uid, `${sq.name}: clean mission. No Gold while injured, but you're healed.`);
           addPlayerNotice(updates, uid, 'no_pay_injured', Number(pub.day || 1), { team: sq.name });
+        } else if (stakesOn && !middayFeatures.signatureMechanic) {
+          addReceipt(
+            uid,
+            uid === shieldWinnerUid
+              ? `${sq.name}: mission won — you secretly earned tonight's Shield!`
+              : `${sq.name}: mission won (${cool}% Danger).`
+          );
         } else {
           const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
             day: Number(pub.day || 1),
@@ -1547,6 +1733,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           addPlayerNotice(updates, uid, 'healed', Number(pub.day || 1), { team: sq.name });
         }
       }
+      const shieldNote = shieldWinnerUid ? " One teammate secretly won tonight's Shield!" : '';
       return {
         cool,
         result: {
@@ -1556,7 +1743,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           outcome: 'CLEAN',
           dangerDelta: cool,
           potDelta: potDeltaForSquad('CLEAN', isThreshold && !thresholdHit),
-          summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
+          ...(shieldWinnerUid ? { shieldAwarded: true } : {}),
+          summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${shieldNote}${leakNote}`,
         },
       };
     };
@@ -1573,6 +1761,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         : members.some((uid: string) => missionSubs[uid]?.sabotage && secrets[uid]?.faction === 'HIDDEN');
       const isDilemma = isDilemmaMission(sq.missionId);
       const isThreshold = isThresholdMission(sq.missionId);
+      const perf =
+        stakesOn && !hoMeta
+          ? evaluateMissionPerformance(sq, members, missionSubs, Number(pub.day || 1), missionAnswers[String(sq.squadId)])
+          : undefined;
       // Ally temptation: anyone (either side) may have grabbed extra Gold (not on the handoff)
       const tempted = temptationOn(config) && !hoMeta;
       const grabbers = tempted ? members.filter((u) => missionSubs[u]?.grab === true) : [];
@@ -1630,14 +1822,23 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           // Counter-Intel delay: the squad must look exactly like a clean one today (same cash,
           // same cooling, same report), and the full swing lands at the next dawn instead.
           delayActive = false;
-          const clean = resolveCleanSquad(sq, members, isThreshold);
+          const clean = resolveCleanSquad(sq, members, isThreshold, perf);
           delayedPending += delta - clean.cool;
           squadResults[sq.squadId] = clean.result;
         } else {
           danger = Math.min(100, danger + delta + greedDelta);
           payGrabbers();
           for (const uid of members) {
-            if (!receipts[uid]) addReceipt(uid, tempted ? `${sq.name}: came back dirty, no pay today.` : `${sq.name}: sabotaged, no pay today.`);
+            if (!receipts[uid]) {
+              addReceipt(
+                uid,
+                tempted
+                  ? `${sq.name}: came back dirty, no pay today.`
+                  : stakesOn && !middayFeatures.signatureMechanic
+                  ? `${sq.name}: mission failed — no Shield awarded today.`
+                  : `${sq.name}: sabotaged, no pay today.`
+              );
+            }
           }
           squadResults[sq.squadId] = {
             squadId: sq.squadId,
@@ -1668,8 +1869,36 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           summary: dirtySummary(sq.name, leakNote),
           tempted: true,
         };
+      } else if (perf && !perf.passed) {
+        // Real mission stakes: the team missed the goal (honest mistake or quiet throw!)
+        const missDelta = Math.min(
+          15 * (doubleStakes ? 2 : 1),
+          Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded)
+        );
+        dailySabotageDangerAdded += missDelta;
+        danger = meterWasFull ? 100 : Math.min(100, danger + missDelta);
+        for (const uid of members) {
+          if (!receipts[uid]) {
+            addReceipt(
+              uid,
+              middayFeatures.signatureMechanic
+                ? `${sq.name}: missed the mission goal, no pay today.`
+                : `${sq.name}: missed the mission goal — no Shield today.`
+            );
+          }
+        }
+        squadResults[sq.squadId] = {
+          squadId: sq.squadId,
+          name: sq.name,
+          missionId: sq.missionId,
+          outcome: 'SABOTAGED',
+          missedGoal: true,
+          dangerDelta: missDelta,
+          potDelta: potDeltaForSquad('SABOTAGED'),
+          summary: `${sq.name} missed the mission goal (+${missDelta}% Danger).${perf.detail ? ` ${perf.detail}` : ''}${leakNote}`,
+        };
       } else {
-        squadResults[sq.squadId] = resolveCleanSquad(sq, members, isThreshold).result;
+        squadResults[sq.squadId] = resolveCleanSquad(sq, members, isThreshold, perf).result;
       }
       if (hoMeta && hoOutcome) {
         const courier = String(pub.players?.[hoMeta.courierUid]?.displayName || 'Someone');
@@ -2049,16 +2278,26 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       : shuffledReveal;
     updates[`public/history/days/${pub.day}/eliminatedUid`] = eliminatedUid;
     updates[`public/history/days/${pub.day}/eliminatedReason`] = reason;
-    updates['public/phase'] = 'REVEAL';
-    updates['public/phaseEndsAt'] = now + 1800_000;
+    const fastNight = threePhaseDayOn(config) && !isFinale;
+    updates['public/phase'] = fastNight ? 'NIGHT' : 'REVEAL';
+    updates['public/phaseEndsAt'] = fastNight
+      ? computePhaseDeadline(config?.schedule, 'NIGHT', now)
+      : now + 1800_000;
+    if (fastNight) {
+      updates['public/nightAllIn'] = false;
+      updates['serverMeta/nightCheckins'] = null;
+      Object.keys(pub.players || {}).forEach((u) => {
+        updates[`public/players/${u}/hasSubmittedPhase`] = false;
+      });
+    }
     updates['serverMeta/earlyAdvanceAt'] = null;
     updates['serverMeta/jitterScheduledForPhase'] = null;
 
     await gameRef.update(updates);
 
-    if (isFinale) {
+    if (isFinale || fastNight) {
       const refreshed = (await gameRef.get()).val();
-      const win = evaluateWinConditions(refreshed.public, refreshed.secrets, true);
+      const win = evaluateWinConditions(refreshed.public, refreshed.secrets, isFinale);
       if (win) await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
     }
     return;

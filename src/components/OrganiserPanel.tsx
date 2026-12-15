@@ -25,6 +25,8 @@ import {
   discussionAidOn,
   SUSPICION_BOARD_HELP,
   MISSION_CHOICES_HELP,
+  THREE_PHASE_DAY_HELP,
+  MISSION_STAKES_HELP,
 } from '../services/options';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -205,6 +207,38 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               onChange={(e) =>
                 gameService
                   .setGameOption(pub.gameId, 'simpleMode', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">3-Phase Fast Day (Mission → Vote → Night)</span>
+              <InfoTip title="3-Phase Fast Day" text={THREE_PHASE_DAY_HELP} />
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(config.threePhaseDay)}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'threePhaseDay', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Real Mission Stakes &amp; Night Shield</span>
+              <InfoTip title="Real Mission Stakes" text={MISSION_STAKES_HELP} />
+            </span>
+            <input
+              type="checkbox"
+              checked={Boolean(config.missionStakes)}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'missionStakes', e.target.checked)
                   .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
               }
               className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"

@@ -22,7 +22,15 @@ export type SetupExtrasPayload = {
   neutralEnabled?: boolean;
   extras?: Partial<
     Record<
-      'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice' | 'evidenceAids' | 'earlyAutoAdvance',
+      | 'moleTasks'
+      | 'prizePot'
+      | 'ghostHaunting'
+      | 'comebacks'
+      | 'nightChoice'
+      | 'evidenceAids'
+      | 'earlyAutoAdvance'
+      | 'threePhaseDay'
+      | 'missionStakes',
       boolean
     >
   >;
@@ -525,7 +533,9 @@ export class GameService {
       | 'missionChoices'
       | 'simpleMode'
       | 'temptation'
-      | 'handoff',
+      | 'handoff'
+      | 'threePhaseDay'
+      | 'missionStakes',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {

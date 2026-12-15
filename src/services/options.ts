@@ -26,15 +26,22 @@ export function compromisedPenaltyOn(config: GameConfig): boolean {
   return Number(config.rulesVersion || 1) >= 4;
 }
 
-/** Mission results held until the next morning (host switch; default on for 5-player games from rules v5). */
+/** Mission results held until the next morning (host switch; default on for 5-player games from rules v5 unless missionStakes is on). */
 export function resultsAtDawnOn(config: GameConfig, playerCount: number): boolean {
   const v = (config as unknown as Record<string, unknown>).resultsAtDawn;
   if (typeof v === 'boolean') return v;
+  if (config.missionStakes === true) return false;
   return Number(config.rulesVersion || 1) >= 5 && playerCount === 5;
 }
 
+export const THREE_PHASE_DAY_HELP =
+  'Skips the passive Morning and 30-minute Reveal waiting rooms. Each day moves straight from Mission (with overnight news) → Evening Vote → Night (with an instant Watch Reveal card).';
+
+export const MISSION_STAKES_HELP =
+  'Your actual mission answers decide pass or fail (giving Hidden players plausible deniability), 4–5 player games play together as one table squad (no instant-expose 2-person squad), and clean wins draw a secret Night Shield when Gold/Auction is off.';
+
 export const RESULTS_AT_DAWN_HELP =
-  'The danger meter still moves when missions close, so everyone knows that evening if someone sabotaged. Which team it was, mission pay and healing are revealed in the next morning briefing. Recommended for 5 players, where a team of 2 gives the Hidden away straight away.';
+  'The danger meter still moves when missions close, so everyone knows that evening if someone sabotaged. Which team it was, mission pay and healing are revealed in the next morning briefing.';
 
 /** High Tide on the planned last day (host switch; default on from rules v6). */
 export function highTideOn(config: GameConfig): boolean {

@@ -1,5 +1,5 @@
-import React from 'react';
-import { AlertTriangle, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertTriangle, ChevronDown, ChevronRight, Sparkles } from 'lucide-react';
 import {
   EXPERIENCE_OPTIONS,
   SETUP_GROUPS,
@@ -27,10 +27,18 @@ interface Props {
   onSetup: (s: SetupState) => void;
 }
 
-/** Lobby card: who's playing, base game or recommended, and the extras grouped by how much they add. */
+/** Lobby card: who's playing, clean First Game core default, and optional extras tucked away until needed. */
 export const GameSetupCard: React.FC<Props> = ({ theme, players, experience, setup, onExperience, onSetup }) => {
+  const [showExtras, setShowExtras] = useState(false);
   const n = Math.max(4, players);
   const recommended = recommendSetup(n, experience);
+  const firstGameSetup: SetupState = {
+    ...baseGameSetup(),
+    evidenceAids: true,
+    dyingDeclarationsEnabled: true,
+    firePitFinale: theme === 'traitors',
+  };
+  const usingFirstGame = sameSetup(setup, firstGameSetup);
   const usingRecommended = sameSetup(setup, recommended);
   const usingBase = isBaseGame(setup);
   const extrasOn = SETUP_GROUPS.flatMap((g) => g.keys).filter((k) => setup[k] && n >= ruleFor(k).minPlayers).length;
@@ -72,7 +80,7 @@ export const GameSetupCard: React.FC<Props> = ({ theme, players, experience, set
           Who's playing?
           <InfoTip
             title="Experience"
-            text="Recommendations depend on how many people have joined and how used to the game they are. You can still switch any extra on or off."
+            text="Start with First Game (Core) so everyone learns the main loop fast. You can add extras back in anytime once your group knows the ropes."
           />
         </div>
         <div className="grid grid-cols-3 gap-2">
@@ -80,7 +88,10 @@ export const GameSetupCard: React.FC<Props> = ({ theme, players, experience, set
             <button
               key={o.id}
               type="button"
-              onClick={() => onExperience(o.id)}
+              onClick={() => {
+                onExperience(o.id);
+                if (o.id === 'new') onSetup(firstGameSetup);
+              }}
               className={`rounded-lg border py-1.5 px-1 text-center transition ${
                 experience === o.id ? 'border-accent-2 bg-surface-alt text-accent-2' : 'border-border bg-surface text-ink-muted'
               }`}
@@ -95,43 +106,76 @@ export const GameSetupCard: React.FC<Props> = ({ theme, players, experience, set
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
-          onClick={() => onSetup(baseGameSetup())}
+          onClick={() => {
+            onExperience('new');
+            onSetup(firstGameSetup);
+          }}
           className={`rounded-lg border py-2 px-2 text-center ${
-            usingBase ? 'border-accent-2 bg-surface-alt text-accent-2' : 'border-border bg-surface text-ink-muted'
+            usingFirstGame || usingBase
+              ? 'border-accent-2 bg-surface-alt text-accent-2'
+              : 'border-border bg-surface text-ink-muted'
           }`}
         >
-          <div className="font-mono uppercase font-bold">Base game</div>
-          <div className="text-[10px] opacity-80">Missions, votes, nights</div>
+          <div className="font-mono uppercase font-bold">First Game (Core)</div>
+          <div className="text-[10px] opacity-80">Missions, votes, nights + clues</div>
         </button>
         <button
           type="button"
           onClick={() => onSetup(recommended)}
           className={`rounded-lg border py-2 px-2 text-center ${
-            usingRecommended ? 'border-accent-2 bg-surface-alt text-accent-2' : 'border-border bg-surface text-ink-muted'
+            usingRecommended && !usingFirstGame
+              ? 'border-accent-2 bg-surface-alt text-accent-2'
+              : 'border-border bg-surface text-ink-muted'
           }`}
         >
           <div className="font-mono uppercase font-bold flex items-center justify-center gap-1">
-            <Sparkles className="w-3 h-3" /> Recommended
+            <Sparkles className="w-3 h-3" /> Group Preset
           </div>
           <div className="text-[10px] opacity-80">For {n} players</div>
         </button>
       </div>
 
       <p className="text-[11px] text-ink-muted">
-        {usingBase
-          ? 'Base game: daily missions, a vote each evening, a night move for the Traitors, and the danger meter. Nothing else to learn.'
-          : `Base game + ${extrasOn} extra${extrasOn === 1 ? '' : 's'}${usingRecommended ? ' (recommended)' : ''}.`}
+        {usingFirstGame || usingBase
+          ? 'Core game: 3-phase days (Mission → Vote → Night), real mission stakes with Night Shield rewards, and plain-English clues. Zero clutter.'
+          : `Core game + ${extrasOn} optional extra${extrasOn === 1 ? '' : 's'}${usingRecommended ? ' (preset)' : ''}.`}
       </p>
 
-      <div className="border-t border-border pt-2">{row('progressiveUnlocks')}</div>
+      <div className="border-t border-border pt-2">
+        <button
+          type="button"
+          onClick={() => setShowExtras((v) => !v)}
+          aria-expanded={showExtras}
+          className="w-full flex items-center justify-between text-xs font-mono uppercase text-ink-muted hover:text-ink py-0.5"
+        >
+          <span className="flex items-center gap-1">
+            {showExtras ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            Optional extras for experienced groups ({extrasOn} on)
+          </span>
+        </button>
+      </div>
 
-      {SETUP_GROUPS.map((g) => (
-        <div key={g.id} className="space-y-0.5 border-t border-border pt-2">
-          <div className="font-mono uppercase text-accent-2 font-bold">{g.title}</div>
-          <div className="text-[11px] text-ink-muted">{g.hint}</div>
-          {g.keys.map(row)}
+      {showExtras && (
+        <div className="space-y-2.5 pt-1">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={() => onSetup(baseGameSetup())}
+              className="text-[11px] font-mono text-ink-muted underline hover:text-ink"
+            >
+              Switch all extras off
+            </button>
+          </div>
+          <div className="border-t border-border pt-2">{row('progressiveUnlocks')}</div>
+          {SETUP_GROUPS.map((g) => (
+            <div key={g.id} className="space-y-0.5 border-t border-border pt-2">
+              <div className="font-mono uppercase text-accent-2 font-bold">{g.title}</div>
+              <div className="text-[11px] text-ink-muted">{g.hint}</div>
+              {g.keys.map(row)}
+            </div>
+          ))}
         </div>
-      ))}
+      )}
 
       {warnings.length > 0 && (
         <div className="rounded-lg border border-accent-2/60 bg-surface p-2 space-y-1 text-[11px] text-accent-2">

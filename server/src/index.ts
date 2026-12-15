@@ -413,6 +413,8 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       ),
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: extras?.earlyAutoAdvance !== false,
+      threePhaseDay: extras?.threePhaseDay !== false,
+      missionStakes: extras?.missionStakes !== false,
       allowedMissionBuckets: finalAllowedBuckets,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
@@ -1093,6 +1095,8 @@ const LIVE_OPTIONS = new Set([
   'simpleMode',
   'temptation',
   'handoff',
+  'threePhaseDay',
+  'missionStakes',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;

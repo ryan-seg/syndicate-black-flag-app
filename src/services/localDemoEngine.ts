@@ -1766,7 +1766,9 @@ class LocalDemoEngine {
       | 'missionChoices'
       | 'simpleMode'
       | 'temptation'
-      | 'handoff',
+      | 'handoff'
+      | 'threePhaseDay'
+      | 'missionStakes',
     on: boolean
   ): void {
     if (!this.store) return;
