@@ -90,6 +90,8 @@ export interface GameConfig {
   earlyAutoAdvance: boolean;
   /** Compromised players earn no mission Gold, can't bid and can't use powers (default on from rules v4). */
   compromisedPenalty?: boolean;
+  /** 4–6 players: the gentler Danger Meter table (set by the host switch) */
+  slowDanger?: boolean;
   /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */
   moleTasks?: boolean;
   prizePot?: boolean;
@@ -217,7 +219,7 @@ export interface DayHistory {
   /** Anonymous messages from players who are out, shown that morning */
   haunts?: string[];
   /** Catch-up help announced that morning */
-  comeback?: { secondWind: boolean; lastStand: boolean };
+  comeback?: { secondWind: boolean; lastStand: boolean; secondWindFactor?: number; reason?: 'caught' | 'cold' };
 }
 
 export interface PublicGameState {
@@ -279,6 +281,14 @@ export interface PowerResult {
   summary: string;
 }
 
+export interface PlayerNotice {
+  type?: string;
+  day?: number;
+  params?: Record<string, string | number | boolean>;
+  at?: number;
+  seen?: boolean;
+}
+
 export interface PlayerSecret {
   faction: FactionId;
   roleId: RoleId;
@@ -300,6 +310,8 @@ export interface PlayerSecret {
     settled?: boolean;
   } | null;
   calloutsUsed?: number;
+  /** Things that happened to this player, shown as a pop-up until dismissed */
+  notices?: Record<string, PlayerNotice>;
   calloutDay?: number;
   /** Eliminated players: already sent their one haunting */
   hauntUsed?: boolean;

@@ -84,14 +84,17 @@ export const ComebackBanner: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> =
         <p>
           <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
           <strong>Second Wind:</strong> {copy.dangerMeterName} is high, so clean missions today cool it
-          twice as much.
+          {Number(cb.secondWindFactor || 2) >= 3 ? ' three times' : ' twice'} as much.
         </p>
       )}
       {cb.lastStand && (
         <p>
           <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-danger -mt-0.5" />
-          <strong>Last Stand:</strong> half the {copy.hiddenFaction} have been caught, so any sabotage
-          today counts one and a half times.
+          <strong>Last Stand:</strong>{' '}
+          {cb.reason === 'cold'
+            ? `${copy.dangerMeterName} has gone cold`
+            : `half the ${copy.hiddenFaction} have been caught`}
+          , so any sabotage today counts one and a half times.
         </p>
       )}
     </div>

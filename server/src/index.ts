@@ -43,6 +43,7 @@ import {
   PUSH_SUBS_PATH,
   subscriptionId,
 } from './push';
+import { SMALL_DANGER } from './scaling.ts';
 
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
@@ -965,6 +966,23 @@ app.post('/api/organiserRepickTwoTruths', requireAuth, async (req: AuthedRequest
   }
 });
 
+// A player has read a pop-up notice (stored privately with their secrets)
+app.post('/api/dismissNotice', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, noticeId } = req.body;
+  if (!gameId || typeof gameId !== 'string' || typeof noticeId !== 'string' || !/^[A-Za-z0-9_]{1,60}$/.test(noticeId)) {
+    res.status(400).json({ error: 'Invalid notice' });
+    return;
+  }
+  const db = admin.database();
+  const playerSnap = await db.ref(`games/${gameId}/public/players/${req.uid}`).get();
+  if (!playerSnap.exists()) {
+    res.status(403).json({ error: 'Not a player in this game' });
+    return;
+  }
+  await db.ref(`games/${gameId}/secrets/${req.uid}/notices/${noticeId}/seen`).set(true);
+  res.json({ ok: true });
+});
+
 app.post('/api/claimInviteToken', requireAuth, async (req: AuthedRequest, res: Response) => {
   const uid = req.uid!;
   const { gameId, token } = req.body;
@@ -1065,6 +1083,7 @@ const LIVE_OPTIONS = new Set([
   'earlyAutoAdvance',
   'compromisedPenalty',
   'nightKills',
+  'slowDanger',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
@@ -1084,6 +1103,18 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
     return;
   }
   const optionUpdates: Record<string, any> = { [`config/${key}`]: Boolean(on) };
+  if (key === 'slowDanger') {
+    // 4–6 players: switch the game's sabotage swing and nightly danger between the two tables
+    const count = Object.keys((await db.ref(`games/${gameId}/public/players`).get()).val() || {}).length;
+    const row = SMALL_DANGER[count];
+    if (!row) {
+      res.status(400).json({ error: 'Only for games of 4–6 players' });
+      return;
+    }
+    const [delta, passive] = on ? row.slow : row.classic;
+    optionUpdates['config/scaling/sabotageDelta'] = delta;
+    optionUpdates['config/scaling/passiveNightDanger'] = passive;
+  }
   if (key === 'nightKills') {
     // On: night 1 marks (day-1 mercy), later hits take players out. Off: hits only mark,
     // and a second hit is needed. Games with two hits a night keep their own night rules.

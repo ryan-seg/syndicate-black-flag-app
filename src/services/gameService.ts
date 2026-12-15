@@ -394,6 +394,12 @@ export class GameService {
     await callBackend('organiserUpdateDay0', { gameId, ...opts });
   }
 
+  /** Mark a pop-up notice as read, on every device. */
+  public async dismissNotice(gameId: string, noticeId: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('dismissNotice', { gameId, noticeId });
+  }
+
   /** Give a team that got its own member's Two Truths someone else's statements. */
   public async repickTwoTruths(gameId: string): Promise<string[]> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) return [];
@@ -493,7 +499,8 @@ export class GameService {
       | 'nightChoice'
       | 'earlyAutoAdvance'
       | 'compromisedPenalty'
-      | 'nightKills',
+      | 'nightKills'
+      | 'slowDanger',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {

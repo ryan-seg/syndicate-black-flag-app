@@ -536,6 +536,34 @@ export function compromisedPenalty(config: any, status: unknown): boolean {
   if (typeof config?.compromisedPenalty === 'boolean') return config.compromisedPenalty;
   return rulesVersionOf(config) >= 4;
 }
+
+/**
+ * Something happened to a player that they should hear about (injured, healed, voted out...).
+ * Stored privately; the app shows it as a pop-up the next time they open it, until dismissed.
+ * The app writes the wording, so it can use the game's theme and never names anyone's side.
+ */
+export type PlayerNoticeType =
+  | 'injured'
+  | 'healed'
+  | 'protected'
+  | 'killed'
+  | 'voted_out'
+  | 'warned'
+  | 'afk_warning'
+  | 'afk_removed'
+  | 'recruited'
+  | 'no_pay_injured'
+  | 'bid_ignored'
+  | 'power_blocked';
+export function addPlayerNotice(
+  updates: Record<string, any>,
+  uid: string,
+  type: PlayerNoticeType,
+  day: number,
+  params: Record<string, string | number | boolean> = {}
+): void {
+  updates[`secrets/${uid}/notices/d${day}_${type}`] = { type, day, params, at: Date.now() };
+}
 export function rulesVersionOf(config: any): number {
   const v = Number(config?.rulesVersion);
   return Number.isFinite(v) && v > 0 ? v : 1;
@@ -1168,6 +1196,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         hiddenAlive: hiddenAll.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED').length,
         secondWindUsed: Boolean(latest.serverMeta?.secondWindUsed),
         lastStandUsed: Boolean(latest.serverMeta?.lastStandUsed),
+        day: nextDay,
+        totalPlayers: all.length,
       });
       if (cb.secondWind || cb.lastStand) {
         dayRecord.comeback = cb;
@@ -1253,7 +1283,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     let leakNote = '';
     const missionAnswers: Record<string, string> = game.serverMeta?.missionAnswers || {};
     const resolveCleanSquad = (sq: any, members: string[], isThreshold: boolean) => {
-      let cool = -5 * (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? 2 : 1);
+      let cool = -5 * (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? Number(todayComeback.secondWindFactor || 2) : 1);
       let extraSummary = '';
       let thresholdHit = false;
       if (isThreshold) {
@@ -1283,7 +1313,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         if (!missionSubs[uid] && rulesVersionOf(config) >= 2) {
           addReceipt(uid, `${sq.name}: no mission submitted, so no pay today.`);
         } else if (compromisedPenalty(config, pl.status)) {
-          addReceipt(uid, `${sq.name}: clean mission. No Gold while Compromised, but your status is cleared.`);
+          addReceipt(uid, `${sq.name}: clean mission. No Gold while injured, but you're healed.`);
+          addPlayerNotice(updates, uid, 'no_pay_injured', Number(pub.day || 1), { team: sq.name });
         } else {
           const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
             day: Number(pub.day || 1),
@@ -1297,6 +1328,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         }
         if (pl.status === 'COMPROMISED') {
           updates[`public/players/${uid}/status`] = 'ACTIVE';
+          addPlayerNotice(updates, uid, 'healed', Number(pub.day || 1), { team: sq.name });
         }
       }
       return {
@@ -1375,7 +1407,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             outcome: 'SABOTAGED',
             dangerDelta: delta,
             potDelta: potDeltaForSquad('SABOTAGED'),
-            summary: `${sq.name} returned compromised (+${delta}% Danger).${leakNote}`,
+            summary: `${sq.name} was sabotaged (+${delta}% Danger).${leakNote}`,
           };
         }
       } else {
@@ -1470,11 +1502,13 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       if (capPick && tiedTop.includes(capPick)) topUid = capPick;
     }
     if (topUid && pub.players?.[topUid]) {
-      await gameRef.update({
+      const firePitUpdates: Record<string, any> = {
         [`public/players/${topUid}/status`]: 'ELIMINATED',
         [`public/players/${topUid}/eliminatedDay`]: pub.day,
         [`public/players/${topUid}/revealedFaction`]: secrets[topUid]?.faction || 'LOYAL',
-      });
+      };
+      addPlayerNotice(firePitUpdates, topUid, 'voted_out', Number(pub.day || 1), { finale: true });
+      await gameRef.update(firePitUpdates);
     }
 
     const refreshed = (await gameRef.get()).val();
@@ -1548,6 +1582,9 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX ? 3 : 2;
         if (misses >= allowedMisses) {
           updates[`public/players/${p.uid}/status`] = 'AFK_REMOVED';
+          addPlayerNotice(updates, p.uid, 'afk_removed', Number(pub.day || 1), { misses });
+        } else if (misses === allowedMisses - 1) {
+          addPlayerNotice(updates, p.uid, 'afk_warning', Number(pub.day || 1), { misses, allowed: allowedMisses });
         }
       }
 
@@ -1643,11 +1680,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       if (eliminatedUid && pub.players[eliminatedUid]) {
         updates[`public/players/${eliminatedUid}/warnedDay`] = pub.day;
         updates[`public/history/days/${pub.day}/warnedUid`] = eliminatedUid;
-        reason = `${pub.players[eliminatedUid].displayName} got the most votes (${maxVotes}). Day 1 is a warning vote in small games: they stay in, but everyone knows who the table suspects.`;
+        addPlayerNotice(updates, eliminatedUid, 'warned', Number(pub.day || 1), { votes: maxVotes });
+        reason = `${pub.players[eliminatedUid].displayName} got the most votes (${maxVotes}). Day 1 is a warning vote in small games: they stay in, but are put on notice as the table's top suspect.`;
       } else if (leaders.length !== 1) {
         // No penalty for a tie or an empty ballot box on the warning day
         updates['public/dangerMeter'] = pub.dangerMeter || 0;
-        reason = 'No clear suspect on the warning vote. Nobody is marked.';
+        reason = 'No clear suspect on the warning vote. Nobody is put on notice.';
       }
       eliminatedUid = null;
     }
@@ -1655,6 +1693,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     if (eliminatedUid && pub.players[eliminatedUid]) {
       updates[`public/players/${eliminatedUid}/status`] = 'ELIMINATED';
       updates[`public/players/${eliminatedUid}/eliminatedDay`] = pub.day;
+      addPlayerNotice(updates, eliminatedUid, 'voted_out', Number(pub.day || 1), { votes: maxVotes });
       if (!config.blindEliminations) {
         updates[`public/players/${eliminatedUid}/revealedFaction`] =
           secrets[eliminatedUid]?.faction || 'LOYAL';
@@ -1829,7 +1868,8 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       (bonusLeft[uid] ?? Number(secrets[uid]?.bonusGold || 0));
     for (const [uid, b] of Object.entries<any>(auctionSubs)) {
       if (b?.amount > 0 && compromisedPenalty(config, pub.players?.[uid]?.status)) {
-        addLedger(uid, "Your bid didn't count: you're Compromised. No Gold was spent.");
+        addLedger(uid, "Your bid didn't count: you're injured. No Gold was spent.");
+        addPlayerNotice(updates, uid, 'bid_ignored', Number(pub.day || 1));
       }
     }
     for (const perk of ['alibi', 'extra_ballot', 'leaked_tally'] as const) {
@@ -1882,7 +1922,8 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       const sec = secrets[uid];
       if (!sec || sec.powerUsed || !isInPlay(uid) || !isInPlay(sub?.targetUid)) return;
       if (compromisedPenalty(config, pub.players?.[uid]?.status)) {
-        addLedger(uid, "Your power didn't work: you're Compromised. It's still yours once a clean mission clears you.");
+        addLedger(uid, "Your power didn't work: you're injured. It's still yours once a clean mission heals you.");
+        addPlayerNotice(updates, uid, 'power_blocked', Number(pub.day || 1));
         return;
       }
       if (
@@ -1970,6 +2011,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       updates['serverMeta/flipUid'] = flipTarget;
       updates['public/flipUnlocked'] = false;
       addLedger(flipTarget, 'You were quietly recruited overnight. You now work with the Hidden — check the covert channel.');
+      addPlayerNotice(updates, flipTarget, 'recruited', Number(pub.day || 1));
       summaries.push('Whispers spread in the dark — no casualty reported.');
     } else {
       const totalPlayers = Object.keys(pub.players || {}).length;
@@ -2011,6 +2053,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         if (shielded) {
           updates[`secrets/${targetUid}/activePerks/alibi`] = false;
           summaries.push(`${target.displayName} survived an ambush thanks to protection!`);
+          addPlayerNotice(updates, targetUid, 'protected', Number(pub.day || 1));
         } else if ((pub.day === 1 && scaling.day1Mercy) || scaling.nightMode === 'COMPROMISE') {
           if (target.status === 'COMPROMISED') {
             updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
@@ -2020,9 +2063,14 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
                 secrets[targetUid]?.faction || 'LOYAL';
             }
             summaries.push(`${target.displayName} took a second hit and was eliminated!`);
+            addPlayerNotice(updates, targetUid, 'killed', Number(pub.day || 1), { second: true });
           } else {
             updates[`public/players/${targetUid}/status`] = 'COMPROMISED';
-            summaries.push(`${target.displayName} was COMPROMISED overnight.`);
+            summaries.push(`${target.displayName} was injured overnight.`);
+            addPlayerNotice(updates, targetUid, 'injured', Number(pub.day || 1), {
+              canVote: Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX,
+              heldBack: compromisedPenalty(config, 'COMPROMISED'),
+            });
           }
         } else {
           updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
@@ -2032,6 +2080,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
               secrets[targetUid]?.faction || 'LOYAL';
           }
           summaries.push(`${target.displayName} was eliminated in the night.`);
+          addPlayerNotice(updates, targetUid, 'killed', Number(pub.day || 1));
         }
       }
     }

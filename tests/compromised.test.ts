@@ -155,3 +155,59 @@ describe('4–5 player nights (new size table)', () => {
     assert.equal((await readGame()).public.players.u3.status, 'ELIMINATED');
   });
 });
+
+describe('Pop-up notices for the player affected', () => {
+  const noticeTypes = (g: any, uid: string) =>
+    Object.values<any>(g.secrets?.[uid]?.notices || {}).map((n) => n.type);
+
+  it('tells an injured player, privately, and then that they are healed', async () => {
+    await seed(
+      makeGame({
+        phase: 'NIGHT',
+        day: 1,
+        playerCount: 5,
+        rulesVersion: 4,
+        submissions: { day_1: { night: { u1: { targetUid: 'u3' } } } },
+        extra: (g) => {
+          g.config.scaling = { ...g.config.scaling, ...computeServerScaling(5) };
+          g.secrets.u2 = { ...g.secrets.u2, faction: 'LOYAL', roleId: 'soldier' };
+        },
+      })
+    );
+    await advance();
+    let g = await readGame();
+    assert.deepEqual(noticeTypes(g, 'u3'), ['injured']);
+    const n: any = Object.values(g.secrets.u3.notices)[0];
+    assert.equal(n.params.canVote, true);
+    assert.ok(!JSON.stringify(g.public).includes('notices'), 'notices stay private');
+
+    await seed(cleanMission(4));
+    await advance();
+    g = await readGame();
+    assert.deepEqual(noticeTypes(g, 'u3').sort(), ['healed', 'no_pay_injured']);
+  });
+
+  it('tells a player they were voted out, and warns before inactivity removal', async () => {
+    await seed(
+      makeGame({
+        phase: 'EVENING',
+        day: 2,
+        submissions: {
+          day_2: {
+            vote: Object.fromEntries(
+              ['u1', 'u2', 'u4', 'u5', 'u6', 'u7', 'u8'].map((u) => [u, { targetUid: 'u3', changesCount: 1 }])
+            ),
+          },
+        },
+        extra: (g) => {
+          g.public.players.u8.afkMisses = 0;
+          delete g.submissions.day_2.vote.u8;
+        },
+      })
+    );
+    await advance();
+    const g = await readGame();
+    assert.ok(noticeTypes(g, 'u3').includes('voted_out'));
+    assert.ok(noticeTypes(g, 'u8').includes('afk_warning'), '8 players: 2 misses allowed, warned after 1');
+  });
+});

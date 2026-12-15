@@ -44,7 +44,7 @@ describe('Ballot evidence', () => {
     );
     assert.deepEqual(
       playerEvidence(pub, 'c').map((e) => e.text),
-      ['Compromised', 'Day 2: Team 2 sabotaged']
+      ['Injured', 'Day 2: Team 2 sabotaged']
     );
   });
 

@@ -23,10 +23,13 @@ export function compromisedPenaltyOn(config: GameConfig): boolean {
 }
 
 export const COMPROMISED_PENALTY_HELP =
-  'While Compromised (hit at night but still in), a player earns no mission Gold, their bids don’t count and their special power won’t work, until a clean mission clears it.';
+  'While injured (attacked at night but still in), a player earns no mission Gold, their bids don’t count and their special power won’t work, until a clean mission heals them.';
 
 export const NIGHT_KILLS_HELP =
-  'On: Night 1 only marks a player as Compromised; from Night 2 a hit takes them out. Off: night hits only mark, and a second hit is needed to take someone out.';
+  'On: an attack on Night 1 only injures a player; from Night 2 an attack takes them out. Off: night attacks only injure, and a second attack is needed to take someone out.';
+
+export const SLOW_DANGER_HELP =
+  'Small games (4–6 players): sabotage and each night push the danger meter up a bit less, so votes and night attacks decide more games than the meter does. Balance stays about the same.';
 
 export const EARLY_FINISH_HELP =
   'On: once everyone has locked in, the next phase starts 5–15 minutes later; deadlines stay on the timetable. Off: every phase runs to its scheduled time.';

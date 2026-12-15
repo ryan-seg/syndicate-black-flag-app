@@ -12,12 +12,12 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     targetDays: 3,
     dailySquads: 2,
     nightMode: 'STANDARD',
-    sabotageDelta: 35,
+    sabotageDelta: 25,
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
     day1Mercy: true,
-    safetyNetNote: 'Night 1 only marks a player; from Night 2 a hit takes them out. Two small squads so a sabotage narrows things down.',
+    safetyNetNote: 'Night 1 attacks only injure; from Night 2 an attack takes the player out. Two small squads so a sabotage narrows things down.',
   },
   {
     bracketLabel: '6–7 Players',
@@ -28,7 +28,7 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     targetDays: 4,
     dailySquads: 2,
     nightMode: 'STANDARD',
-    sabotageDelta: 30, // 12 at 7 players
+    sabotageDelta: 25, // 12 at 7 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
@@ -108,8 +108,8 @@ export function computeScalingProfile(activePlayerCount: number): ScalingProfile
 
   const profile: ScalingProfile = { ...base };
   if (n === 5) {
-    profile.sabotageDelta = 40;
-    profile.passiveNightDanger = 10;
+    profile.sabotageDelta = 35;
+    profile.passiveNightDanger = 5;
   } else if (n === 8) {
     profile.sabotageDelta = 8;
   } else if (n === 7) {

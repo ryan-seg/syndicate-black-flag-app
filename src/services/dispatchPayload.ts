@@ -72,7 +72,7 @@ export function buildDispatchPayload(
   if (eventTitle) lines.push(`Today's twist: ${eventTitle}`);
   lines.push(`${stillIn} still in play.`);
   lines.push(`${copy.middayPhase} opens soon — check your squad in the app.`);
-  const casualties = /eliminated|compromised/i.test(overnight ?? '');
+  const casualties = /eliminated|injured|compromised/i.test(overnight ?? '');
   return {
     headline: today?.dispatchHeadline || `Day ${pub.day} Dawn Briefing`,
     bodyLines: lines.map(clip).slice(0, 5),

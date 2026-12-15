@@ -11,8 +11,8 @@ describe('getScalingProfile (n = 4..30)', () => {
       assert.equal(p.targetDays, 3);
       assert.equal(p.dailySquads, 2);
       assert.equal(p.nightMode, 'STANDARD');
-      assert.equal(p.sabotageDelta, n === 5 ? 40 : 35);
-      assert.equal(p.passiveNightDanger, n === 5 ? 10 : 5);
+      assert.equal(p.sabotageDelta, n === 5 ? 35 : 25);
+      assert.equal(p.passiveNightDanger, 5);
       assert.equal(p.sabotageCapPerDay, 2);
       assert.equal(p.eliminatedCollectiveVoteWeight, 1);
       assert.equal(p.day1Mercy, true);
@@ -23,7 +23,7 @@ describe('getScalingProfile (n = 4..30)', () => {
     const p6 = getScalingProfile(6);
     assert.equal(p6.hiddenCount, 1);
     assert.equal(p6.dailySquads, 2);
-    assert.equal(p6.sabotageDelta, 30);
+    assert.equal(p6.sabotageDelta, 25);
     assert.equal(p6.eliminatedCollectiveVoteWeight, 1);
 
     const p7 = getScalingProfile(7);
