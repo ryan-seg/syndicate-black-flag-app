@@ -1616,7 +1616,8 @@ class LocalDemoEngine {
       | 'compromisedPenalty'
       | 'nightKills'
       | 'slowDanger'
-      | 'resultsAtDawn',
+      | 'resultsAtDawn'
+      | 'highTide',
     on: boolean
   ): void {
     if (!this.store) return;
@@ -1637,6 +1638,8 @@ class LocalDemoEngine {
       this.save();
       return;
     }
+    // The catch-up switch now means the Tide
+    if (key === 'comebacks') this.store.bundle.config.tide = on;
     this.store.bundle.config[key] = on;
     this.save();
   }

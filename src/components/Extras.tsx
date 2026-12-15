@@ -73,21 +73,48 @@ export const HauntCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
   );
 };
 
-/** Today's catch-up help, shown to everyone during the day it applies. */
+/** Today's catch-up help (the Tide) and High Tide, shown to everyone during the day they apply. */
 export const ComebackBanner: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
   const pub = bundle.public;
-  const cb = pub.history?.days?.[String(pub.day)]?.comeback;
-  if (!cb || !['MORNING', 'MIDDAY'].includes(pub.phase)) return null;
+  const rec = pub.history?.days?.[String(pub.day)];
+  const cb = rec?.comeback;
+  const highTide = Boolean(rec?.highTide);
+  if ((!cb && !highTide) || !['MORNING', 'MIDDAY'].includes(pub.phase)) return null;
+  const times = (f: number) => (f >= 3 ? 'three times' : 'twice');
   return (
     <div className="rounded-xl border border-accent-2/60 bg-surface-alt px-3.5 py-2.5 text-xs space-y-1">
-      {cb.secondWind && (
+      {highTide && (
+        <p>
+          <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
+          <strong>High Tide:</strong> the last day before the final vote. Missions count double today:
+          sabotage pushes {copy.dangerMeterName} twice as far, and clean missions cool it twice as much.
+        </p>
+      )}
+      {cb?.tide && cb.secondWind && (
+        <p>
+          <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
+          <strong>{cb.level === 2 ? 'A strong tide turns' : 'The tide turns'} for the {copy.loyalFaction}:</strong>{' '}
+          {copy.dangerMeterName} is high, so clean missions today cool it {times(Number(cb.secondWindFactor || 2))} as much.
+        </p>
+      )}
+      {cb?.tide && cb.lastStand && (
+        <p>
+          <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-danger -mt-0.5" />
+          <strong>{cb.level === 2 ? 'A strong tide turns' : 'The tide turns'} for the {copy.hiddenFaction}:</strong>{' '}
+          {cb.reason === 'cold'
+            ? `${copy.dangerMeterName} has gone cold`
+            : `half the ${copy.hiddenFaction} have been caught`}
+          , so any sabotage today counts {Number(cb.sabotageFactor || 1.25) >= 1.5 ? 'one and a half times' : 'a quarter more'}.
+        </p>
+      )}
+      {cb && !cb.tide && cb.secondWind && (
         <p>
           <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-accent-2 -mt-0.5" />
           <strong>Second Wind:</strong> {copy.dangerMeterName} is high, so clean missions today cool it
           {Number(cb.secondWindFactor || 2) >= 3 ? ' three times' : ' twice'} as much.
         </p>
       )}
-      {cb.lastStand && (
+      {cb && !cb.tide && cb.lastStand && (
         <p>
           <TrendingUp className="inline w-3.5 h-3.5 mr-1 text-danger -mt-0.5" />
           <strong>Last Stand:</strong>{' '}

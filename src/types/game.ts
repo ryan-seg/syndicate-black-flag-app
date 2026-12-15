@@ -94,6 +94,10 @@ export interface GameConfig {
   slowDanger?: boolean;
   /** Mission results (which team, pay, healing) are revealed at the next dawn. Default: 5 players, rules v5+ */
   resultsAtDawn?: boolean;
+  /** Catch-up help is the Tide (set with the catch-up switch; default from rules v6) */
+  tide?: boolean;
+  /** High Tide on the planned last day (default from rules v6) */
+  highTide?: boolean;
   /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */
   moleTasks?: boolean;
   prizePot?: boolean;
@@ -221,7 +225,18 @@ export interface DayHistory {
   /** Anonymous messages from players who are out, shown that morning */
   haunts?: string[];
   /** Catch-up help announced that morning */
-  comeback?: { secondWind: boolean; lastStand: boolean; secondWindFactor?: number; reason?: 'caught' | 'cold' };
+  comeback?: {
+    secondWind: boolean;
+    lastStand: boolean;
+    secondWindFactor?: number;
+    reason?: 'caught' | 'cold' | 'meter';
+    /** The Tide (rules v6): level 2 is a strong tide; sabotageFactor applies to the Hidden tide */
+    tide?: boolean;
+    level?: 1 | 2;
+    sabotageFactor?: number;
+  };
+  /** High Tide: the planned last day, missions count double */
+  highTide?: boolean;
   /** "Results at dawn": missions have closed but the team results are held until the morning */
   resultsPending?: { dangerChange: number; teams: number } | null;
   /** "Results at dawn": this day's team results were revealed the next morning */

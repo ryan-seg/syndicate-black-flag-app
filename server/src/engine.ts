@@ -14,6 +14,7 @@ import { openRematch, REMATCH_PENDING_PATH } from './rematch.ts';
 import { enforceSetupLimits } from './setupRules.ts';
 import {
   comebackForDay,
+  tideForDay,
   LAST_STAND_MULTIPLIER,
   newGameOptionOn,
   publishHaunts,
@@ -529,8 +530,28 @@ export function cleanMissionReward(
  *  4: being Compromised costs something: no mission Gold, no silent bids and no special power
  *     until a clean mission clears it
  *  5: 5-player games reveal mission results at dawn instead of when missions close
+ *  6: catch-up help is the Tide (from public facts, up to twice per side), and the planned last
+ *     day is High Tide (missions count double)
  */
-export const CURRENT_RULES_VERSION = 5;
+export const CURRENT_RULES_VERSION = 6;
+
+/**
+ * Catch-up help is on: the host's "Catch-up help" switch, which from rules v6 (or once switched
+ * in a running game) is the Tide. Older games that had it on keep the earlier Second Wind /
+ * Last Stand until the host switches it.
+ */
+export function catchUpOn(config: any): boolean {
+  if (typeof config?.tide === 'boolean') return config.tide;
+  return newGameOptionOn(config, 'comebacks');
+}
+function tideMode(config: any): boolean {
+  return config?.tide === true || rulesVersionOf(config) >= 6;
+}
+/** High Tide: on the planned last day missions count double (host switch; default from rules v6). */
+export function highTideOn(config: any): boolean {
+  if (typeof config?.highTide === 'boolean') return config.highTide;
+  return rulesVersionOf(config) >= 6;
+}
 /** Rules version 4+: a Compromised player is held back until a clean mission clears them. */
 /**
  * "Results at dawn": which team was sabotaged, who was paid and who was healed stay secret until
@@ -1241,8 +1262,41 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         updates['serverMeta/pendingHaunts'] = null;
       }
     }
-    // Catch-up help for whichever side is behind (once per game each)
-    if (newGameOptionOn(latest.config, 'comebacks')) {
+    // High Tide: the planned last day before the final vote, missions count double
+    const targetDays = Number(latest.config?.scaling?.targetDays || 5);
+    const highTideToday = highTideOn(latest.config) && nextDay >= 2 && nextDay === targetDays;
+    if (highTideToday) dayRecord.highTide = true;
+    // Catch-up help for whichever side is behind
+    if (catchUpOn(latest.config) && tideMode(latest.config)) {
+      // The Tide: from public facts only, never on High Tide day (stakes are already doubled)
+      const all = Object.values<any>(latest.public.players || {});
+      const hiddenCaught = all.filter(
+        (p) => (p.status === 'ELIMINATED' || p.status === 'AFK_REMOVED') && p.revealedFaction === 'HIDDEN'
+      ).length;
+      const uses = latest.serverMeta?.tideUses || {};
+      const tide = highTideToday
+        ? null
+        : tideForDay({
+            danger: Number(latest.public.dangerMeter || 0),
+            day: nextDay,
+            hiddenCount: Number(latest.config?.scaling?.hiddenCount || 1),
+            hiddenCaught,
+            uses,
+          });
+      if (tide) {
+        dayRecord.comeback = {
+          tide: true,
+          secondWind: tide.side === 'LOYAL',
+          lastStand: tide.side === 'HIDDEN',
+          level: tide.level,
+          reason: tide.reason,
+          ...(tide.secondWindFactor ? { secondWindFactor: tide.secondWindFactor } : {}),
+          ...(tide.sabotageFactor ? { sabotageFactor: tide.sabotageFactor } : {}),
+        };
+        updates[`serverMeta/tideUses/${tide.side}`] = Number(uses[tide.side] || 0) + 1;
+      }
+    } else if (latest.config?.tide !== false && newGameOptionOn(latest.config, 'comebacks')) {
+      // Earlier catch-up help (games dealt before rules v6): once per game each
       const all = Object.values<any>(latest.public.players || {});
       const hiddenAll = all.filter((p) => latest.secrets?.[p.uid]?.faction === 'HIDDEN');
       const cb = comebackForDay({
@@ -1318,10 +1372,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     let delayActive = Boolean(serverMeta.delaySabotageActive);
     // Catch-up help announced this morning (Second Wind / Last Stand)
     const todayComeback = pub.history?.days?.[String(pub.day)]?.comeback || null;
+    // Twists that double the stakes, and High Tide on the planned last day (never more than 2x)
     const doubleStakes =
       pub.activeEventId === 'truce_night' ||
       pub.activeEventId === 'calm_seas' ||
-      pub.activeEventId === 'truce_at_the_turret';
+      pub.activeEventId === 'truce_at_the_turret' ||
+      Boolean(pub.history?.days?.[String(pub.day)]?.highTide);
     const leakActive =
       pub.activeEventId === 'rat_on_the_wire' ||
       pub.activeEventId === 'whisper_in_the_hall';
@@ -1423,7 +1479,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         const rawDelta = Math.round(
           (config.scaling?.sabotageDelta || 20) *
             (doubleStakes ? 2 : 1) *
-            (todayComeback?.lastStand ? LAST_STAND_MULTIPLIER : 1)
+            (todayComeback?.lastStand ? Number(todayComeback.sabotageFactor || LAST_STAND_MULTIPLIER) : 1)
         );
         const remainingCap = Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded);
         const delta = Math.min(rawDelta, remainingCap);

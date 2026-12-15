@@ -1085,6 +1085,7 @@ const LIVE_OPTIONS = new Set([
   'nightKills',
   'slowDanger',
   'resultsAtDawn',
+  'highTide',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
@@ -1115,6 +1116,10 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
     const [delta, passive] = on ? row.slow : row.classic;
     optionUpdates['config/scaling/sabotageDelta'] = delta;
     optionUpdates['config/scaling/passiveNightDanger'] = passive;
+  }
+  if (key === 'comebacks') {
+    // The catch-up switch now means the Tide, in a running game too
+    optionUpdates['config/tide'] = Boolean(on);
   }
   if (key === 'nightKills') {
     // On: night 1 marks (day-1 mercy), later hits take players out. Off: hits only mark,

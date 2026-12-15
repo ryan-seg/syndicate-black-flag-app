@@ -8,6 +8,8 @@ export type ExtraOption = 'ghostHaunting' | 'comebacks' | 'nightChoice';
  * still in the lobby or Day 0 will be), so a game already running keeps its balance.
  */
 export function extraOptionOn(config: GameConfig, phase: string, key: ExtraOption): boolean {
+  // The catch-up switch also sets the Tide; once set, that is what it shows
+  if (key === 'comebacks' && typeof config.tide === 'boolean') return config.tide;
   const v = (config as unknown as Record<string, unknown>)[key];
   if (typeof v === 'boolean') return v;
   if (key === 'ghostHaunting') return true;
@@ -32,6 +34,15 @@ export function resultsAtDawnOn(config: GameConfig, playerCount: number): boolea
 export const RESULTS_AT_DAWN_HELP =
   'The danger meter still moves when missions close, so everyone knows that evening if someone sabotaged. Which team it was, mission pay and healing are revealed in the next morning briefing. Recommended for 5 players, where a team of 2 gives the Hidden away straight away.';
 
+/** High Tide on the planned last day (host switch; default on from rules v6). */
+export function highTideOn(config: GameConfig): boolean {
+  if (typeof config.highTide === 'boolean') return config.highTide;
+  return Number(config.rulesVersion || 1) >= 6;
+}
+
+export const HIGH_TIDE_HELP =
+  'The planned last day before the final vote: missions count double, so sabotage pushes the danger meter twice as far and clean missions cool it twice as much. Announced that morning.';
+
 export const COMPROMISED_PENALTY_HELP =
   'While injured (attacked at night but still in), a player earns no mission Gold, their bids don’t count and their special power won’t work, until a clean mission heals them.';
 
@@ -52,8 +63,8 @@ export const EXTRA_OPTIONS: Array<{ key: ExtraOption; label: string; help: strin
   },
   {
     key: 'comebacks',
-    label: 'Catch-up help',
-    help: 'Once per game each: Second Wind when the danger meter reaches 70% (clean missions cool it twice as much that day, three times in games of 6 or fewer), and Last Stand once half the Hidden are caught (sabotage counts 1.5x that day). In games of 6 or fewer with a single Hidden player, Last Stand comes instead from Day 3 if the meter has gone cold (30% or less). Announced to everyone.',
+    label: 'Catch-up help (the Tide)',
+    help: 'Checked each morning from things everyone can see, and announced to all. If the danger meter reaches 60%, clean missions cool it twice as much that day (three times from 80%). If half the Hidden have been caught, or from Day 3 the meter has gone cold, sabotage counts 1.25x (1.5x when both). Up to twice per game for each side, never on Day 1.',
   },
   {
     key: 'nightChoice',

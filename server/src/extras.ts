@@ -99,6 +99,71 @@ export function comebackForDay(opts: {
   };
 }
 
+// ---- The Tide (catch-up help from rules v6) ----
+
+/** How many times each side can get the Tide in one game. */
+export const TIDE_MAX_PER_SIDE = 2;
+
+export type TideDecision = {
+  side: 'LOYAL' | 'HIDDEN';
+  level: 1 | 2;
+  reason: 'meter' | 'caught' | 'cold';
+  /** Clean missions cool the meter this many times as much (Allies' tide) */
+  secondWindFactor?: number;
+  /** Sabotage counts this many times as much (Hidden tide) */
+  sabotageFactor?: number;
+};
+
+/**
+ * Decided each morning from public facts only (the meter, the day, and Hidden players whose side
+ * was revealed when they were voted out), so it never says anything about who is who.
+ * - Allies behind: the meter is at 60% (strong tide at 80%). Clean missions cool it 2x (3x).
+ * - Hidden behind: half of them have been caught, or from Day 3 the meter has gone cold
+ *   (30% or less with a single Hidden, 20% otherwise). Both, or a very cold meter with a single
+ *   Hidden (15% or less), is a strong tide. Sabotage counts 1.25x (1.5x).
+ * Not on Day 1. If both sides qualify, the one further behind gets it; a tie means no tide.
+ * Each side gets it at most twice per game.
+ */
+export function tideForDay(opts: {
+  danger: number;
+  day: number;
+  hiddenCount: number;
+  hiddenCaught: number;
+  uses?: { LOYAL?: number; HIDDEN?: number } | null;
+}): TideDecision | null {
+  if (opts.day < 2) return null;
+  const d = Number(opts.danger || 0);
+  const total = Math.max(1, Number(opts.hiddenCount || 1));
+  const caught = Math.max(0, Number(opts.hiddenCaught || 0));
+  const uses = opts.uses || {};
+
+  let loyal: TideDecision | null = null;
+  const loyalLevel = d >= 80 ? 2 : d >= 60 ? 1 : 0;
+  if (loyalLevel && Number(uses.LOYAL || 0) < TIDE_MAX_PER_SIDE) {
+    loyal = { side: 'LOYAL', level: loyalLevel as 1 | 2, reason: 'meter', secondWindFactor: loyalLevel + 1 };
+  }
+
+  let hidden: TideDecision | null = null;
+  const halfCaught = caught > 0 && caught < total && caught * 2 >= total;
+  const cold = opts.day >= 3 && d <= (total === 1 ? 30 : 20);
+  const veryCold = total === 1 && opts.day >= 3 && d <= 15;
+  const hiddenLevel = (halfCaught && cold) || veryCold ? 2 : halfCaught || cold ? 1 : 0;
+  if (hiddenLevel && caught < total && Number(uses.HIDDEN || 0) < TIDE_MAX_PER_SIDE) {
+    hidden = {
+      side: 'HIDDEN',
+      level: hiddenLevel as 1 | 2,
+      reason: halfCaught ? 'caught' : 'cold',
+      sabotageFactor: hiddenLevel === 2 ? 1.5 : 1.25,
+    };
+  }
+
+  if (loyal && hidden) {
+    if (loyal.level === hidden.level) return null;
+    return loyal.level > hidden.level ? loyal : hidden;
+  }
+  return loyal || hidden;
+}
+
 /** Small games (6 or fewer): stronger Second Wind, and a Last Stand for a lone Hidden. */
 export const SMALL_COMEBACK_MAX = 6;
 export const SMALL_SECOND_WIND_FACTOR = 3;

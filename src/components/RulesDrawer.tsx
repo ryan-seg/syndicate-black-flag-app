@@ -5,7 +5,7 @@ import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
-import { compromisedPenaltyOn, resultsAtDawnOn } from '../services/options';
+import { compromisedPenaltyOn, extraOptionOn, highTideOn, resultsAtDawnOn } from '../services/options';
 
 interface RulesDrawerProps {
   open: boolean;
@@ -168,6 +168,26 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
               ' Until it clears they earn no mission Gold, their bids don’t count and their special power won’t work.'}
           </p>
         </section>
+
+        {(highTideOn(config) || extraOptionOn(config, pub.phase, 'comebacks')) && (
+          <section className="space-y-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">The Tide</h3>
+            {extraOptionOn(config, pub.phase, 'comebacks') && (
+              <p className="text-ink-muted">
+                When one side falls behind, the tide turns for them for a day, announced to everyone each
+                morning. {copy.dangerMeterName} at 60% or more: clean missions cool it twice as much (three
+                times from 80%). Half the {copy.hiddenFaction} caught, or a cold meter from Day 3: sabotage
+                counts a quarter more (half as much again when both). Up to twice per game for each side.
+              </p>
+            )}
+            {highTideOn(config) && (
+              <p className="text-ink-muted">
+                <strong className="text-ink">High Tide:</strong> on the last day before the final vote,
+                missions count double in both directions.
+              </p>
+            )}
+          </section>
+        )}
 
         {resultsAtDawnOn(config, Object.keys(bundle.public.players || {}).length) && (
           <section className="space-y-2">

@@ -58,7 +58,7 @@ export function setupLabel(key: SetupKey, theme: ThemeId): string {
     case 'prizePot':
       return 'Prize pot';
     case 'comebacks':
-      return 'Catch-up help';
+      return 'Catch-up help (the Tide)';
     case 'ghostHaunting':
       return 'Ghost hauntings';
     case 'evidenceAids':
@@ -97,7 +97,7 @@ export function setupHelp(key: SetupKey, theme: ThemeId): string {
     case 'prizePot':
       return 'Clean missions add to a shared pot, sabotage takes from it. The winners share it at the end. Nobody can spend it.';
     case 'comebacks':
-      return 'Runs in the background: the side that is behind gets one boost each per game, so nobody gives up early.';
+      return 'Runs in the background: when one side falls behind, the tide turns in their favour for a day (up to twice each per game), so nobody gives up early.';
     case 'ghostHaunting':
       return 'Players who are out can send one anonymous message to the morning news, so they stay part of the game.';
     case 'evidenceAids':
