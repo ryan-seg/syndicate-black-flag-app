@@ -34,6 +34,8 @@ import { SMALL_DANGER } from '../../server/src/scaling.ts';
 
 interface OrganiserPanelProps {
   bundle: GameBundle;
+  defaultOpen?: boolean;
+  bare?: boolean;
 }
 
 type Bucket = 'SOCIAL' | 'PUZZLE' | 'STRATEGY';
@@ -41,12 +43,14 @@ type Bucket = 'SOCIAL' | 'PUZZLE' | 'STRATEGY';
 const SIMPLE_MODE_HELP =
   'Switches off the extras (secret tasks and call-outs, prize pot, special powers, the silent bid, wildcards, whispers, the Tide, results at dawn, ghost hauntings, kill-or-recruit and secret sides on removal) and switches on the clue helpers. The core game stays the same: missions, the vote and the night. Switching it off puts every extra back exactly as it was.';
 
-export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
+export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
+  bundle,
+  defaultOpen = false,
+  bare = false,
+}) => {
   const [swapping, setSwapping] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  // Collapsed by default so the controls don't crowd the player's own screen (or get tapped
-  // by accident); tapping the header opens them.
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen || bare);
 
   if (!bundle.isOrganiser) return null;
   const { public: pub, config } = bundle;
@@ -83,33 +87,35 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
   };
 
   return (
-    <div className="rounded-xl border border-accent-2/50 bg-surface p-4 space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          aria-controls="organiser-controls"
-          className="flex-1 flex items-center gap-1.5 text-left text-xs font-mono uppercase text-accent-2 font-bold"
-        >
-          <ShieldAlert className="w-4 h-4" />
-          <span>Organiser Controls</span>
-          {pub.paused && (
-            <span className="ml-1 rounded border border-danger/60 px-1.5 py-0.5 text-[10px] text-danger">
-              Paused
-            </span>
-          )}
-          <ChevronDown
-            className={`ml-auto w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`}
+    <div className={bare ? 'space-y-3' : 'rounded-xl border border-accent-2/50 bg-surface p-4 space-y-3'}>
+      {!bare && (
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-controls="organiser-controls"
+            className="flex-1 flex items-center gap-1.5 text-left text-xs font-mono uppercase text-accent-2 font-bold"
+          >
+            <ShieldAlert className="w-4 h-4" />
+            <span>Organiser Controls</span>
+            {pub.paused && (
+              <span className="ml-1 rounded border border-danger/60 px-1.5 py-0.5 text-[10px] text-danger">
+                Paused
+              </span>
+            )}
+            <ChevronDown
+              className={`ml-auto w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`}
+            />
+          </button>
+          <InfoTip
+            title="Blind Organiser Controls"
+            text="Lets you run the game clock, move phases forward or back, or swap mission types without seeing anyone's secret role or vote—so you can play fairly too."
           />
-        </button>
-        <InfoTip
-          title="Blind Organiser Controls"
-          text="Lets you run the game clock, move phases forward or back, or swap mission types without seeing anyone's secret role or vote—so you can play fairly too."
-        />
-      </div>
+        </div>
+      )}
 
-      {open && (
+      {(open || bare) && (
         <div id="organiser-controls" className="space-y-3">
           <div className="grid grid-cols-3 gap-2">
             <button

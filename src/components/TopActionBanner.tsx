@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { CheckCircle2, ChevronDown, ChevronUp, Clock, Info } from 'lucide-react';
+import React from 'react';
+import { CheckCircle2, Clock, HelpCircle, Info } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { GameBundle } from '../types/game';
@@ -8,14 +8,19 @@ interface TopActionBannerProps {
   bundle: GameBundle;
   /** Extra lines inside the card, e.g. who's still to go */
   children?: React.ReactNode;
+  /** Optional handler to open the concise phase guide popup */
+  onOpenGuide?: () => void;
 }
 
-export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, children }) => {
+export const TopActionBanner: React.FC<TopActionBannerProps> = ({
+  bundle,
+  children,
+  onOpenGuide,
+}) => {
   const { config, public: pub, myUid } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const countdown = useCountdown(pub.phaseEndsAt, pub.paused);
   const me = pub.players[myUid];
-  const [expanded, setExpanded] = useState(false);
 
   const nextTime = new Date(pub.phaseEndsAt).toLocaleTimeString([], {
     hour: '2-digit',
@@ -23,74 +28,15 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, childr
   });
 
   const phaseLabelMap: Record<string, string> = {
-    LOBBY: 'Staging Lobby',
-    DAY_0: 'Day 0 Intake',
+    LOBBY: 'Lobby',
+    DAY_0: 'Day 0 Setup',
     MORNING: copy.morningPhase,
     MIDDAY: copy.middayPhase,
     EVENING: copy.eveningPhase,
     REVEAL: 'Vote Reveal',
     NIGHT: copy.nightPhase,
-    FINALE: 'Final Tribunal',
-    DEBRIEF: 'Post-Game Debrief',
-  };
-
-  const guideMap: Record<string, { summary: string; steps: string[] }> = {
-    DAY_0: {
-      summary: 'Set up your profile before roles are dealt for Day 1.',
-      steps: [
-        'Swipe through the 3 short onboarding slides.',
-        'Optionally upload a selfie and set whether you would like to be a ' + copy.hiddenRank + '.',
-        'Answer the personal trivia prompts—they will appear anonymously in future missions.',
-      ],
-    },
-    MORNING: {
-      summary: `Read who survived the night, check today’s squads, and discuss clues in WhatsApp.`,
-      steps: [
-        `Check "News & clues" below: last night, yesterday's results and any wildcard twist.`,
-        `See which squad you are paired with for today’s ${copy.middayPhase}.`,
-        `Check the Ledger tab to view your secret role (and remember: ${copy.hiddenFaction} can tap the top-left logo to toggle Cover ID).`,
-      ],
-    },
-    MIDDAY: {
-      summary: `Do your team’s mission below before it closes.`,
-      steps: [
-        `Read the mission brief below and pick your answer. You can change it until the deadline.`,
-        `${copy.loyalFaction} try to complete the mission cleanly (without sabotage) to lower ${copy.dangerMeterName} and earn rewards.`,
-        `${copy.hiddenFaction} may secretly toggle Sabotage to spike ${copy.dangerMeterName}—results are only revealed once the phase closes.`,
-      ],
-    },
-    EVENING: {
-      summary: `Vote below for who you think should go. Nobody sees votes until the reveal.`,
-      steps: [
-        `Discuss mission outcomes and alibis in your WhatsApp group.`,
-        `Pick a player below (or skip the vote, or mark yourself away today if you can't take part).`,
-        `Press and hold for 1.5 seconds to lock your ballot—nobody sees votes until Reveal.`,
-      ],
-    },
-    REVEAL: {
-      summary: `All ballots are in—watch the staggered reveal to see who is eliminated.`,
-      steps: [
-        `Tap "Watch the reveal" below to see the ballots flip one by one.`,
-        `Share the result to your group chat from "More" at the bottom.`,
-      ],
-    },
-    NIGHT: {
-      summary: `Do your quick private check-in below. Everyone does one, whichever side they’re on.`,
-      steps: [
-        `${copy.loyalFaction}: pick the player you suspect most for your private ledger (plus optional 1x specialist power if unlocked).`,
-        `${copy.hiddenFaction}: coordinate in the Backroom tab and lock in tonight’s target.`,
-        `Press and hold to lock your check-in. You can change it until the night ends.`,
-      ],
-    },
-    FINALE: {
-      summary: `Final verdict—decide whether any ${copy.hiddenFaction} still remain.`,
-      steps: [
-        config.firePitFinale
-          ? `Choose "End Game" if you believe all ${copy.hiddenFaction} are gone, or pick a player to Banish Again.`
-          : `Cast your final vote to eliminate the last suspected ${copy.hiddenRank}.`,
-        `Press and hold to lock your final verdict.`,
-      ],
-    },
+    FINALE: 'Finale',
+    DEBRIEF: 'Debrief',
   };
 
   // Night check-ins aren't on the public player record, so use this device's own submission
@@ -98,7 +44,6 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, childr
     pub.phase === 'NIGHT'
       ? Boolean(bundle.mySubmissions?.nightSubmitted)
       : Boolean(me?.hasSubmittedPhase);
-  const guide = guideMap[pub.phase];
 
   if (pub.phase === 'LOBBY' || pub.phase === 'DEBRIEF') return null;
 
@@ -111,7 +56,6 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, childr
         Object.keys(pub.players).length <= 7 ||
         Object.values(pub.players).filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
           .length <= 3));
-  // Does this player have something to lock in right now?
   const actionPhase =
     pub.phase === 'DAY_0' ||
     (pub.phase === 'MIDDAY' && alive && inSquad) ||
@@ -119,92 +63,75 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({ bundle, childr
     (pub.phase === 'NIGHT' && alive);
   const needsAction = actionPhase && !hasDone && !pub.paused;
 
-  // Plain-language status line: what this player should do now
+  // Concise one-line status prompt
   let headline: string;
-  if (pub.paused) headline = 'The game is paused. Nothing to do until the organiser resumes it.';
+  if (pub.paused) headline = 'Paused by organiser.';
   else if (!alive && pub.phase !== 'DAY_0')
-    headline = `You're out of the game. You can still follow along and chat in ${copy.eliminatedZone}.`;
+    headline = `You're out — follow along in ${copy.eliminatedZone}.`;
   else if (hasDone && actionPhase) {
     headline =
       pub.phase === 'EVENING' || pub.phase === 'FINALE'
-        ? `Your vote is in: ${
+        ? `Voted: ${
             bundle.mySubmissions?.voteTargetUid
               ? pub.players[bundle.mySubmissions.voteTargetUid]?.displayName
               : pub.phase === 'FINALE' && config.firePitFinale
               ? 'End Game'
-              : 'no one (skipped)'
-          }. You can change it until ${nextTime}.`
+              : 'Skipped'
+          } (editable until ${nextTime})`
         : pub.phase === 'NIGHT'
-        ? `Check-in locked. You can change it until ${nextTime}.`
-        : `Locked in. You can change it until ${nextTime}, when results come out.`;
-  } else if (pub.phase === 'MORNING')
-    headline = `Nothing to lock in yet. Read the news and check your squad. ${copy.middayPhase} opens at ${nextTime}.`;
-  else if (pub.phase === 'REVEAL') headline = `Votes are in. Watch the reveal below. ${copy.nightPhase} starts at ${nextTime}.`;
-  else if (pub.phase === 'MIDDAY' && !inSquad) headline = `You're not in a squad today. Nothing to do until ${copy.eveningPhase} at ${nextTime}.`;
-  else if ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && me?.busyToday)
-    headline = "You're marked away today, so your vote is skipped.";
-  else if ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && !canVote)
-    headline = "Injured players can't vote today. Follow the discussion instead.";
-  else headline = guide?.summary ?? '';
-
-  const deadlineLabel =
-    pub.phase === 'MORNING' || pub.phase === 'REVEAL' ? `Next phase ${nextTime}` : `Closes ${nextTime}`;
+        ? `Night check-in locked (editable until ${nextTime})`
+        : `Mission locked in (editable until ${nextTime})`;
+  } else if (pub.phase === 'MORNING') headline = `Check News & Clues · Mission opens ${nextTime}.`;
+  else if (pub.phase === 'MIDDAY' && !inSquad) headline = `Resting today · Vote opens ${nextTime}.`;
+  else if (pub.phase === 'MIDDAY') headline = 'Lock in your mission below.';
+  else if (pub.phase === 'EVENING') headline = 'Cast your secret vote below.';
+  else if (pub.phase === 'REVEAL') headline = `Ballots are in · ${copy.nightPhase} at ${nextTime}.`;
+  else if (pub.phase === 'NIGHT') headline = 'Lock your quick night check-in below.';
+  else if (pub.phase === 'FINALE') headline = 'Cast your final vote below.';
+  else headline = 'Complete your Day 0 setup below.';
 
   return (
     <div
-      className={`rounded-xl border p-3.5 transition ${
+      className={`rounded-xl border px-3 py-2 transition ${
         needsAction
-          ? 'border-accent bg-surface-alt shadow-lg'
+          ? 'border-accent bg-surface-alt'
           : hasDone && actionPhase
           ? 'border-success/50 bg-surface'
           : 'border-border bg-surface'
       }`}
     >
-      <div className="flex items-center justify-between gap-2 mb-1.5">
-        <span className="text-xs font-mono uppercase tracking-wider text-accent-2 font-bold">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
           {phaseLabelMap[pub.phase] ?? pub.phase}
         </span>
-        <span className="flex items-center gap-1 text-xs font-mono text-ink-muted">
-          <Clock className="w-3.5 h-3.5" />
-          {pub.paused ? 'PAUSED' : `${deadlineLabel} · ${countdown} left`}
-        </span>
-      </div>
-
-      <div className="flex items-start gap-2 text-sm">
-        {hasDone && actionPhase ? (
-          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-success" />
-        ) : (
-          <Info className={`w-4 h-4 shrink-0 mt-0.5 ${needsAction ? 'text-accent' : 'text-ink-muted'}`} />
-        )}
-        <p className={needsAction ? 'text-ink font-semibold' : 'text-ink'}>{headline}</p>
-      </div>
-
-      {children && <div className="mt-2.5 pt-2.5 border-t border-border/70">{children}</div>}
-
-      {guide && (
-        <button
-          type="button"
-          onClick={() => setExpanded((e) => !e)}
-          aria-expanded={expanded}
-          className="mt-2 text-[11px] font-mono text-ink-muted hover:text-ink flex items-center gap-1"
-        >
-          {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          {expanded ? 'Hide how this phase works' : 'How this phase works'}
-        </button>
-      )}
-
-      {expanded && guide && (
-        <div className="mt-2 pt-2 border-t border-border/70 space-y-2 text-xs">
-          <p className="text-ink font-medium">{guide.summary}</p>
-          <ul className="space-y-1.5 text-ink-muted list-disc pl-4">
-            {guide.steps.map((step, idx) => (
-              <li key={idx} className="leading-relaxed">
-                {step}
-              </li>
-            ))}
-          </ul>
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1 text-[11px] font-mono text-ink-muted">
+            <Clock className="w-3 h-3" />
+            {pub.paused ? 'PAUSED' : `${countdown} · ${nextTime}`}
+          </span>
+          {onOpenGuide && (
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              aria-label="How this phase works"
+              className="text-ink-muted hover:text-accent-2"
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
-      )}
+      </div>
+
+      <div className="flex items-center gap-1.5 text-xs mt-1">
+        {hasDone && actionPhase ? (
+          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" />
+        ) : (
+          <Info className={`w-3.5 h-3.5 shrink-0 ${needsAction ? 'text-accent' : 'text-ink-muted'}`} />
+        )}
+        <p className={`truncate ${needsAction ? 'text-ink font-semibold' : 'text-ink-muted'}`}>{headline}</p>
+      </div>
+
+      {children && <div className="mt-1.5 pt-1.5 border-t border-border/60">{children}</div>}
     </div>
   );
 };
