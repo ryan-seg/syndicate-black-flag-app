@@ -50,6 +50,9 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
   const phaseKey = `${myUid}:${phase}`;
   if (state.dismissedAll || state.dismissedPhases[phaseKey]) return null;
 
+  const usesGold = Boolean(config.signatureMechanicEnabled);
+  const rewardLabel = usesGold ? copy.currencyName : 'Mission Rewards & Shields';
+
   const content: Record<
     Exclude<GamePhase, 'LOBBY'>,
     { title: string; summary: string; purpose: string; economyNote: string }
@@ -60,31 +63,39 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
         'Upload your selfie, set your role preference, and answer a few quick ice-breaker prompts.',
       purpose:
         'Your answers become clues in upcoming social missions and help deal balanced secret roles before Day 1 begins.',
-      economyNote: `Once Day 1 starts, clean missions earn ${copy.currencyName} that you can spend at Nightfall on shields, extra votes, or intel.`,
+      economyNote: usesGold
+        ? `Once Day 1 starts, clean missions earn ${copy.currencyName} that you can spend at Nightfall on shields, extra votes, or intel.`
+        : 'Once Day 1 starts, winning missions cools the Danger Meter and secretly awards 1 teammate tonight’s Night Shield.',
     },
     MORNING: {
       title: `${copy.morningPhase} • Overnight Report`,
       summary:
-        'See who survived the night, today’s random twist, and your squad assignment for the day.',
+        'See who survived the night, today’s teams, and any clues from yesterday.',
       purpose:
         'Read the briefing and drop theories in your WhatsApp group before the daily mission opens.',
-      economyNote: `Check your ${copy.currencyName} balance in the header—clean missions add to your stash for tonight’s ${copy.signatureMechanicName}.`,
+      economyNote: usesGold
+        ? `Check your ${copy.currencyName} balance in the header—clean missions add to your stash for tonight’s ${copy.signatureMechanicName}.`
+        : 'Winning today’s mission cools the Danger Meter and enters your team into tonight’s secret Shield draw.',
     },
     MIDDAY: {
-      title: `${copy.middayPhase} • Squad Mission`,
+      title: `${copy.middayPhase} • Team Mission`,
       summary:
-        `Complete today’s quick mini-game with your squad. ${copy.loyalFaction} want a clean pass; ${copy.hiddenFaction} can secretly sabotage it.`,
+        `Complete today’s quick challenge with your team. ${copy.loyalFaction} want to hit the mission goal; ${copy.hiddenFaction} can subtly throw it or sabotage it.`,
       purpose:
-        'Clean missions keep the Danger Meter low and pay out rewards. Sabotages push the Danger Meter toward 100%.',
-      economyNote: `Every clean squad mission earns you ${copy.currencyName}. Save it for ${copy.nightPhase} to bid on Shields, +1 Vote daggers, or peeks.`,
+        'Winning cools the Danger Meter and reveals who picked what so you have real clues to discuss in WhatsApp.',
+      economyNote: usesGold
+        ? `Every clean mission earns you ${copy.currencyName}. Save it for ${copy.nightPhase} to bid on Shields, +1 Vote daggers, or peeks.`
+        : 'When your team wins cleanly, Danger drops by 10% and one teammate secretly receives a Shield that blocks tonight’s attack.',
     },
     EVENING: {
       title: `${copy.eveningPhase} • Blind Elimination Vote`,
       summary:
-        'Debate in WhatsApp, then cast your secret ballot here to banish who you suspect most.',
+        'Debate in WhatsApp using today’s mission answers and "What we know", then cast your secret ballot.',
       purpose:
-        `Eliminate ${copy.hiddenFaction} before they outnumber you—while protecting ${copy.loyalFaction}.`,
-      economyNote: `If you won an extra-vote perk with ${copy.currencyName} last night, it boosts your ballot weight automatically.`,
+        `Eliminate ${copy.hiddenFaction} before they outnumber you or push the Danger Meter to 100%.`,
+      economyNote: usesGold
+        ? `If you won an extra-vote perk with ${copy.currencyName} last night, it boosts your ballot weight automatically.`
+        : 'Review who picked what in today’s mission — did someone deliberately answer wrong to make the team fail?',
     },
     REVEAL: {
       title: 'Vote Reveal • Live Ballot Flip',
@@ -92,15 +103,19 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
         'Watch the ballots flip and find out who was eliminated—and whether they were friend or foe.',
       purpose:
         'Note who voted for whom in Records & Vote-Audit to spot alliances and bluffs tomorrow.',
-      economyNote: `Survive the vote and get ready to spend your ${copy.currencyName} in ${copy.nightPhase}.`,
+      economyNote: usesGold
+        ? `Survive the vote and get ready to spend your ${copy.currencyName} in ${copy.nightPhase}.`
+        : `Survive the vote and head into ${copy.nightPhase} for your 10-second private check-in.`,
     },
     NIGHT: {
       title: `${copy.nightPhase} • Private Check-In`,
       summary:
-        'Every active player checks in at the same time (log a private suspect in your ledger, use a specialist power, or bid).',
+        'Every active player checks in at the same time (mark who you suspect most privately).',
       purpose:
         'Everyone submits at night so nobody can tell who has a secret night role.',
-      economyNote: `Spend your ${copy.currencyName} in ${copy.signatureMechanicName} to bid for a Night Shield, Extra Vote, or Intel Peek.`,
+      economyNote: usesGold
+        ? `Spend your ${copy.currencyName} in ${copy.signatureMechanicName} to bid for a Night Shield, Extra Vote, or Intel Peek.`
+        : 'If you secretly won tonight’s Shield from the mission, it automatically protects you from any attack tonight!',
     },
     FINALE: {
       title: 'The Finale • Final Reckoning',
@@ -108,7 +123,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
         'Only a few players remain. Cast your decisive vote to banish a final suspect or end the game.',
       purpose:
         `If any ${copy.hiddenFaction} survive to the end, they steal the victory!`,
-      economyNote: `All remaining ${copy.currencyName} perks and ledger predictions tally at Debrief.`,
+      economyNote: 'All secret roles, clues, and detective picks unlock at Debrief.',
     },
     DEBRIEF: {
       title: 'Game Over • Full Debrief',
@@ -116,7 +131,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
         'All secret roles, sabotages, night actions, and awards are now unlocked.',
       purpose:
         'Review the timeline, see who fooled whom, and check your Detective & Win-Rate stats in Records.',
-      economyNote: `Thanks for playing! Start a rematch from the Lobby anytime.`,
+      economyNote: 'Thanks for playing! Vote to play again or start a rematch from the Lobby anytime.',
     },
   };
 
@@ -167,7 +182,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({ bundle }) 
       <p className="text-xs text-ink-muted leading-relaxed flex items-start gap-1.5">
         <Coins className="w-3.5 h-3.5 text-accent-2 shrink-0 mt-0.5" />
         <span>
-          <strong className="text-ink">{copy.currencyName}:</strong> {info.economyNote}
+          <strong className="text-ink">{rewardLabel}:</strong> {info.economyNote}
         </span>
       </p>
 

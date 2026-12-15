@@ -64,33 +64,54 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
         : `Day ${day} of about ${targetDays} · ${inPlay} still in${stillHidden}`;
 
   // Today's steps, marked done / now / next
-  const steps: Array<{ name: string; when: string; what: string }> = [
-    {
-      name: copy.morningPhase,
-      when: `${t('morning', '07:30')}–${t('midday', '08:00')}`,
-      what: dawn
-        ? "Read the night's news and yesterday's mission results. Check today's teams."
-        : "Read the night's news. Check today's teams and twist.",
-    },
-    {
-      name: copy.middayPhase,
-      when: `${t('midday', '08:00')}–${t('evening', '13:30')}`,
-      what: 'Do your team’s mission and lock it in. Talk it over with your team in the group chat.',
-    },
-    {
-      name: copy.eveningPhase,
-      when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
-      what: dawn
-        ? 'Discuss, then vote for who should go (or skip). Today’s team results come at dawn.'
-        : 'See the mission results, discuss, then vote for who should go (or skip).',
-    },
-    {
-      name: copy.nightPhase,
-      when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
-      what: 'Everyone checks in and marks a top suspect. Takes a few seconds.',
-    },
-  ];
-  const STEP_OF: Record<string, number> = { MORNING: 0, MIDDAY: 1, EVENING: 2, REVEAL: 2, NIGHT: 3 };
+  const fastDay = config.threePhaseDay === true;
+  const steps: Array<{ name: string; when: string; what: string }> = fastDay
+    ? [
+        {
+          name: `${copy.morningPhase} & ${copy.middayPhase}`,
+          when: `${t('morning', '07:30')}–${t('evening', '13:30')}`,
+          what: "Read the overnight news, discuss in WhatsApp, and lock in today's mission.",
+        },
+        {
+          name: copy.eveningPhase,
+          when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
+          what: 'See the mission results & who picked what, discuss, then vote.',
+        },
+        {
+          name: copy.nightPhase,
+          when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
+          what: 'Watch the vote reveal and do your quick private night check-in.',
+        },
+      ]
+    : [
+        {
+          name: copy.morningPhase,
+          when: `${t('morning', '07:30')}–${t('midday', '08:00')}`,
+          what: dawn
+            ? "Read the night's news and yesterday's mission results. Check today's teams."
+            : "Read the night's news. Check today's teams and twist.",
+        },
+        {
+          name: copy.middayPhase,
+          when: `${t('midday', '08:00')}–${t('evening', '13:30')}`,
+          what: 'Do your team’s mission and lock it in. Talk it over with your team in the group chat.',
+        },
+        {
+          name: copy.eveningPhase,
+          when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
+          what: dawn
+            ? 'Discuss, then vote for who should go (or skip). Today’s team results come at dawn.'
+            : 'See the mission results, discuss, then vote for who should go (or skip).',
+        },
+        {
+          name: copy.nightPhase,
+          when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
+          what: 'Everyone checks in and marks a top suspect. Takes a few seconds.',
+        },
+      ];
+  const STEP_OF: Record<string, number> = fastDay
+    ? { MORNING: 0, MIDDAY: 0, EVENING: 1, REVEAL: 1, NIGHT: 2 }
+    : { MORNING: 0, MIDDAY: 1, EVENING: 2, REVEAL: 2, NIGHT: 3 };
   const curIdx = STEP_OF[pub.phase] ?? -1;
   const today: PlanStep[] = steps.map((s, i) => ({
     name: s.name,

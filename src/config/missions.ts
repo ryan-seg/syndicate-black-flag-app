@@ -177,7 +177,7 @@ export const MISSIONS: MissionDefinition[] = [
     brief: 'Solve the clockmaker’s gear ratio puzzle before midnight without jamming the mechanism.',
     promptLabel: 'Enter the 3-digit gear code:',
     cipherPuzzle: {
-      clue: 'Gear Code: Midnight is 12. Subtract 3 hours, add 15 minutes, then reverse the digits of 9:15 -> (enter 3 digits: 519? Wait: 9:15 -> 915? No: 3 + 6 = 9, 9 × 25 = ?): 12 → 9 → 18 → __? Let’s keep it crisp: If A=1, B=2, C=3… what 3-digit number spells C-A-B?',
+      clue: 'Clockmaker’s Code: If A = 1, B = 2, C = 3… what 3-digit number spells C-A-B?',
       answer: '312',
       hint: 'C is 3, A is 1, B is 2.',
     },

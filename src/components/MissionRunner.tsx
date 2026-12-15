@@ -354,13 +354,34 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
             {badge.label}
           </span>
         </div>
-        <span className="text-xs font-mono text-ink-muted">
-          +{mission.cleanRewardCash} {currency}
+        <span className="text-xs font-mono text-accent-2 font-semibold">
+          {config.missionStakes && !config.signatureMechanicEnabled
+            ? 'Win → Night Shield'
+            : `+${mission.cleanRewardCash} ${currency}`}
         </span>
       </div>
 
       <h3 className="font-display text-lg font-bold">{mission.title}</h3>
       <p className="text-sm text-ink-muted">{mission.brief}</p>
+
+      {config.missionStakes && (
+        <div className="rounded-lg border border-accent-2/40 bg-bg px-3 py-2 text-xs text-ink-muted">
+          <strong className="text-accent-2">How to win: </strong>
+          {mission.gameKind === 'player_quiz' || mission.gameKind === 'two_truths_lie'
+            ? 'At least half your team must pick the right answer.'
+            : mission.gameKind === 'consensus_vote' || mission.gameKind === 'tactical_choice'
+            ? 'Most of your team must agree on the same choice (discuss in WhatsApp!).'
+            : mission.gameKind === 'threshold_sum'
+            ? 'Your team’s combined numbers must land inside the target range.'
+            : mission.gameKind === 'estimation_blitz'
+            ? 'Your team’s average estimate must land close to the true value.'
+            : mission.gameKind === 'secret_dilemma'
+            ? 'Don’t get greedy — if too many players pick Bold, the haul collapses!'
+            : 'At least half your team must crack the puzzle.'}{' '}
+          {!config.signatureMechanicEnabled &&
+            'A win cools Danger (-10%) and secretly awards 1 teammate tonight’s Shield!'}
+        </div>
+      )}
 
       {/* 1. Quizzes About Fellow Players */}
       {mission.gameKind === 'player_quiz' && squad.triviaClue && (

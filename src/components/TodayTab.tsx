@@ -253,6 +253,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
     }
   }
 
+  if (prevHist?.nightSummary && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
+    news.unshift({
+      id: 'overnight-report',
+      icon: icon(AlertTriangle),
+      title: 'Overnight report',
+      preview: prevHist.nightSummary,
+      children: <p>{prevHist.nightSummary}</p>,
+    });
+  }
+
   if (activeEvent) {
     news.push({
       id: 'wildcard',
@@ -714,6 +724,29 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               <Eye className="w-4 h-4" />
               Watch the reveal
             </button>
+          </div>
+        )}
+
+        {pub.phase === 'NIGHT' && (dayHist?.voteRevealOrder?.length ?? 0) > 0 && (
+          <div className="rounded-xl border border-accent bg-surface p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[11px] font-mono uppercase text-accent-2 font-bold">
+                  {copy.eveningPhase} Result
+                </div>
+                <p className="text-xs text-ink mt-0.5">
+                  {dayHist?.eliminatedReason || 'The ballots are in.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReveal(true)}
+                className="shrink-0 rounded-lg bg-accent text-white font-semibold px-3 py-2 text-xs flex items-center gap-1.5"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                Watch Reveal
+              </button>
+            </div>
           </div>
         )}
 

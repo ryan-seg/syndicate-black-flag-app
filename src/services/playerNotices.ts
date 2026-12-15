@@ -164,6 +164,17 @@ export function buildPlayerNotices(opts: {
           why: 'You were injured, so your special power had no effect last night.',
           points: ["It isn't used up: you can use it again once a clean mission heals you."],
         };
+      case 'mission_shield':
+        return {
+          id,
+          at,
+          title: 'You won tonight’s Shield!',
+          why: `${p.team || 'Your team'} nailed today's mission, and you won the secret Shield draw.`,
+          points: [
+            'If anyone attacks you tonight, the Shield blocks it automatically.',
+            'Keep it to yourself — or bluff about it in the group chat!',
+          ],
+        };
       default:
         return null;
     }

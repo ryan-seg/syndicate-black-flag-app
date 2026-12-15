@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { computeScalingProfile } from '../config/scaling';
 import {
+  baseGameSetup,
   presetFor,
   recommendSetup,
   resolveExperience,
@@ -29,7 +30,7 @@ import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore'
 import { GameBundle, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { GameSetupCard } from './GameSetupCard';
-import { EARLY_FINISH_HELP } from '../services/options';
+import { EARLY_FINISH_HELP, MISSION_STAKES_HELP, THREE_PHASE_DAY_HELP } from '../services/options';
 
 const NO_PIN_RECLAIM_MESSAGE =
   'This seat has no PIN, so it can’t be reclaimed by name. Open a seat-transfer link from your original device, or ask the game admin to reset your PIN.';
@@ -71,10 +72,22 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [joinHours, setJoinHours] = useState<number>(24);
   const [customDeadline, setCustomDeadline] = useState<string>('');
 
+  const isNewSetup = isDemoMode || !(config as unknown as Record<string, unknown>).experience;
   const [experience, setExperience] = useState<Experience>(
-    resolveExperience((config as unknown as Record<string, unknown>).experience)
+    isNewSetup
+      ? 'new'
+      : resolveExperience((config as unknown as Record<string, unknown>).experience)
   );
-  const [setup, setSetup] = useState<SetupState>(() => setupFromConfig(config));
+  const [setup, setSetup] = useState<SetupState>(() =>
+    isNewSetup
+      ? {
+          ...baseGameSetup(),
+          evidenceAids: true,
+          dyingDeclarationsEnabled: true,
+          firePitFinale: config.theme === 'traitors',
+        }
+      : setupFromConfig(config)
+  );
   const {
     progressiveUnlocks,
     specialistsEnabled,
@@ -86,6 +99,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     firePitFinale,
   } = setup;
   const [earlyAutoAdvance, setEarlyAutoAdvance] = useState<boolean>(config.earlyAutoAdvance !== false);
+  const [threePhaseDay, setThreePhaseDay] = useState<boolean>(
+    typeof config.threePhaseDay === 'boolean' ? config.threePhaseDay : true
+  );
+  const [missionStakes, setMissionStakes] = useState<boolean>(
+    typeof config.missionStakes === 'boolean' ? config.missionStakes : true
+  );
   const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
     config.winRateHandicapsEnabled ?? false
   );
@@ -99,9 +118,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [allowedMissionBuckets, setAllowedMissionBuckets] = useState<
     Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>
   >(
-    config.allowedMissionBuckets && config.allowedMissionBuckets.length > 0
+    !isNewSetup && config.allowedMissionBuckets && config.allowedMissionBuckets.length > 0
       ? config.allowedMissionBuckets
-      : ['SOCIAL', 'PUZZLE', 'STRATEGY']
+      : ['SOCIAL', 'STRATEGY']
   );
 
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -197,6 +216,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           nightChoice: setup.nightChoice,
           evidenceAids: setup.evidenceAids,
           earlyAutoAdvance,
+          threePhaseDay,
+          missionStakes,
         },
         day0Hours,
         allowedMissionBuckets,
@@ -258,6 +279,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           nightChoice: setup.nightChoice,
           evidenceAids: setup.evidenceAids,
           earlyAutoAdvance,
+          threePhaseDay,
+          missionStakes,
         },
         day0Hours,
         allowedMissionBuckets,
@@ -1106,6 +1129,32 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           {showAdvanced && (
             <div className="space-y-3 border-t border-border pt-3 text-xs">
               <div className="space-y-2">
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    3-Phase Fast Day (Mission → Vote → Night)
+                    <InfoTip title="3-Phase Fast Day" text={THREE_PHASE_DAY_HELP} />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={threePhaseDay}
+                    onChange={(e) => setThreePhaseDay(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    Real Mission Stakes &amp; Night Shield
+                    <InfoTip title="Real Mission Stakes" text={MISSION_STAKES_HELP} />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={missionStakes}
+                    onChange={(e) => setMissionStakes(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
                     Move on early when everyone's in

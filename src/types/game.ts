@@ -117,6 +117,10 @@ export interface GameConfig {
   nightChoice?: boolean;
   /** Host option: show written evidence (ballot notes, day-by-day case file). Off by default. */
   evidenceAids?: boolean;
+  /** 3-phase fast day: skip passive Morning and 30m Reveal waiting rooms (Mission -> Vote -> Night). */
+  threePhaseDay?: boolean;
+  /** Real mission stakes: choices decide pass/fail, unified 4-5p squad, and Shield draw when Gold is off. */
+  missionStakes?: boolean;
   /** Host's answer to "who's playing?" in the lobby setup card. */
   experience?: 'new' | 'some' | 'veteran';
   maxBusyUses?: number;
@@ -209,6 +213,10 @@ export interface SquadResult {
   dangerDelta: number;
   potDelta?: number;
   summary: string;
+  /** Real mission stakes: team missed the mission goal (without separate sabotage) */
+  missedGoal?: boolean;
+  /** Real mission stakes: one teammate secretly won a Night Shield for tonight */
+  shieldAwarded?: boolean;
   /** Player quiz / Two Truths & a Lie: the right answer, shown once missions close */
   answerReveal?: MissionAnswerReveal;
   /** Who picked what in the mission (never who sabotaged) */
