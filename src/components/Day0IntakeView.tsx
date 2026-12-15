@@ -81,14 +81,30 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const answeredCount = prompts.filter((_, idx) => Boolean((answers[String(idx)] || '').trim())).length;
   const allPromptsAnswered = answeredCount === prompts.length;
 
+  const fastDay = config.threePhaseDay === true;
+  const usesGold = Boolean(config.signatureMechanicEnabled) && config.theme !== 'pirates';
+  const hasMissionSquad = Boolean(config.missionSquad) && playersList.length >= 4 && playersList.length <= 7;
+
   const slides = [
     {
       title: `1. Welcome to ${copy.brandTitle}`,
-      body: `Discussion and accusations happen in your WhatsApp group. This app handles your secret role, daily missions (${copy.middayPhase}), blind voting (${copy.eveningPhase}), and night actions (${copy.nightPhase}).`,
+      body: `Discussion and accusations happen in your WhatsApp group. This app handles your secret role, daily missions (${copy.middayPhase}), blind voting (${copy.eveningPhase}), and night check-ins (${copy.nightPhase}).${
+        fastDay ? ' This game uses 3-Phase Fast Days (no passive Morning or Reveal waiting rooms).' : ''
+      }`,
     },
     {
-      title: `2. Watch ${copy.dangerMeterName}`,
-      body: `Missions completed without sabotage (clean missions) lower ${copy.dangerMeterName}. Sabotaged missions spike it. If it hits 100%, it stays full and that evening's vote is a last chance: catch the last of the ${copy.hiddenFaction}, or they win.`,
+      title: `2. Missions & ${copy.dangerMeterName}`,
+      body: `Clean missions lower ${copy.dangerMeterName}; sabotaged missions spike it. If it hits 100%, it stays full and that evening's vote is a last chance: catch the last of the ${copy.hiddenFaction}, or they win.${
+        hasMissionSquad
+          ? ' Each day a squad of 3 plays while any others watch as Observers (cleared if a mission is sabotaged).'
+          : ''
+      }${
+        config.missionStakes && !usesGold
+          ? ' Your answers decide pass or fail, and clean wins draw 1 secret Night Shield per night.'
+          : usesGold
+            ? ` Clean wins also earn ${copy.currencyName} to spend in ${copy.signatureMechanicName}.`
+            : ''
+      }`,
     },
     {
       title: `3. Cover ID & Omertà`,
@@ -156,7 +172,8 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         </div>
         <div className="flex items-center justify-between text-[11px] text-ink-muted">
           <span>
-            Next stage ({copy.morningPhase}) starts at <strong className="text-ink">{closesAtLabel}</strong>
+            Next stage ({fastDay ? copy.middayPhase : copy.morningPhase}) starts at{' '}
+            <strong className="text-ink">{closesAtLabel}</strong>
           </span>
           <span className="font-mono">
             {submittedCount}/{playersList.length} ready

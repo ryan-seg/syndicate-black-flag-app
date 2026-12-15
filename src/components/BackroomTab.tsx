@@ -8,6 +8,7 @@ import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { MoleTaskCard } from './SecretTasks';
 import { HauntCard } from './Extras';
+import { ledgerEmptyHint } from '../services/activeSettingsSummary';
 
 interface BackroomTabProps {
   bundle: GameBundle;
@@ -89,7 +90,9 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
           <div className="text-xs font-mono uppercase text-danger">{copy.eliminatedZone}</div>
           <h2 className="font-display text-lg font-bold">Eliminated Lounge</h2>
           <p className="text-xs text-ink-muted">
-            Collective Vote Weight: {config.scaling.eliminatedCollectiveVoteWeight}
+            {config.scaling.eliminatedCollectiveVoteWeight > 0
+              ? `Collective Vote Weight: ${config.scaling.eliminatedCollectiveVoteWeight}`
+              : 'Lock your Ghost Detective pick, play today’s Shadow Challenge, or chat with other eliminated players.'}
           </p>
         </div>
 
@@ -371,7 +374,11 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                       ? 'False Flag'
                       : 'The Blackmail'
                   }
-                  text="A one-time trick shared by the Hidden team: either make a Loyal player scan as Hidden for 1 night, or delay a sabotage Danger Meter spike by 1 day."
+                  text={
+                    config.specialistsEnabled
+                      ? 'A one-time trick shared by the Hidden team: either make a Loyal player scan as Hidden for 1 night, or delay a sabotage Danger Meter spike by 1 day.'
+                      : 'A one-time trick shared by the Hidden team: delay a sabotage Danger Meter spike by 1 day.'
+                  }
                 />
               </span>
               <span className="text-ink-muted">{counterIntelUsed ? 'USED' : 'READY'}</span>
@@ -420,7 +427,9 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
         </>
       ) : (
         <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
-          <div className="text-xs font-mono uppercase text-accent-2">Detective Ledger & Intel</div>
+          <div className="text-xs font-mono uppercase text-accent-2">
+            {config.specialistsEnabled ? 'Detective Ledger & Intel' : 'Your Private Ledger'}
+          </div>
           {!coverIdActive && secret && (secret.powerResults?.length ?? 0) > 0 ? (
             <div className="space-y-2">
               {secret.powerResults.map((res, idx) => (
@@ -431,9 +440,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               ))}
             </div>
           ) : (
-            <p className="text-xs text-ink-muted">
-              No private intel reports yet. Track squad outcomes and voting patterns in Records.
-            </p>
+            <p className="text-xs text-ink-muted">{ledgerEmptyHint(config, copy)}</p>
           )}
         </div>
       )}

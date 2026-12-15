@@ -37,6 +37,7 @@ import { GamePlanCard, gamePlanHeadline } from './GamePlanCard';
 import { InfoList, type InfoItem } from './InfoList';
 import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
+import { injuredPenaltyText } from '../services/activeSettingsSummary';
 import { InfoTip } from './InfoTip';
 import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
 import { MissionRunner } from './MissionRunner';
@@ -162,7 +163,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
               ? 'A clean mission on your team today heals you.'
               : 'You can’t vote this evening unless a clean mission on your team heals you first.'}
           </p>
-          {heldBack && <p>Until then you earn no mission Gold, your bids don’t count and your special power won’t work.</p>}
+          {heldBack && (() => {
+            const penalty = injuredPenaltyText(config, copy);
+            return penalty ? <p>{penalty}</p> : null;
+          })()}
         </>
       ),
     });
@@ -1002,7 +1006,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
                       </div>
                       {heldBack && (
                         <p className="text-xs text-danger">
-                          You're injured, so a bid tonight won't count. No Gold is spent.
+                          You&apos;re injured, so a bid tonight won&apos;t count. No {copy.currencyName} is spent.
                         </p>
                       )}
                       <select

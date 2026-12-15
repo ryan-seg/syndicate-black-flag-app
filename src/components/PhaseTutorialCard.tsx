@@ -58,8 +58,17 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
   const autoShow = !state.dismissedAll && !state.dismissedPhases[phaseKey];
   if (!forceOpen && !autoShow) return null;
 
-  const usesGold = Boolean(config.signatureMechanicEnabled);
-  const rewardLabel = usesGold ? copy.currencyName : 'Shield & Danger';
+  const usesGoldBid = Boolean(config.signatureMechanicEnabled) && config.theme !== 'pirates';
+  const usesHelm = Boolean(config.signatureMechanicEnabled) && config.theme === 'pirates';
+  const usesShieldDraw = !usesGoldBid && Boolean(config.missionStakes);
+  const hasMissionSquad = Boolean(config.missionSquad);
+  const rewardLabel = usesGoldBid
+    ? copy.currencyName
+    : usesHelm
+      ? copy.signatureMechanicName
+      : usesShieldDraw
+        ? 'Shield & Danger'
+        : copy.dangerMeterName;
 
   const content: Record<
     Exclude<GamePhase, 'LOBBY'>,
@@ -69,33 +78,48 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
       title: 'Day 0 • Quick Setup',
       summary: 'Upload a selfie and answer a few fun prompts about yourself.',
       purpose: 'Your answers become anonymous clues in missions once Day 1 starts.',
-      economyNote: usesGold
-        ? `Clean missions earn ${copy.currencyName} to bid on perks at night.`
-        : 'Winning missions cools Danger and gives 1 teammate a secret Night Shield.',
+      economyNote: usesGoldBid
+        ? `Clean missions earn ${copy.currencyName} to bid on perks in ${copy.signatureMechanicName}.`
+        : usesShieldDraw
+          ? `Winning missions cools ${copy.dangerMeterName} and draws 1 secret Night Shield per night.`
+          : `Winning missions cleanly cools ${copy.dangerMeterName} and keeps ${copy.hiddenFaction} from hitting 100%.`,
     },
     MORNING: {
       title: `${copy.morningPhase} • Briefing`,
       summary: 'Check who survived the night and see today’s teams.',
       purpose: 'Share theories in WhatsApp before today’s mission opens.',
-      economyNote: usesGold
+      economyNote: usesGoldBid
         ? `Earn ${copy.currencyName} from clean missions for tonight’s ${copy.signatureMechanicName}.`
-        : 'Winning today’s mission cools Danger and enters you into tonight’s Shield draw.',
+        : usesHelm
+          ? 'The rotating Captain sets today’s squads and breaks tied votes.'
+          : usesShieldDraw
+            ? `Winning today’s mission cools ${copy.dangerMeterName} and enters your squad into tonight’s Shield draw.`
+            : `Clean missions cool ${copy.dangerMeterName}; sabotaged missions push it up.`,
     },
     MIDDAY: {
       title: `${copy.middayPhase} • Team Mission`,
-      summary: `Answer today’s challenge. ${copy.loyalFaction} try to hit the goal; ${copy.hiddenFaction} can quietly throw or sabotage it.`,
-      purpose: 'Mission answers are shown afterwards — great ammo for WhatsApp!',
-      economyNote: usesGold
+      summary: hasMissionSquad
+        ? `Squad members answer today’s challenge (${copy.hiddenFaction} can quietly sabotage). Any Observers watch from the Watchtower, can play along, and vote in tomorrow’s Draft.`
+        : `Answer today’s challenge. ${copy.loyalFaction} try to hit the goal; ${copy.hiddenFaction} can quietly throw or sabotage it.`,
+      purpose:
+        config.missionChoices !== false
+          ? 'Mission answers are shown afterwards — great ammo for WhatsApp!'
+          : 'Squad results narrow down who could have sabotaged.',
+      economyNote: usesGoldBid
         ? `Clean wins pay ${copy.currencyName} for tonight’s ${copy.signatureMechanicName}.`
-        : 'Clean wins drop Danger by 10% and secretly give 1 teammate tonight’s Shield.',
+        : usesShieldDraw
+          ? `Clean wins cool ${copy.dangerMeterName} and secretly draw 1 Night Shield per night.`
+          : `Clean wins cool ${copy.dangerMeterName}; sabotage pushes it toward 100%.`,
     },
     EVENING: {
       title: `${copy.eveningPhase} • Blind Vote`,
       summary: 'Debate in WhatsApp, then cast your secret vote.',
-      purpose: `Eliminate ${copy.hiddenFaction} before they outnumber you or fill the Danger Meter.`,
-      economyNote: usesGold
+      purpose: `Eliminate ${copy.hiddenFaction} before they outnumber you or fill ${copy.dangerMeterName}.`,
+      economyNote: usesGoldBid
         ? `Any extra-vote perk won with ${copy.currencyName} applies automatically.`
-        : 'Check the Clues & News popups to see who picked what before voting.',
+        : config.evidenceAids
+          ? 'Evidence mode is ON: check each player’s track record on the ballot and the Case File in Records.'
+          : 'Check the Clues & News popups before locking in your vote.',
     },
     REVEAL: {
       title: 'Vote Reveal',
@@ -107,13 +131,21 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
       title: `${copy.nightPhase} • Private Check-In`,
       summary: 'Everyone checks in at once and marks their top suspect privately.',
       purpose: 'Everyone taps at night so nobody can spot secret night roles.',
-      economyNote: usesGold
+      economyNote: usesGoldBid
         ? `Bid ${copy.currencyName} in ${copy.signatureMechanicName} for a Shield, Extra Vote, or Peek.`
-        : 'If you won tonight’s Shield from the mission, it blocks any attack automatically.',
+        : usesShieldDraw
+          ? 'If you won tonight’s Night Shield from a clean mission, it blocks any attack automatically.'
+          : config.specialistsEnabled
+            ? 'Specialists can also use their one-off power during check-in.'
+            : config.suspicionBoard !== false
+              ? 'Everyone’s private suspect picks feed tomorrow’s anonymous Suspicion Board.'
+              : 'Your private suspect pick is saved to your personal Ledger.',
     },
     FINALE: {
       title: 'The Finale',
-      summary: 'Cast your final vote to banish a suspect or end the game.',
+      summary: config.firePitFinale
+        ? 'Vote to banish another suspect or end the game if you think every traitor is gone.'
+        : 'Cast your final vote to banish a suspect.',
       purpose: `If any ${copy.hiddenFaction} remain at the end, they win.`,
       economyNote: 'All roles and awards unlock right after this vote.',
     },

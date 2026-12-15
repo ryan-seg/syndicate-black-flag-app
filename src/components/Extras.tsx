@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { Ghost, TrendingUp } from 'lucide-react';
 import { gameService } from '../services/gameService';
-import { extraOptionOn } from '../services/options';
+import { extraOptionOn, resultsAtDawnOn } from '../services/options';
 import type { GameBundle, SquadResult } from '../types/game';
 import type { ThemeCopy } from '../config/themes';
 import { PressHoldButton } from './PressHoldButton';
-import { SETUP_GROUPS, ruleFor, setupFromConfig, setupHelp, setupLabel } from '../config/gameSetup';
+import { describeActiveGameSettings } from '../services/activeSettingsSummary';
 import { CollapsibleCard } from './CollapsibleCard';
 
 const HAUNT_MAX = 60;
@@ -135,40 +135,73 @@ export const ComebackBanner: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> =
   );
 };
 
-/** Day 0: the three things everyone does each day, with the game's own times. */
+/** Day 0: how the day runs plus a clear explanation of every active setting in this game. */
 export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
-  const sch = (bundle.config.schedule || {}) as unknown as Record<string, unknown>;
+  const { config, public: pub } = bundle;
+  const sch = (config.schedule || {}) as unknown as Record<string, unknown>;
   const t = (k: string, fb: string) => (typeof sch[k] === 'string' && sch[k] ? String(sch[k]) : fb);
-  const players = Object.keys(bundle.public.players || {}).length;
-  const setup = setupFromConfig(bundle.config);
-  const extras = SETUP_GROUPS.flatMap((g) => g.keys)
-    .filter((k) => setup[k] && players >= ruleFor(k).minPlayers)
-    .map((k) => ({ key: k, label: setupLabel(k, bundle.config.theme), help: setupHelp(k, bundle.config.theme) }));
-  const steps = [
-    {
-      name: `1. ${copy.middayPhase}`,
-      when: `${t('midday', '08:00')}–${t('evening', '13:30')}`,
-      what: 'Do your squad’s quick mission in the app.',
-    },
-    {
-      name: `2. ${copy.eveningPhase}`,
-      when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
-      what: 'Argue it out in the group chat, then vote for who should go.',
-    },
-    {
-      name: `3. ${copy.nightPhase}`,
-      when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
-      what: 'Everyone checks in, whichever side they are on. Takes a few seconds.',
-    },
-  ];
+  const players = Object.keys(pub.players || {}).length;
+  const fastDay = config.threePhaseDay === true;
+  const dawn = resultsAtDawnOn(config, players);
+  const summary = describeActiveGameSettings(config, pub, copy);
+  const steps = fastDay
+    ? [
+        {
+          name: `1. ${copy.middayPhase}`,
+          when: `${t('morning', '07:30')}–${t('evening', '13:30')}`,
+          what: config.missionSquad
+            ? 'Read overnight news, then complete the mission (or watch from the Watchtower if you’re an Observer).'
+            : 'Read overnight news and complete your squad’s quick mission in the app.',
+        },
+        {
+          name: `2. ${copy.eveningPhase}`,
+          when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
+          what: dawn
+            ? 'Argue it out in the group chat, then vote for who should go (team results reveal at dawn).'
+            : 'See the mission results, argue it out in the group chat, then vote for who should go.',
+        },
+        {
+          name: `3. ${copy.nightPhase}`,
+          when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
+          what: 'Watch the instant vote reveal, then check in privately. Takes a few seconds.',
+        },
+      ]
+    : [
+        {
+          name: `1. ${copy.morningPhase} & ${copy.middayPhase}`,
+          when: `${t('morning', '07:30')}–${t('evening', '13:30')}`,
+          what: config.missionSquad
+            ? `Read overnight news (${t('morning', '07:30')}), then from ${t('midday', '08:00')} complete the mission or watch from the Watchtower.`
+            : `Read overnight news (${t('morning', '07:30')}), then from ${t('midday', '08:00')} do your squad’s quick mission.`,
+        },
+        {
+          name: `2. ${copy.eveningPhase}`,
+          when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
+          what: dawn
+            ? 'Argue it out in the group chat, then vote for who should go (team results reveal at dawn).'
+            : 'Argue it out in the group chat, then vote for who should go.',
+        },
+        {
+          name: `3. ${copy.nightPhase}`,
+          when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
+          what: 'Everyone checks in, whichever side they are on. Takes a few seconds.',
+        },
+      ];
   return (
     <CollapsibleCard
-      storageKey={`${bundle.public.gameId}_howto`}
+      storageKey={`${pub.gameId}_howto`}
       className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-2 text-xs"
-      title={<span className="font-display text-sm font-bold">How to play in 30 seconds</span>}
+      title={
+        <span className="flex items-center justify-between gap-2">
+          <span className="font-display text-sm font-bold">How this game works</span>
+          <span className="rounded-full border border-accent-2/50 bg-bg px-2 py-0.5 text-[10px] font-mono text-accent-2">
+            {summary.modeLabel}
+          </span>
+        </span>
+      }
     >
       <p className="text-ink-muted mt-2">
-        Every day you do three things here. Everything else is optional.
+        Every day you do three things here. Everything below is tailored to the exact settings chosen for this game.
       </p>
       <ul className="space-y-1.5">
         {steps.map((s) => (
@@ -181,26 +214,36 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
           </li>
         ))}
       </ul>
-      <div className="rounded-lg border border-border bg-bg px-2.5 py-1.5">
-        <strong>Extras in this game</strong>
-        {extras.length === 0 ? (
-          <div className="text-ink-muted">None: the base game only.</div>
+
+      <div className="rounded-lg border border-border bg-bg px-2.5 py-2 space-y-1">
+        <strong className="text-ink">Pacing &amp; Night Rules</strong>
+        <ul className="text-ink-muted list-disc pl-4 space-y-0.5">
+          {summary.rhythm.map((item) => (
+            <li key={item.key}>
+              <span className="text-ink font-medium">{item.label}:</span> {item.detail}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="rounded-lg border border-border bg-bg px-2.5 py-2 space-y-1">
+        <strong className="text-ink">Active Settings &amp; Rules</strong>
+        {summary.activeRules.length === 0 ? (
+          <div className="text-ink-muted">Core game only — no extra modules switched on.</div>
         ) : (
-          <ul className="text-ink-muted list-disc pl-4">
-            {extras.map((e) => (
-              <li key={e.key}>
-                <span className="text-ink">{e.label}:</span> {e.help}
+          <ul className="text-ink-muted list-disc pl-4 space-y-0.5">
+            {summary.activeRules.map((rule) => (
+              <li key={rule.key}>
+                <span className="text-ink font-medium">{rule.label}:</span> {rule.detail}
               </li>
             ))}
           </ul>
         )}
-        {bundle.config.progressiveUnlocks && extras.length > 0 && (
-          <div className="text-ink-muted mt-1">Some switch on over Days 2–3, so Day 1 is just the basics.</div>
-        )}
       </div>
+
       <p className="text-ink-muted">
-        The app tells you at the top of the Today screen what you need to do right now. Your secret role is
-        on the Ledger tab.
+        The Today screen always tells you what to do next. Open the Field Manual (top-right book icon)
+        anytime to re-read these rules.
       </p>
     </CollapsibleCard>
   );

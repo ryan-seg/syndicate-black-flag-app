@@ -8,6 +8,7 @@ import { InfoTip } from './InfoTip';
 import { AnswerReveals, SuspicionBoard } from './Extras';
 import { CaseFile } from './CaseFile';
 import { modernNightText } from '../services/wording';
+import { ledgerEmptyHint } from '../services/activeSettingsSummary';
 
 interface RecordsTabProps {
   bundle: GameBundle;
@@ -20,6 +21,8 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
   const copy = THEMES[config.theme].copy[config.tone];
   const days = Object.values(pub.history?.days ?? {}).sort((a, b) => b.day - a.day);
   const players = Object.values(pub.players ?? {});
+  const usesGold = Boolean(config.signatureMechanicEnabled) && config.theme !== 'pirates';
+  const showHandicaps = usesGold || Boolean(config.winRateHandicapsEnabled);
   // Live games use the server's numbers (the ones handicaps are based on); demo games and
   // offline fall back to what this phone has recorded.
   const [serverStats, setServerStats] = useState<PlayerWinStats[] | null>(null);
@@ -62,7 +65,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
           <p className="text-xs text-ink-muted">
             {nightSubmitted
               ? 'Your private suspect pick is locked in for tonight.'
-              : `Your night suspect picks, specialist intel, and ${copy.currencyName} receipts appear here as the game unfolds.`}
+              : ledgerEmptyHint(config, copy)}
           </p>
         ) : (
           <div className="space-y-1.5">
@@ -142,6 +145,9 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
           <div className="space-y-3">
             {days.map((d) => {
               const squadResults = Object.values(d.squadResults ?? {});
+              const observerNames = Array.isArray(d.observers)
+                ? d.observers.map((u) => pub.players?.[u]?.displayName).filter(Boolean)
+                : [];
               return (
                 <div key={d.day} className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
                   <div className="flex items-center justify-between">
@@ -169,6 +175,11 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                       {res.summary}
                     </div>
                   ))}
+                  {observerNames.length > 0 && (
+                    <p className="text-xs text-ink-muted">
+                      <strong className="text-ink">Observers:</strong> {observerNames.join(', ')}
+                    </p>
+                  )}
                   <AnswerReveals results={squadResults} compact />
 
                   {d.nightSummary && (
@@ -193,24 +204,32 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
             <Trophy className="w-4 h-4 text-accent-2" />
             <span>Player Win Rates</span>
             <InfoTip
-              title="Win Rates & Handicaps"
-              text="Tracks games played and wins across completed games. When the host enables Win-Rate Handicaps in Lobby Settings, players with a 60%+ win rate (2+ games) start with $50 Cash/Gold and players at 35% or under start with $150."
+              title={showHandicaps ? 'Win Rates & Handicaps' : 'Win Rates'}
+              text={
+                showHandicaps
+                  ? `Tracks games played and wins across completed games. When Win-Rate Handicaps are enabled, players with a 60%+ win rate (2+ games) start with 50 ${copy.currencyName} and players at 35% or under start with 150 ${copy.currencyName}.`
+                  : 'Tracks games played and wins across completed games.'
+              }
             />
           </h3>
-          <span
-            className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border ${
-              config.winRateHandicapsEnabled
-                ? 'border-accent-2 text-accent-2 bg-surface-alt'
-                : 'border-border text-ink-muted bg-bg'
-            }`}
-          >
-            Handicaps {config.winRateHandicapsEnabled ? 'ON' : 'OFF'}
-          </span>
+          {showHandicaps && (
+            <span
+              className={`text-[10px] font-mono uppercase px-2 py-0.5 rounded border ${
+                config.winRateHandicapsEnabled
+                  ? 'border-accent-2 text-accent-2 bg-surface-alt'
+                  : 'border-border text-ink-muted bg-bg'
+              }`}
+            >
+              Handicaps {config.winRateHandicapsEnabled ? 'ON' : 'OFF'}
+            </span>
+          )}
         </div>
 
         {winStats.length === 0 ? (
           <p className="text-xs text-ink-muted">
-            No completed games logged yet. Win rates and balance handicaps populate automatically as games finish.
+            {showHandicaps
+              ? 'No completed games logged yet. Win rates and balance handicaps populate automatically as games finish.'
+              : 'No completed games logged yet. Win rates populate automatically as games finish.'}
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -221,7 +240,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                   <th className="text-right py-1.5 px-1.5">Games</th>
                   <th className="text-right py-1.5 px-1.5">Wins</th>
                   <th className="text-right py-1.5 px-1.5">Win %</th>
-                  <th className="text-right py-1.5 pl-1.5">Balance</th>
+                  {showHandicaps && <th className="text-right py-1.5 pl-1.5">Balance</th>}
                 </tr>
               </thead>
               <tbody>
@@ -233,19 +252,21 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                     <td className="py-1.5 px-1.5 text-right font-bold text-accent-2">
                       {s.winRate}%
                     </td>
-                    <td className="py-1.5 pl-1.5 text-right">
-                      {s.handicap === 'HIGH_WIN_HANDICAP' ? (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-danger/15 text-danger">
-                          Handicap ($50)
-                        </span>
-                      ) : s.handicap === 'UNDERDOG_BOOST' ? (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/15 text-success">
-                          Underdog ($150)
-                        </span>
-                      ) : (
-                        <span className="text-[10px] text-ink-muted">Standard</span>
-                      )}
-                    </td>
+                    {showHandicaps && (
+                      <td className="py-1.5 pl-1.5 text-right">
+                        {s.handicap === 'HIGH_WIN_HANDICAP' ? (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-danger/15 text-danger">
+                            Handicap (50 {copy.currencyName})
+                          </span>
+                        ) : s.handicap === 'UNDERDOG_BOOST' ? (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-success/15 text-success">
+                            Underdog (150 {copy.currencyName})
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-ink-muted">Standard</span>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
