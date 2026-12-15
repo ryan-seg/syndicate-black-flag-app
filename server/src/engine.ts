@@ -844,7 +844,8 @@ export type PlayerNoticeType =
   | 'recruited'
   | 'no_pay_injured'
   | 'bid_ignored'
-  | 'power_blocked';
+  | 'power_blocked'
+  | 'mission_shield';
 export function addPlayerNotice(
   updates: Record<string, any>,
   uid: string,
