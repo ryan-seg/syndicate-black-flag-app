@@ -126,7 +126,7 @@ export interface GameConfig {
   /** Real mission stakes: choices decide pass/fail, unified 4-5p squad, and Shield draw when Gold is off. */
   missionStakes?: boolean;
   /** Host's answer to "who's playing?" in the lobby setup card. */
-  experience?: 'new' | 'some' | 'veteran';
+  experience?: 'new' | 'settling' | 'some' | 'veteran';
   maxBusyUses?: number;
   allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];

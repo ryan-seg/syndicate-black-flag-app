@@ -408,7 +408,9 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       dyingDeclarationsEnabled: dyingDeclarationsEnabled ?? preset !== 'casual',
       winRateHandicapsEnabled: Boolean(winRateHandicapsEnabled),
       neutralEnabled: typeof neutralEnabled === 'boolean' ? neutralEnabled : preset === 'hardcore',
-      ...(experience === 'new' || experience === 'some' || experience === 'veteran' ? { experience } : {}),
+      ...(experience === 'new' || experience === 'settling' || experience === 'some' || experience === 'veteran'
+        ? { experience }
+        : {}),
       ...Object.fromEntries(
         Object.entries(setupExtrasUpdates(extras)).map(([k, v]) => [k.replace('config/', ''), v])
       ),
@@ -746,7 +748,7 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   if (cleanBuckets && cleanBuckets.length > 0) {
     updates['config/allowedMissionBuckets'] = cleanBuckets;
   }
-  if (experience === 'new' || experience === 'some' || experience === 'veteran') {
+  if (experience === 'new' || experience === 'settling' || experience === 'some' || experience === 'veteran') {
     updates['config/experience'] = experience;
   }
   Object.assign(updates, setupExtrasUpdates(extras));

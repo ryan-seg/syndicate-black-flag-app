@@ -18,7 +18,7 @@ import type { PlayerWinStats } from './statsStore';
 
 /** Setup choices from the lobby's game setup card. */
 export type SetupExtrasPayload = {
-  experience?: 'new' | 'some' | 'veteran';
+  experience?: 'new' | 'settling' | 'some' | 'veteran';
   neutralEnabled?: boolean;
   extras?: Partial<
     Record<
