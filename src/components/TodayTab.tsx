@@ -13,6 +13,7 @@ import { CheckInProgress } from './CheckInProgress';
 import { CollapsibleCard } from './CollapsibleCard';
 import { CallOutCard, PrizePotCard } from './SecretTasks';
 import { AnswerReveals, ComebackBanner } from './Extras';
+import { GamePlanCard } from './GamePlanCard';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { MissionRunner } from './MissionRunner';
@@ -114,6 +115,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
       <TopActionBanner bundle={bundle} onPrimaryAction={scrollToAction} />
 
       <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} />
+
+      <GamePlanCard bundle={bundle} copy={copy} />
 
 
       {(pub.phase === 'MORNING' || pub.phase === 'REVEAL') && (
