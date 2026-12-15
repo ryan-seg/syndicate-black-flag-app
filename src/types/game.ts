@@ -170,6 +170,8 @@ export interface PublicPlayer {
   avatarUrl: string;
   status: PlayerStatus;
   eliminatedDay: number | null;
+  /** How they went out: voted out, or attacked at night */
+  eliminatedBy?: 'vote' | 'night' | null;
   revealedFaction: FactionId | null;
   hasSubmittedPhase: boolean;
   busyToday: boolean;

@@ -2078,6 +2078,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       const firePitUpdates: Record<string, any> = {
         [`public/players/${topUid}/status`]: 'ELIMINATED',
         [`public/players/${topUid}/eliminatedDay`]: pub.day,
+        [`public/players/${topUid}/eliminatedBy`]: 'vote',
         [`public/players/${topUid}/revealedFaction`]: secrets[topUid]?.faction || 'LOYAL',
       };
       addPlayerNotice(firePitUpdates, topUid, 'voted_out', Number(pub.day || 1), { finale: true });
@@ -2266,6 +2267,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     if (eliminatedUid && pub.players[eliminatedUid]) {
       updates[`public/players/${eliminatedUid}/status`] = 'ELIMINATED';
       updates[`public/players/${eliminatedUid}/eliminatedDay`] = pub.day;
+      updates[`public/players/${eliminatedUid}/eliminatedBy`] = 'vote';
       addPlayerNotice(updates, eliminatedUid, 'voted_out', Number(pub.day || 1), { votes: maxVotes });
       if (!config.blindEliminations) {
         updates[`public/players/${eliminatedUid}/revealedFaction`] =
@@ -2673,6 +2675,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
           if (target.status === 'COMPROMISED') {
             updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
             updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
+            updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
             if (!config.blindEliminations) {
               updates[`public/players/${targetUid}/revealedFaction`] =
                 secrets[targetUid]?.faction || 'LOYAL';
@@ -2690,6 +2693,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         } else {
           updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
           updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
+          updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
           if (!config.blindEliminations) {
             updates[`public/players/${targetUid}/revealedFaction`] =
               secrets[targetUid]?.faction || 'LOYAL';
