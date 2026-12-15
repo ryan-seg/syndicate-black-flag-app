@@ -10,7 +10,14 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { gameService } from '../services/gameService';
-import { EARLY_FINISH_HELP, EXTRA_OPTIONS, extraOptionOn } from '../services/options';
+import {
+  COMPROMISED_PENALTY_HELP,
+  EARLY_FINISH_HELP,
+  EXTRA_OPTIONS,
+  NIGHT_KILLS_HELP,
+  compromisedPenaltyOn,
+  extraOptionOn,
+} from '../services/options';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 
@@ -246,6 +253,41 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               />
             </label>
           ))}
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Compromised players are held back</span>
+              <span className="block text-[11px] text-ink-muted">{COMPROMISED_PENALTY_HELP}</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={compromisedPenaltyOn(config)}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'compromisedPenalty', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
+          {(config.scaling?.nightMode === 'STANDARD' || config.scaling?.nightMode === 'COMPROMISE') &&
+            pub.phase !== 'LOBBY' && (
+              <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+                <span>
+                  <span className="font-semibold text-ink">Night hits take players out</span>
+                  <span className="block text-[11px] text-ink-muted">{NIGHT_KILLS_HELP}</span>
+                </span>
+                <input
+                  type="checkbox"
+                  checked={config.scaling.nightMode === 'STANDARD'}
+                  onChange={(e) =>
+                    gameService
+                      .setGameOption(pub.gameId, 'nightKills', e.target.checked)
+                      .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+                  }
+                  className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+                />
+              </label>
+            )}
           {pub.paused && pub.phase !== 'LOBBY' && pub.phase !== 'DAY_0' && (
             <p className="text-[11px] text-ink-muted">
               Resuming keeps the daily timetable. If the deadline is close or has passed, players

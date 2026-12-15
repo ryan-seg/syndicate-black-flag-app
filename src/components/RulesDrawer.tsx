@@ -5,6 +5,7 @@ import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
+import { compromisedPenaltyOn } from '../services/options';
 
 interface RulesDrawerProps {
   open: boolean;
@@ -161,7 +162,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <p className="text-xs text-ink-muted">
             <strong>{copy.compromisedStamp} (Compromised):</strong> a player who survives a night hit. One more hit
             takes them out; a clean mission clears it.
-            {(config.rulesVersion ?? 1) >= 4 &&
+            {compromisedPenaltyOn(config) &&
               ' Until it clears they earn no mission Gold, their bids don’t count and their special power won’t work.'}
           </p>
         </section>

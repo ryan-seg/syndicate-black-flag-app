@@ -51,6 +51,26 @@ describe('Compromised penalty (new games)', () => {
     assert.equal(g.public.players.u3.dirtyCash, g.public.players.u4.dirtyCash);
   });
 
+  it('applies to an older game once the host switches it on', async () => {
+    const g0 = cleanMission(3);
+    g0.config.rulesVersion = undefined;
+    g0.config.compromisedPenalty = true;
+    await seed(g0);
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.players.u3.dirtyCash, 100);
+    assert.equal(g.public.players.u3.status, 'ACTIVE');
+  });
+
+  it('can be switched off by the host in a new game', async () => {
+    const g0 = cleanMission(4);
+    g0.config.compromisedPenalty = false;
+    await seed(g0);
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.players.u3.dirtyCash, g.public.players.u4.dirtyCash);
+  });
+
   const bidNight = (rulesVersion: number) =>
     makeGame({
       phase: 'NIGHT',

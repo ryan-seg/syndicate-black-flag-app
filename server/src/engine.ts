@@ -501,7 +501,9 @@ export function cleanMissionReward(
 export const CURRENT_RULES_VERSION = 4;
 /** Rules version 4+: a Compromised player is held back until a clean mission clears them. */
 export function compromisedPenalty(config: any, status: unknown): boolean {
-  return status === 'COMPROMISED' && rulesVersionOf(config) >= 4;
+  if (status !== 'COMPROMISED') return false;
+  if (typeof config?.compromisedPenalty === 'boolean') return config.compromisedPenalty;
+  return rulesVersionOf(config) >= 4;
 }
 export function rulesVersionOf(config: any): number {
   const v = Number(config?.rulesVersion);

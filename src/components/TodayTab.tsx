@@ -20,6 +20,7 @@ import { OrganiserPanel } from './OrganiserPanel';
 import { PressHoldButton } from './PressHoldButton';
 import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
+import { compromisedPenaltyOn } from '../services/options';
 
 interface TodayTabProps {
   bundle: GameBundle;
@@ -32,7 +33,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
   const features = getActiveFeatures(config, pub.day);
   const me = pub.players[myUid];
   // Rules version 4+: Compromised players earn no mission Gold, can't bid and can't use powers
-  const heldBack = me?.status === 'COMPROMISED' && (config.rulesVersion ?? 1) >= 4;
+  const heldBack = me?.status === 'COMPROMISED' && compromisedPenaltyOn(config);
   const dayHist = pub.history.days[String(pub.day)];
   const activeEvent = features.wildcards
     ? WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId)

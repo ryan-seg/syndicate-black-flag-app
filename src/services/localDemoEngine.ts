@@ -1547,8 +1547,26 @@ class LocalDemoEngine {
     this.save();
   }
 
-  public setGameOption(key: 'evidenceAids' | 'moleTasks' | 'prizePot' | 'ghostHaunting' | 'comebacks' | 'nightChoice' | 'earlyAutoAdvance', on: boolean): void {
+  public setGameOption(
+    key:
+      | 'evidenceAids'
+      | 'moleTasks'
+      | 'prizePot'
+      | 'ghostHaunting'
+      | 'comebacks'
+      | 'nightChoice'
+      | 'earlyAutoAdvance'
+      | 'compromisedPenalty'
+      | 'nightKills',
+    on: boolean
+  ): void {
     if (!this.store) return;
+    if (key === 'nightKills') {
+      const sc = this.store.bundle.config.scaling;
+      if (sc.nightMode === 'STANDARD' || sc.nightMode === 'COMPROMISE') sc.nightMode = on ? 'STANDARD' : 'COMPROMISE';
+      this.save();
+      return;
+    }
     this.store.bundle.config[key] = on;
     this.save();
   }

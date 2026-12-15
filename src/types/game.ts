@@ -88,6 +88,8 @@ export interface GameConfig {
   neutralEnabled: boolean;
   tieBreakerMode: 'runoff' | 'hung_or_captain';
   earlyAutoAdvance: boolean;
+  /** Compromised players earn no mission Gold, can't bid and can't use powers (default on from rules v4). */
+  compromisedPenalty?: boolean;
   /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */
   moleTasks?: boolean;
   prizePot?: boolean;
