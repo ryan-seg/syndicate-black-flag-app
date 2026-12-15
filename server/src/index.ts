@@ -17,6 +17,7 @@ import {
 } from './engine';
 import { computeServerScaling } from './scaling';
 import { CALLOUTS_PER_GAME, checkCallOut, TASK_PHASES } from './moleTasks';
+import { buildHallEntry, cleanTeamName, TEAM_NAME_MAX } from './hallOfFame';
 import { checkHaunt } from './extras';
 import {
   REMATCH_MAX_MS,
@@ -415,6 +416,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       earlyAutoAdvance: extras?.earlyAutoAdvance !== false,
       threePhaseDay: extras?.threePhaseDay !== false,
       missionStakes: extras?.missionStakes !== false,
+      missionSquad: extras?.missionSquad !== false,
       allowedMissionBuckets: finalAllowedBuckets,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
@@ -1097,6 +1099,8 @@ const LIVE_OPTIONS = new Set([
   'handoff',
   'threePhaseDay',
   'missionStakes',
+  'smallTeams',
+  'missionSquad',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
@@ -1316,6 +1320,49 @@ app.post('/api/rematchVote', requireAuth, async (req: AuthedRequest, res: Respon
   }
   await gameRef.child(`public/rematch/votes/${uid}`).set(yes);
   res.json({ ok: true });
+});
+
+// Hall of Fame: the host posts (or renames) the group's Gold score once the game is over.
+app.post('/api/hallOfFame', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, teamName, remove } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const [isOrg, game] = await Promise.all([
+    gameRef.child(`organisers/${req.uid}`).get().then((x) => x.exists()),
+    gameRef.get().then((x) => x.val()),
+  ]);
+  if (!game) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  if (!isOrg && game.public?.hostUid !== req.uid) {
+    res.status(403).json({ error: 'Host only' });
+    return;
+  }
+  if (game.public?.phase !== 'DEBRIEF') {
+    res.status(400).json({ error: 'You can post once the game is over.' });
+    return;
+  }
+  if (remove === true) {
+    await db.ref().update({ [`hallOfFame/${gameId}`]: null, [`games/${gameId}/public/hallOfFame`]: null });
+    res.json({ removed: true });
+    return;
+  }
+  const name = cleanTeamName(teamName);
+  if (!name) {
+    res.status(400).json({ error: `Pick a team name of 2–${TEAM_NAME_MAX} characters.` });
+    return;
+  }
+  const entry = buildHallEntry(gameId, game, name);
+  await db.ref().update({
+    [`hallOfFame/${gameId}`]: entry,
+    [`games/${gameId}/public/hallOfFame`]: { teamName: name, goldPerPlayer: entry.goldPerPlayer, totalGold: entry.totalGold },
+  });
+  res.json(entry);
 });
 
 app.post('/api/rematchHost', requireAuth, async (req: AuthedRequest, res: Response) => {

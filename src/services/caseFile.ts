@@ -1,4 +1,5 @@
 import type { PublicGameState } from '../types/game';
+import { modernNightText } from './wording.ts';
 
 export interface CaseFileDay {
   day: number;
@@ -48,7 +49,7 @@ export function buildCaseFile(pub: PublicGameState): CaseFileDay[] {
               ? null
               : []
             : ballotsRaw.map((b) => `${b.voterName} → ${b.targetUid ? b.targetName : 'No vote'}`),
-        night: d.nightSummary ?? null,
+        night: d.nightSummary ? modernNightText(d.nightSummary) : null,
       };
     });
 }

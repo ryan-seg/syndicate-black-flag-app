@@ -6,6 +6,7 @@ import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
 import type { DebriefData, DebriefEvent, GameAward, GameBundle } from '../types/game';
 import { PressHoldButton } from './PressHoldButton';
+import { HallOfFameCard } from './HallOfFame';
 
 interface DebriefViewProps {
   bundle: GameBundle;
@@ -434,6 +435,8 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
           </div>
         </div>
       )}
+
+      {!isDemoMode && <HallOfFameCard bundle={bundle} />}
 
       {!isDemoMode && <PlayAgain bundle={bundle} onOpenGame={onOpenGame} />}
 

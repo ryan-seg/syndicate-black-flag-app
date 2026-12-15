@@ -26,6 +26,7 @@ import {
   SUSPICION_BOARD_HELP,
   MISSION_CHOICES_HELP,
   THREE_PHASE_DAY_HELP,
+  MISSION_SQUAD_HELP,
   MISSION_STAKES_HELP,
 } from '../services/options';
 import { GameBundle } from '../types/game';
@@ -43,6 +44,9 @@ type Bucket = 'SOCIAL' | 'PUZZLE' | 'STRATEGY';
 const SIMPLE_MODE_HELP =
   'Switches off the extras (secret tasks and call-outs, prize pot, special powers, the silent bid, wildcards, whispers, the Tide, results at dawn, ghost hauntings, kill-or-recruit and secret sides on removal) and switches on the clue helpers. The core game stays the same: missions, the vote and the night. Switching it off puts every extra back exactly as it was.';
 
+const SMALL_TEAMS_HELP =
+  'With 4–5 players, split everyone into two teams of 2–3 each day instead of one team of everyone. A sabotaged team then narrows the suspects to 2 or 3 people, which gives the group real clues. Starts with the next day\'s teams.';
+
 export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
   bundle,
   defaultOpen = false,
@@ -55,6 +59,13 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
   if (!bundle.isOrganiser) return null;
   const { public: pub, config } = bundle;
   const smallDangerRow = SMALL_DANGER[Object.keys(pub.players).length];
+  // 4–5 players still in the game: offer two small teams instead of one team of everyone
+  const smallTable = (() => {
+    const n = Object.values(pub.players || {}).filter(
+      (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+    ).length;
+    return n >= 4 && n <= 5;
+  })();
   // Teams whose Two Truths are one of their own members' (older clues have no subjectUid)
   const ownTwoTruthsTeams = (pub.currentSquads || [])
     .filter((sq) => {
@@ -234,6 +245,24 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
               className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
             />
           </label>
+          {pub.phase !== 'LOBBY' && (
+            <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+              <span>
+                <span className="font-semibold text-ink">Mission squad of 3 (4–7 players)</span>
+                <InfoTip title="Mission squad of 3" text={MISSION_SQUAD_HELP} />
+              </span>
+              <input
+                type="checkbox"
+                checked={config.missionSquad === true}
+                onChange={(e) =>
+                  gameService
+                    .setGameOption(pub.gameId, 'missionSquad', e.target.checked)
+                    .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+                }
+                className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+              />
+            </label>
+          )}
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
             <span>
               <span className="font-semibold text-ink">Real Mission Stakes &amp; Night Shield</span>
@@ -449,6 +478,27 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
                 />
               </label>
             )}
+          {smallTable && pub.phase !== 'LOBBY' && config.missionSquad !== true && (
+            <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+              <span>
+                <span className="font-semibold text-ink">Two small teams</span>
+                <InfoTip title="Two small teams" text={SMALL_TEAMS_HELP} />
+              </span>
+              <input
+                type="checkbox"
+                checked={
+                  config.smallTeams ??
+                  (!config.missionStakes && Number(config.rulesVersion || 1) >= 2)
+                }
+                onChange={(e) =>
+                  gameService
+                    .setGameOption(pub.gameId, 'smallTeams', e.target.checked)
+                    .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+                }
+                className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+              />
+            </label>
+          )}
           {pub.paused && pub.phase !== 'LOBBY' && pub.phase !== 'DAY_0' && (
             <p className="text-[11px] text-ink-muted">
               Resuming keeps the daily timetable. If the deadline is close or has passed, players

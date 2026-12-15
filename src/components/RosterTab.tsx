@@ -3,6 +3,7 @@ import { Check, NotebookPen } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { generatePresetAvatar } from '../services/avatarFilter';
 import { GameBundle, LocalSuspectNote } from '../types/game';
+import { outLabel } from '../services/wording';
 
 interface RosterTabProps {
   bundle: GameBundle;
@@ -47,7 +48,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
           const isEditing = editingUid === p.uid;
           const stamp =
             p.status === 'ELIMINATED'
-              ? copy.eliminatedStamp
+              ? outLabel(pub, p.uid, p.eliminatedBy)
               : p.status === 'COMPROMISED'
               ? copy.compromisedStamp
               : p.status === 'AFK_REMOVED'

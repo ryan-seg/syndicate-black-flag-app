@@ -38,6 +38,7 @@ import { InfoList, type InfoItem } from './InfoList';
 import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
+import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
 import { MissionRunner } from './MissionRunner';
 import { ModalSheet } from './ModalSheet';
 import { OrganiserPanel } from './OrganiserPanel';
@@ -46,6 +47,7 @@ import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
 import { WhatWeKnowCard } from './WhatWeKnowCard';
 import { compromisedPenaltyOn } from '../services/options';
+import { modernNightText } from '../services/wording';
 
 interface TodayTabProps {
   bundle: GameBundle;
@@ -278,8 +280,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
       id: 'overnight-report',
       icon: icon(AlertTriangle),
       title: 'Overnight report',
-      preview: prevHist.nightSummary,
-      children: <p>{prevHist.nightSummary}</p>,
+      preview: modernNightText(prevHist.nightSummary),
+      children: <p>{modernNightText(prevHist.nightSummary)}</p>,
     });
   }
 
@@ -560,6 +562,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
 
         {pub.phase === 'MIDDAY' && isAlive && mySquad && (
           <MissionRunner bundle={bundle} squad={mySquad} coverIdActive={coverIdActive} />
+        )}
+
+        {pub.phase === 'MIDDAY' && isAlive && !mySquad && (pub.currentObservers || []).includes(myUid) && (
+          <ObserverCard bundle={bundle} coverIdActive={coverIdActive} />
+        )}
+
+        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle) && (
+          <DraftCard bundle={bundle} />
         )}
 
         {(pub.phase === 'EVENING' || pub.phase === 'FINALE') &&

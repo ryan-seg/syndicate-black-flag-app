@@ -119,6 +119,10 @@ export interface GameConfig {
   evidenceAids?: boolean;
   /** 3-phase fast day: skip passive Morning and 30m Reveal waiting rooms (Mission -> Vote -> Night). */
   threePhaseDay?: boolean;
+  /** 4–5 players: two small teams each day */
+  smallTeams?: boolean;
+  /** 4–7 players: squads of 3, anyone left over watches as an Observer */
+  missionSquad?: boolean;
   /** Real mission stakes: choices decide pass/fail, unified 4-5p squad, and Shield draw when Gold is off. */
   missionStakes?: boolean;
   /** Host's answer to "who's playing?" in the lobby setup card. */
@@ -168,6 +172,8 @@ export interface PublicPlayer {
   avatarUrl: string;
   status: PlayerStatus;
   eliminatedDay: number | null;
+  /** How they went out: voted out, or attacked at night */
+  eliminatedBy?: 'vote' | 'night' | null;
   revealedFaction: FactionId | null;
   hasSubmittedPhase: boolean;
   busyToday: boolean;
@@ -202,6 +208,10 @@ export interface SquadResult {
   outcome: 'CLEAN' | 'SABOTAGED';
   /** Ally temptation was on: a SABOTAGED ("dirty") team may only have had someone grab extra Gold */
   tempted?: boolean;
+  /** Mission squad of 3: the Observers' Watchtower calls (on the first team's result) */
+  watch?: Array<{ name: string; call: 'CLEAN' | 'DIRTY'; right: boolean }>;
+  /** Mission squad of 3: what the Observers answered when playing along */
+  observerAnswers?: Array<{ name: string; answer: string }>;
   /** The handoff mission: the pair and the card played (never the cards they held) */
   handoff?: {
     courierUid: string;
@@ -240,6 +250,8 @@ export interface VoteRevealEntry {
 }
 
 export interface DayHistory {
+  /** Mission squad of 3: who watched that day's mission */
+  observers?: string[] | null;
   day: number;
   eventId: string | null;
   captainUid: string | null;
@@ -306,6 +318,8 @@ export interface PublicGameState {
   /** Shared prize pot: clean missions add to it, sabotage takes from it */
   prizePot?: number;
   prizePotResult?: { total: number; winner: string; winnerUids: string[]; share: number } | null;
+  /** Set when the host posts this game's score to the Hall of Fame */
+  hallOfFame?: { teamName: string; goldPerPlayer: number; totalGold: number } | null;
   /** "Play again?" vote, opened when the game ends */
   rematch?: {
     status: 'OPEN' | 'STARTING' | 'STARTED' | 'CLOSED';
@@ -327,6 +341,8 @@ export interface PublicGameState {
   recentMissionIds: string[];
   lastMissionBucket?: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null;
   currentSquads: SquadAssignment[];
+  /** Mission squad of 3: players watching today's mission instead of playing it */
+  currentObservers?: string[] | null;
   hostUid?: string;
   coHostUids?: Record<string, boolean>;
   roomCode?: string;

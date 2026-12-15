@@ -23,6 +23,7 @@ import {
   resolveHandoff,
   type HandoffMeta,
 } from './handoff.ts';
+import { missionSquadOn, missionSquadPlan, parseWatchCall, pickOnMission, SQUAD_SIZE, WATCH_GOLD } from './missionSquad.ts';
 import {
   comebackForDay,
   tideForDay,
@@ -108,6 +109,11 @@ async function withPhaseLock<T>(gameId: string, fn: () => Promise<T>): Promise<T
 }
 
 type ServerThemeId = 'mafia' | 'pirates' | 'traitors';
+
+/** The theme's money word, for receipts */
+function currencyWord(theme: ServerThemeId): string {
+  return theme === 'mafia' ? 'Dirty Cash' : theme === 'pirates' ? 'Doubloons' : 'Gold';
+}
 
 function shuffle<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -607,6 +613,16 @@ export function threePhaseDayOn(config: any): boolean {
 }
 
 /** Real mission stakes: answers decide pass/fail, unified 4–5p squad, and Shield draw when Gold is off. */
+/**
+ * 4–5 players split into two teams of 2–3, so a sabotaged team narrows the suspects. On by
+ * default from rules v2 (unless Real Mission Stakes plays one table mission); older games can
+ * switch it on mid-game from Organiser Controls.
+ */
+export function smallTeamsOn(config: any): boolean {
+  if (typeof config?.smallTeams === 'boolean') return config.smallTeams;
+  return !missionStakesOn(config) && rulesVersionOf(config) >= 2;
+}
+
 export function missionStakesOn(config: any): boolean {
   return config?.missionStakes === true;
 }
@@ -1314,17 +1330,19 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     // Squads normally need 3 people. Under missionStakes, 4–5 players play ONE unified table
     // mission (no 2-person instant-expose squad!). Under legacy v2–v6 without missionStakes,
     // 4–5 players split into two squads of 2–3.
-    const minSquadSize =
-      !missionStakesOn(latest.config) &&
-      rulesVersionOf(latest.config) >= 2 &&
-      activeUids.length >= 4 &&
-      activeUids.length <= 5
-        ? 2
-        : 3;
-    const squadCount = Math.min(
-      latest.config?.scaling?.dailySquads || 1,
-      Math.max(1, Math.floor(activeUids.length / minSquadSize))
-    );
+    // Mission squad of 3 (4–7 players): squads of 3, anyone left over watches as an Observer
+    const squadPlan = missionSquadOn(latest.config) ? missionSquadPlan(activeUids.length) : null;
+    const smallTeams =
+      !squadPlan && smallTeamsOn(latest.config) && activeUids.length >= 4 && activeUids.length <= 5;
+    const minSquadSize = smallTeams ? 2 : 3;
+    const squadCount = squadPlan
+      ? squadPlan.squads
+      : smallTeams
+      ? 2
+      : Math.min(
+          latest.config?.scaling?.dailySquads || 1,
+          Math.max(1, Math.floor(activeUids.length / minSquadSize))
+        );
     const recentMissions: string[] = latest.public.recentMissionIds || [];
     const missionPool = MISSION_IDS[theme];
 
@@ -1418,7 +1436,18 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       };
     });
 
-    activeUids.forEach((uid, idx) => {
+    let observers: string[] = [];
+    let onMissionUids = activeUids;
+    if (squadPlan) {
+      // Players drafted yesterday get a place first; the rest is down to chance
+      const draftSubs = latest.submissions?.[`day_${nextDay - 1}`]?.draft || {};
+      const drafts: Record<string, string> = {};
+      for (const [u, d] of Object.entries<any>(draftSubs)) if (d?.targetUid) drafts[u] = String(d.targetUid);
+      const pick = pickOnMission(activeUids, drafts, squadPlan.squads * SQUAD_SIZE);
+      onMissionUids = shuffle(pick.onMission);
+      observers = pick.observers;
+    }
+    onMissionUids.forEach((uid, idx) => {
       const sq = squads[idx % squads.length];
       sq.memberUids.push(uid);
       if (!sq.leadUid) sq.leadUid = uid;
@@ -1483,6 +1512,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       'public/captainUid': captainUid,
       'public/lastCaptainUid': lastCaptainUid,
       'public/currentSquads': split.squads,
+      'public/currentObservers': observers.length > 0 ? observers : null,
       'serverMeta/missionAnswers': split.keys,
       'public/recentMissionIds': recentMissions,
       'public/lastMissionBucket': pickedBucket,
@@ -1498,6 +1528,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         eventId: activeEventId,
         captainUid,
         squads: split.squads,
+        observers: observers.length > 0 ? observers : null,
         squadResults: {},
         voteRevealOrder: [],
         eliminatedUid: null,
@@ -1739,7 +1770,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             squadChoices: members.filter((u) => missionSubs[u]).map((u) => missionSubs[u]?.choice),
           });
           updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
-          addReceipt(uid, `${sq.name}: clean mission, +$${reward}.`);
+          addReceipt(uid, `${sq.name}: clean mission, +${reward} ${currencyWord(resolveTheme(config.theme))}.`);
         }
         if (pl.status === 'COMPROMISED') {
           updates[`public/players/${uid}/status`] = 'ACTIVE';
@@ -1790,7 +1821,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           } else {
             const key = `public/players/${uid}/dirtyCash`;
             updates[key] = Number(updates[key] ?? pl.dirtyCash ?? 0) + GREED_GOLD;
-            addReceipt(uid, `${sq.name}: you grabbed +$${GREED_GOLD}. Your team came back dirty.`);
+            addReceipt(uid, `${sq.name}: you grabbed +${GREED_GOLD} ${currencyWord(resolveTheme(config.theme))}. Your team came back dirty.`);
           }
         }
       };
@@ -1826,7 +1857,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             const dilemma = missionEntry(sq.missionId)?.dilemma;
             if (pl && dilemma && isSafeDilemmaChoice(sq.missionId, missionSubs[uid]?.choice)) {
               updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + dilemma.safeCash;
-              addReceipt(uid, `${sq.name}: sabotaged, but your safe choice still paid +$${dilemma.safeCash}.`);
+              addReceipt(uid, `${sq.name}: sabotaged, but your safe choice still paid +${dilemma.safeCash} ${currencyWord(resolveTheme(config.theme))}.`);
             }
           }
         }
@@ -1955,6 +1986,37 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     updates['serverMeta/missionAnswers'] = null;
     updates['serverMeta/handoff'] = null;
 
+    // Observers: score the Watchtower calls and keep their play-along answers. Both ride on the
+    // first team's result, so "Results at dawn" holds them back with everything else.
+    const watchers: string[] = Array.isArray(pub.currentObservers) ? pub.currentObservers : [];
+    const firstSquadId = Object.keys(squadResults)[0];
+    if (watchers.length > 0 && firstSquadId) {
+      const anyDirty = Object.values(squadResults).some((r: any) => r?.outcome === 'SABOTAGED');
+      const watch: Array<{ name: string; call: 'CLEAN' | 'DIRTY'; right: boolean }> = [];
+      const asides: Array<{ name: string; answer: string }> = [];
+      for (const uid of watchers) {
+        const pl = pub.players?.[uid];
+        if (!pl || (pl.status !== 'ACTIVE' && pl.status !== 'COMPROMISED')) continue;
+        const name = String(pl.displayName || 'Someone');
+        const sub = missionSubs[uid];
+        const aside = typeof sub?.aside === 'string' ? sub.aside.trim().slice(0, 100) : '';
+        if (aside) asides.push({ name, answer: aside });
+        const call = parseWatchCall(sub?.choice);
+        if (!call) continue;
+        const right = (call === 'DIRTY') === anyDirty;
+        watch.push({ name, call, right });
+        if (right && !compromisedPenalty(config, pl.status)) {
+          const key = `public/players/${uid}/dirtyCash`;
+          updates[key] = Number(updates[key] ?? pl.dirtyCash ?? 0) + WATCH_GOLD;
+          addReceipt(uid, `Watchtower: you called it right, +${WATCH_GOLD} ${currencyWord(resolveTheme(config.theme))}.`);
+        } else {
+          addReceipt(uid, right ? 'Watchtower: you called it right, but no pay while injured.' : 'Watchtower: your call was wrong this time.');
+        }
+      }
+      if (watch.length > 0) squadResults[firstSquadId].watch = watch;
+      if (asides.length > 0) squadResults[firstSquadId].observerAnswers = asides;
+    }
+
     updates['public/dangerMeter'] = danger;
     if (optionOn(config, 'prizePot')) {
       const potChange = Object.values(squadResults).reduce((t: number, r: any) => t + (r.potDelta || 0), 0);
@@ -2065,6 +2127,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       const firePitUpdates: Record<string, any> = {
         [`public/players/${topUid}/status`]: 'ELIMINATED',
         [`public/players/${topUid}/eliminatedDay`]: pub.day,
+        [`public/players/${topUid}/eliminatedBy`]: 'vote',
         [`public/players/${topUid}/revealedFaction`]: secrets[topUid]?.faction || 'LOYAL',
       };
       addPlayerNotice(firePitUpdates, topUid, 'voted_out', Number(pub.day || 1), { finale: true });
@@ -2253,6 +2316,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     if (eliminatedUid && pub.players[eliminatedUid]) {
       updates[`public/players/${eliminatedUid}/status`] = 'ELIMINATED';
       updates[`public/players/${eliminatedUid}/eliminatedDay`] = pub.day;
+      updates[`public/players/${eliminatedUid}/eliminatedBy`] = 'vote';
       addPlayerNotice(updates, eliminatedUid, 'voted_out', Number(pub.day || 1), { votes: maxVotes });
       if (!config.blindEliminations) {
         updates[`public/players/${eliminatedUid}/revealedFaction`] =
@@ -2660,6 +2724,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
           if (target.status === 'COMPROMISED') {
             updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
             updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
+            updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
             if (!config.blindEliminations) {
               updates[`public/players/${targetUid}/revealedFaction`] =
                 secrets[targetUid]?.faction || 'LOYAL';
@@ -2677,6 +2742,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         } else {
           updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
           updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
+          updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
           if (!config.blindEliminations) {
             updates[`public/players/${targetUid}/revealedFaction`] =
               secrets[targetUid]?.faction || 'LOYAL';

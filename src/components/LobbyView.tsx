@@ -8,6 +8,7 @@ import {
   Play,
   Settings2,
   Share2,
+  Trophy,
   UserPlus,
   Users,
   X,
@@ -29,8 +30,9 @@ import { gameService } from '../services/gameService';
 import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore';
 import { GameBundle, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { HallOfFameBoard } from './HallOfFame';
 import { GameSetupCard } from './GameSetupCard';
-import { EARLY_FINISH_HELP, MISSION_STAKES_HELP, THREE_PHASE_DAY_HELP } from '../services/options';
+import { EARLY_FINISH_HELP, MISSION_SQUAD_HELP, MISSION_STAKES_HELP, THREE_PHASE_DAY_HELP } from '../services/options';
 
 const NO_PIN_RECLAIM_MESSAGE =
   'This seat has no PIN, so it can’t be reclaimed by name. Open a seat-transfer link from your original device, or ask the game admin to reset your PIN.';
@@ -101,6 +103,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [earlyAutoAdvance, setEarlyAutoAdvance] = useState<boolean>(config.earlyAutoAdvance !== false);
   const [threePhaseDay, setThreePhaseDay] = useState<boolean>(
     typeof config.threePhaseDay === 'boolean' ? config.threePhaseDay : true
+  );
+  const [missionSquad, setMissionSquad] = useState<boolean>(
+    typeof config.missionSquad === 'boolean' ? config.missionSquad : true
   );
   const [missionStakes, setMissionStakes] = useState<boolean>(
     typeof config.missionStakes === 'boolean' ? config.missionStakes : true
@@ -218,6 +223,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           earlyAutoAdvance,
           threePhaseDay,
           missionStakes,
+          missionSquad,
         },
         day0Hours,
         allowedMissionBuckets,
@@ -281,6 +287,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           earlyAutoAdvance,
           threePhaseDay,
           missionStakes,
+          missionSquad,
         },
         day0Hours,
         allowedMissionBuckets,
@@ -758,6 +765,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         )}
       </div>
 
+      {!isDemoMode && (
+        <details className="rounded-xl border border-border bg-surface p-4">
+          <summary className="cursor-pointer font-display font-bold flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-accent-2" />
+            Hall of Fame: scores to beat
+          </summary>
+          <div className="pt-3">
+            <HallOfFameBoard initialSize={Math.max(4, joinedCount)} currency={copy.currencyName} />
+          </div>
+        </details>
+      )}
+
       {/* Joined Players Roster (Auto-scales rules) */}
       <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
         <div className="flex items-center justify-between">
@@ -1138,6 +1157,19 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     type="checkbox"
                     checked={threePhaseDay}
                     onChange={(e) => setThreePhaseDay(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
+                    Mission squad of 3 (4–7 players)
+                    <InfoTip title="Mission squad of 3" text={MISSION_SQUAD_HELP} />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={missionSquad}
+                    onChange={(e) => setMissionSquad(e.target.checked)}
                     className="w-4 h-4 accent-[var(--color-accent)]"
                   />
                 </label>

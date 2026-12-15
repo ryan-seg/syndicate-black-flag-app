@@ -1,5 +1,12 @@
 {
   "rules": {
+    "hallOfFame": {
+      ".read": "auth != null",
+      ".write": false,
+      ".indexOn": [
+        "playerCount"
+      ]
+    },
     "games": {
       "$gid": {
         "config": {
@@ -99,6 +106,9 @@
                 "updatedAt": {
                   ".validate": "newData.isNumber()"
                 },
+                "aside": {
+                  ".validate": "newData.isString() && newData.val().length <= 100"
+                },
                 "$other": {
                   ".validate": false
                 }
@@ -181,6 +191,22 @@
                 ".read": "auth != null && auth.uid === $uid",
                 ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && root.child('games/' + $gid + '/public/phase').val() !== 'LOBBY' && root.child('games/' + $gid + '/public/phase').val() !== 'DAY_0' && root.child('games/' + $gid + '/public/phase').val() !== 'DEBRIEF'",
                 ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100"
+              }
+            },
+            "draft": {
+              "$uid": {
+                ".read": "auth != null && auth.uid === $uid",
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && (root.child('games/' + $gid + '/public/phase').val() === 'MIDDAY' || root.child('games/' + $gid + '/public/phase').val() === 'EVENING')",
+                ".validate": "newData.hasChildren(['targetUid']) && newData.child('targetUid').isString() && newData.child('targetUid').val() !== $uid && (root.child('games/' + $gid + '/public/players/' + newData.child('targetUid').val() + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + newData.child('targetUid').val() + '/status').val() === 'COMPROMISED')",
+                "targetUid": {
+                  ".validate": "newData.isString()"
+                },
+                "updatedAt": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
               }
             }
           }

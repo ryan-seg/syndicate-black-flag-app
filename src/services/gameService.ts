@@ -1,4 +1,4 @@
-import { get, onValue, push, ref, set } from 'firebase/database';
+import { equalTo, get, onValue, orderByChild, push, query, ref, set } from 'firebase/database';
 import type {
   ChatMessage,
   DebriefData,
@@ -30,7 +30,9 @@ export type SetupExtrasPayload = {
       | 'evidenceAids'
       | 'earlyAutoAdvance'
       | 'threePhaseDay'
-      | 'missionStakes',
+      | 'missionStakes'
+      | 'smallTeams'
+      | 'missionSquad',
       boolean
     >
   >;
@@ -71,6 +73,21 @@ async function callBackend<T = unknown>(name: string, payload: Record<string, un
   }
   // The legacy Cloud Functions backend has been retired; the Express API is the only backend.
   throw new Error(`VITE_BACKEND_URL is not set, so "${name}" cannot reach the game server.`);
+}
+
+/** One posted score (see server/src/hallOfFame.ts) */
+export interface HallEntry {
+  gameId: string;
+  teamName: string;
+  players: string[];
+  playerCount: number;
+  totalGold: number;
+  goldPerPlayer: number;
+  scores?: Array<{ name: string; gold: number }>;
+  days: number;
+  winner: 'LOYAL' | 'HIDDEN' | null;
+  theme: string;
+  postedAt: number;
 }
 
 export class GameService {
@@ -535,7 +552,9 @@ export class GameService {
       | 'temptation'
       | 'handoff'
       | 'threePhaseDay'
-      | 'missionStakes',
+      | 'missionStakes'
+      | 'smallTeams'
+      | 'missionSquad',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
@@ -555,6 +574,34 @@ export class GameService {
   public async rematchVote(gameId: string, yes: boolean): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
     await callBackend('rematchVote', { gameId, yes });
+  }
+
+  /** Host: post (or rename) the group's score in the Hall of Fame; null takes it down. */
+  public async postHallOfFame(gameId: string, teamName: string | null): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      throw new Error('The Hall of Fame is for live games only.');
+    }
+    await callBackend('hallOfFame', teamName === null ? { gameId, remove: true } : { gameId, teamName });
+  }
+
+  /** Every posted score for one team size, best total first. Returns an unsubscribe function. */
+  public subscribeHallOfFame(playerCount: number, cb: (entries: HallEntry[]) => void): () => void {
+    if (!isFirebaseConfigured || !db) {
+      cb([]);
+      return () => {};
+    }
+    const q = query(ref(db, 'hallOfFame'), orderByChild('playerCount'), equalTo(playerCount));
+    return onValue(
+      q,
+      (snap) => {
+        const list: HallEntry[] = [];
+        snap.forEach((c) => {
+          list.push(c.val() as HallEntry);
+        });
+        cb(list.sort((a, b) => b.totalGold - a.totalGold || a.postedAt - b.postedAt));
+      },
+      () => cb([])
+    );
   }
 
   /** Host: change the answer window, pick the next host, or start the new game now. */
@@ -660,6 +707,39 @@ export class GameService {
       updatedAt: Date.now(),
     });
     await callBackend('syncSubmissionFlag', { gameId, day, type: 'mission' }).catch(() => undefined);
+  }
+
+  /** Observer: the Watchtower call (and an optional play-along answer). Changeable until close. */
+  public async submitWatch(gameId: string, day: number, uid: string, call: 'CLEAN' | 'DIRTY', aside: string): Promise<void> {
+    if (!isFirebaseConfigured || !db) return;
+    const text = aside.trim().slice(0, 100);
+    await set(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), {
+      choice: `WATCH:${call}`,
+      sabotage: false,
+      ...(text ? { aside: text } : {}),
+      updatedAt: Date.now(),
+    });
+    await callBackend('syncSubmissionFlag', { gameId, day, type: 'mission' }).catch(() => undefined);
+  }
+
+  /** Anyone: the player you want tested on tomorrow's mission (null clears it). */
+  public async submitDraft(gameId: string, day: number, uid: string, targetUid: string | null): Promise<void> {
+    if (!isFirebaseConfigured || !db) return;
+    await set(
+      ref(db, `games/${gameId}/submissions/day_${day}/draft/${uid}`),
+      targetUid ? { targetUid, updatedAt: Date.now() } : null
+    );
+  }
+
+  /** Read back this player's own Watchtower call and draft (both private to them). */
+  public async readMyMidday(gameId: string, day: number, uid: string): Promise<{ call: 'CLEAN' | 'DIRTY' | null; aside: string; draft: string | null }> {
+    if (!isFirebaseConfigured || !db) return { call: null, aside: '', draft: null };
+    const [m, d] = await Promise.all([
+      get(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`)).then((x) => x.val()).catch(() => null),
+      get(ref(db, `games/${gameId}/submissions/day_${day}/draft/${uid}`)).then((x) => x.val()).catch(() => null),
+    ]);
+    const call = m?.choice === 'WATCH:CLEAN' ? 'CLEAN' : m?.choice === 'WATCH:DIRTY' ? 'DIRTY' : null;
+    return { call, aside: typeof m?.aside === 'string' ? m.aside : '', draft: d?.targetUid ?? null };
   }
 
   public async submitVote(
