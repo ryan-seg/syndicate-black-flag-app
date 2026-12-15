@@ -87,7 +87,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     },
     {
       title: `2. Watch ${copy.dangerMeterName}`,
-      body: `Missions completed without sabotage (clean missions) lower ${copy.dangerMeterName}. Sabotaged missions spike it. If it hits 100%, ${copy.dangerLossState} triggers an immediate ${copy.hiddenFaction} victory.`,
+      body: `Missions completed without sabotage (clean missions) lower ${copy.dangerMeterName}. Sabotaged missions spike it. If it hits 100%, it stays full and that evening's vote is a last chance: catch the last of the ${copy.hiddenFaction}, or they win.`,
     },
     {
       title: `3. Cover ID & Omertà`,

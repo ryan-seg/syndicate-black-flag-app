@@ -371,6 +371,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive }) => 
               })()}
             </div>
 
+            {(pub.dangerMeter || 0) >= 100 && (
+              <p className="rounded-lg border border-danger bg-danger/10 px-2.5 py-2 text-[11px] text-danger font-medium">
+                <strong>Last chance:</strong> the {copy.dangerMeterName} is full. If this vote removes the
+                last of {copy.hiddenFaction}, the {copy.loyalFaction} win. Otherwise {copy.hiddenFaction} win.
+              </p>
+            )}
+
             {pub.phase === 'EVENING' &&
               pub.day === 1 &&
               (config.rulesVersion ?? 1) >= 2 &&

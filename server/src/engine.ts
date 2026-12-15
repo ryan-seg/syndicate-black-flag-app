@@ -637,7 +637,10 @@ export function computeEarlyAdvanceJitterMs(): number {
 function evaluateWinConditions(
   pub: Record<string, any>,
   secrets: Record<string, any>,
-  isFinale = false
+  isFinale = false,
+  // A full Danger Meter only ends the game after an evening vote (the "last chance"): it is not
+  // checked at dawn or when missions close.
+  dangerCounts = true
 ): { winner: string; reason: string } | null {
   if (pub.winner === 'NEUTRAL') {
     return { winner: 'NEUTRAL', reason: pub.winReason || 'Neutral Wildcard met win condition.' };
@@ -647,9 +650,9 @@ function evaluateWinConditions(
   const hiddenAlive = alive.filter((p) => secrets[p.uid]?.faction === 'HIDDEN').length;
   const loyalAlive = alive.filter((p) => secrets[p.uid]?.faction === 'LOYAL').length;
 
-  if ((pub.dangerMeter || 0) >= 100) {
-    return { winner: 'HIDDEN', reason: 'Danger Meter reached 100%!' };
-  }
+  // Catching the last Hidden wins even when the meter is full: a meter that fills at the mission
+  // makes that evening's vote the Allies' last chance (it used to be checked first, so a vote
+  // that caught the last Hidden still lost the game).
   if (hiddenAlive === 0) {
     const anyHiddenAfk = players.some(
       (p) => p.status === 'AFK_REMOVED' && secrets[p.uid]?.faction === 'HIDDEN'
@@ -658,8 +661,13 @@ function evaluateWinConditions(
       winner: 'LOYAL',
       reason: anyHiddenAfk
         ? 'No Hidden operatives remain in play (at least one was removed for inactivity).'
+        : (pub.dangerMeter || 0) >= 100
+        ? 'The Danger Meter was full, but the last-chance vote caught the last Hidden operative!'
         : 'All Hidden operatives were eliminated!',
     };
+  }
+  if ((pub.dangerMeter || 0) >= 100) {
+    return { winner: 'HIDDEN', reason: 'Danger Meter reached 100%!' };
   }
   if (hiddenAlive >= loyalAlive) {
     return { winner: 'HIDDEN', reason: 'Hidden operatives achieved numerical parity.' };
@@ -967,7 +975,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     } else {
       await resolveNightServer(gameRef, game);
       const refreshed = (await gameRef.get()).val();
-      const win = evaluateWinConditions(refreshed.public, refreshed.secrets);
+      const win = evaluateWinConditions(refreshed.public, refreshed.secrets, false, false);
       if (win) {
         await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
         return;
@@ -1231,13 +1239,9 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       }
     });
 
+    // A meter filled at dawn stays full (missions can't cool it) and the evening vote is the
+    // last chance.
     await gameRef.update(updates);
-    if (danger >= 100) {
-      // Delayed sabotage landing at dawn can max out the meter: that ends the game now,
-      // before a clean Midday could cool it back below 100.
-      const refreshedMorning = (await gameRef.get()).val();
-      await enterDebriefServer(gameRef, refreshedMorning, 'HIDDEN', 'Danger Meter reached 100%!');
-    }
     return;
   }
 
@@ -1258,6 +1262,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
   if (pub.phase === 'MIDDAY') {
     const missionSubs = game.submissions?.[`day_${pub.day}`]?.mission || {};
     let danger = pub.dangerMeter || 0;
+    // Once full, the meter stays full until the evening's last-chance vote.
+    const meterWasFull = danger >= 100;
     let sabCount = 0;
     let dailySabotageDangerAdded = 0;
     const MAX_DAILY_SABOTAGE_DANGER = 45;
@@ -1304,7 +1310,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           extraSummary = ` Missed threshold (${sum} outside ${low}–${high}).`;
         }
       }
-      danger = Math.max(0, danger + cool);
+      danger = meterWasFull ? 100 : Math.max(0, danger + cool);
       for (const uid of members) {
         const pl = pub.players?.[uid];
         if (!pl) continue;
@@ -1442,13 +1448,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
     });
 
-    if (danger >= 100) {
-      await gameRef.update(updates);
-      const refreshed = (await gameRef.get()).val();
-      await enterDebriefServer(gameRef, refreshed, 'HIDDEN', 'Danger Meter reached 100%!');
-      return;
-    }
-
+    // A full meter no longer ends the game here: the evening vote is the last chance.
     updates['public/phase'] = 'EVENING';
     updates['public/phaseEndsAt'] = computePhaseDeadline(config?.schedule, 'EVENING', now);
     await gameRef.update(updates);

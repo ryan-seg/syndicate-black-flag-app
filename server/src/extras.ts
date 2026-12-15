@@ -86,7 +86,8 @@ export function comebackForDay(opts: {
     small &&
     opts.hiddenTotal === 1 &&
     opts.hiddenAlive === 1 &&
-    Number(opts.day || 0) >= 2 &&
+    // From Day 3: on Day 2 a lone Hidden could skip Day 1's sabotage just to trigger it
+    Number(opts.day || 0) >= 3 &&
     opts.danger <= LONE_LAST_STAND_DANGER;
   const secondWind = !opts.secondWindUsed && opts.danger >= SECOND_WIND_DANGER;
   const lastStand = !opts.lastStandUsed && (halfCaught || loneCold);

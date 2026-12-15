@@ -43,7 +43,7 @@ export const EXTRA_OPTIONS: Array<{ key: ExtraOption; label: string; help: strin
   {
     key: 'comebacks',
     label: 'Catch-up help',
-    help: 'Once per game each: Second Wind when the danger meter reaches 70% (clean missions cool it twice as much that day), and Last Stand once half the Hidden are caught (sabotage counts 1.5x that day). Announced to everyone.',
+    help: 'Once per game each: Second Wind when the danger meter reaches 70% (clean missions cool it twice as much that day, three times in games of 6 or fewer), and Last Stand once half the Hidden are caught (sabotage counts 1.5x that day). In games of 6 or fewer with a single Hidden player, Last Stand comes instead from Day 3 if the meter has gone cold (30% or less). Announced to everyone.',
   },
   {
     key: 'nightChoice',
