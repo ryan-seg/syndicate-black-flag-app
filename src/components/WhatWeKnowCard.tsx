@@ -108,7 +108,7 @@ export const WhatWeKnowCard: React.FC<{ bundle: GameBundle; bare?: boolean }> = 
         </button>
         {tipsOpen && (
           <ul className="mt-1.5 pl-5 space-y-1 text-xs text-ink-muted list-disc">
-            {spotTips(copy).map((t) => (
+            {spotTips(copy, config).map((t) => (
               <li key={t}>{t}</li>
             ))}
           </ul>

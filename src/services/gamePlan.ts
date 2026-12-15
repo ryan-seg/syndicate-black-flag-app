@@ -168,26 +168,47 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   // Everyone's options, in general terms
   const features = getActiveFeatures(config, Math.max(1, day));
   const everyone = [
-    'Lock in your team’s mission each day.',
+    config.missionSquad && total >= 4 && total <= 7
+      ? 'Lock in today’s mission if picked for the squad of 3, or watch as an Observer (Watchtower call, play along, and Daily Draft).'
+      : 'Lock in your team’s mission each day.',
     'Vote for a suspect, or skip.',
     'Check in each night and mark a top suspect (private).',
   ];
+  if (config.missionStakes && !config.signatureMechanicEnabled) {
+    everyone.push('Clean missions draw up to 1 secret Night Shield per night.');
+  }
   if ((config.maxBusyUses ?? 2) > 0) everyone.push(`Mark yourself away for a day (up to ${config.maxBusyUses ?? 2} times).`);
-  if (config.moleTasks !== false) everyone.push('Call out someone you think is pulling off a secret dare (2 per game).');
-  if (features.signatureMechanic) everyone.push(`Bid Gold in ${copy.signatureMechanicName}.`);
+  if (config.moleTasks !== false && total >= 5) everyone.push('Call out someone you think is pulling off a secret dare (2 per game).');
+  if (features.signatureMechanic) {
+    everyone.push(
+      config.theme === 'pirates'
+        ? `Take turns as Captain in ${copy.signatureMechanicName} to pick squads and break ties.`
+        : `Bid ${copy.currencyName ?? 'Gold'} in ${copy.signatureMechanicName}.`
+    );
+  }
   if (features.gossip) everyone.push('Send an anonymous whisper.');
   const loyal = [`Work out who the ${copy.hiddenFaction} are from mission results, votes and behaviour.`];
-  if (getActiveFeatures(config, 99).specialists) loyal.push('Some have a special role with a one-off power.');
+  if (getActiveFeatures(config, 99).specialists && Number(config.scaling?.loyalSpecialists || 0) > 0) {
+    loyal.push('Some have a special role with a one-off power.');
+  }
   const hidden = [
     'Can secretly sabotage their team’s mission, or play it clean to look innocent.',
     'Choose a target each night, or lie low.',
   ];
-  if (config.moleTasks !== false) hidden.push('Get a small secret dare most days.');
-  if (extraOptionOn(config, pub.phase, 'nightChoice')) hidden.push('Later in the game, may recruit someone instead of attacking.');
+  if (config.moleTasks !== false && total >= 5) hidden.push('Get a small secret dare most days.');
+  if (extraOptionOn(config, pub.phase, 'nightChoice') && total >= 6) {
+    hidden.push('Later in the game, may recruit someone instead of attacking.');
+  }
+  const hasCollectiveVote = Number(config.scaling?.eliminatedCollectiveVoteWeight || 0) > 0;
+  const hasHaunt = extraOptionOn(config, pub.phase, 'ghostHaunting') && total >= 6;
   const out = [
-    extraOptionOn(config, pub.phase, 'ghostHaunting')
-      ? 'Players who are out still vote as a group, and can haunt the morning news once.'
-      : 'Players who are out still vote as a group.',
+    hasCollectiveVote && hasHaunt
+      ? 'Players who are out still vote as a group, can play shadow challenges, and can haunt the morning news once.'
+      : hasCollectiveVote
+        ? 'Players who are out still vote as a group and can play shadow challenges.'
+        : hasHaunt
+          ? 'Players who are out can lock a Ghost Detective pick, play shadow challenges, and haunt the morning news once.'
+          : 'Players who are out can lock a Ghost Detective pick and play shadow challenges.',
   ];
 
   return {

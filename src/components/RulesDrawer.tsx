@@ -1,11 +1,16 @@
 import React, { useState } from 'react';
 import { Copy, Share2, Smartphone, X } from 'lucide-react';
-import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
-import { compromisedPenaltyOn, extraOptionOn, highTideOn, resultsAtDawnOn, discussionAidOn } from '../services/options';
+import { extraOptionOn, highTideOn, resultsAtDawnOn, discussionAidOn } from '../services/options';
+import {
+  describeActiveGameSettings,
+  getActiveRolesForGame,
+  injuredPenaltyText,
+  squadFormatLabel,
+} from '../services/activeSettingsSummary';
 
 interface RulesDrawerProps {
   open: boolean;
@@ -40,7 +45,13 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   if (!open) return null;
   const { config, public: pub } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
-  const themeRoles = Object.values(ROLES).filter((r) => r.theme === config.theme);
+  const playerCount = Object.keys(pub.players || {}).length;
+  const activeRoles = getActiveRolesForGame(config, playerCount);
+  const settingsSummary = describeActiveGameSettings(config, pub, copy);
+  const injuredPenalty = injuredPenaltyText(config, copy);
+  const specialistsOn =
+    Boolean(config.specialistsEnabled) && Number(config.scaling?.loyalSpecialists || 0) > 0;
+  const resultsAtDawn = resultsAtDawnOn(config, playerCount);
 
   const handleGenerateTransfer = async () => {
     setTransferBusy(true);
@@ -92,36 +103,71 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </button>
         </div>
 
+        <section className="space-y-2.5 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
+              Active Rules in This Game
+            </h3>
+            <span className="rounded-full border border-accent-2/50 bg-surface px-2 py-0.5 text-[10px] font-mono text-accent-2">
+              {settingsSummary.modeLabel}
+            </span>
+          </div>
+          <div className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
+            {settingsSummary.rhythm.map((item) => (
+              <p key={item.key} className="text-ink-muted">
+                <strong className="text-ink">{item.label}:</strong> {item.detail}
+              </p>
+            ))}
+          </div>
+          {settingsSummary.activeRules.length > 0 ? (
+            <ul className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
+              {settingsSummary.activeRules.map((rule) => (
+                <li key={rule.key} className="text-ink-muted">
+                  <strong className="text-ink">{rule.label}:</strong> {rule.detail}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs text-ink-muted">
+              Core game only — no extra modules are switched on for this game.
+            </p>
+          )}
+        </section>
+
         <section className="space-y-2 text-sm">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Win Conditions</h3>
           <p className="text-ink-muted">
             <strong className="text-ink">{copy.loyalFaction}:</strong> Eliminate all {copy.hiddenFaction}{' '}
             before parity is reached. If {copy.dangerMeterName} hits 100%, it stays full and that
-            evening's vote is your last chance to catch the last of them.
+            evening&apos;s vote is your last chance to catch the last of them.
           </p>
           <p className="text-ink-muted">
             <strong className="text-ink">{copy.hiddenFaction}:</strong> Fill {copy.dangerMeterName} to 100% and
-            survive that evening's vote, reach numerical parity, or survive the Final Tribunal.
+            survive that evening&apos;s vote, reach numerical parity, or survive the Final Tribunal.
           </p>
         </section>
 
         <section className="space-y-2 text-sm">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-            Tie-Breakers & Signature Mechanic
+            {config.signatureMechanicEnabled ? 'Tie-Breakers & Signature Mechanic' : 'Tie-Breakers'}
           </h3>
           <p className="text-ink-muted">
-            {config.theme === 'pirates'
+            {config.theme === 'pirates' && config.signatureMechanicEnabled
               ? 'At The Parley, the current Captain breaks any tied vote (if the Captain is tied, no one walks the plank and Navy Pursuit rises +10%).'
+              : config.theme === 'pirates'
+              ? 'At The Parley, ties result in no elimination and Navy Pursuit rises +10%.'
               : config.theme === 'traitors'
-              ? 'At The Round Table, ties result in a Deadlocked Table (no banishment + +10% Castle Suspicion) or a 30-min runoff.'
-              : 'At The Sit-Down, ties result in a Hung Sit-Down (no elimination + +10% FBI Heat) or a 30-min runoff.'}
+              ? 'At The Round Table, ties result in a Deadlocked Table (no banishment and +10% Castle Suspicion).'
+              : 'At The Sit-Down, ties result in a Hung Sit-Down (no elimination and +10% FBI Heat).'}
           </p>
-          <p className="text-ink-muted">
-            <strong className="text-ink">{copy.signatureMechanicName}:</strong> {copy.signatureMechanicDesc}
-          </p>
+          {config.signatureMechanicEnabled && (
+            <p className="text-ink-muted">
+              <strong className="text-ink">{copy.signatureMechanicName}:</strong> {copy.signatureMechanicDesc}
+            </p>
+          )}
         </section>
 
-        {config.moleTasks !== false && (
+        {config.moleTasks !== false && playerCount >= 5 && (
           <section className="space-y-2 text-sm">
             <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
               Secret Tasks & Call-Outs (optional)
@@ -153,19 +199,19 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </h3>
           <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-surface p-3 rounded-lg border border-border">
             <div>Hidden: {config.scaling.hiddenCount}</div>
-            <div>Specialists: {config.scaling.loyalSpecialists}</div>
+            <div>Squads: {squadFormatLabel(config, playerCount)}</div>
             <div>Target Days: {config.scaling.targetDays}</div>
             <div>Sabotage: +{config.scaling.sabotageDelta}%</div>
             <div>Night: {config.scaling.nightMode}</div>
             <div>Day-1 Mercy: {config.scaling.day1Mercy ? 'ON' : 'OFF'}</div>
+            {specialistsOn && <div>Specialists: {config.scaling.loyalSpecialists}</div>}
           </div>
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
           <p className="text-xs text-ink-muted">
             <strong>Injured:</strong> a player who was attacked at night and survived. One more attack
             takes them out; a clean mission on their team heals them
-            {resultsAtDawnOn(config, Object.keys(bundle.public.players || {}).length) ? ' (at the next dawn)' : ''}.
-            {compromisedPenaltyOn(config) &&
-              ' Until it clears they earn no mission Gold, their bids don’t count and their special power won’t work.'}
+            {resultsAtDawn ? ' (at the next dawn)' : ''}.
+            {injuredPenalty ? ` ${injuredPenalty}` : ''}
           </p>
         </section>
 
@@ -173,7 +219,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <section className="space-y-2">
             <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">The Tide</h3>
             {extraOptionOn(config, pub.phase, 'comebacks') && (
-              <p className="text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 When one side falls behind, the tide turns for them for a day, announced to everyone each
                 morning. For the {copy.loyalFaction}: at 60% {copy.dangerMeterName.toLowerCase()} or more,
                 clean missions cool it twice as much (three times from 80%); and if one more loss would leave
@@ -184,7 +230,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
               </p>
             )}
             {highTideOn(config) && (
-              <p className="text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 <strong className="text-ink">High Tide:</strong> on the last day before the final vote,
                 missions count double in both directions.
               </p>
@@ -196,14 +242,14 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <section className="space-y-2">
             <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Clues to talk about</h3>
             {discussionAidOn(config, 'suspicionBoard') && (
-              <p className="text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 <strong className="text-ink">Suspicion board:</strong> each night everyone privately picks who
                 seems most suspicious, {copy.hiddenFaction} included. Next morning you see how many picks each
                 name got, never who picked whom.
               </p>
             )}
             {discussionAidOn(config, 'missionChoices') && (
-              <p className="text-ink-muted">
+              <p className="text-xs text-ink-muted">
                 <strong className="text-ink">Who picked what:</strong> once a team&apos;s mission results are out,
                 everyone sees what each member answered. Sabotage is separate and never shown, so an odd answer is
                 a reason to ask questions, not proof.
@@ -212,21 +258,29 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </section>
         )}
 
-        {resultsAtDawnOn(config, Object.keys(bundle.public.players || {}).length) && (
+        {resultsAtDawn && (
           <section className="space-y-2">
             <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Results at dawn</h3>
-            <p className="text-ink-muted">
+            <p className="text-xs text-ink-muted">
               When missions close, {copy.dangerMeterName} moves straight away, so you know that evening if
-              someone sabotaged. Which team it was, mission pay and healing are only revealed in the next
-              morning briefing. That evening&apos;s vote uses what you already know.
+              someone sabotaged. Which team it was
+              {config.signatureMechanicEnabled ? `, ${copy.currencyName.toLowerCase()} pay` : ''} and healing
+              are only revealed in the next morning briefing. That evening&apos;s vote uses what you already know.
             </p>
           </section>
         )}
 
         <section className="space-y-2.5">
-          <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Role Manifest</h3>
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
+              Active Roles in This Game
+            </h3>
+            {!specialistsOn && (
+              <span className="text-[10px] font-mono text-ink-muted">Specialists OFF</span>
+            )}
+          </div>
           <div className="space-y-2">
-            {themeRoles.map((r) => (
+            {activeRoles.map((r) => (
               <div key={r.id} className="rounded-lg border border-border bg-surface p-3">
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-sm">{r.name}</span>

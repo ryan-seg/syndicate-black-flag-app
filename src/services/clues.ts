@@ -212,20 +212,27 @@ export function buildClues(pub: PublicGameState, config: GameConfig, copy: Theme
   if (config.evidenceAids) {
     const attacked = new Set<string>();
     const sabotagedTeams: string[][] = [];
+    const observerGroupsOnSabotage: string[][] = [];
     let anyDirty = false;
     for (let d = 1; d <= pub.day; d++) {
       const h = days[String(d)];
       if (!h) continue;
       for (const e of parseNight(h.nightSummary))
         if ((e.kind === 'injured' || e.kind === 'protected') && e.name) attacked.add(e.name);
+      let dayHadGenuineSabotage = false;
       for (const r of Object.values(h.squadResults || {})) {
         if (r.outcome !== 'SABOTAGED') continue;
+        if (r.missedGoal) continue;
         if (r.tempted) anyDirty = true;
+        else dayHadGenuineSabotage = true;
         const sq = (h.squads || []).find((s) => s.squadId === r.squadId);
         if (r.handoff) {
           // Only the pair held the cards; a random play proves nothing
           if (!r.handoff.autoPass && !r.handoff.autoPlay) sabotagedTeams.push([r.handoff.courierUid, r.handoff.receiverUid]);
         } else if (sq) sabotagedTeams.push(sq.memberUids);
+      }
+      if (dayHadGenuineSabotage && Array.isArray(h.observers) && h.observers.length > 0) {
+        observerGroupsOnSabotage.push(h.observers);
       }
     }
     const stillIn = (n: string) => players.some((p) => p.displayName === n && IN_PLAY.has(p.status));
@@ -243,6 +250,42 @@ export function buildClues(pub: PublicGameState, config: GameConfig, copy: Theme
             ? `On the ${anyDirty ? 'dirty' : 'sabotaged'} team: ${list(common)}.`
             : `On every ${anyDirty ? 'sabotaged or dirty' : 'sabotaged'} team so far: ${list(common)}.`
         );
+    }
+    if (observerGroupsOnSabotage.length > 0) {
+      const clearedObservers = observerGroupsOnSabotage
+        .reduce((acc, grp) => acc.filter((u) => grp.includes(u)))
+        .filter((u) => IN_PLAY.has(pub.players?.[u]?.status ?? ''))
+        .map((u) => pub.players?.[u]?.displayName ?? '')
+        .filter((n) => n && !safe.includes(n));
+      if (clearedObservers.length) {
+        narrowing.push(
+          observerGroupsOnSabotage.length === 1
+            ? `Cleared of that sabotage (Observer): ${list(clearedObservers)}.`
+            : `Cleared of every sabotaged mission so far (Observer): ${list(clearedObservers)}.`
+        );
+      }
+    }
+    if (pub.recruitSpotlightUid) {
+      const spot = pub.players?.[pub.recruitSpotlightUid];
+      if (spot && IN_PLAY.has(spot.status)) {
+        narrowing.push(`Under spotlight (cannot be recruited tonight): ${spot.displayName}.`);
+      }
+    }
+    if (config.suspicionBoard !== false) {
+      const latestBoard = today?.suspicionBoard?.length ? today.suspicionBoard : prev?.suspicionBoard;
+      const top = latestBoard?.[0];
+      if (top && top.count >= 2 && stillIn(top.name)) {
+        narrowing.push(`Most suspected overnight: ${top.name} (${top.count} picks).`);
+      }
+    }
+    if (config.moleTasks !== false) {
+      const rep = today?.moleTaskReport ?? prev?.moleTaskReport;
+      if (rep && (rep.done > 0 || rep.foiled > 0)) {
+        const parts: string[] = [];
+        if (rep.done > 0) parts.push(`${rep.done} completed`);
+        if (rep.foiled > 0) parts.push(`${rep.foiled} foiled`);
+        narrowing.push(`Secret tasks recently: ${parts.join(', ')}.`);
+      }
     }
   }
 
@@ -282,13 +325,29 @@ export function dailyQuestion(pub: PublicGameState, copy: ThemeCopy): string {
   return 'Who has been quietest in the chat today, and why might that be?';
 }
 
-/** Short tips on how to read the clues (the same for everyone). */
-export function spotTips(copy: ThemeCopy): string[] {
-  return [
+/** Short tips on how to read the clues (the same for everyone, tailored to active game settings). */
+export function spotTips(copy: ThemeCopy, config?: GameConfig): string[] {
+  const tips = [
     `Sabotaged missions: someone on that team is probably one of the ${side(copy)}. Who keeps turning up on sabotaged teams?`,
     `Night attacks: only the ${side(copy)} attack, so whoever is attacked is almost certainly innocent.`,
     'Votes: who voted for whom is shown at the reveal and in Records. Who votes together? Who avoids voting for someone?',
     'The chat: who goes quiet, who changes the subject, who defends someone too quickly?',
     `The ${side(copy)} can play missions clean to blend in, so one clean result clears nobody.`,
   ];
+  if (config?.missionSquad) {
+    tips.push('Mission squad of 3: Observers are cleared whenever a mission is sabotaged, and Watchtower calls can show who reads the room well.');
+  }
+  if (config?.missionStakes) {
+    tips.push(`Real mission stakes: a missed goal can be an honest mistake OR a ${copy.hiddenRank} quietly throwing their answer — check who picked what.`);
+  }
+  if (config?.temptation) {
+    tips.push(`Ally temptation: a "dirty" team might be sabotage or greed. Watch who owns up and who hides behind it.`);
+  }
+  if (config?.handoff) {
+    tips.push('The Handoff: two Allies can always play clean, so a dirty card means either the Courier or the Receiver lied.');
+  }
+  if (config?.blindEliminations) {
+    tips.push('Blind eliminations: sides stay hidden when someone goes out — watch whether sabotage stops afterwards.');
+  }
+  return tips;
 }
