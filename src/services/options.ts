@@ -72,3 +72,13 @@ export const EXTRA_OPTIONS: Array<{ key: ExtraOption; label: string; help: strin
     help: "Once the Hidden have lost someone (and while the danger meter is under 60%), they can choose each night between a hit and recruiting a player to their side (1 recruit per game, 2 at 13+ players). The day's most-voted player can't be recruited.",
   },
 ];
+
+/** Discussion aids are on unless the host switched them off. */
+export function discussionAidOn(config: GameConfig, key: 'suspicionBoard' | 'missionChoices'): boolean {
+  return (config as unknown as Record<string, unknown>)[key] !== false;
+}
+
+export const SUSPICION_BOARD_HELP =
+  'Each morning, an anonymous count of last night\'s private "who do you suspect most" picks. Everyone makes that pick, Traitors included, so it never shows who is on which side.';
+export const MISSION_CHOICES_HELP =
+  'Once missions close, show what each player answered in their mission (never who sabotaged), so there is something to talk about before the vote.';

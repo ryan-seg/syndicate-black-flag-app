@@ -22,6 +22,9 @@ import {
   extraOptionOn,
   highTideOn,
   resultsAtDawnOn,
+  discussionAidOn,
+  SUSPICION_BOARD_HELP,
+  MISSION_CHOICES_HELP,
 } from '../services/options';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -297,6 +300,38 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({ bundle }) => {
               onChange={(e) =>
                 gameService
                   .setGameOption(pub.gameId, 'resultsAtDawn', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Morning suspicion board</span>
+              <span className="block text-[11px] text-ink-muted">{SUSPICION_BOARD_HELP}</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={discussionAidOn(config, 'suspicionBoard')}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'suspicionBoard', e.target.checked)
+                  .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
+              }
+              className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
+            />
+          </label>
+          <label className="flex items-start justify-between gap-3 text-xs cursor-pointer">
+            <span>
+              <span className="font-semibold text-ink">Show who picked what in missions</span>
+              <span className="block text-[11px] text-ink-muted">{MISSION_CHOICES_HELP}</span>
+            </span>
+            <input
+              type="checkbox"
+              checked={discussionAidOn(config, 'missionChoices')}
+              onChange={(e) =>
+                gameService
+                  .setGameOption(pub.gameId, 'missionChoices', e.target.checked)
                   .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not change that'))
               }
               className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"

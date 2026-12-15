@@ -21,6 +21,8 @@ import {
   recruitCap,
   recruitOpen,
   spotlightUid,
+  discussionAidOn,
+  tallySuspicion,
 } from './extras.ts';
 
 // The engine talks to RTDB through this provider so tests can run it against an in-memory
@@ -423,6 +425,40 @@ export function missionAnswerReveal(
   }
   return null;
 }
+/**
+ * One player's mission answer in plain words, for "who picked what" once missions close.
+ * Never says anything about sabotage: that is a separate tickbox and is not part of the choice.
+ */
+export function formatMissionChoice(
+  missionId: string,
+  choice: unknown,
+  day: number,
+  squadId: string,
+  players: Record<string, any>
+): string {
+  const entry = missionEntry(missionId);
+  const c = String(choice ?? '').trim();
+  if (!c) return 'no answer';
+  switch (entry?.gameKind) {
+    case 'wordle_puzzle':
+      return isVerifiedSolve(missionId, c, day, squadId) ? 'solved it' : 'did not solve it';
+    case 'cipher_puzzle':
+    case 'emoji_cryptogram':
+      if (c === 'NO_CODE') return 'no answer';
+      return isVerifiedSolve(missionId, c, day, squadId) ? 'cracked it' : `"${c.slice(0, 24)}" (wrong)`;
+    case 'connections_puzzle': {
+      const m = c.match(/^SOLVED_(\d+)_OF_(\d+)$/);
+      return m ? `${m[1]} of ${m[2]} groups` : 'no answer';
+    }
+    default:
+      break;
+  }
+  const num = c.match(/^(?:NUM|EST):(-?\d+(?:\.\d+)?)$/);
+  if (num) return entry?.estimate ? `${num[1]} ${entry.estimate.unit}` : num[1];
+  if (players?.[c]?.displayName) return String(players[c].displayName);
+  return c.length > 48 ? `${c.slice(0, 47)}…` : c;
+}
+
 const isDilemmaMission = (id: string) => missionEntry(id)?.gameKind === 'secret_dilemma';
 const isThresholdMission = (id: string) => missionEntry(id)?.gameKind === 'threshold_sum';
 
@@ -1531,6 +1567,16 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         members.filter((u) => missionSubs[u]).map((u) => missionSubs[u]?.choice)
       );
       if (reveal) squadResults[sq.squadId].answerReveal = reveal;
+      // Who picked what (never who sabotaged): something to talk about at the vote
+      if (discussionAidOn(config, 'missionChoices')) {
+        const choices = members
+          .filter((u) => missionSubs[u])
+          .map((u) => ({
+            name: String(pub.players?.[u]?.displayName || 'Someone'),
+            answer: formatMissionChoice(sq.missionId, missionSubs[u]?.choice, Number(pub.day || 1), String(sq.squadId), pub.players || {}),
+          }));
+        if (choices.length > 0) squadResults[sq.squadId].choices = choices;
+      }
     }
     updates['serverMeta/missionAnswers'] = null;
 
@@ -2233,6 +2279,16 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
   updates[`public/history/days/${pub.day}/nightSummary`] =
     summaries.length > 0 ? summaries.join(' ') : 'A quiet night — no casualties reported.';
 
+  // The suspicion board: an anonymous count of tonight's private suspect picks, shown at dawn
+  if (discussionAidOn(config, 'suspicionBoard')) {
+    const stillIn = (uid: string) => {
+      const next = updates[`public/players/${uid}/status`] ?? pub.players?.[uid]?.status;
+      return next === 'ACTIVE' || next === 'COMPROMISED';
+    };
+    const board = tallySuspicion(nightSubs, pub.players || {}, stillIn);
+    updates[`public/history/days/${pub.day}/suspicionBoard`] = board.length > 0 ? board : null;
+  }
+
   // Everyone's private Suspect Ledger: record tonight's pick so players can look back on it.
   Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
     if (!pub.players?.[uid] || !sub?.suspectPick) return;
@@ -2242,7 +2298,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
   // The Hidden pick a target instead of a suspect. Give them a Ledger line too, so everyone who
   // checks in gets a new entry overnight and the Ledger's new-entry dot looks the same for both sides.
   Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
-    if (!pub.players?.[uid] || sub?.suspectPick || !sub?.targetUid) return;
+    if (!pub.players?.[uid] || !sub?.targetUid) return;
     if (secrets[uid]?.faction !== 'HIDDEN') return;
     const name = pub.players?.[sub.targetUid]?.displayName;
     if (name) addLedger(uid, `Night plan: you chose ${name}.`);

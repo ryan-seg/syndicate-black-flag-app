@@ -502,7 +502,9 @@ export class GameService {
       | 'nightKills'
       | 'slowDanger'
       | 'resultsAtDawn'
-      | 'highTide',
+      | 'highTide'
+      | 'suspicionBoard'
+      | 'missionChoices',
     on: boolean
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {

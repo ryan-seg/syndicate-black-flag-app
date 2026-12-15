@@ -98,6 +98,10 @@ export interface GameConfig {
   tide?: boolean;
   /** High Tide on the planned last day (default from rules v6) */
   highTide?: boolean;
+  /** Morning suspicion board from the private night picks (on unless switched off) */
+  suspicionBoard?: boolean;
+  /** Show who picked what in each mission once missions close (on unless switched off) */
+  missionChoices?: boolean;
   /** Host options, on unless switched off: secret tasks for the Hidden, shared prize pot */
   moleTasks?: boolean;
   prizePot?: boolean;
@@ -188,6 +192,8 @@ export interface SquadResult {
   summary: string;
   /** Player quiz / Two Truths & a Lie: the right answer, shown once missions close */
   answerReveal?: MissionAnswerReveal;
+  /** Who picked what in the mission (never who sabotaged) */
+  choices?: Array<{ name: string; answer: string }>;
 }
 
 export type MissionAnswerReveal =
@@ -245,6 +251,8 @@ export interface DayHistory {
   resultsPending?: { dangerChange: number; teams: number } | null;
   /** "Results at dawn": this day's team results were revealed the next morning */
   resultsAtDawn?: boolean;
+  /** Anonymous count of this night's private suspect picks, shown the next morning */
+  suspicionBoard?: Array<{ uid: string; name: string; count: number }> | null;
 }
 
 export interface PublicGameState {

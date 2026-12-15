@@ -76,6 +76,8 @@ export function buildDispatchPayload(
       .map((r) => r.name);
     lines.push(failed.length ? `Yesterday's missions: ${failed.join(', ')} sabotaged.` : "Yesterday's missions: all clean.");
   }
+  const board = yesterday?.suspicionBoard ?? [];
+  if (board.length) lines.push(`Most suspected overnight: ${board.map((b) => `${b.name} (${b.count})`).join(', ')}`);
   if (eventTitle) lines.push(`Today's twist: ${eventTitle}`);
   lines.push(`${stillIn} still in play.`);
   lines.push(`${copy.middayPhase} opens soon — check your squad in the app.`);

@@ -934,6 +934,22 @@ class LocalDemoEngine {
       }
     });
 
+    // Who picked what (never who sabotaged)
+    if (s.bundle.config.missionChoices !== false) {
+      for (const sq of pub.currentSquads) {
+        const r = results[sq.squadId];
+        if (!r) continue;
+        const choices = sq.memberUids
+          .filter((u) => s.missionSubmissions[u])
+          .map((u) => {
+            const raw = String(s.missionSubmissions[u].choice ?? '').trim();
+            const num = raw.match(/^(?:NUM|EST):(-?\d+(?:\.\d+)?)$/);
+            const answer = num ? num[1] : pub.players[raw]?.displayName ?? (raw.slice(0, 48) || 'no answer');
+            return { name: pub.players[u]?.displayName ?? 'Someone', answer };
+          });
+        if (choices.length) r.choices = choices;
+      }
+    }
     for (const sq of pub.currentSquads) {
       const r = results[sq.squadId];
       const clue = (sq.triviaClue || sq.twoTruthsClue) as { demoAnswer?: string } | null | undefined;
@@ -1463,6 +1479,26 @@ class LocalDemoEngine {
     });
 
     if (dayHist) dayHist.nightSummary = nightSummary;
+
+    // The suspicion board: an anonymous count of tonight's private picks (bots pick at random)
+    if (dayHist && s.bundle.config.suspicionBoard !== false) {
+      const inPlay = Object.values(pub.players).filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED');
+      const counts: Record<string, number> = {};
+      for (const p of Object.values(pub.players)) {
+        let pick = s.nightSubmissions[p.uid]?.suspectPick ?? null;
+        if (!pick && p.uid !== s.bundle.myUid && s.nightSubmissions[p.uid]) {
+          const others = inPlay.filter((o) => o.uid !== p.uid);
+          pick = others.length ? others[Math.floor(Math.random() * others.length)].uid : null;
+        }
+        if (!pick || pick === p.uid || !inPlay.some((o) => o.uid === pick)) continue;
+        counts[pick] = (counts[pick] || 0) + 1;
+      }
+      const board = Object.entries(counts)
+        .map(([uid, count]) => ({ uid, name: pub.players[uid]?.displayName ?? 'Someone', count }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+        .slice(0, 3);
+      dayHist.suspicionBoard = board.length ? board : null;
+    }
   }
 
   // A full Danger Meter only ends the game after an evening vote (the last chance).
@@ -1617,7 +1653,9 @@ class LocalDemoEngine {
       | 'nightKills'
       | 'slowDanger'
       | 'resultsAtDawn'
-      | 'highTide',
+      | 'highTide'
+      | 'suspicionBoard'
+      | 'missionChoices',
     on: boolean
   ): void {
     if (!this.store) return;

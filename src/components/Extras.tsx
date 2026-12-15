@@ -208,9 +208,25 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
 
 /** The right answers to the day's missions (quizzes, codes, estimates, Group Sync), once missions close. */
 export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean }> = ({ results, compact }) => {
-  const reveals = results.filter((r) => r.answerReveal);
+  const reveals = results.filter((r) => r.answerReveal || (r.choices?.length ?? 0) > 0);
   if (reveals.length === 0) return null;
-  const line = (r: SquadResult) => {
+  const line = (r: SquadResult) => (
+    <>
+      {r.answerReveal && answerLine(r)}
+      {(r.choices?.length ?? 0) > 0 && (
+        <span className="block">
+          {!r.answerReveal && <span className="text-ink">{r.name}: </span>}
+          {r.choices!.map((c, i) => (
+            <span key={i}>
+              {i > 0 ? '; ' : ''}
+              <strong className="text-ink">{c.name}</strong> {c.answer}
+            </span>
+          ))}
+        </span>
+      )}
+    </>
+  );
+  const answerLine = (r: SquadResult) => {
     const a = r.answerReveal!;
     const score = 'correct' in a && a.total > 0 ? ` ${a.correct} of ${a.total} got it right.` : '';
     const name = <span className="text-ink">{r.name}:</span>;
@@ -267,11 +283,36 @@ export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean
   return (
     <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-1 text-xs">
       <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">Mission answers</div>
+      {results.some((r) => r.choices?.length) && (
+        <p className="text-[11px] text-ink-muted">Who picked what. Sabotage is never shown here.</p>
+      )}
       {reveals.map((r) => (
         <div key={r.squadId} className="text-ink-muted">
           {line(r)}
         </div>
       ))}
+    </div>
+  );
+};
+
+/** The morning suspicion board: an anonymous count of last night's private suspect picks. */
+export const SuspicionBoard: React.FC<{
+  board?: Array<{ uid: string; name: string; count: number }> | null;
+  compact?: boolean;
+}> = ({ board, compact }) => {
+  if (!board || board.length === 0) return null;
+  const names = board.map((b) => `${b.name} (${b.count})`).join(', ');
+  if (compact) return <span>{names}</span>;
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3.5 space-y-1 text-xs">
+      <div className="font-mono text-[11px] uppercase tracking-wider text-accent-2 font-bold">
+        Most suspected overnight
+      </div>
+      <p className="text-ink">{names}</p>
+      <p className="text-[11px] text-ink-muted">
+        An anonymous count of everyone&apos;s private night picks, Traitors included. Nobody can see who picked whom.
+        Worth asking: why them?
+      </p>
     </div>
   );
 };

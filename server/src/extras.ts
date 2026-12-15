@@ -237,3 +237,37 @@ export function spotlightUid(ballots: Any[] | null | undefined, inPlay: (uid: st
   if (!ranked.length || (ranked[1] && ranked[1][1] === ranked[0][1])) return null;
   return ranked[0][0];
 }
+
+/** A discussion aid is on unless the host switched it off (works for games already running). */
+export function discussionAidOn(config: any, key: 'suspicionBoard' | 'missionChoices'): boolean {
+  return config?.[key] !== false;
+}
+
+export interface SuspicionEntry {
+  uid: string;
+  name: string;
+  count: number;
+}
+
+/**
+ * The suspicion board: an anonymous count of last night's private "who do you suspect most" picks.
+ * Everyone makes this pick (the Hidden too), so counts say nothing about who is on which side.
+ * Only picks of players still in the game count. Top three, most-suspected first.
+ */
+export function tallySuspicion(
+  nightSubs: Record<string, any>,
+  players: Record<string, any>,
+  stillIn: (uid: string) => boolean
+): SuspicionEntry[] {
+  const counts: Record<string, number> = {};
+  for (const [uid, sub] of Object.entries(nightSubs || {})) {
+    const pick = sub?.suspectPick;
+    if (!players?.[uid] || typeof pick !== 'string' || pick === uid) continue;
+    if (!players[pick] || !stillIn(pick)) continue;
+    counts[pick] = (counts[pick] || 0) + 1;
+  }
+  return Object.entries(counts)
+    .map(([uid, count]) => ({ uid, name: String(players[uid]?.displayName || 'Someone'), count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .slice(0, 3);
+}

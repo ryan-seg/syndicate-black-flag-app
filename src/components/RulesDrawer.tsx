@@ -5,7 +5,7 @@ import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
-import { compromisedPenaltyOn, extraOptionOn, highTideOn, resultsAtDawnOn } from '../services/options';
+import { compromisedPenaltyOn, extraOptionOn, highTideOn, resultsAtDawnOn, discussionAidOn } from '../services/options';
 
 interface RulesDrawerProps {
   open: boolean;
@@ -187,6 +187,26 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
               <p className="text-ink-muted">
                 <strong className="text-ink">High Tide:</strong> on the last day before the final vote,
                 missions count double in both directions.
+              </p>
+            )}
+          </section>
+        )}
+
+        {(discussionAidOn(config, 'suspicionBoard') || discussionAidOn(config, 'missionChoices')) && (
+          <section className="space-y-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Clues to talk about</h3>
+            {discussionAidOn(config, 'suspicionBoard') && (
+              <p className="text-ink-muted">
+                <strong className="text-ink">Suspicion board:</strong> each night everyone privately picks who
+                seems most suspicious, {copy.hiddenFaction} included. Next morning you see how many picks each
+                name got, never who picked whom.
+              </p>
+            )}
+            {discussionAidOn(config, 'missionChoices') && (
+              <p className="text-ink-muted">
+                <strong className="text-ink">Who picked what:</strong> once a team&apos;s mission results are out,
+                everyone sees what each member answered. Sabotage is separate and never shown, so an odd answer is
+                a reason to ask questions, not proof.
               </p>
             )}
           </section>
