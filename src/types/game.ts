@@ -310,6 +310,8 @@ export interface PublicGameState {
   /** Shared prize pot: clean missions add to it, sabotage takes from it */
   prizePot?: number;
   prizePotResult?: { total: number; winner: string; winnerUids: string[]; share: number } | null;
+  /** Set when the host posts this game's score to the Hall of Fame */
+  hallOfFame?: { teamName: string; goldPerPlayer: number; totalGold: number } | null;
   /** "Play again?" vote, opened when the game ends */
   rematch?: {
     status: 'OPEN' | 'STARTING' | 'STARTED' | 'CLOSED';

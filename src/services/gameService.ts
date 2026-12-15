@@ -1,4 +1,4 @@
-import { get, onValue, push, ref, set } from 'firebase/database';
+import { equalTo, get, onValue, orderByChild, push, query, ref, set } from 'firebase/database';
 import type {
   ChatMessage,
   DebriefData,
@@ -72,6 +72,21 @@ async function callBackend<T = unknown>(name: string, payload: Record<string, un
   }
   // The legacy Cloud Functions backend has been retired; the Express API is the only backend.
   throw new Error(`VITE_BACKEND_URL is not set, so "${name}" cannot reach the game server.`);
+}
+
+/** One posted score (see server/src/hallOfFame.ts) */
+export interface HallEntry {
+  gameId: string;
+  teamName: string;
+  players: string[];
+  playerCount: number;
+  totalGold: number;
+  goldPerPlayer: number;
+  scores?: Array<{ name: string; gold: number }>;
+  days: number;
+  winner: 'LOYAL' | 'HIDDEN' | null;
+  theme: string;
+  postedAt: number;
 }
 
 export class GameService {
@@ -557,6 +572,34 @@ export class GameService {
   public async rematchVote(gameId: string, yes: boolean): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
     await callBackend('rematchVote', { gameId, yes });
+  }
+
+  /** Host: post (or rename) the group's score in the Hall of Fame; null takes it down. */
+  public async postHallOfFame(gameId: string, teamName: string | null): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      throw new Error('The Hall of Fame is for live games only.');
+    }
+    await callBackend('hallOfFame', teamName === null ? { gameId, remove: true } : { gameId, teamName });
+  }
+
+  /** Every posted score for one team size, best total first. Returns an unsubscribe function. */
+  public subscribeHallOfFame(playerCount: number, cb: (entries: HallEntry[]) => void): () => void {
+    if (!isFirebaseConfigured || !db) {
+      cb([]);
+      return () => {};
+    }
+    const q = query(ref(db, 'hallOfFame'), orderByChild('playerCount'), equalTo(playerCount));
+    return onValue(
+      q,
+      (snap) => {
+        const list: HallEntry[] = [];
+        snap.forEach((c) => {
+          list.push(c.val() as HallEntry);
+        });
+        cb(list.sort((a, b) => b.totalGold - a.totalGold || a.postedAt - b.postedAt));
+      },
+      () => cb([])
+    );
   }
 
   /** Host: change the answer window, pick the next host, or start the new game now. */

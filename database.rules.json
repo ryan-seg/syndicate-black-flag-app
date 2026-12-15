@@ -1,5 +1,10 @@
 {
   "rules": {
+    "hallOfFame": {
+      ".read": "auth != null",
+      ".write": false,
+      ".indexOn": ["playerCount"]
+    },
     "games": {
       "$gid": {
         "config": {
