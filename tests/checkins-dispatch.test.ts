@@ -111,12 +111,23 @@ describe('Early advance', () => {
     ...v,
   });
 
-  it('ends the night early only when the server says everyone is in', () => {
-    const players = { a: { status: 'ACTIVE', hasSubmittedPhase: false } };
+  it('never ends NIGHT early overnight even when everyone has checked in', () => {
+    const players = { a: { status: 'ACTIVE', hasSubmittedPhase: true } };
     assert.equal(decideTick(view({ phase: 'NIGHT', players }), NOW, 600_000).kind, 'none');
     assert.equal(
       decideTick(view({ phase: 'NIGHT', nightAllIn: true }), NOW, 600_000).kind,
-      'scheduleEarly'
+      'none',
+      'night waits until morning so players do not wake up to an overnight mission or Fire Pit'
+    );
+    assert.equal(
+      decideTick(view({ phase: 'NIGHT', nightAllIn: true, earlyAdvanceAt: NOW - 1 }), NOW, 600_000).kind,
+      'none',
+      'stale earlyAdvanceAt must not end night before phaseEndsAt'
+    );
+    assert.equal(
+      decideTick(view({ phase: 'NIGHT', nightAllIn: true, phaseEndsAt: NOW }), NOW, 600_000).kind,
+      'advance',
+      'night still advances normally at its scheduled morning deadline'
     );
   });
 

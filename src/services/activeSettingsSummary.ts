@@ -152,7 +152,7 @@ export function describeActiveGameSettings(
           key: 'earlyAutoAdvance',
           label: 'Move on early',
           detail:
-            'Once everyone has locked in, the next phase opens 5–15 minutes later. Deadlines still follow the timetable.',
+            'Daytime phases open 5–15 minutes after everyone locks in. Night always waits until morning so nobody wakes up to a missed phase.',
         }
       : {
           key: 'fixedTimetable',

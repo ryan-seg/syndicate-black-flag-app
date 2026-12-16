@@ -92,18 +92,14 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
     return Object.keys(v.players).length >= 4 ? { kind: 'advance' } : { kind: 'none' };
   }
 
-  if (v.phase !== 'DAY_0' && v.earlyAutoAdvance && !v.jitterScheduledForPhase) {
-    // Night check-ins are private; the server publishes only "everyone's in"
-    const nightReady = v.phase === 'NIGHT' && v.nightAllIn === true;
-    if (!nightReady && !v.players) return { kind: 'needPlayers' };
+  // Night always waits for its scheduled morning deadline so finishing check-ins before bed
+  // never launches the next day's mission or the Fire-Pit Finale while everyone is asleep.
+  if (v.phase !== 'DAY_0' && v.phase !== 'NIGHT' && v.earlyAutoAdvance && !v.jitterScheduledForPhase) {
+    if (!v.players) return { kind: 'needPlayers' };
     const active = expectedActors(v.phase, v.players).map(([, p]) => p);
     // In the day, a player who said they're busy today doesn't hold everyone else up
-    const waitingOn = active.filter(
-      (p) => !p.hasSubmittedPhase && !(v.phase !== 'NIGHT' && p.busyToday)
-    );
-    const allIn =
-      nightReady ||
-      (active.length > 0 && waitingOn.length === 0 && active.some((p) => p.hasSubmittedPhase));
+    const waitingOn = active.filter((p) => !p.hasSubmittedPhase && !p.busyToday);
+    const allIn = active.length > 0 && waitingOn.length === 0 && active.some((p) => p.hasSubmittedPhase);
     if (allIn) {
       return {
         kind: 'scheduleEarly',
@@ -114,7 +110,7 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
   }
 
   const effectiveEnd =
-    v.phase === 'DAY_0'
+    v.phase === 'DAY_0' || v.phase === 'NIGHT'
       ? v.phaseEndsAt ?? Infinity
       : Math.min(v.phaseEndsAt ?? Infinity, v.earlyAutoAdvance ? v.earlyAdvanceAt ?? Infinity : Infinity);
   return Number.isFinite(effectiveEnd) && now >= effectiveEnd ? { kind: 'advance' } : { kind: 'none' };

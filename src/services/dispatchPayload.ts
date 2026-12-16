@@ -66,6 +66,46 @@ export function buildDispatchPayload(
     };
   }
 
+  if (pub.phase === 'FINALE') {
+    const lines: string[] = [];
+    const overnight = today?.nightSummary ? modernNightText(today.nightSummary) : null;
+    if (overnight) lines.push(`Overnight: ${overnight}`);
+    lines.push(`${stillIn} players remain for the final vote.`);
+    lines.push(`Question of the day: ${dailyQuestion(pub, copy)}`);
+    lines.push('Cast your final vote in the app before the deadline.');
+    return {
+      headline: `Day ${pub.day} — The Finale`,
+      bodyLines: lines.map(clip).slice(0, 5),
+      stampText: highAlert ? 'HIGH ALERT' : 'FINALE',
+    };
+  }
+
+  if (pub.phase === 'EVENING') {
+    const lines: string[] = [];
+    if (today?.resultsPending) {
+      const delta = Number(today.resultsPending.dangerChange || 0);
+      lines.push(
+        delta > 0
+          ? `Sabotage detected (${copy.dangerMeterName} +${delta}%) — team revealed at dawn.`
+          : 'No sabotage detected today — team details reveal at dawn.'
+      );
+    } else {
+      const results = Object.values(today?.squadResults ?? {});
+      if (results.length > 0) {
+        results.slice(0, 2).forEach((r) => lines.push(r.summary));
+      }
+    }
+    lines.push(`Question of the day: ${dailyQuestion(pub, copy)}`);
+    lines.push(`${copy.eveningPhase} voting is open — lock your vote in the app.`);
+    const anySab = Object.values(today?.squadResults ?? {}).some((r) => r.outcome === 'SABOTAGED') ||
+      Number(today?.resultsPending?.dangerChange || 0) > 0;
+    return {
+      headline: `Day ${pub.day} — ${copy.eveningPhase}`,
+      bodyLines: lines.map(clip).slice(0, 5),
+      stampText: highAlert ? 'HIGH ALERT' : anySab ? 'SABOTAGE' : copy.clearedStamp,
+    };
+  }
+
   // MORNING / MIDDAY (and any other phase it's opened from)
   const lines: string[] = [];
   const overnight =

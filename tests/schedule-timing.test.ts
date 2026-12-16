@@ -43,6 +43,15 @@ describe('Phase deadlines keep the daily timetable', () => {
     // Missions starting at 18:30: one hour to 19:30, so at most 30 minutes (the minimum)
     assert.equal(engine.computePhaseDeadline(SCHED, 'MIDDAY', at('18:30')), at('19:00'));
   });
+
+  it('the Finale always runs until the next scheduled evening deadline, never a 1-hour midnight window', () => {
+    // Opening on time at 07:30 -> ends 19:30 same day
+    assert.equal(engine.computePhaseDeadline(SCHED, 'FINALE', at('07:30')), at('19:30'));
+    // Opening late at 22:00 (e.g. manual advance or round 2) -> ends 19:30 tomorrow, NOT 23:00 tonight
+    assert.equal(engine.computePhaseDeadline(SCHED, 'FINALE', at('22:00')), at('19:30', 1));
+    // Opening at 19:15 (under 60 min left before 19:30) -> gives until 19:30 tomorrow
+    assert.equal(engine.computePhaseDeadline(SCHED, 'FINALE', at('19:15')), at('19:30', 1));
+  });
 });
 
 describe('Resuming after a pause', () => {

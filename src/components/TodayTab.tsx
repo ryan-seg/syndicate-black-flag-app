@@ -5,10 +5,12 @@ import {
   BookOpen,
   CalendarDays,
   CheckCircle2,
+  Copy,
   Eye,
   Ghost,
   Lightbulb,
   Megaphone,
+  MessageCircleQuestion,
   MessageSquareQuote,
   Newspaper,
   Search,
@@ -42,6 +44,7 @@ import { InfoTip } from './InfoTip';
 import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
 import { MissionRunner } from './MissionRunner';
 import { ModalSheet } from './ModalSheet';
+import { NotableEventModal } from './NotableEventModal';
 import { OrganiserPanel } from './OrganiserPanel';
 import { PressHoldButton } from './PressHoldButton';
 import { TopActionBanner } from './TopActionBanner';
@@ -70,13 +73,19 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
 
   // undefined = nothing chosen yet (so nobody locks in a skip by accident); null = skipped (no vote)
   const [selectedVoteUid, setSelectedVoteUid] = useState<string | null | undefined>(
-    pub.players[myUid]?.hasSubmittedPhase ? mySubmissions.voteTargetUid : undefined
+    pub.players[myUid]?.hasSubmittedPhase ? (mySubmissions.voteTargetUid ?? null) : undefined
   );
   // A new ballot each day: don't carry yesterday's pick over
   useEffect(() => {
-    setSelectedVoteUid(pub.players[myUid]?.hasSubmittedPhase ? mySubmissions.voteTargetUid : undefined);
+    setSelectedVoteUid(pub.players[myUid]?.hasSubmittedPhase ? (mySubmissions.voteTargetUid ?? null) : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pub.day, pub.phase]);
+  // If mySubmissions arrives asynchronously after mount, highlight the player's locked vote
+  useEffect(() => {
+    if (selectedVoteUid === undefined && me?.hasSubmittedPhase) {
+      setSelectedVoteUid(mySubmissions.voteTargetUid ?? null);
+    }
+  }, [selectedVoteUid, me?.hasSubmittedPhase, mySubmissions.voteTargetUid]);
   const [nightTargetUid, setNightTargetUid] = useState<string | null>(null);
   const [nightSecondUid, setNightSecondUid] = useState<string | null>(null);
   const [inspectorMode, setInspectorMode] = useState<'squad' | 'ballot'>('squad');
@@ -88,6 +97,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
   const [gossipText, setGossipText] = useState('');
   const [showReveal, setShowReveal] = useState(false);
   const [showDispatch, setShowDispatch] = useState(false);
+  const [questionCopied, setQuestionCopied] = useState(false);
   const [activeSheet, setActiveSheet] = useState<'clues' | 'news' | 'plan' | 'host' | null>(null);
   // Night check-ins and whispers can be changed until the phase ends
   const [editingNight, setEditingNight] = useState(false);
@@ -463,18 +473,22 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
       children: <CallOutCard bundle={bundle} copy={copy} bare />,
     });
   }
-  const canShareDispatch =
-    pub.phase === 'MORNING' ||
-    pub.phase === 'REVEAL' ||
-    (config.threePhaseDay === true &&
-      (pub.phase === 'MIDDAY' || (pub.phase === 'NIGHT' && (dayHist?.voteRevealOrder?.length ?? 0) > 0)));
+  const canShareDispatch = ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT', 'FINALE'].includes(
+    pub.phase
+  );
+  const shareLabel =
+    pub.phase === 'REVEAL' || (pub.phase === 'NIGHT' && (dayHist?.voteRevealOrder?.length ?? 0) > 0)
+      ? 'Reveal'
+      : pub.phase === 'FINALE'
+        ? 'Finale'
+        : pub.phase === 'EVENING'
+          ? copy.eveningPhase
+          : copy.morningPhase;
   if (canShareDispatch) {
-    const shareLabel =
-      pub.phase === 'REVEAL' || pub.phase === 'NIGHT' ? 'Reveal' : copy.morningPhase;
     more.push({
       id: 'share',
       icon: icon(Share2),
-      title: `Share the ${shareLabel} news to WhatsApp`,
+      title: `Share ${shareLabel} image to WhatsApp`,
       onClick: () => setShowDispatch(true),
     });
   }
@@ -488,11 +502,34 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
   if (night?.suspectPick) nightLines.push(`Most suspicious: ${name(night.suspectPick)}`);
   if (night?.auctionPerk && night.auctionAmount) nightLines.push(`Bid: ${night.auctionAmount} ${copy.currencyName}`);
 
-  const clueCount = useMemo(() => buildClues(pub, config, copy).clues.length, [pub, config, copy]);
+  const cluePack = useMemo(() => buildClues(pub, config, copy), [pub, config, copy]);
+  const clueCount = cluePack.clues.length;
+  const showQuestionOfDay = pub.phase !== 'REVEAL' && canShareDispatch && Boolean(cluePack.question);
   const hasNewsAlert = news.some((item) => item.tone === 'alert');
+
+  const handleShareQuestion = async () => {
+    const text = `Question of the day: ${cluePack.question}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ text });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      setQuestionCopied(true);
+      setTimeout(() => setQuestionCopied(false), 2000);
+    } catch {
+      /* share sheet closed */
+    }
+  };
 
   return (
     <div className="space-y-2.5 pb-20">
+      <NotableEventModal
+        bundle={bundle}
+        onWatchReveal={() => setShowReveal(true)}
+        onShareDispatch={() => setShowDispatch(true)}
+      />
+
       <DangerMeter
         compact
         value={pub.dangerMeter}
@@ -727,29 +764,47 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
                   </button>
                 </div>
 
-                <PressHoldButton
-                  disabled={selectedVoteUid === undefined}
-                  label={
+                {(() => {
+                  const lockedTarget = mySubmissions.voteTargetUid ?? null;
+                  const isSameAsLocked = me.hasSubmittedPhase && selectedVoteUid === lockedTarget;
+                  const isFirePit = pub.phase === 'FINALE' && config.firePitFinale;
+                  const buttonLabel =
                     selectedVoteUid === undefined
                       ? 'Pick a name (or skip) first'
-                      : selectedVoteUid
-                      ? `${me.hasSubmittedPhase ? 'Change vote to' : 'Lock vote:'} ${pub.players[selectedVoteUid]?.displayName}`
-                      : pub.phase === 'FINALE' && config.firePitFinale
-                      ? 'Lock Vote: End Game'
-                      : 'Lock in: no vote'
-                  }
-                  onConfirm={() =>
-                    selectedVoteUid !== undefined &&
-                    gameService.submitVote(
-                      pub.gameId,
-                      pub.day,
-                      myUid,
-                      selectedVoteUid,
-                      mySubmissions.voteChangesCount
-                    )
-                  }
-                  className="w-full"
-                />
+                      : isSameAsLocked
+                        ? selectedVoteUid
+                          ? `Vote locked: ${pub.players[selectedVoteUid]?.displayName} (tap another to change)`
+                          : isFirePit
+                            ? 'Vote locked: End Game (tap a name to change)'
+                            : 'Vote locked: No vote (tap a name to change)'
+                        : selectedVoteUid
+                          ? `${me.hasSubmittedPhase ? 'Change vote to' : 'Lock vote:'} ${pub.players[selectedVoteUid]?.displayName}`
+                          : isFirePit
+                            ? me.hasSubmittedPhase
+                              ? 'Change vote to: End Game'
+                              : 'Lock Vote: End Game'
+                            : me.hasSubmittedPhase
+                              ? 'Change vote to: No vote'
+                              : 'Lock in: no vote';
+                  return (
+                    <PressHoldButton
+                      disabled={selectedVoteUid === undefined || isSameAsLocked}
+                      label={buttonLabel}
+                      onConfirm={() =>
+                        selectedVoteUid !== undefined &&
+                        !isSameAsLocked &&
+                        gameService.submitVote(
+                          pub.gameId,
+                          pub.day,
+                          myUid,
+                          selectedVoteUid,
+                          mySubmissions.voteChangesCount
+                        )
+                      }
+                      className="w-full"
+                    />
+                  );
+                })()}
               </>
             )}
           </div>
@@ -1088,6 +1143,46 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
           </div>
         )}
       </div>
+
+      {/* Prominent WhatsApp Dispatch Image + Question of the Day */}
+      {canShareDispatch && (
+        <div className="rounded-xl border border-accent-2/60 bg-surface p-3 space-y-2.5">
+          {showQuestionOfDay && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 text-[10.5px] font-mono uppercase tracking-wider text-accent-2 font-bold">
+                  <MessageCircleQuestion className="w-3.5 h-3.5 shrink-0" />
+                  Question of the Day
+                </span>
+                <button
+                  type="button"
+                  onClick={handleShareQuestion}
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-0.5 text-[10.5px] font-semibold text-ink hover:bg-surface-alt"
+                >
+                  {typeof navigator !== 'undefined' && 'share' in navigator ? (
+                    <>
+                      <Share2 className="w-3 h-3 text-accent-2" /> Send
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3 text-accent-2" /> {questionCopied ? 'Copied!' : 'Copy'}
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-xs text-ink leading-snug">{cluePack.question}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowDispatch(true)}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent-2 text-bg font-semibold py-2 px-3 text-xs shadow-sm hover:opacity-95 transition"
+          >
+            <Share2 className="w-4 h-4 shrink-0" />
+            <span>Share {shareLabel} Image to WhatsApp</span>
+          </button>
+        </div>
+      )}
 
       {/* Compact Quick-Access Info Bar — 1 tap opens clean popup modals */}
       <div className="grid grid-cols-2 gap-2 pt-0.5">

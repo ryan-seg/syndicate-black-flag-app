@@ -27,7 +27,7 @@ export const CheckInProgress: React.FC<{
         <div className="text-xs text-ink-muted flex items-center gap-1.5">
           {status.allIn ? <CheckCircle2 className="w-3.5 h-3.5 text-success" /> : <Moon className="w-3.5 h-3.5" />}
           {status.allIn
-            ? `Everyone has checked in.${early ? ' Morning will come a little early.' : ''}`
+            ? 'Everyone has checked in. The next day opens at its scheduled morning time.'
             : 'Waiting on night check-ins (names stay hidden at night).'}
           {extended && <span className="text-accent-2"> Deadline extended 30 min.</span>}
         </div>
@@ -75,9 +75,7 @@ export const CheckInProgress: React.FC<{
           </div>
           <div className="text-ink-muted mt-0.5">
             {status.allIn
-              ? early
-                ? 'Morning will come a little early.'
-                : 'Morning comes at its usual time.'
+              ? 'The next day opens at its scheduled morning time so nobody misses anything overnight.'
               : 'Names stay hidden at night, so nobody can read anything into who acts when.'}
           </div>
           {graceNote}
