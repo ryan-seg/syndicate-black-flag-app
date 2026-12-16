@@ -271,7 +271,7 @@ export const PHASE_TIMING: Record<string, { endKey: SlotKey; minMs: number; catc
   MORNING: { endKey: 'midday', minMs: 15 * 60_000, catchUpMs: 30 * 60_000 },
   MIDDAY: { endKey: 'evening', minMs: 30 * 60_000, catchUpMs: 90 * 60_000 },
   EVENING: { endKey: 'night', minMs: 30 * 60_000, catchUpMs: 60 * 60_000 },
-  FINALE: { endKey: 'night', minMs: 30 * 60_000, catchUpMs: 60 * 60_000 },
+  FINALE: { endKey: 'night', minMs: 60 * 60_000, catchUpMs: 60 * 60_000 },
   NIGHT: { endKey: 'morning', minMs: 60 * 60_000, catchUpMs: 120 * 60_000 },
 };
 
@@ -292,6 +292,9 @@ export function computePhaseDeadline(
   const t = PHASE_TIMING[phase];
   if (!t) return now + 30 * 60_000;
   const natural = computeNextScheduledTimeMs(schedule, t.endKey, now, t.minMs);
+  // The Finale is the end of the game: never crush it into a 1-hour overnight catch-up window
+  // if it opens in the evening; always let players vote until the next scheduled evening deadline.
+  if (phase === 'FINALE') return natural;
   const followKey = SLOT_ORDER[(SLOT_ORDER.indexOf(t.endKey) + 1) % SLOT_ORDER.length];
   const following = computeNextScheduledTimeMs(schedule, followKey, now, 0);
   if (natural <= following) return natural;

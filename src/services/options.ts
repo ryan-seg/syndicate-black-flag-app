@@ -65,7 +65,7 @@ export const SLOW_DANGER_HELP =
   'Small games (4–6 players): sabotage and each night push the danger meter up a bit less, so votes and night attacks decide more games than the meter does. Balance stays about the same.';
 
 export const EARLY_FINISH_HELP =
-  'On: once everyone has locked in, the next phase starts 5–15 minutes later; deadlines stay on the timetable. Off: every phase runs to its scheduled time.';
+  'On: daytime phases move on 5–15 minutes once everyone has locked in; Night always waits until morning so nobody wakes up to a missed phase. Off: every phase runs to its scheduled time.';
 
 export const TEMPTATION_HELP =
   'Anyone on a mission, either side, can secretly grab 150 extra Gold. Their team then comes back "dirty", exactly like a sabotage: nobody on it is paid that day and the danger meter rises 10%. A dirty team never says whether it was sabotage or greed, so team results stop being proof, and the greedy have to decide whether to own up.';

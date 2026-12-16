@@ -1,0 +1,308 @@
+// Builds a single high-signal "What Just Happened" popup whenever a notable public event occurs
+// (banishment/elimination, overnight attack/injury, mission sabotage/clean sweep, Tide/Wildcard,
+// or entering the Finale) so players immediately see it on opening the app.
+import { WILDCARD_EVENTS } from '../config/events.ts';
+import type { ThemeCopy } from '../config/themes';
+import { getActiveFeatures } from '../config/unlocks.ts';
+import type { DayHistory, GameConfig, PublicGameState } from '../types/game';
+import { parseNight } from './clues.ts';
+import { modernNightText } from './wording.ts';
+
+export interface NotableEvent {
+  /** Deterministic key stored in localStorage so each player sees each event once. */
+  id: string;
+  tone: 'danger' | 'accent' | 'good';
+  eyebrow: string;
+  title: string;
+  lines: string[];
+  canWatchReveal?: boolean;
+  canShareDispatch?: boolean;
+}
+
+function joinNames(names: string[]): string {
+  if (names.length <= 1) return names.join('');
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+export function buildNotableEvent(
+  pub: PublicGameState,
+  config: GameConfig,
+  copy: ThemeCopy
+): NotableEvent | null {
+  if (pub.phase === 'LOBBY' || pub.phase === 'DAY_0' || pub.phase === 'DEBRIEF') return null;
+
+  const days = pub.history?.days ?? {};
+  const today: DayHistory | undefined = days[String(pub.day)];
+  const yesterday: DayHistory | undefined = pub.day > 1 ? days[String(pub.day - 1)] : undefined;
+  const players = Object.values(pub.players ?? {});
+  const stillIn = players.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED').length;
+  const nameOf = (uid?: string | null) => (uid && pub.players?.[uid]?.displayName) || 'Someone';
+
+  // 1. Entering the Finale (Fire Pit or Final Vote)
+  if (pub.phase === 'FINALE') {
+    const lines: string[] = [];
+    const overnight = today?.nightSummary ? modernNightText(today.nightSummary) : null;
+    if (overnight) lines.push(overnight);
+    lines.push(
+      config.firePitFinale
+        ? `${stillIn} players left. Vote to Banish Again, or vote End Game if you believe every ${copy.hiddenRank} is gone.`
+        : `${stillIn} players left. One final vote decides who wins.`
+    );
+    const hasCasualty = Boolean(overnight && /eliminated|injured/i.test(overnight));
+    return {
+      id: `${pub.gameId}:finale:d${pub.day}:${stillIn}`,
+      tone: hasCasualty ? 'danger' : 'accent',
+      eyebrow: `DAY ${pub.day} • FINALE`,
+      title: config.firePitFinale ? 'The Fire-Pit Finale is live!' : 'The Final Vote is open!',
+      lines,
+      canShareDispatch: true,
+    };
+  }
+
+  // 2. Vote result (REVEAL, or NIGHT right after vote in 3-phase / after reveal)
+  if (
+    pub.phase === 'REVEAL' ||
+    (pub.phase === 'NIGHT' &&
+      Boolean(today?.eliminatedUid || today?.warnedUid || today?.eliminatedReason || (today?.voteRevealOrder?.length ?? 0) > 0))
+  ) {
+    if (!today) return null;
+    const canWatchReveal = (today.voteRevealOrder?.length ?? 0) > 0;
+    const elimUid = today.eliminatedUid ?? null;
+    const warnedUid = today.warnedUid ?? null;
+    const lines: string[] = [];
+
+    if (elimUid) {
+      const elimName = nameOf(elimUid);
+      const faction = pub.players?.[elimUid]?.revealedFaction;
+      if (!config.blindEliminations && faction) {
+        const factionName =
+          faction === 'HIDDEN'
+            ? copy.hiddenFaction
+            : faction === 'NEUTRAL'
+              ? copy.neutralFaction
+              : copy.loyalFaction;
+        lines.push(`${elimName} was one of ${factionName}.`);
+      } else if (config.blindEliminations) {
+        lines.push('Their true allegiance stays hidden until the end of the game.');
+      }
+      if (today.eliminatedReason) lines.push(today.eliminatedReason);
+      lines.push(`${stillIn} players still in play.`);
+      return {
+        id: `${pub.gameId}:d${pub.day}:vote:${elimUid}`,
+        tone: faction === 'HIDDEN' ? 'good' : 'danger',
+        eyebrow: `DAY ${pub.day} • ${copy.eveningPhase.toUpperCase()} RESULT`,
+        title: `${elimName} was ${copy.eliminatedVerb.toLowerCase()}!`,
+        lines,
+        canWatchReveal,
+        canShareDispatch: true,
+      };
+    }
+
+    if (warnedUid) {
+      const warnedName = nameOf(warnedUid);
+      if (today.eliminatedReason) lines.push(today.eliminatedReason);
+      lines.push('Day 1 warning vote — nobody leaves today, but they are officially on notice.');
+      return {
+        id: `${pub.gameId}:d${pub.day}:warn:${warnedUid}`,
+        tone: 'accent',
+        eyebrow: `DAY ${pub.day} • WARNING VOTE`,
+        title: `${warnedName} is the top suspect!`,
+        lines,
+        canWatchReveal,
+        canShareDispatch: true,
+      };
+    }
+
+    if (today.eliminatedReason) {
+      lines.push(today.eliminatedReason);
+      lines.push(`${stillIn} players still in play.`);
+      return {
+        id: `${pub.gameId}:d${pub.day}:vote:none`,
+        tone: 'accent',
+        eyebrow: `DAY ${pub.day} • ${copy.eveningPhase.toUpperCase()} RESULT`,
+        title: `No one was ${copy.eliminatedVerb.toLowerCase()} today`,
+        lines,
+        canWatchReveal,
+        canShareDispatch: true,
+      };
+    }
+    return null;
+  }
+
+  // 3. Morning / start of a new day (overnight news, dawn results, Tide, Wildcards)
+  if (pub.phase === 'MORNING' || pub.phase === 'MIDDAY') {
+    const nightEvents = parseNight(yesterday?.nightSummary);
+    const killed = nightEvents.filter((e) => e.kind === 'killed' && e.name);
+    const injured = nightEvents.filter((e) => e.kind === 'injured' && e.name);
+    const protectedEvt = nightEvents.filter((e) => e.kind === 'protected' && e.name);
+
+    const dawnSab = yesterday?.resultsAtDawn
+      ? Object.values(yesterday.squadResults ?? {}).filter((r) => r.outcome === 'SABOTAGED')
+      : [];
+    const features = getActiveFeatures(config, pub.day);
+    const activeEvent =
+      features.wildcards && pub.activeEventId
+        ? WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId)
+        : undefined;
+    const hasTide = Boolean(today?.highTide || today?.comeback?.secondWind || today?.comeback?.lastStand);
+    const quietNight = pub.day >= 2 && Boolean(yesterday?.nightSummary);
+
+    if (
+      killed.length === 0 &&
+      injured.length === 0 &&
+      protectedEvt.length === 0 &&
+      dawnSab.length === 0 &&
+      !hasTide &&
+      !activeEvent &&
+      !quietNight
+    ) {
+      return null;
+    }
+
+    let tone: NotableEvent['tone'] = 'accent';
+    let title = `Day ${pub.day} Briefing`;
+    const lines: string[] = [];
+
+    if (killed.length > 0) {
+      tone = 'danger';
+      const names = joinNames(killed.map((k) => k.name!));
+      title = `${names} ${killed.length === 1 ? 'was' : 'were'} eliminated overnight!`;
+      if (yesterday?.nightSummary) lines.push(modernNightText(yesterday.nightSummary));
+    } else if (injured.length > 0) {
+      tone = 'danger';
+      const names = joinNames(injured.map((k) => k.name!));
+      title = `${names} ${injured.length === 1 ? 'was' : 'were'} injured overnight!`;
+      if (yesterday?.nightSummary) lines.push(modernNightText(yesterday.nightSummary));
+    } else if (protectedEvt.length > 0) {
+      tone = 'good';
+      const names = joinNames(protectedEvt.map((k) => k.name!));
+      title = `${names} survived a night ambush!`;
+      if (yesterday?.nightSummary) lines.push(modernNightText(yesterday.nightSummary));
+    } else if (dawnSab.length > 0) {
+      tone = 'danger';
+      title = `Dawn reveal: ${joinNames(dawnSab.map((r) => r.name))} sabotaged!`;
+      dawnSab.forEach((r) => lines.push(r.summary));
+    } else if (today?.highTide) {
+      tone = 'accent';
+      title = 'High Tide: missions count double today!';
+      lines.push('This is the final day before the Finale — clean wins and sabotage both count double.');
+    } else if (today?.comeback?.secondWind || today?.comeback?.lastStand) {
+      tone = 'accent';
+      title = 'The Tide has turned today!';
+      lines.push(
+        today.comeback.secondWind
+          ? `The Tide favours ${copy.loyalFaction} today.`
+          : `The Tide favours ${copy.hiddenFaction} today.`
+      );
+    } else if (activeEvent) {
+      tone = 'accent';
+      title = `Today's Twist: ${activeEvent.title}`;
+      lines.push(activeEvent.description);
+    } else if (quietNight) {
+      tone = 'good';
+      title = 'A quiet night — nobody was attacked';
+      if (yesterday?.nightSummary) lines.push(modernNightText(yesterday.nightSummary));
+    }
+
+    if (dawnSab.length > 0 && (killed.length > 0 || injured.length > 0 || protectedEvt.length > 0)) {
+      lines.push(`Yesterday's missions: ${joinNames(dawnSab.map((r) => r.name))} sabotaged.`);
+    }
+    if (today?.highTide && !title.startsWith('High Tide')) {
+      lines.push('High Tide: missions count double today.');
+    }
+    if (activeEvent && !title.startsWith("Today's Twist")) {
+      lines.push(`Twist — ${activeEvent.title}: ${activeEvent.description}`);
+    }
+    if (yesterday?.haunts && yesterday.haunts.length > 0) {
+      lines.push(`Haunting from beyond: “${yesterday.haunts[0]}”`);
+    }
+
+    const sig = killed.length
+      ? `kill_${killed.map((k) => k.name).join('_')}`
+      : injured.length
+        ? `inj_${injured.map((k) => k.name).join('_')}`
+        : protectedEvt.length
+          ? `prot_${protectedEvt.map((k) => k.name).join('_')}`
+          : dawnSab.length
+            ? 'dawn_sab'
+            : activeEvent
+              ? `evt_${activeEvent.id}`
+              : today?.highTide
+                ? 'hightide'
+                : 'quiet';
+
+    return {
+      id: `${pub.gameId}:d${pub.day}:dawn:${sig}`,
+      tone,
+      eyebrow: `DAY ${pub.day} • OVERNIGHT NEWS`,
+      title,
+      lines: lines.slice(0, 4),
+      canShareDispatch: true,
+    };
+  }
+
+  // 4. Evening (missions just closed)
+  if (pub.phase === 'EVENING' && today) {
+    if (today.resultsPending) {
+      const delta = Number(today.resultsPending.dangerChange || 0);
+      return {
+        id: `${pub.gameId}:d${pub.day}:mission:pending:${delta}`,
+        tone: delta > 0 ? 'danger' : 'good',
+        eyebrow: `DAY ${pub.day} • ${copy.middayPhase.toUpperCase()} CLOSED`,
+        title:
+          delta > 0
+            ? `Sabotage detected! (${copy.dangerMeterName} +${delta}%)`
+            : 'No sabotage detected today',
+        lines: [
+          delta > 0
+            ? 'Which team was sabotaged stays hidden until dawn. Debate and cast your vote now.'
+            : 'Team details reveal at dawn. Discuss in WhatsApp and cast your vote.',
+        ],
+        canShareDispatch: true,
+      };
+    }
+
+    const results = Object.values(today.squadResults ?? {});
+    if (results.length === 0) return null;
+    const failed = results.filter((r) => r.outcome === 'SABOTAGED');
+
+    if (failed.length > 0) {
+      const allMissed = failed.every((r) => r.missedGoal);
+      const anyTempted = failed.some((r) => r.tempted);
+      const names = joinNames(failed.map((r) => r.name));
+      const lines = failed.map((r) => r.summary);
+      if (!allMissed && !anyTempted && today.observers && today.observers.length > 0) {
+        const obsNames = joinNames(today.observers.map(nameOf));
+        lines.push(`Observers (${obsNames}) watched from outside and are cleared of this sabotage.`);
+      }
+      return {
+        id: `${pub.gameId}:d${pub.day}:mission:fail:${failed.map((r) => r.squadId).join('_')}`,
+        tone: allMissed ? 'accent' : 'danger',
+        eyebrow: `DAY ${pub.day} • ${copy.middayPhase.toUpperCase()} REPORT`,
+        title: allMissed
+          ? `${names} missed the mission goal`
+          : anyTempted
+            ? `${names} came back dirty!`
+            : `${names} ${failed.length === 1 ? 'was' : 'were'} sabotaged!`,
+        lines: lines.slice(0, 4),
+        canShareDispatch: true,
+      };
+    }
+
+    const lines = results.map((r) => r.summary);
+    if (results.some((r) => r.shieldAwarded)) {
+      lines.push('1 teammate secretly drew tonight’s Night Shield.');
+    }
+    return {
+      id: `${pub.gameId}:d${pub.day}:mission:clean`,
+      tone: 'good',
+      eyebrow: `DAY ${pub.day} • ${copy.middayPhase.toUpperCase()} REPORT`,
+      title: 'Clean sweep — all missions succeeded!',
+      lines: lines.slice(0, 4),
+      canShareDispatch: true,
+    };
+  }
+
+  return null;
+}
