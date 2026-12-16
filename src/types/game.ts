@@ -312,6 +312,8 @@ export interface PublicGameState {
   winReason: string | null;
   neutralWinnerUid?: string | null;
   neutralWinnerReason?: string | null;
+  /** Fire-Pit Finale revote runoff: UIDs of tied players when a banishment vote ties */
+  firePitRunoffUids?: string[] | null;
   flipUnlocked?: boolean;
   /** NIGHT: true once every living player has checked in (individual check-ins stay private) */
   nightAllIn?: boolean;

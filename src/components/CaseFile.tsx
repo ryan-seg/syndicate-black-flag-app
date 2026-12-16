@@ -65,6 +65,9 @@ export const CaseFile: React.FC<{ pub: PublicGameState; nightName: string }> = (
                     <span className="ml-1.5 text-[10px] font-mono text-success">• Shield drawn</span>
                   )}
                 </div>
+                {sq.question && (
+                  <div className="text-ink pl-2">Mission: {sq.question}</div>
+                )}
                 {sq.handoff && (
                   <div className="text-ink-muted pl-2">
                     Handoff: {sq.handoff.courier} → {sq.handoff.receiver} played a{' '}

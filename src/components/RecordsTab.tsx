@@ -180,7 +180,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                       <strong className="text-ink">Observers:</strong> {observerNames.join(', ')}
                     </p>
                   )}
-                  <AnswerReveals results={squadResults} compact />
+                  <AnswerReveals results={squadResults} squads={d.squads} compact />
 
                   {d.nightSummary && (
                     <p className="text-xs text-ink-muted">{modernNightText(d.nightSummary)}</p>

@@ -71,15 +71,24 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
     ? WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId)
     : undefined;
 
+  const firePitRunoffUids =
+    pub.phase === 'FINALE' &&
+    config.firePitFinale &&
+    Array.isArray(pub.firePitRunoffUids) &&
+    pub.firePitRunoffUids.length > 1
+      ? pub.firePitRunoffUids
+      : null;
+  const runoffKey = firePitRunoffUids ? firePitRunoffUids.join(',') : '';
+
   // undefined = nothing chosen yet (so nobody locks in a skip by accident); null = skipped (no vote)
   const [selectedVoteUid, setSelectedVoteUid] = useState<string | null | undefined>(
     pub.players[myUid]?.hasSubmittedPhase ? (mySubmissions.voteTargetUid ?? null) : undefined
   );
-  // A new ballot each day: don't carry yesterday's pick over
+  // A new ballot each day (or when a Fire-Pit runoff opens): don't carry earlier picks over
   useEffect(() => {
     setSelectedVoteUid(pub.players[myUid]?.hasSubmittedPhase ? (mySubmissions.voteTargetUid ?? null) : undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pub.day, pub.phase]);
+  }, [pub.day, pub.phase, runoffKey]);
   // If mySubmissions arrives asynchronously after mount, highlight the player's locked vote
   useEffect(() => {
     if (selectedVoteUid === undefined && me?.hasSubmittedPhase) {
@@ -205,7 +214,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
             {results.map((r) => (
               <p key={r.squadId}>{r.summary}</p>
             ))}
-            <AnswerReveals results={results} compact />
+            <AnswerReveals results={results} squads={dayHist?.squads ?? pub.currentSquads} compact />
           </>
         ),
       });
@@ -282,7 +291,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
             {results.map((r) => (
               <p key={r.squadId}>{r.summary}</p>
             ))}
-            <AnswerReveals results={results} compact />
+            <AnswerReveals results={results} squads={prevHist.squads} compact />
           </>
         ),
       });
@@ -625,19 +634,25 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">
-                {pub.phase === 'FINALE' && config.firePitFinale
-                  ? 'Fire-Pit Finale'
-                  : `${copy.eveningPhase} Ballot`}
+                {firePitRunoffUids
+                  ? 'Fire-Pit Revote Runoff'
+                  : pub.phase === 'FINALE' && config.firePitFinale
+                    ? 'Fire-Pit Finale'
+                    : `${copy.eveningPhase} Ballot`}
                 <InfoTip
                   title={
-                    pub.phase === 'FINALE' && config.firePitFinale
-                      ? 'Fire-Pit Finale'
-                      : copy.eveningPhase
+                    firePitRunoffUids
+                      ? 'Fire-Pit Revote Runoff'
+                      : pub.phase === 'FINALE' && config.firePitFinale
+                        ? 'Fire-Pit Finale'
+                        : copy.eveningPhase
                   }
                   text={
-                    pub.phase === 'FINALE' && config.firePitFinale
-                      ? 'Vote to End Game if you believe all Hidden players are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any Hidden player remains, they win.'
-                      : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.'
+                    firePitRunoffUids
+                      ? 'The Fire-Pit banishment vote tied! Revote between the tied players only. If the revote ties again, a random draw breaks it.'
+                      : pub.phase === 'FINALE' && config.firePitFinale
+                        ? 'Vote to End Game if you believe all Hidden players are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any Hidden player remains, they win. Tied Banish votes trigger a revote runoff.'
+                        : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.'
                   }
                 />
               </h2>
@@ -672,6 +687,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
               })()}
             </div>
 
+            {firePitRunoffUids && (
+              <p className="rounded-lg border border-danger bg-danger/10 px-2.5 py-2 text-[11px] text-danger font-medium">
+                <strong>Tied vote — Revote Runoff:</strong> pick between{' '}
+                {firePitRunoffUids.map((u) => pub.players[u]?.displayName || 'Player').join(' and ')} only.
+                Make your final plea in WhatsApp — if the revote ties again, a random draw decides.
+              </p>
+            )}
+
             {(pub.dangerMeter || 0) >= 100 && (
               <p className="rounded-lg border border-danger bg-danger/10 px-2.5 py-2 text-[11px] text-danger font-medium">
                 <strong>Last chance:</strong> the {copy.dangerMeterName} is full. If this vote removes the
@@ -703,7 +726,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-2">
-                  {activeTargets.map((p) => {
+                  {(firePitRunoffUids
+                    ? activeTargets.filter((p) => firePitRunoffUids.includes(p.uid))
+                    : activeTargets
+                  ).map((p) => {
                     const evidence = config.evidenceAids ? playerEvidence(pub, p.uid) : [];
                     return (
                       <button
@@ -749,19 +775,21 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
                       </button>
                     );
                   })}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedVoteUid(null)}
-                    className={`rounded-lg border p-2.5 text-left text-xs transition ${
-                      selectedVoteUid === null
-                        ? 'border-accent-2 bg-surface-alt font-bold'
-                        : 'border-border bg-bg text-ink-muted'
-                    }`}
-                  >
-                    {pub.phase === 'FINALE' && config.firePitFinale
-                      ? 'End Game (No Banish)'
-                      : 'Skip: vote for no one'}
-                  </button>
+                  {!firePitRunoffUids && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedVoteUid(null)}
+                      className={`rounded-lg border p-2.5 text-left text-xs transition ${
+                        selectedVoteUid === null
+                          ? 'border-accent-2 bg-surface-alt font-bold'
+                          : 'border-border bg-bg text-ink-muted'
+                      }`}
+                    >
+                      {pub.phase === 'FINALE' && config.firePitFinale
+                        ? 'End Game (No Banish)'
+                        : 'Skip: vote for no one'}
+                    </button>
+                  )}
                 </div>
 
                 {(() => {

@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { Ghost, TrendingUp } from 'lucide-react';
 import { gameService } from '../services/gameService';
 import { extraOptionOn, resultsAtDawnOn } from '../services/options';
-import type { GameBundle, SquadResult } from '../types/game';
+import type { GameBundle, SquadAssignment, SquadResult } from '../types/game';
 import type { ThemeCopy } from '../config/themes';
 import { PressHoldButton } from './PressHoldButton';
 import { describeActiveGameSettings } from '../services/activeSettingsSummary';
+import { missionQuestionText } from '../services/missionQuestion';
 import { CollapsibleCard } from './CollapsibleCard';
 
 const HAUNT_MAX = 60;
@@ -250,50 +251,63 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
 };
 
 /** The right answers to the day's missions (quizzes, codes, estimates, Group Sync), once missions close. */
-export const AnswerReveals: React.FC<{ results: SquadResult[]; compact?: boolean }> = ({ results, compact }) => {
+export const AnswerReveals: React.FC<{
+  results: SquadResult[];
+  squads?: SquadAssignment[];
+  compact?: boolean;
+}> = ({ results, squads, compact }) => {
   const reveals = results.filter(
     (r) => r.answerReveal || (r.choices?.length ?? 0) > 0 || (r.watch?.length ?? 0) > 0 || (r.observerAnswers?.length ?? 0) > 0
   );
   if (reveals.length === 0) return null;
-  const line = (r: SquadResult) => (
-    <>
-      {r.answerReveal && answerLine(r)}
-      {(r.choices?.length ?? 0) > 0 && (
-        <span className="block">
-          {!r.answerReveal && <span className="text-ink">{r.name}: </span>}
-          {r.choices!.map((c, i) => (
-            <span key={i}>
-              {i > 0 ? '; ' : ''}
-              <strong className="text-ink">{c.name}</strong> {c.answer}
-            </span>
-          ))}
-        </span>
-      )}
-      {(r.observerAnswers?.length ?? 0) > 0 && (
-        <span className="block">
-          <span className="text-ink">Observers played along: </span>
-          {r.observerAnswers!.map((c, i) => (
-            <span key={i}>
-              {i > 0 ? '; ' : ''}
-              <strong className="text-ink">{c.name}</strong> {c.answer}
-            </span>
-          ))}
-        </span>
-      )}
-      {(r.watch?.length ?? 0) > 0 && (
-        <span className="block">
-          <span className="text-ink">Watchtower calls: </span>
-          {r.watch!.map((w, i) => (
-            <span key={i}>
-              {i > 0 ? '; ' : ''}
-              <strong className="text-ink">{w.name}</strong> said {w.call === 'CLEAN' ? 'clean' : 'sabotaged'}{' '}
-              {w.right ? '✓' : '✗'}
-            </span>
-          ))}
-        </span>
-      )}
-    </>
-  );
+  const squadById = new Map((squads ?? []).map((s) => [s.squadId, s]));
+  const line = (r: SquadResult) => {
+    const question = missionQuestionText(r, squadById.get(r.squadId));
+    return (
+      <>
+        {question && (
+          <span className="block text-ink font-medium mb-0.5">
+            Mission: {question}
+          </span>
+        )}
+        {r.answerReveal && answerLine(r)}
+        {(r.choices?.length ?? 0) > 0 && (
+          <span className="block">
+            {!r.answerReveal && <span className="text-ink">{r.name}: </span>}
+            {r.choices!.map((c, i) => (
+              <span key={i}>
+                {i > 0 ? '; ' : ''}
+                <strong className="text-ink">{c.name}</strong> {c.answer}
+              </span>
+            ))}
+          </span>
+        )}
+        {(r.observerAnswers?.length ?? 0) > 0 && (
+          <span className="block">
+            <span className="text-ink">Observers played along: </span>
+            {r.observerAnswers!.map((c, i) => (
+              <span key={i}>
+                {i > 0 ? '; ' : ''}
+                <strong className="text-ink">{c.name}</strong> {c.answer}
+              </span>
+            ))}
+          </span>
+        )}
+        {(r.watch?.length ?? 0) > 0 && (
+          <span className="block">
+            <span className="text-ink">Watchtower calls: </span>
+            {r.watch!.map((w, i) => (
+              <span key={i}>
+                {i > 0 ? '; ' : ''}
+                <strong className="text-ink">{w.name}</strong> said {w.call === 'CLEAN' ? 'clean' : 'sabotaged'}{' '}
+                {w.right ? '✓' : '✗'}
+              </span>
+            ))}
+          </span>
+        )}
+      </>
+    );
+  };
   const answerLine = (r: SquadResult) => {
     const a = r.answerReveal!;
     const score = 'correct' in a && a.total > 0 ? ` ${a.correct} of ${a.total} got it right.` : '';

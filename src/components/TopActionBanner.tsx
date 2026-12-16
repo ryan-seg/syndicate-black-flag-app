@@ -91,7 +91,15 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
   else if (pub.phase === 'EVENING') headline = 'Cast your secret vote below.';
   else if (pub.phase === 'REVEAL') headline = `Ballots are in · ${copy.nightPhase} at ${nextTime}.`;
   else if (pub.phase === 'NIGHT') headline = 'Lock your quick night check-in below.';
-  else if (pub.phase === 'FINALE') headline = 'Cast your final vote below.';
+  else if (pub.phase === 'FINALE') {
+    const runoff =
+      config.firePitFinale && Array.isArray(pub.firePitRunoffUids) && pub.firePitRunoffUids.length > 1
+        ? pub.firePitRunoffUids
+        : null;
+    headline = runoff
+      ? `Fire-Pit revote runoff: pick between ${runoff.map((u) => pub.players[u]?.displayName || 'Player').join(' & ')}.`
+      : 'Cast your final vote below.';
+  }
   else headline = 'Complete your Day 0 setup below.';
 
   return (
