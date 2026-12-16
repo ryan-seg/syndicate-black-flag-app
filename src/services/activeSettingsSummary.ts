@@ -297,7 +297,8 @@ export function describeActiveGameSettings(
     activeRules.push({
       key: 'firePitFinale',
       label: 'Fire-Pit Finale',
-      detail: 'At the end, survivors vote to End Game or Banish again until everyone agrees or two remain.',
+      detail:
+        'At the end, survivors vote to End Game or Banish again until everyone agrees or two remain. Tied Banish votes trigger a revote runoff between the tied players.',
     });
   }
 

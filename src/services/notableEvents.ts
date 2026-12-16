@@ -39,8 +39,26 @@ export function buildNotableEvent(
   const stillIn = players.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED').length;
   const nameOf = (uid?: string | null) => (uid && pub.players?.[uid]?.displayName) || 'Someone';
 
-  // 1. Entering the Finale (Fire Pit or Final Vote)
+  // 1. Entering the Finale (Fire Pit, Fire-Pit Revote Runoff, or Final Vote)
   if (pub.phase === 'FINALE') {
+    const runoffUids =
+      config.firePitFinale && Array.isArray(pub.firePitRunoffUids) && pub.firePitRunoffUids.length > 1
+        ? pub.firePitRunoffUids
+        : null;
+    if (runoffUids) {
+      const tiedNames = joinNames(runoffUids.map(nameOf));
+      return {
+        id: `${pub.gameId}:finale-runoff:d${pub.day}:${runoffUids.join('_')}`,
+        tone: 'danger',
+        eyebrow: `DAY ${pub.day} • FIRE-PIT REVOTE RUNOFF`,
+        title: `Tied vote! Revote between ${tiedNames}`,
+        lines: [
+          `The Fire-Pit banishment vote tied between ${tiedNames}.`,
+          'Make your final plea in WhatsApp and vote again between the tied players only. If it ties again, a random draw decides.',
+        ],
+        canShareDispatch: false,
+      };
+    }
     const lines: string[] = [];
     const overnight = today?.nightSummary ? modernNightText(today.nightSummary) : null;
     if (overnight) lines.push(overnight);

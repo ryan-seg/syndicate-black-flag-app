@@ -1297,6 +1297,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         const finaleUpdates: Record<string, any> = {
           'public/phase': 'FINALE',
           'public/phaseEndsAt': computePhaseDeadline(config?.schedule, 'FINALE', now),
+          'public/firePitRunoffUids': null,
           'serverMeta/earlyAdvanceAt': null,
           'serverMeta/jitterScheduledForPhase': null,
           // The finale keeps the same day number, so its ballots share submissions/day_N/vote
@@ -2109,6 +2110,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const active = Object.values(pub.players || {}).filter(
       (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
     ) as Array<any>;
+    const activeRunoff: string[] = Array.isArray(pub.firePitRunoffUids)
+      ? pub.firePitRunoffUids.filter((u: string) => active.some((a) => a.uid === u))
+      : [];
+    const inRunoff = activeRunoff.length > 1;
 
     const tallies: Record<string, number> = {};
     let banishCount = 0;
@@ -2117,7 +2122,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       const sub = voteSubs[p.uid];
       if (!sub) continue;
       const target = typeof sub.targetUid === 'string' ? sub.targetUid : null;
-      if (target && target !== p.uid && active.some((a) => a.uid === target)) {
+      if (inRunoff) {
+        if (target && target !== p.uid && activeRunoff.includes(target)) {
+          banishCount++;
+          tallies[target] = (tallies[target] || 0) + 1;
+        }
+      } else if (target && target !== p.uid && active.some((a) => a.uid === target)) {
         banishCount++;
         tallies[target] = (tallies[target] || 0) + 1;
       } else if (!target) {
@@ -2125,7 +2135,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       }
     }
 
-    if (banishCount === 0) {
+    if (!inRunoff && banishCount === 0) {
       // Every ballot said "End Game" — or nobody voted at all, which ends it the same way
       // rather than looping the Fire Pit forever.
       const hiddenAlive = active.filter((p) => secrets[p.uid]?.faction === 'HIDDEN').length;
@@ -2141,10 +2151,34 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       return;
     }
 
-    const maxFireVotes = Math.max(...Object.values(tallies));
-    const tiedTop = Object.entries(tallies)
-      .filter(([, cnt]) => cnt === maxFireVotes)
-      .map(([uid]) => uid);
+    const tiedTop =
+      inRunoff && banishCount === 0
+        ? activeRunoff
+        : (() => {
+            const maxFireVotes = Math.max(...Object.values(tallies));
+            return Object.entries(tallies)
+              .filter(([, cnt]) => cnt === maxFireVotes)
+              .map(([uid]) => uid);
+          })();
+
+    // First tie at the Fire Pit: open a revote runoff restricted to the tied players
+    // instead of immediately breaking the tie at random.
+    if (!inRunoff && tiedTop.length > 1) {
+      const runoffUpdates: Record<string, any> = {
+        [`submissions/day_${pub.day}/vote`]: null,
+        'public/firePitRunoffUids': tiedTop,
+        'public/phaseEndsAt': now + 1800_000,
+        'public/graceFor': null,
+        'serverMeta/earlyAdvanceAt': null,
+        'serverMeta/jitterScheduledForPhase': null,
+      };
+      Object.keys(pub.players || {}).forEach((u) => {
+        runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+      });
+      await gameRef.update(runoffUpdates);
+      return;
+    }
+
     let topUid = tiedTop[Math.floor(Math.random() * tiedTop.length)];
     if (tiedTop.length > 1 && theme === 'pirates' && pub.captainUid && !tiedTop.includes(pub.captainUid)) {
       const capPick = voteSubs[pub.captainUid]?.targetUid;
@@ -2156,6 +2190,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         [`public/players/${topUid}/eliminatedDay`]: pub.day,
         [`public/players/${topUid}/eliminatedBy`]: 'vote',
         [`public/players/${topUid}/revealedFaction`]: secrets[topUid]?.faction || 'LOYAL',
+        'public/firePitRunoffUids': null,
       };
       addPlayerNotice(firePitUpdates, topUid, 'voted_out', Number(pub.day || 1), { finale: true });
       await gameRef.update(firePitUpdates);
@@ -2179,7 +2214,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     } else {
       const resetUpdates: Record<string, any> = {
         [`submissions/day_${pub.day}/vote`]: null,
+        'public/firePitRunoffUids': null,
         'public/phaseEndsAt': now + 1800_000,
+        'public/graceFor': null,
+        'serverMeta/earlyAdvanceAt': null,
         'serverMeta/jitterScheduledForPhase': null,
       };
       Object.keys(refreshed.public.players || {}).forEach((u) => {

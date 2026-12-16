@@ -1,5 +1,6 @@
 import type { PublicGameState } from '../types/game';
 import { WILDCARD_EVENTS } from '../config/events.ts';
+import { missionQuestionText } from './missionQuestion.ts';
 import { modernNightText } from './wording.ts';
 
 export interface CaseFileDay {
@@ -12,6 +13,7 @@ export interface CaseFileDay {
     name: string;
     members: string[];
     outcome: 'CLEAN' | 'SABOTAGED' | null;
+    question?: string;
     tempted?: boolean;
     missedGoal?: boolean;
     shieldAwarded?: boolean;
@@ -106,10 +108,12 @@ export function buildCaseFile(pub: PublicGameState): CaseFileDay[] {
         ...(resultsPending ? { resultsPending } : {}),
         squads: (d.squads ?? []).map((sq) => {
           const r = d.squadResults?.[sq.squadId];
+          const question = r ? missionQuestionText(r, sq) : null;
           return {
             name: sq.name,
             members: (sq.memberUids ?? []).map(nameOf),
             outcome: r?.outcome ?? null,
+            ...(question ? { question } : {}),
             ...(r?.tempted ? { tempted: true } : {}),
             ...(r?.missedGoal ? { missedGoal: true } : {}),
             ...(r?.shieldAwarded ? { shieldAwarded: true } : {}),
