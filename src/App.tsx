@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Download } from 'lucide-react';
 import { AdminPanel } from './components/AdminPanel';
 import { BackroomTab } from './components/BackroomTab';
+import { BotSandboxBar } from './components/BotSandboxBar';
 import { BottomNav, NavTab } from './components/BottomNav';
 import { Day0IntakeView } from './components/Day0IntakeView';
 import { DebriefView } from './components/DebriefView';
@@ -594,6 +595,16 @@ export const App: React.FC = () => {
               window.history.replaceState({}, '', `${window.location.pathname}?game=${encodeURIComponent(gid)}`);
             }}
             onLeaveLobby={handleLeaveGame}
+          />
+        )}
+        {isDemoMode && pub.phase !== 'LOBBY' && (
+          <BotSandboxBar
+            bundle={bundle}
+            onSwitchPerspective={(uid) => {
+              setCoverIdActive(false);
+              gameService.switchDemoPerspective(uid);
+            }}
+            onExitSandbox={handleLeaveGame}
           />
         )}
         {pub.phase !== 'LOBBY' && (

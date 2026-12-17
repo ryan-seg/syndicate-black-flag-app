@@ -30,6 +30,7 @@ import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore'
 import { GameBundle, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { HallOfFameBoard } from './HallOfFame';
+import { BotSandboxLauncher } from './BotSandboxLauncher';
 import { GameSetupCard } from './GameSetupCard';
 import { EARLY_FINISH_HELP, MISSION_STAKES_HELP, THREE_PHASE_DAY_HELP } from '../services/options';
 
@@ -629,6 +630,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {isDemoMode && (
+        <BotSandboxLauncher defaultTheme={theme} defaultName={hostName} />
       )}
 
       {/* Shareable WhatsApp Join Link & Deadline */}

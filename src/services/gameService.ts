@@ -369,6 +369,28 @@ export class GameService {
     localDemoEngine.createNewGame(opts);
   }
 
+  public startBotSandbox(opts: {
+    theme: ThemeId;
+    playerCount: number;
+    simpleMode: boolean;
+    forcedHumanFaction: 'RANDOM' | 'LOYAL' | 'HIDDEN';
+    skipDay0?: boolean;
+    organiserName?: string;
+    missionSquad?: boolean;
+  }): void {
+    localDemoEngine.startBotSandbox(opts);
+  }
+
+  public getDemoDebugRoles(): Array<{
+    uid: string;
+    displayName: string;
+    faction: 'LOYAL' | 'HIDDEN' | 'NEUTRAL';
+    roleId: string;
+    status: string;
+  }> {
+    return localDemoEngine.getDebugRoles();
+  }
+
   public async createLiveGame(opts: {
     theme: ThemeId;
     preset: 'casual' | 'standard' | 'hardcore';
