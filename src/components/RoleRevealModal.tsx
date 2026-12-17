@@ -199,7 +199,7 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
                 <div className="font-mono text-[10px] uppercase text-accent-2 font-bold">
                   Special Role: {roleDef.name}
                 </div>
-                <p className="text-ink-muted">{roleDef.shortDesc}</p>
+                <p className="text-ink-muted">{roleDef.abilityText}</p>
               </div>
             )}
 
@@ -222,7 +222,7 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
                     <strong className="text-ink">Play your own game:</strong> You win by completing your secret objective, no matter who wins the main game.
                   </li>
                   <li>
-                    <strong className="text-ink">Check Ledger:</strong> Your objective and progress live in the Ledger tab.
+                    <strong className="text-ink">Check {copy.covertTab}:</strong> Your objective and progress live in the {copy.covertTab} tab.
                   </li>
                 </>
               ) : (
