@@ -5,13 +5,14 @@ import { BackroomTab } from './components/BackroomTab';
 import { BottomNav, NavTab } from './components/BottomNav';
 import { Day0IntakeView } from './components/Day0IntakeView';
 import { DebriefView } from './components/DebriefView';
-import { HeaderBar } from './components/HeaderBar';
+import { DisplayMode, HeaderBar } from './components/HeaderBar';
 import { InstallAppModal } from './components/InstallAppModal';
 import { JoinGameView } from './components/JoinGameView';
 import { LobbyView } from './components/LobbyView';
 import { PhaseTutorialCard } from './components/PhaseTutorialCard';
 import { PinPromptModal } from './components/PinPromptModal';
 import { RecordsTab } from './components/RecordsTab';
+import { RoleRevealModal } from './components/RoleRevealModal';
 import { RosterTab } from './components/RosterTab';
 import { RulesDrawer } from './components/RulesDrawer';
 import { TodayTab } from './components/TodayTab';
@@ -97,6 +98,7 @@ export const App: React.FC = () => {
   const [coverIdActive, setCoverIdActive] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [notificationsOn, setNotificationsOn] = useState<boolean>(isNotificationsEnabled);
   const [notificationPreset, setNotificationPresetState] = useState<NotificationPreset>(
@@ -115,11 +117,14 @@ export const App: React.FC = () => {
       return false;
     }
   });
-  const [plainMode, setPlainMode] = useState<boolean>(() => {
+  const [displayMode, setDisplayMode] = useState<DisplayMode>(() => {
     try {
-      return localStorage.getItem('alibi_plain_mode') === 'true';
+      const saved = localStorage.getItem('alibi_display_mode');
+      if (saved === 'light' || saved === 'high_contrast' || saved === 'theme') return saved;
+      if (localStorage.getItem('alibi_plain_mode') === 'true') return 'high_contrast';
+      return 'theme';
     } catch {
-      return false;
+      return 'theme';
     }
   });
   const lastPhaseRef = useRef<string | null>(null);
@@ -129,13 +134,22 @@ export const App: React.FC = () => {
   const sentNudgesRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-plain-mode', plainMode ? 'true' : 'false');
+    document.documentElement.setAttribute('data-display-mode', displayMode);
+    document.documentElement.setAttribute(
+      'data-plain-mode',
+      displayMode === 'high_contrast' ? 'true' : 'false'
+    );
     try {
-      localStorage.setItem('alibi_plain_mode', plainMode ? 'true' : 'false');
+      localStorage.setItem('alibi_display_mode', displayMode);
+      localStorage.setItem('alibi_plain_mode', displayMode === 'high_contrast' ? 'true' : 'false');
     } catch {
       // ignore
     }
-  }, [plainMode]);
+  }, [displayMode]);
+
+  const cycleDisplayMode = () => {
+    setDisplayMode((m) => (m === 'theme' ? 'light' : m === 'light' ? 'high_contrast' : 'theme'));
+  };
 
   const isDemoMode = gameService.isDemoMode() || !activeGameId;
 
@@ -478,8 +492,8 @@ export const App: React.FC = () => {
         onOpenRules={() => setRulesOpen(true)}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
-        plainMode={plainMode}
-        onTogglePlainMode={() => setPlainMode((v) => !v)}
+        displayMode={displayMode}
+        onCycleDisplayMode={cycleDisplayMode}
         isInstalled={pwa.isInstalled}
         onOpenInstall={pwa.openModal}
         notificationsOn={notificationsOn}
@@ -605,12 +619,19 @@ export const App: React.FC = () => {
         {showBottomNav && (
           <>
             <ReadyCheckModal bundle={bundle} />
+            <RoleRevealModal
+              bundle={bundle}
+              coverIdActive={coverIdActive}
+              forceOpen={roleModalOpen}
+              onClose={() => setRoleModalOpen(false)}
+            />
             <PlayerNoticeModal bundle={bundle} coverIdActive={coverIdActive} />
             {activeTab === 'today' && (
               <TodayTab
                 bundle={bundle}
                 coverIdActive={coverIdActive}
                 onOpenGuide={() => setGuideOpen(true)}
+                onOpenRole={() => setRoleModalOpen(true)}
               />
             )}
             {activeTab === 'roster' && <RosterTab bundle={bundle} />}
@@ -642,6 +663,8 @@ export const App: React.FC = () => {
         onClose={() => setRulesOpen(false)}
         bundle={bundle}
         isDemoMode={isDemoMode}
+        displayMode={displayMode}
+        onChangeDisplayMode={setDisplayMode}
         updateAvailable={updateAvailable}
         latestVersion={latestVersion}
         checkingUpdate={checking}

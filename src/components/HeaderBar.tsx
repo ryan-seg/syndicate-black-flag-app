@@ -6,11 +6,14 @@ import {
   Contrast,
   Download,
   LogOut,
+  Sun,
   Volume2,
   VolumeX,
 } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { GameBundle } from '../types/game';
+
+export type DisplayMode = 'theme' | 'light' | 'high_contrast';
 
 interface HeaderBarProps {
   bundle: GameBundle;
@@ -19,8 +22,8 @@ interface HeaderBarProps {
   onOpenRules: () => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
-  plainMode?: boolean;
-  onTogglePlainMode?: () => void;
+  displayMode?: DisplayMode;
+  onCycleDisplayMode?: () => void;
   isInstalled: boolean;
   onOpenInstall: () => void;
   notificationsOn: boolean;
@@ -39,8 +42,8 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
   onOpenRules,
   soundEnabled,
   onToggleSound,
-  plainMode = false,
-  onTogglePlainMode,
+  displayMode = 'theme',
+  onCycleDisplayMode,
   isInstalled,
   onOpenInstall,
   notificationsOn,
@@ -224,17 +227,33 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             )}
           </div>
 
-          {onTogglePlainMode && (
+          {onCycleDisplayMode && (
             <button
               type="button"
-              onClick={onTogglePlainMode}
-              aria-label={plainMode ? 'Disable High-Contrast Plain Mode' : 'Enable High-Contrast Plain Mode'}
-              title={plainMode ? 'Plain Mode: ON' : 'High-Contrast / Plain Mode'}
+              onClick={onCycleDisplayMode}
+              aria-label={
+                displayMode === 'light'
+                  ? 'Display: Black on White (tap for High Contrast)'
+                  : displayMode === 'high_contrast'
+                    ? 'Display: High Contrast (tap for Game Theme)'
+                    : 'Display: Game Theme (tap for Black on White)'
+              }
+              title={
+                displayMode === 'light'
+                  ? 'Black on White (tap to switch)'
+                  : displayMode === 'high_contrast'
+                    ? 'High Contrast (tap to switch)'
+                    : 'Switch to Black on White'
+              }
               className={`p-2 rounded-lg border border-border bg-surface ${
-                plainMode ? 'text-accent-2 border-accent-2' : 'text-ink-muted hover:text-ink'
+                displayMode !== 'theme' ? 'text-accent-2 border-accent-2' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              <Contrast className="w-4 h-4" />
+              {displayMode === 'light' ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Contrast className="w-4 h-4" />
+              )}
             </button>
           )}
 
