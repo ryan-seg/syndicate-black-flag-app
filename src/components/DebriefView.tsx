@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { Award, Eye, Flame, PartyPopper, RotateCcw, Sparkles, Star, Trophy, Users } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Award, Eye, FastForward, Flame, PartyPopper, RotateCcw, Sparkles, Star, Trophy, Users } from 'lucide-react';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
+import { soundFX } from '../services/soundEffects';
 import type { DebriefData, DebriefEvent, GameAward, GameBundle } from '../types/game';
 import { PressHoldButton } from './PressHoldButton';
 import { HallOfFameCard } from './HallOfFame';
@@ -303,6 +304,136 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
   const group = (tone: 'glory' | 'close' | 'fun') => awards.filter((a) => (a.tone ?? 'glory') === tone);
   const myAwards = awards.filter((a) => a.winnerUid === myUid);
 
+  const revealSeenKey = `alibi_finale_reveal_seen_${pub.gameId}`;
+  // Stage 0: suspense ("The Fire Pit is sealed..."), 1: Winner reveal, 2: Unmasking Hidden team, 3: Full Debrief
+  const [revealStage, setRevealStage] = useState<number>(() => {
+    try {
+      return localStorage.getItem(revealSeenKey) === '1' ? 3 : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const finishReveal = () => {
+    setRevealStage(3);
+    try {
+      localStorage.setItem(revealSeenKey, '1');
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (revealStage >= 3) return;
+    if (revealStage === 0) {
+      soundFX.playTypewriterClack();
+      const t = window.setTimeout(() => setRevealStage(1), 2400);
+      return () => window.clearTimeout(t);
+    }
+    if (revealStage === 1) {
+      if (config.theme === 'mafia') soundFX.playGavel();
+      else soundFX.playShipBell();
+      const t = window.setTimeout(() => setRevealStage(reveal ? 2 : 3), 3000);
+      return () => window.clearTimeout(t);
+    }
+    if (revealStage === 2) {
+      soundFX.playTypewriterClack();
+      const t = window.setTimeout(() => finishReveal(), 3600);
+      return () => window.clearTimeout(t);
+    }
+  }, [revealStage, config.theme, reveal]);
+
+  const allHiddenNames = reveal
+    ? [
+        ...reveal.remaining.map((h) => ({ uid: h.uid, name: h.name, tag: h.recruited ? 'Recruited · Survived' : 'Survived' })),
+        ...reveal.caught.map((h) => ({ uid: h.uid, name: h.name, tag: h.day ? `Caught Day ${h.day}` : 'Caught' })),
+      ]
+    : [];
+
+  if (revealStage < 3) {
+    return (
+      <div className="min-h-[70vh] flex flex-col items-center justify-center p-4">
+        <div className="w-full max-w-sm rounded-2xl border-2 border-accent-2/70 bg-surface p-6 text-center space-y-5 shadow-2xl">
+          {revealStage === 0 && (
+            <>
+              <Flame className="w-12 h-12 text-danger mx-auto animate-pulse" />
+              <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-accent-2 font-bold">
+                Final Verdict
+              </div>
+              <h1 className="font-display text-2xl font-bold text-ink">
+                {config.firePitFinale ? 'The Fire Pit is sealed…' : 'The final ballots are sealed…'}
+              </h1>
+              <p className="text-xs text-ink-muted animate-pulse">
+                Counting the final votes and unmasking the truth…
+              </p>
+            </>
+          )}
+
+          {revealStage === 1 && (
+            <>
+              <Trophy className="w-12 h-12 text-accent-2 mx-auto animate-bounce" />
+              <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-accent-2 font-bold">
+                Case Closed
+              </div>
+              <h1 className="font-display text-3xl font-bold text-ink">
+                {pub.winner === 'LOYAL'
+                  ? `${copy.loyalFaction} Win!`
+                  : `${copy.hiddenFaction} Win!`}
+              </h1>
+              <p className="text-sm text-ink-muted">{pub.winReason}</p>
+            </>
+          )}
+
+          {revealStage === 2 && (
+            <>
+              <Eye className="w-11 h-11 text-danger mx-auto" />
+              <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-danger font-bold">
+                Unmasked
+              </div>
+              <h2 className="font-display text-xl font-bold text-ink">
+                The {copy.hiddenFaction} were…
+              </h2>
+              <div className="space-y-2">
+                {allHiddenNames.map((h) => (
+                  <div
+                    key={h.uid}
+                    className="rounded-xl border border-danger/60 bg-danger/10 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <span className="font-display font-bold text-base text-ink flex items-center gap-1.5">
+                      <Flame className="w-4 h-4 text-danger shrink-0" />
+                      {h.name}
+                    </span>
+                    <span className="text-[10px] font-mono uppercase text-danger">{h.tag}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+
+          <div className="flex items-center justify-center gap-1.5 pt-1">
+            {[0, 1, 2].map((dot) => (
+              <span
+                key={dot}
+                className={`h-1.5 rounded-full transition-all ${
+                  dot <= revealStage ? 'w-6 bg-accent-2' : 'w-2 bg-border'
+                }`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={finishReveal}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3.5 py-1.5 text-xs font-mono text-ink-muted hover:text-ink"
+          >
+            <FastForward className="w-3.5 h-3.5" />
+            {revealStage === 2 ? 'Continue to Full Debrief' : 'Skip to Full Debrief'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 pb-12">
       <div className="rounded-xl border border-accent bg-surface p-5 text-center space-y-2">
@@ -312,6 +443,16 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
           {pub.winner === 'LOYAL' ? `${copy.loyalFaction} Victory` : `${copy.hiddenFaction} Victory`}
         </h1>
         <p className="text-sm text-ink-muted">{pub.winReason}</p>
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setRevealStage(0)}
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-2.5 py-1 text-[11px] font-mono text-ink-muted hover:text-ink"
+          >
+            <Flame className="w-3 h-3 text-accent-2" />
+            Replay Final Reveal
+          </button>
+        </div>
         {pub.prizePotResult && (
           <p className="text-sm text-ink pt-1">
             <strong className="text-accent-2">

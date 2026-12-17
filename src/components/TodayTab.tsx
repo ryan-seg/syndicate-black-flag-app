@@ -47,6 +47,7 @@ import { ModalSheet } from './ModalSheet';
 import { NotableEventModal } from './NotableEventModal';
 import { OrganiserPanel } from './OrganiserPanel';
 import { PressHoldButton } from './PressHoldButton';
+import { ReadyCheckStartCard } from './ReadyCheckModal';
 import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
 import { WhatWeKnowCard } from './WhatWeKnowCard';
@@ -556,6 +557,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
           <CheckInProgress pub={pub} nightName={copy.nightPhase} early={config.earlyAutoAdvance !== false} compact />
         ) : undefined}
       </TopActionBanner>
+
+      <ReadyCheckStartCard bundle={bundle} />
 
       {/* Primary Phase Action Card — always immediately visible without scrolling */}
       <div id="phase-action-card" className="space-y-3">

@@ -35,6 +35,7 @@ import { syncServerPush } from './services/pushRegistration';
 import { soundFX } from './services/soundEffects';
 import { recordCompletedGame } from './services/statsStore';
 import { PlayerNoticeModal } from './components/PlayerNoticeModal';
+import { ReadyCheckModal } from './components/ReadyCheckModal';
 
 const ACTIVE_GAME_STORAGE_KEY = 'alibi_active_game_id';
 
@@ -603,6 +604,7 @@ export const App: React.FC = () => {
 
         {showBottomNav && (
           <>
+            <ReadyCheckModal bundle={bundle} />
             <PlayerNoticeModal bundle={bundle} coverIdActive={coverIdActive} />
             {activeTab === 'today' && (
               <TodayTab

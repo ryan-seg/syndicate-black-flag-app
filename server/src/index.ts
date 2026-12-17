@@ -47,6 +47,7 @@ import {
 } from './push';
 import { SMALL_DANGER } from './scaling.ts';
 import { simpleModeUpdates } from './simpleMode.ts';
+import { clampReadyCheckMinutes, startOrConfirmReadyCheck } from './readyCheck.ts';
 
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
@@ -1455,6 +1456,7 @@ app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, re
       updates['public/phaseEndsAt'] = Math.max(now + 30 * 60_000, prevEndsAt + Math.max(0, now - pausedAt));
     }
     updates['serverMeta/pausedAt'] = null;
+    updates['public/readyCheck'] = null;
   }
   await gameRef.update(updates);
   // Tell everyone, so nobody thinks the clock is still running (or that it stopped for good)
@@ -1471,6 +1473,147 @@ app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, re
     () => 0
   );
   res.json({ paused: nextPaused });
+});
+
+// Live timed "Everyone ready?" check: any player can press Ready to alert everyone with a countdown.
+// When all players confirm before expiresAt, the game automatically unpauses (and resolves Finale if all votes are in).
+app.post('/api/readyCheck', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, durationMinutes } = req.body;
+  const uid = req.uid!;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'Invalid gameId' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  const snap = await gameRef.get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const game = snap.val() || {};
+  const now = Date.now();
+  // Only an organiser may override the configured timer when starting a check
+  const isOrg = Boolean(game.organisers?.[uid]);
+  const result = startOrConfirmReadyCheck(
+    game.public,
+    game.config,
+    uid,
+    now,
+    isOrg && durationMinutes !== undefined ? durationMinutes : undefined
+  );
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+
+  const { status, readyCheck } = result;
+  if (status === 'started') {
+    await gameRef.update({ 'public/readyCheck': readyCheck });
+    const others = readyCheck.requiredUids.filter((u) => u !== uid);
+    const title =
+      readyCheck.action === 'resolve_finale'
+        ? `${game.public?.title || 'Alibi'} — Final Reveal Ready Check`
+        : `${game.public?.title || 'Alibi'} — Ready Check`;
+    const body =
+      readyCheck.action === 'resolve_finale'
+        ? `${readyCheck.startedByName} is ready for the Final Reveal! Tap Ready within ${readyCheck.durationMinutes} mins.`
+        : `${readyCheck.startedByName} is ready to continue! Tap Ready within ${readyCheck.durationMinutes} mins.`;
+    const message = {
+      title,
+      body,
+      tag: `alibi-ready-${gameId}`,
+      url: `./?game=${encodeURIComponent(gameId)}`,
+    };
+    sendToPlayers(db as any, gameId, Object.fromEntries(others.map((u) => [u, message])), 'phase').catch(
+      () => 0
+    );
+    res.json({ status, readyCheck });
+    return;
+  }
+
+  if (status === 'waiting') {
+    await gameRef.update({ [`public/readyCheck/readyUids/${uid}`]: readyCheck.readyUids[uid] });
+    res.json({ status, readyCheck });
+    return;
+  }
+
+  // Everyone is ready within the timer! Clear the ready check, unpause, and continue.
+  const updates: Record<string, any> = {
+    'public/readyCheck': null,
+    'public/paused': false,
+    'serverMeta/pausedAt': null,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  };
+  if (game.public?.paused) {
+    const pausedAt = Number(game.serverMeta?.pausedAt || 0);
+    const prevEndsAt = Number(game.public?.phaseEndsAt || 0);
+    const phase = String(game.public?.phase || '');
+    if (prevEndsAt > 0 && phase !== 'LOBBY' && phase !== 'DAY_0') {
+      updates['public/phaseEndsAt'] = deadlineAfterResume(phase, prevEndsAt, pausedAt, now);
+    } else if (prevEndsAt > 0 && pausedAt > 0) {
+      updates['public/phaseEndsAt'] = Math.max(now + 30 * 60_000, prevEndsAt + Math.max(0, now - pausedAt));
+    }
+  }
+  await gameRef.update(updates);
+
+  if (readyCheck.action === 'resolve_finale') {
+    const prevPhase = String(game.public?.phase || 'FINALE');
+    await advanceGamePhaseServer(gameId, { force: true });
+    await notifyPhaseChange(db as any, gameId, prevPhase).catch(() => 0);
+  } else {
+    const message = {
+      title: game.public?.title || 'Alibi',
+      body: 'Everyone is ready — the game is back on!',
+      tag: `alibi-ready-${gameId}`,
+      url: `./?game=${encodeURIComponent(gameId)}`,
+    };
+    sendToPlayers(
+      db as any,
+      gameId,
+      Object.fromEntries(readyCheck.requiredUids.map((u) => [u, message])),
+      'phase'
+    ).catch(() => 0);
+  }
+  res.json({ status: 'completed', action: readyCheck.action });
+});
+
+app.post('/api/cancelReadyCheck', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId } = req.body;
+  const uid = req.uid!;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'Invalid gameId' });
+    return;
+  }
+  const db = admin.database();
+  const [orgSnap, starterSnap] = await Promise.all([
+    db.ref(`games/${gameId}/organisers/${uid}`).get(),
+    db.ref(`games/${gameId}/public/readyCheck/startedByUid`).get(),
+  ]);
+  if (!orgSnap.exists() && starterSnap.val() !== uid) {
+    res.status(403).json({ error: 'Only the organiser or starter can cancel the ready check' });
+    return;
+  }
+  await db.ref(`games/${gameId}/public/readyCheck`).set(null);
+  res.json({ cancelled: true });
+});
+
+app.post('/api/organiserSetReadyCheckMinutes', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, minutes } = req.body;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'Invalid gameId' });
+    return;
+  }
+  const db = admin.database();
+  const orgSnap = await db.ref(`games/${gameId}/organisers/${req.uid}`).get();
+  if (!orgSnap.exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const clamped = clampReadyCheckMinutes(minutes);
+  await db.ref(`games/${gameId}/config/readyCheckMinutes`).set(clamped);
+  res.json({ readyCheckMinutes: clamped });
 });
 
 // Win-rate table for the Records tab. Handicaps are worked out from the server's stats, so the
@@ -2756,6 +2899,12 @@ async function runPhaseTickOnce(): Promise<void> {
   const results = await Promise.allSettled(
     gameIds.map(async (gameId) => {
       const view = await readTickView(db, gameId);
+      if (view && (view.paused || view.phase === 'FINALE')) {
+        const expSnap = await db.ref(`games/${gameId}/public/readyCheck/expiresAt`).get();
+        if (expSnap.exists() && Number(expSnap.val() || 0) <= now) {
+          await db.ref(`games/${gameId}/public/readyCheck`).set(null);
+        }
+      }
       let action = decideTick(view, now, computeEarlyAdvanceJitterMs());
       if (action.kind === 'needPlayers' && view) {
         view.players = await loadPlayers(db, gameId);
