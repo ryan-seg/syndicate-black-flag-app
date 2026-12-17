@@ -47,7 +47,11 @@ import {
 } from './push';
 import { SMALL_DANGER } from './scaling.ts';
 import { simpleModeUpdates } from './simpleMode.ts';
-import { clampReadyCheckMinutes, startOrConfirmReadyCheck } from './readyCheck.ts';
+import {
+  clampReadyCheckMinutes,
+  normalizeReadyCheckScope,
+  startOrConfirmReadyCheck,
+} from './readyCheck.ts';
 
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
@@ -349,6 +353,8 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     experience,
     neutralEnabled,
     extras,
+    readyCheckMinutes,
+    readyCheckScope,
   } = req.body;
   const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
   const resolvedAllowedBuckets = Array.isArray(allowedMissionBuckets)
@@ -420,6 +426,8 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       threePhaseDay: extras?.threePhaseDay !== false,
       missionStakes: extras?.missionStakes !== false,
       missionSquad: extras?.missionSquad !== false,
+      readyCheckMinutes: clampReadyCheckMinutes(readyCheckMinutes),
+      readyCheckScope: normalizeReadyCheckScope(readyCheckScope),
       allowedMissionBuckets: finalAllowedBuckets,
       customPrompts: Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
       day0Prompts: Array.isArray(day0Prompts) ? day0Prompts.slice(0, 6) : [],
@@ -703,6 +711,8 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     experience,
     neutralEnabled,
     extras,
+    readyCheckMinutes,
+    readyCheckScope,
   } = req.body;
   const uid = req.uid!;
   const db = admin.database();
@@ -746,6 +756,12 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
       typeof neutralEnabled === 'boolean' ? neutralEnabled : preset === 'hardcore' && playerCount >= 10,
     'config/customPrompts': Array.isArray(customPrompts) ? customPrompts.slice(0, 5) : [],
   };
+  if (readyCheckMinutes !== undefined) {
+    updates['config/readyCheckMinutes'] = clampReadyCheckMinutes(readyCheckMinutes);
+  }
+  if (readyCheckScope !== undefined) {
+    updates['config/readyCheckScope'] = normalizeReadyCheckScope(readyCheckScope);
+  }
   if (cleanBuckets && cleanBuckets.length > 0) {
     updates['config/allowedMissionBuckets'] = cleanBuckets;
   }
@@ -1457,6 +1473,7 @@ app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, re
     }
     updates['serverMeta/pausedAt'] = null;
     updates['public/readyCheck'] = null;
+    updates['public/autoPausedForReady'] = null;
   }
   await gameRef.update(updates);
   // Tell everyone, so nobody thinks the clock is still running (or that it stopped for good)
@@ -1475,10 +1492,10 @@ app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, re
   res.json({ paused: nextPaused });
 });
 
-// Live timed "Everyone ready?" check: any player can press Ready to alert everyone with a countdown.
-// When all players confirm before expiresAt, the game automatically unpauses (and resolves Finale if all votes are in).
+// Live timed "Everyone ready?" check: eligible players can press Ready to alert others with a countdown.
+// When all required players confirm before expiresAt, the game automatically unpauses (and resolves Finale if all votes are in).
 app.post('/api/readyCheck', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { gameId, durationMinutes } = req.body;
+  const { gameId, durationMinutes, scope } = req.body;
   const uid = req.uid!;
   if (!isSafeKey(gameId)) {
     res.status(400).json({ error: 'Invalid gameId' });
@@ -1493,15 +1510,13 @@ app.post('/api/readyCheck', requireAuth, async (req: AuthedRequest, res: Respons
   }
   const game = snap.val() || {};
   const now = Date.now();
-  // Only an organiser may override the configured timer when starting a check
+  // Only an organiser may override the configured timer or scope when starting a check
   const isOrg = Boolean(game.organisers?.[uid]);
-  const result = startOrConfirmReadyCheck(
-    game.public,
-    game.config,
-    uid,
-    now,
-    isOrg && durationMinutes !== undefined ? durationMinutes : undefined
-  );
+  const result = startOrConfirmReadyCheck(game.public, game.config, uid, now, {
+    overrideMinutes: isOrg && durationMinutes !== undefined ? durationMinutes : undefined,
+    overrideScope: isOrg && scope !== undefined ? scope : undefined,
+    nightCheckins: game.serverMeta?.nightCheckins ?? null,
+  });
   if (!result.ok) {
     res.status(400).json({ error: result.error });
     return;
@@ -1538,9 +1553,10 @@ app.post('/api/readyCheck', requireAuth, async (req: AuthedRequest, res: Respons
     return;
   }
 
-  // Everyone is ready within the timer! Clear the ready check, unpause, and continue.
+  // Everyone required is ready within the timer! Clear the ready check, unpause, and continue.
   const updates: Record<string, any> = {
     'public/readyCheck': null,
+    'public/autoPausedForReady': null,
     'public/paused': false,
     'serverMeta/pausedAt': null,
     'serverMeta/earlyAdvanceAt': null,
@@ -1600,7 +1616,7 @@ app.post('/api/cancelReadyCheck', requireAuth, async (req: AuthedRequest, res: R
 });
 
 app.post('/api/organiserSetReadyCheckMinutes', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { gameId, minutes } = req.body;
+  const { gameId, minutes, scope } = req.body;
   if (!isSafeKey(gameId)) {
     res.status(400).json({ error: 'Invalid gameId' });
     return;
@@ -1611,9 +1627,20 @@ app.post('/api/organiserSetReadyCheckMinutes', requireAuth, async (req: AuthedRe
     res.status(403).json({ error: 'Organiser only' });
     return;
   }
-  const clamped = clampReadyCheckMinutes(minutes);
-  await db.ref(`games/${gameId}/config/readyCheckMinutes`).set(clamped);
-  res.json({ readyCheckMinutes: clamped });
+  const updates: Record<string, any> = {};
+  if (minutes !== undefined) {
+    updates['config/readyCheckMinutes'] = clampReadyCheckMinutes(minutes);
+  }
+  if (scope !== undefined) {
+    updates['config/readyCheckScope'] = normalizeReadyCheckScope(scope);
+  }
+  if (Object.keys(updates).length > 0) {
+    await db.ref(`games/${gameId}`).update(updates);
+  }
+  res.json({
+    ...(minutes !== undefined ? { readyCheckMinutes: updates['config/readyCheckMinutes'] } : {}),
+    ...(scope !== undefined ? { readyCheckScope: updates['config/readyCheckScope'] } : {}),
+  });
 });
 
 // Win-rate table for the Records tab. Handicaps are worked out from the server's stats, so the

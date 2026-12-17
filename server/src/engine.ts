@@ -36,6 +36,34 @@ import {
   discussionAidOn,
   tallySuspicion,
 } from './extras.ts';
+import { shouldAutoPauseShortPhase } from './readyCheck.ts';
+
+function applyShortPhaseAutoPause(
+  updates: Record<string, any>,
+  phase: string,
+  config: any,
+  phaseEndsAt: number,
+  now: number,
+  players: Record<string, any> | null | undefined
+): void {
+  updates['public/readyCheck'] = null;
+  if (
+    shouldAutoPauseShortPhase(
+      phase,
+      config?.schedule,
+      phaseEndsAt,
+      now,
+      players,
+      Boolean(config?.threePhaseDay)
+    )
+  ) {
+    updates['public/paused'] = true;
+    updates['serverMeta/pausedAt'] = now;
+    updates['public/autoPausedForReady'] = true;
+  } else {
+    updates['public/autoPausedForReady'] = null;
+  }
+}
 
 // The engine talks to RTDB through this provider so tests can run it against an in-memory
 // fake. Production code never calls setEngineDatabase and gets the Admin SDK database.
@@ -1294,9 +1322,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       if ((refreshed.public.day || 1) >= (refreshed.config?.scaling?.targetDays || 5)) {
         const finaleDay = refreshed.public.day || 1;
         const finaleDaySubs = refreshed.submissions?.[`day_${finaleDay}`] || {};
+        const finaleDeadline = computePhaseDeadline(config?.schedule, 'FINALE', now);
         const finaleUpdates: Record<string, any> = {
           'public/phase': 'FINALE',
-          'public/phaseEndsAt': computePhaseDeadline(config?.schedule, 'FINALE', now),
+          'public/phaseEndsAt': finaleDeadline,
           'public/firePitRunoffUids': null,
           'serverMeta/earlyAdvanceAt': null,
           'serverMeta/jitterScheduledForPhase': null,
@@ -1305,6 +1334,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           // an empty ballot box; otherwise stale evening votes would be counted at the finale.
           [`submissions/day_${finaleDay}/vote`]: null,
         };
+        applyShortPhaseAutoPause(finaleUpdates, 'FINALE', config, finaleDeadline, now, refreshed.public.players);
         if (finaleDaySubs.vote && !finaleDaySubs.eveningVote) {
           finaleUpdates[`submissions/day_${finaleDay}/eveningVote`] = finaleDaySubs.vote;
         }
@@ -1636,17 +1666,20 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
     // A meter filled at dawn stays full (missions can't cool it) and the evening vote is the
     // last chance.
+    applyShortPhaseAutoPause(updates, dawnPhase, latest.config, dawnDeadline, now, latest.public.players);
     await gameRef.update(updates);
     return;
   }
 
   if (pub.phase === 'MORNING') {
+    const middayDeadline = computePhaseDeadline(config?.schedule, 'MIDDAY', now);
     const updates: Record<string, any> = {
       'public/phase': 'MIDDAY',
-      'public/phaseEndsAt': computePhaseDeadline(config?.schedule, 'MIDDAY', now),
+      'public/phaseEndsAt': middayDeadline,
       'serverMeta/earlyAdvanceAt': null,
       'serverMeta/jitterScheduledForPhase': null,
     };
+    applyShortPhaseAutoPause(updates, 'MIDDAY', config, middayDeadline, now, pub.players);
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
     });
@@ -2099,8 +2132,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     });
 
     // A full meter no longer ends the game here: the evening vote is the last chance.
+    const eveningDeadline = computePhaseDeadline(config?.schedule, 'EVENING', now);
     updates['public/phase'] = 'EVENING';
-    updates['public/phaseEndsAt'] = computePhaseDeadline(config?.schedule, 'EVENING', now);
+    updates['public/phaseEndsAt'] = eveningDeadline;
+    applyShortPhaseAutoPause(updates, 'EVENING', config, eveningDeadline, now, pub.players);
     await gameRef.update(updates);
     return;
   }
@@ -2164,14 +2199,16 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     // First tie at the Fire Pit: open a revote runoff restricted to the tied players
     // instead of immediately breaking the tie at random.
     if (!inRunoff && tiedTop.length > 1) {
+      const runoffDeadline = now + 1800_000;
       const runoffUpdates: Record<string, any> = {
         [`submissions/day_${pub.day}/vote`]: null,
         'public/firePitRunoffUids': tiedTop,
-        'public/phaseEndsAt': now + 1800_000,
+        'public/phaseEndsAt': runoffDeadline,
         'public/graceFor': null,
         'serverMeta/earlyAdvanceAt': null,
         'serverMeta/jitterScheduledForPhase': null,
       };
+      applyShortPhaseAutoPause(runoffUpdates, 'FINALE', config, runoffDeadline, now, pub.players);
       Object.keys(pub.players || {}).forEach((u) => {
         runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
       });
@@ -2212,14 +2249,16 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           : 'Final Fire Pit banishment eliminated the last Hidden player!'
       );
     } else {
+      const nextRoundDeadline = now + 1800_000;
       const resetUpdates: Record<string, any> = {
         [`submissions/day_${pub.day}/vote`]: null,
         'public/firePitRunoffUids': null,
-        'public/phaseEndsAt': now + 1800_000,
+        'public/phaseEndsAt': nextRoundDeadline,
         'public/graceFor': null,
         'serverMeta/earlyAdvanceAt': null,
         'serverMeta/jitterScheduledForPhase': null,
       };
+      applyShortPhaseAutoPause(resetUpdates, 'FINALE', config, nextRoundDeadline, now, refreshed.public.players);
       Object.keys(refreshed.public.players || {}).forEach((u) => {
         resetUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
       });
@@ -2421,10 +2460,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     updates[`public/history/days/${pub.day}/eliminatedUid`] = eliminatedUid;
     updates[`public/history/days/${pub.day}/eliminatedReason`] = reason;
     const fastNight = threePhaseDayOn(config) && !isFinale;
-    updates['public/phase'] = fastNight ? 'NIGHT' : 'REVEAL';
-    updates['public/phaseEndsAt'] = fastNight
+    const nextPhaseName = fastNight ? 'NIGHT' : 'REVEAL';
+    const nextDeadline = fastNight
       ? computePhaseDeadline(config?.schedule, 'NIGHT', now)
       : now + 1800_000;
+    updates['public/phase'] = nextPhaseName;
+    updates['public/phaseEndsAt'] = nextDeadline;
     if (fastNight) {
       updates['public/nightAllIn'] = false;
       updates['serverMeta/nightCheckins'] = null;
@@ -2434,6 +2475,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     }
     updates['serverMeta/earlyAdvanceAt'] = null;
     updates['serverMeta/jitterScheduledForPhase'] = null;
+    applyShortPhaseAutoPause(updates, nextPhaseName, config, nextDeadline, now, pub.players);
 
     await gameRef.update(updates);
 
@@ -2458,14 +2500,16 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       await enterDebriefServer(gameRef, game, win.winner, win.reason);
       return;
     }
+    const nightDeadline = computePhaseDeadline(config?.schedule, 'NIGHT', now);
     const updates: Record<string, any> = {
       'public/phase': 'NIGHT',
-      'public/phaseEndsAt': computePhaseDeadline(config?.schedule, 'NIGHT', now),
+      'public/phaseEndsAt': nightDeadline,
       'public/nightAllIn': false,
       'serverMeta/nightCheckins': null,
       'serverMeta/earlyAdvanceAt': null,
       'serverMeta/jitterScheduledForPhase': null,
     };
+    applyShortPhaseAutoPause(updates, 'NIGHT', config, nightDeadline, now, pub.players);
     Object.keys(pub.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
     });

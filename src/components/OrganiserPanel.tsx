@@ -209,34 +209,54 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
             )}
           </div>
           {!pub.gameId.startsWith('demo_') && (
-            <div className="rounded-lg border border-border bg-bg px-2.5 py-2 flex items-center justify-between gap-2 text-xs">
-              <span className="min-w-0">
-                <span className="font-semibold text-ink">Ready Check timer</span>
-                <InfoTip
-                  title="Timed Ready Check"
-                  text="When the game is paused (or all Finale votes are in), any player can press Ready to alert everyone with this countdown. If everyone presses Ready in time, the game continues automatically."
-                />
-                <span className="block text-[11px] text-ink-muted">
-                  How long players have to press Ready
+            <div className="rounded-lg border border-border bg-bg px-2.5 py-2 space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0">
+                  <span className="font-semibold text-ink">Ready Check timer</span>
+                  <InfoTip
+                    title="Timed Ready Check"
+                    text="When paused (or all Finale votes are in), an eligible player can press Ready to alert the others with this countdown. Short off-schedule phases (<1h) also start paused until living players with actions press Ready."
+                  />
+                  <span className="block text-[11px] text-ink-muted">
+                    Window for players to press Ready
+                  </span>
                 </span>
-              </span>
-              <select
-                value={Number(config.readyCheckMinutes || 30)}
-                onChange={(e) => {
-                  const mins = Number(e.target.value);
-                  gameService
-                    .setReadyCheckMinutes(pub.gameId, mins)
-                    .then(() => setNotice(`Ready Check timer set to ${mins} minutes.`))
-                    .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not update timer'));
-                }}
-                className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1 text-xs font-mono text-ink"
-              >
-                {[5, 10, 15, 30, 60].map((m) => (
-                  <option key={m} value={m}>
-                    {m} min
-                  </option>
-                ))}
-              </select>
+                <select
+                  value={Number(config.readyCheckMinutes || 30)}
+                  onChange={(e) => {
+                    const mins = Number(e.target.value);
+                    gameService
+                      .setReadyCheckSettings(pub.gameId, { minutes: mins })
+                      .then(() => setNotice(`Ready Check timer set to ${mins} minutes.`))
+                      .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not update timer'));
+                  }}
+                  className="shrink-0 rounded-lg border border-border bg-surface px-2 py-1 text-xs font-mono text-ink"
+                >
+                  {[5, 10, 15, 30, 60].map((m) => (
+                    <option key={m} value={m}>
+                      {m} min
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border/60">
+                <span className="text-[11px] text-ink-muted">Who must be Ready</span>
+                <select
+                  value={config.readyCheckScope || 'living'}
+                  onChange={(e) => {
+                    const scope = e.target.value as 'actors' | 'living' | 'all';
+                    gameService
+                      .setReadyCheckSettings(pub.gameId, { scope })
+                      .then(() => setNotice('Updated Ready Check audience.'))
+                      .catch((err) => setNotice(err instanceof Error ? err.message : 'Could not update setting'));
+                  }}
+                  className="rounded-lg border border-border bg-surface px-2 py-1 text-[11px] text-ink"
+                >
+                  <option value="living">All remaining living players</option>
+                  <option value="actors">Living players with actions left</option>
+                  <option value="all">All players (incl. eliminated)</option>
+                </select>
+              </div>
             </div>
           )}
           <label className="flex items-start justify-between gap-3 text-xs cursor-pointer rounded-lg border border-accent bg-accent/10 p-2.5">

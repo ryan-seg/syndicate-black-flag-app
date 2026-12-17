@@ -390,6 +390,8 @@ export class GameService {
     day0Hours?: number;
     allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
     schedule?: GameConfig['schedule'];
+    readyCheckMinutes?: number;
+    readyCheckScope?: 'actors' | 'living' | 'all';
   } & SetupExtrasPayload): Promise<{ gameId: string; joinCode: string }> {
     return callBackend<{ gameId: string; joinCode: string }>('createGame', opts);
   }
@@ -417,6 +419,8 @@ export class GameService {
       day0Hours?: number;
       allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
       schedule?: GameConfig['schedule'];
+      readyCheckMinutes?: number;
+      readyCheckScope?: 'actors' | 'living' | 'all';
     } & SetupExtrasPayload
   ): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
@@ -656,6 +660,14 @@ export class GameService {
   public async setReadyCheckMinutes(gameId: string, minutes: number): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
     await callBackend('organiserSetReadyCheckMinutes', { gameId, minutes });
+  }
+
+  public async setReadyCheckSettings(
+    gameId: string,
+    settings: { minutes?: number; scope?: 'actors' | 'living' | 'all' }
+  ): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('organiserSetReadyCheckMinutes', { gameId, ...settings });
   }
 
   public async submitDay0(
