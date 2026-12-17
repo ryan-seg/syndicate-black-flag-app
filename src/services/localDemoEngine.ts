@@ -83,6 +83,7 @@ interface InternalDemoStore {
   flipUsed: boolean;
   timeline: DebriefEvent[];
   voteAudit: Record<string, { friendlyVotes: number; totalChanges: number }>;
+  forcedHumanFaction?: 'RANDOM' | 'LOYAL' | 'HIDDEN';
 }
 
 const STORAGE_KEY = 'sbf_demo_store_v3';
@@ -241,6 +242,10 @@ class LocalDemoEngine {
     gossipEnabled?: boolean;
     dyingDeclarationsEnabled?: boolean;
     blindEliminations?: boolean;
+    simpleMode?: boolean;
+    missionSquad?: boolean;
+    smallTeams?: boolean;
+    forcedHumanFaction?: 'RANDOM' | 'LOYAL' | 'HIDDEN';
   }): void {
     const count = Math.max(1, Math.min(30, opts.playerCount));
     const scaling = computeScalingProfile(Math.max(4, count));
@@ -310,13 +315,30 @@ class LocalDemoEngine {
       day0Prompts: drawnPrompts,
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
       scaling,
-      rulesVersion: 2,
+      rulesVersion: 5,
     };
+
+    if (opts.simpleMode) {
+      for (const [path, value] of Object.entries(simpleModeUpdates(config, true))) {
+        const parts = path.split('/').slice(1);
+        let cur: Record<string, unknown> = config as unknown as Record<string, unknown>;
+        for (let i = 0; i < parts.length - 1; i++) {
+          cur = (cur[parts[i]] ??= {}) as Record<string, unknown>;
+        }
+        cur[parts[parts.length - 1]] = value;
+      }
+    }
+    if (typeof opts.missionSquad === 'boolean') {
+      config.extras = { ...(config.extras || {}), missionSquad: opts.missionSquad };
+    }
+    if (typeof opts.smallTeams === 'boolean') {
+      config.extras = { ...(config.extras || {}), smallTeams: opts.smallTeams };
+    }
 
     const bundle: GameBundle = {
       config,
       public: {
-        gameId: `game_${Date.now().toString(36)}`,
+        gameId: `demo_${Date.now().toString(36)}`,
         title:
           opts.title ||
           (opts.theme === 'mafia'
@@ -380,8 +402,78 @@ class LocalDemoEngine {
       flipUsed: false,
       timeline: [],
       voteAudit: {},
+      forcedHumanFaction: opts.forcedHumanFaction ?? 'RANDOM',
     };
     this.save();
+  }
+
+  /**
+   * Launch a ready-to-play solo bot sandbox game (4–30 players) for testing and ironing out issues.
+   */
+  public startBotSandbox(opts: {
+    theme: ThemeId;
+    playerCount: number;
+    simpleMode: boolean;
+    forcedHumanFaction: 'RANDOM' | 'LOYAL' | 'HIDDEN';
+    skipDay0?: boolean;
+    organiserName?: string;
+    missionSquad?: boolean;
+  }): void {
+    const count = Math.max(4, Math.min(30, opts.playerCount));
+    const missionSquad = opts.missionSquad ?? count <= 7;
+    this.createNewGame({
+      theme: opts.theme,
+      preset: opts.simpleMode ? 'casual' : 'standard',
+      tone: 'pg',
+      playerCount: count,
+      title: `Bot Sandbox (${count}p)`,
+      organiserName: opts.organiserName?.trim() || 'You',
+      simpleMode: opts.simpleMode,
+      missionSquad,
+      firePitFinale: opts.theme === 'traitors',
+      forcedHumanFaction: opts.forcedHumanFaction,
+    });
+    if (opts.skipDay0) {
+      const p1 = this.store?.bundle.public.players['demo_p_1'];
+      if (p1) p1.day0Completed = true;
+      if (this.store) {
+        this.store.day0Profiles['demo_p_1'] = {
+          answers: { '0': DEMO_DAY0_ANSWERS[0] },
+          rolePreference:
+            opts.forcedHumanFaction === 'HIDDEN'
+              ? 'yes'
+              : opts.forcedHumanFaction === 'LOYAL'
+                ? 'no'
+                : 'either',
+        };
+      }
+      this.dealRoles();
+      this.enterMorning(1);
+    } else {
+      this.startDay0();
+    }
+  }
+
+  /** Debug helper for Bot Sandbox: returns every player's secret faction and status. */
+  public getDebugRoles(): Array<{
+    uid: string;
+    displayName: string;
+    faction: 'LOYAL' | 'HIDDEN' | 'NEUTRAL';
+    roleId: string;
+    status: string;
+  }> {
+    if (!this.store) return [];
+    const players = this.store.bundle.public.players || {};
+    return Object.values(players).map((p) => {
+      const sec = this.store!.allSecrets[p.uid];
+      return {
+        uid: p.uid,
+        displayName: p.displayName,
+        faction: sec?.faction ?? 'LOYAL',
+        roleId: sec?.roleId ?? 'faithful',
+        status: p.status,
+      };
+    });
   }
 
   public startDay0(): void {
@@ -404,7 +496,20 @@ class LocalDemoEngine {
     config.scaling = scaling;
 
     const hiddenCount = scaling.hiddenCount;
-    const hiddenUids = pickWeightedHiddenUids(allUids, hiddenCount, s.day0Profiles);
+    const forced = s.forcedHumanFaction ?? 'RANDOM';
+    let hiddenUids: string[];
+    if (forced === 'HIDDEN' && allUids.includes('demo_p_1')) {
+      const others = allUids.filter((u) => u !== 'demo_p_1');
+      hiddenUids = [
+        'demo_p_1',
+        ...pickWeightedHiddenUids(others, Math.max(0, hiddenCount - 1), s.day0Profiles),
+      ];
+    } else if (forced === 'LOYAL' && allUids.includes('demo_p_1')) {
+      const others = allUids.filter((u) => u !== 'demo_p_1');
+      hiddenUids = pickWeightedHiddenUids(others, hiddenCount, s.day0Profiles);
+    } else {
+      hiddenUids = pickWeightedHiddenUids(allUids, hiddenCount, s.day0Profiles);
+    }
     const hiddenSet = new Set(hiddenUids);
     const remainingUids = shuffle(allUids.filter((u) => !hiddenSet.has(u)));
     const orderedUids = [...hiddenUids, ...remainingUids];
