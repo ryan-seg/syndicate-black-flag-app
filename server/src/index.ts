@@ -1575,9 +1575,8 @@ app.post('/api/readyCheck', requireAuth, async (req: AuthedRequest, res: Respons
   await gameRef.update(updates);
 
   if (readyCheck.action === 'resolve_finale') {
-    const prevPhase = String(game.public?.phase || 'FINALE');
     await advanceGamePhaseServer(gameId, { force: true });
-    await notifyPhaseChange(db as any, gameId, prevPhase).catch(() => 0);
+    await notifyPhaseChange(db as any, gameId).catch(() => 0);
   } else {
     const message = {
       title: game.public?.title || 'Alibi',
