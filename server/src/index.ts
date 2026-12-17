@@ -1578,6 +1578,7 @@ app.post('/api/readyCheck', requireAuth, async (req: AuthedRequest, res: Respons
     await advanceGamePhaseServer(gameId, { force: true });
     await notifyPhaseChange(db as any, gameId).catch(() => 0);
   } else {
+    const allPlayers = Object.keys(game.public?.players || {});
     const message = {
       title: game.public?.title || 'Alibi',
       body: 'Everyone is ready — the game is back on!',
@@ -1587,7 +1588,7 @@ app.post('/api/readyCheck', requireAuth, async (req: AuthedRequest, res: Respons
     sendToPlayers(
       db as any,
       gameId,
-      Object.fromEntries(readyCheck.requiredUids.map((u) => [u, message])),
+      Object.fromEntries(allPlayers.map((u) => [u, message])),
       'phase'
     ).catch(() => 0);
   }
