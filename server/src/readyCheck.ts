@@ -1,11 +1,14 @@
-// Live timed "Everyone ready?" check: when any player presses Ready while paused
-// (or before the Final Reveal), everyone gets a timed countdown alert. If all players
-// confirm before expiresAt, the game automatically unpauses (and resolves the Finale if all votes are in).
+// Live timed "Everyone ready?" check + short off-schedule phase auto-pause helpers.
 import { expectedActors } from './tick.ts';
 
 export const DEFAULT_READY_CHECK_MINUTES = 30;
 export const MIN_READY_CHECK_MINUTES = 5;
 export const MAX_READY_CHECK_MINUTES = 120;
+export const SHORT_PHASE_THRESHOLD_MS = 60 * 60_000; // 1 hour
+export const STANDARD_TIME_TOLERANCE_MS = 10 * 60_000; // ±10 mins of scheduled slot
+
+export type ReadyCheckScope = 'actors' | 'living' | 'all';
+export const DEFAULT_READY_CHECK_SCOPE: ReadyCheckScope = 'living';
 
 export interface ReadyCheckState {
   id: string;
@@ -15,6 +18,7 @@ export interface ReadyCheckState {
   expiresAt: number;
   durationMinutes: number;
   action: 'resume' | 'resolve_finale';
+  scope: ReadyCheckScope;
   requiredUids: string[];
   readyUids: Record<string, number>;
 }
@@ -25,11 +29,47 @@ export function clampReadyCheckMinutes(raw: unknown): number {
   return Math.max(MIN_READY_CHECK_MINUTES, Math.min(MAX_READY_CHECK_MINUTES, Math.round(n)));
 }
 
-/** Everyone still part of the game (living + eliminated spectators, excluding AFK_REMOVED). */
-export function eligibleReadyCheckUids(players: Record<string, any> | null | undefined): string[] {
-  return Object.entries(players || {})
-    .filter(([, p]) => p && p.status !== 'AFK_REMOVED')
-    .map(([uid]) => uid);
+export function normalizeReadyCheckScope(raw: unknown): ReadyCheckScope {
+  if (raw === 'actors' || raw === 'living' || raw === 'all') return raw;
+  return DEFAULT_READY_CHECK_SCOPE;
+}
+
+const isLiving = (p: any) => p && (p.status === 'ACTIVE' || p.status === 'COMPROMISED');
+
+/**
+ * Computes which player UIDs must press Ready for the given scope:
+ * - 'living' (default): all remaining living players (ACTIVE / COMPROMISED)
+ * - 'actors': living players with remaining actions in this phase (falls back to all living if everyone acted)
+ * - 'all': all players in the game (living + eliminated spectators, excluding AFK_REMOVED)
+ */
+export function eligibleReadyCheckUids(
+  pub: any,
+  scope: ReadyCheckScope = DEFAULT_READY_CHECK_SCOPE,
+  nightCheckins?: Record<string, any> | null
+): string[] {
+  const players = pub?.players || {};
+  if (scope === 'all') {
+    return Object.entries(players)
+      .filter(([, p]: [string, any]) => p && p.status !== 'AFK_REMOVED')
+      .map(([uid]) => uid);
+  }
+  const livingEntries = Object.entries(players).filter(([, p]) => isLiving(p));
+  if (scope === 'living') {
+    return livingEntries.map(([uid]) => uid);
+  }
+  // scope === 'actors': living players who still have an action to take in this phase
+  const phase = String(pub?.phase || '');
+  const actors = expectedActors(phase, players);
+  const remaining = actors.filter(([uid, p]) => {
+    if (phase === 'NIGHT') {
+      return !Boolean(nightCheckins?.[uid]);
+    }
+    if (p?.busyToday && phase !== 'FINALE') return false;
+    return !Boolean(p?.hasSubmittedPhase);
+  });
+  if (remaining.length > 0) return remaining.map(([uid]) => uid);
+  if (actors.length > 0) return actors.map(([uid]) => uid);
+  return livingEntries.map(([uid]) => uid);
 }
 
 /**
@@ -43,6 +83,78 @@ export function determineReadyCheckAction(pub: any): 'resume' | 'resolve_finale'
   return allVotesIn ? 'resolve_finale' : 'resume';
 }
 
+const ACTION_PHASES = new Set(['MIDDAY', 'EVENING', 'FINALE', 'NIGHT']);
+
+const DEFAULT_SLOTS: Record<'morning' | 'midday' | 'evening' | 'night', string> = {
+  morning: '07:30',
+  midday: '08:00',
+  evening: '13:30',
+  night: '19:30',
+};
+
+function parseHmMinutes(hm: unknown, fallback: string): number {
+  const str = typeof hm === 'string' && /^\d{1,2}:\d{2}$/.test(hm.trim()) ? hm.trim() : fallback;
+  const [h, m] = str.split(':').map(Number);
+  return (h % 24) * 60 + (m % 60);
+}
+
+function localMinutesOfDay(nowMs: number, schedule: any): number {
+  const tz = typeof schedule?.timezone === 'string' && schedule.timezone ? schedule.timezone : undefined;
+  const offsetMin = Number.isFinite(schedule?.utcOffsetMinutes) ? Number(schedule.utcOffsetMinutes) : 0;
+  if (tz) {
+    try {
+      const fmt = new Intl.DateTimeFormat('en-GB', {
+        timeZone: tz,
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      const parts = fmt.formatToParts(new Date(nowMs));
+      const hh = Number(parts.find((p) => p.type === 'hour')?.value ?? 0) % 24;
+      const mm = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
+      return hh * 60 + mm;
+    } catch {
+      // fall through to offsetMin
+    }
+  }
+  const d = new Date(nowMs + offsetMin * 60_000);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
+/**
+ * True if a phase is a short action phase (< 1 hour) starting at a non-standard time
+ * (more than ±10 minutes away from its scheduled start slot). Such phases start paused
+ * until living players with actions in that phase press Ready.
+ */
+export function shouldAutoPauseShortPhase(
+  phase: string,
+  schedule: any,
+  phaseEndsAt: number,
+  now: number,
+  players: Record<string, any> | null | undefined,
+  threePhaseDay?: boolean
+): boolean {
+  if (!ACTION_PHASES.has(phase)) return false;
+  if (!Number.isFinite(phaseEndsAt) || phaseEndsAt - now >= SHORT_PHASE_THRESHOLD_MS) return false;
+  if (expectedActors(phase, players).length === 0) return false;
+
+  const slotKey: 'morning' | 'midday' | 'evening' | 'night' =
+    phase === 'MIDDAY'
+      ? threePhaseDay
+        ? 'morning'
+        : 'midday'
+      : phase === 'EVENING'
+        ? 'evening'
+        : phase === 'NIGHT'
+          ? 'night'
+          : 'morning';
+  const expectedMin = parseHmMinutes(schedule?.[slotKey], DEFAULT_SLOTS[slotKey]);
+  const actualMin = localMinutesOfDay(now, schedule);
+  const diff = Math.min(Math.abs(actualMin - expectedMin), 1440 - Math.abs(actualMin - expectedMin));
+  const toleranceMin = STANDARD_TIME_TOLERANCE_MS / 60_000;
+  return diff > toleranceMin;
+}
+
 export type ReadyCheckResult =
   | { ok: false; error: string }
   | { ok: true; status: 'started' | 'waiting' | 'completed'; readyCheck: ReadyCheckState };
@@ -52,7 +164,11 @@ export function startOrConfirmReadyCheck(
   config: any,
   uid: string,
   now: number,
-  overrideMinutes?: unknown
+  options?: {
+    overrideMinutes?: unknown;
+    overrideScope?: unknown;
+    nightCheckins?: Record<string, any> | null;
+  }
 ): ReadyCheckResult {
   const players = pub?.players || {};
   const me = players[uid];
@@ -69,15 +185,23 @@ export function startOrConfirmReadyCheck(
       : null;
 
   if (existing) {
+    const scope = normalizeReadyCheckScope(existing.scope);
     const required = Array.isArray(existing.requiredUids)
       ? existing.requiredUids.filter((u) => Boolean(players[u]) && players[u].status !== 'AFK_REMOVED')
-      : eligibleReadyCheckUids(players);
+      : eligibleReadyCheckUids(pub, scope, options?.nightCheckins);
+    if (!required.includes(uid)) {
+      return {
+        ok: false,
+        error: 'Only the players listed in this Ready Check need to confirm.',
+      };
+    }
     const readyUids: Record<string, number> = {
       ...(existing.readyUids || {}),
       [uid]: existing.readyUids?.[uid] ?? now,
     };
     const updated: ReadyCheckState = {
       ...existing,
+      scope,
       requiredUids: required,
       readyUids,
     };
@@ -98,10 +222,27 @@ export function startOrConfirmReadyCheck(
     };
   }
 
+  // Short off-schedule phases that auto-paused specifically require living players with actions
+  const scope: ReadyCheckScope = pub.autoPausedForReady
+    ? 'actors'
+    : normalizeReadyCheckScope(
+        options?.overrideScope !== undefined ? options.overrideScope : config?.readyCheckScope
+      );
+
+  const requiredUids = eligibleReadyCheckUids(pub, scope, options?.nightCheckins);
+  if (!requiredUids.includes(uid)) {
+    return {
+      ok: false,
+      error:
+        scope === 'actors'
+          ? 'Only living players with remaining actions in this phase can press Ready.'
+          : 'Only remaining living players need to press Ready for this check.',
+    };
+  }
+
   const durationMinutes = clampReadyCheckMinutes(
-    overrideMinutes !== undefined ? overrideMinutes : config?.readyCheckMinutes
+    options?.overrideMinutes !== undefined ? options.overrideMinutes : config?.readyCheckMinutes
   );
-  const requiredUids = eligibleReadyCheckUids(players);
   const readyUids: Record<string, number> = { [uid]: now };
   const readyCheck: ReadyCheckState = {
     id: `rc_${now}_${uid.slice(0, 6)}`,
@@ -111,6 +252,7 @@ export function startOrConfirmReadyCheck(
     expiresAt: now + durationMinutes * 60_000,
     durationMinutes,
     action,
+    scope,
     requiredUids,
     readyUids,
   };

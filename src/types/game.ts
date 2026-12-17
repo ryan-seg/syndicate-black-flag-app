@@ -130,6 +130,8 @@ export interface GameConfig {
   maxBusyUses?: number;
   /** Configurable countdown (minutes) for the live "Everyone Ready?" check (default 30) */
   readyCheckMinutes?: number;
+  /** Who must press Ready: 'living' (default), 'actors' (living with remaining actions), or 'all' */
+  readyCheckScope?: 'actors' | 'living' | 'all';
   allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];
   day0Prompts?: string[];
@@ -316,7 +318,7 @@ export interface PublicGameState {
   neutralWinnerReason?: string | null;
   /** Fire-Pit Finale revote runoff: UIDs of tied players when a banishment vote ties */
   firePitRunoffUids?: string[] | null;
-  /** Live timed "Everyone ready?" check: when all players confirm before expiresAt, the game continues */
+  /** Live timed "Everyone ready?" check: when all required players confirm before expiresAt, the game continues */
   readyCheck?: {
     id: string;
     startedByUid: string;
@@ -325,9 +327,12 @@ export interface PublicGameState {
     expiresAt: number;
     durationMinutes: number;
     action: 'resume' | 'resolve_finale';
+    scope: 'actors' | 'living' | 'all';
     requiredUids: string[];
     readyUids: Record<string, number>;
   } | null;
+  /** True when a short (<1h) off-schedule phase started paused waiting for living actors to press Ready */
+  autoPausedForReady?: boolean;
   flipUnlocked?: boolean;
   /** NIGHT: true once every living player has checked in (individual check-ins stay private) */
   nightAllIn?: boolean;

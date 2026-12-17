@@ -37,8 +37,15 @@ export const ReadyCheckModal: React.FC<{ bundle: GameBundle }> = ({ bundle }) =>
   const required = (rc.requiredUids ?? []).filter((u) => Boolean(pub.players?.[u]));
   const readyMap = rc.readyUids ?? {};
   const readyCount = required.filter((u) => Boolean(readyMap[u])).length;
+  const iAmRequired = required.includes(myUid);
   const iAmReady = Boolean(readyMap[myUid]);
   const isFinaleReveal = rc.action === 'resolve_finale';
+  const scopeLabel =
+    rc.scope === 'actors'
+      ? 'living players with actions left'
+      : rc.scope === 'all'
+        ? 'all players'
+        : 'remaining living players';
   const totalMs = Math.max(1000, rc.expiresAt - rc.startedAt);
   const pctLeft = Math.max(0, Math.min(100, (remainingMs / totalMs) * 100));
   const canCancel = isOrganiser || rc.startedByUid === myUid;
@@ -86,7 +93,7 @@ export const ReadyCheckModal: React.FC<{ bundle: GameBundle }> = ({ bundle }) =>
             </span>
           </span>
         </button>
-        {!iAmReady && (
+        {iAmRequired && !iAmReady && (
           <button
             type="button"
             disabled={busy}
@@ -134,8 +141,8 @@ export const ReadyCheckModal: React.FC<{ bundle: GameBundle }> = ({ bundle }) =>
           <p className="text-xs text-ink-muted">
             <strong className="text-ink">{rc.startedByName}</strong> pressed Ready.{' '}
             {isFinaleReveal
-              ? 'Once everyone taps Ready before the timer runs out, the Final Reveal launches live!'
-              : 'Once everyone taps Ready before the timer runs out, the game resumes automatically.'}
+              ? `Once all ${scopeLabel} tap Ready before the timer runs out, the Final Reveal launches live!`
+              : `Once all ${scopeLabel} tap Ready before the timer runs out, the game continues automatically.`}
           </p>
         </div>
 
@@ -152,7 +159,7 @@ export const ReadyCheckModal: React.FC<{ bundle: GameBundle }> = ({ bundle }) =>
             />
           </div>
           <div className="text-[11px] font-mono text-ink-muted">
-            {readyCount} of {required.length} players ready
+            {readyCount} of {required.length} ready ({scopeLabel})
           </div>
         </div>
 
@@ -188,7 +195,11 @@ export const ReadyCheckModal: React.FC<{ bundle: GameBundle }> = ({ bundle }) =>
 
         {/* Action Buttons */}
         <div className="space-y-2">
-          {iAmReady ? (
+          {!iAmRequired ? (
+            <div className="rounded-xl border border-border bg-bg px-3 py-2.5 text-center text-xs text-ink-muted">
+              Waiting on {required.length - readyCount} {scopeLabel} to confirm…
+            </div>
+          ) : iAmReady ? (
             <div className="rounded-xl border border-success/50 bg-success/10 px-3 py-2.5 text-center text-xs text-success font-semibold flex items-center justify-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>
@@ -228,7 +239,7 @@ export const ReadyCheckModal: React.FC<{ bundle: GameBundle }> = ({ bundle }) =>
 
 /**
  * Shown on TodayTab when the game is paused (or in Finale with all votes locked) and no
- * Ready Check is running yet, allowing any player to ping everyone with a timed Ready Check.
+ * Ready Check is running yet, allowing eligible players to ping others with a timed Ready Check.
  */
 export const ReadyCheckStartCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
   const { config, public: pub, myUid } = bundle;
@@ -248,7 +259,32 @@ export const ReadyCheckStartCard: React.FC<{ bundle: GameBundle }> = ({ bundle }
 
   if (!pub.paused && !finaleAllIn) return null;
 
+  const effectiveScope: 'actors' | 'living' | 'all' = pub.autoPausedForReady
+    ? 'actors'
+    : config.readyCheckScope || 'living';
+  const iAmLiving = me.status === 'ACTIVE' || me.status === 'COMPROMISED';
+  const iHaveActionLeft =
+    iAmLiving &&
+    (pub.phase === 'NIGHT'
+      ? !Boolean(bundle.mySubmissions?.nightSubmitted)
+      : !Boolean(me.hasSubmittedPhase) && !(me.busyToday && pub.phase !== 'FINALE'));
+  const anyActorRemaining = living.some((p) => !p.hasSubmittedPhase && !(p.busyToday && pub.phase !== 'FINALE'));
+  const iAmEligible =
+    effectiveScope === 'all'
+      ? true
+      : effectiveScope === 'living'
+        ? iAmLiving
+        : anyActorRemaining
+          ? iHaveActionLeft
+          : iAmLiving;
+
   const mins = Number(config.readyCheckMinutes || 30);
+  const audienceText =
+    effectiveScope === 'actors'
+      ? 'living players with actions in this phase'
+      : effectiveScope === 'all'
+        ? 'all players'
+        : 'remaining living players';
 
   const handleStart = async () => {
     setBusy(true);
@@ -267,31 +303,43 @@ export const ReadyCheckStartCard: React.FC<{ bundle: GameBundle }> = ({ bundle }
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
           <Users className="w-3.5 h-3.5" />
-          {finaleAllIn ? 'Final Reveal Ready Check' : 'Ready to Continue?'}
+          {pub.autoPausedForReady
+            ? 'Short Phase — Waiting for Players'
+            : finaleAllIn
+              ? 'Final Reveal Ready Check'
+              : 'Ready to Continue?'}
         </span>
         <span className="text-[10.5px] font-mono text-ink-muted">{mins}m timer</span>
       </div>
       <p className="text-xs text-ink-muted">
-        {finaleAllIn
-          ? `All final votes are in! Tap below to ping everyone — if all players press Ready within ${mins} mins, the Final Reveal launches live.`
-          : `Tap below to alert everyone with a ${mins}-minute countdown. Once all players press Ready, the game continues automatically.`}
+        {pub.autoPausedForReady
+          ? `This short off-schedule phase started paused until ${audienceText} press Ready (within ${mins} mins once started).`
+          : finaleAllIn
+            ? `All final votes are in! Once ${audienceText} press Ready within ${mins} mins, the Final Reveal launches live.`
+            : `Once ${audienceText} press Ready within ${mins} mins, the game continues automatically.`}
       </p>
       {err && <p className="text-xs text-danger">{err}</p>}
-      <button
-        type="button"
-        disabled={busy}
-        onClick={handleStart}
-        className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent text-white font-semibold py-2.5 px-3 text-xs shadow-sm hover:opacity-95 disabled:opacity-50 transition"
-      >
-        <BellRing className="w-4 h-4 shrink-0" />
-        <span>
-          {busy
-            ? 'Alerting everyone…'
-            : finaleAllIn
-              ? "I'm Ready — Ping Everyone for the Reveal"
-              : "I'm Ready — Ping Everyone to Continue"}
-        </span>
-      </button>
+      {iAmEligible ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={handleStart}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent text-white font-semibold py-2.5 px-3 text-xs shadow-sm hover:opacity-95 disabled:opacity-50 transition"
+        >
+          <BellRing className="w-4 h-4 shrink-0" />
+          <span>
+            {busy
+              ? 'Alerting players…'
+              : finaleAllIn
+                ? "I'm Ready — Ping for the Reveal"
+                : "I'm Ready — Ping to Continue"}
+          </span>
+        </button>
+      ) : (
+        <p className="text-[11px] font-mono text-ink-muted text-center">
+          Waiting for {audienceText} to start the Ready Check.
+        </p>
+      )}
     </div>
   );
 };

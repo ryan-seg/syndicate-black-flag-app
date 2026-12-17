@@ -105,13 +105,18 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
     config.winRateHandicapsEnabled ?? false
   );
+  const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const [day0Hours, setDay0Hours] = useState<number>(config.schedule?.day0Hours ?? 24);
   const [morningTime, setMorningTime] = useState<string>(config.schedule?.morning ?? '07:30');
   const [middayTime, setMiddayTime] = useState<string>(config.schedule?.midday ?? '08:00');
   const [eveningTime, setEveningTime] = useState<string>(config.schedule?.evening ?? '13:30');
   const [nightTime, setNightTime] = useState<string>(config.schedule?.night ?? '19:30');
-  const hostTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  const [hostTimezone, setHostTimezone] = useState<string>(config.schedule?.timezone || detectedTimezone);
   const hostUtcOffset = -new Date().getTimezoneOffset();
+  const [readyCheckMinutes, setReadyCheckMinutes] = useState<number>(config.readyCheckMinutes ?? 30);
+  const [readyCheckScope, setReadyCheckScope] = useState<'actors' | 'living' | 'all'>(
+    config.readyCheckScope ?? 'living'
+  );
   const [allowedMissionBuckets, setAllowedMissionBuckets] = useState<
     Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>
   >(
@@ -219,6 +224,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         },
         day0Hours,
         allowedMissionBuckets,
+        readyCheckMinutes,
+        readyCheckScope,
         schedule: {
           morning: morningTime,
           midday: middayTime,
@@ -283,6 +290,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         },
         day0Hours,
         allowedMissionBuckets,
+        readyCheckMinutes,
+        readyCheckScope,
         schedule: {
           morning: morningTime,
           midday: middayTime,
@@ -1083,50 +1092,190 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </select>
           </div>
 
-          <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
-            <div className="flex items-center justify-between text-[11px] font-mono text-ink-muted">
-              <span className="uppercase">Daily Phase Times (Your Time)</span>
-              <span className="text-accent-2">{hostTimezone}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <label className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2 py-1">
-                <span className="text-ink-muted">{copy.morningPhase}</span>
-                <input
-                  type="time"
-                  value={morningTime}
-                  onChange={(e) => setMorningTime(e.target.value)}
-                  className="bg-transparent font-mono text-xs text-ink"
-                />
-              </label>
-              <label className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2 py-1">
-                <span className="text-ink-muted">{copy.middayPhase}</span>
-                <input
-                  type="time"
-                  value={middayTime}
-                  onChange={(e) => setMiddayTime(e.target.value)}
-                  className="bg-transparent font-mono text-xs text-ink"
-                />
-              </label>
-              <label className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2 py-1">
-                <span className="text-ink-muted">{copy.eveningPhase}</span>
-                <input
-                  type="time"
-                  value={eveningTime}
-                  onChange={(e) => setEveningTime(e.target.value)}
-                  className="bg-transparent font-mono text-xs text-ink"
-                />
-              </label>
-              <label className="flex items-center justify-between gap-2 rounded border border-border bg-surface px-2 py-1">
-                <span className="text-ink-muted">{copy.nightPhase}</span>
-                <input
-                  type="time"
-                  value={nightTime}
-                  onChange={(e) => setNightTime(e.target.value)}
-                  className="bg-transparent font-mono text-xs text-ink"
-                />
-              </label>
-            </div>
-          </div>
+          {(() => {
+            const parseMins = (hm: string, fb: string) => {
+              const s = /^\d{1,2}:\d{2}$/.test(hm) ? hm : fb;
+              const [h, m] = s.split(':').map(Number);
+              return (h % 24) * 60 + (m % 60);
+            };
+            const toHm = (totalMins: number) => {
+              const norm = ((totalMins % 1440) + 1440) % 1440;
+              return `${String(Math.floor(norm / 60)).padStart(2, '0')}:${String(norm % 60).padStart(2, '0')}`;
+            };
+            const diffMins = (startHm: string, endHm: string, fbStart: string, fbEnd: string) => {
+              const a = parseMins(startHm, fbStart);
+              const b = parseMins(endHm, fbEnd);
+              return b > a ? b - a : 1440 - a + b;
+            };
+            const fmtDur = (mins: number) => {
+              const h = Math.floor(mins / 60);
+              const m = mins % 60;
+              if (h === 0) return `${m}m`;
+              return m === 0 ? `${h}h` : `${h}h ${m}m`;
+            };
+            const COMMON_TZS = [
+              detectedTimezone,
+              'Europe/London',
+              'Europe/Dublin',
+              'Europe/Paris',
+              'Europe/Berlin',
+              'America/New_York',
+              'America/Chicago',
+              'America/Denver',
+              'America/Los_Angeles',
+              'America/Toronto',
+              'Australia/Sydney',
+              'Pacific/Auckland',
+              'Asia/Singapore',
+              'Asia/Tokyo',
+              'UTC',
+            ].filter((tz, i, arr) => Boolean(tz) && arr.indexOf(tz) === i);
+
+            const morningDur = diffMins(morningTime, middayTime, '07:30', '08:00');
+            const missionStart = threePhaseDay ? morningTime : middayTime;
+            const missionDur = diffMins(missionStart, eveningTime, threePhaseDay ? '07:30' : '08:00', '13:30');
+            const eveningDur = diffMins(eveningTime, nightTime, '13:30', '19:30');
+            const nightDur = diffMins(nightTime, morningTime, '19:30', '07:30');
+
+            const durationChoices = (current: number, presets: number[]) =>
+              [...new Set([current, ...presets])].sort((a, b) => a - b);
+
+            return (
+              <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-mono uppercase text-ink-muted">
+                    Daily Phase Schedule &amp; Time Zone
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMorningTime('07:30');
+                      setMiddayTime('08:00');
+                      setEveningTime('13:30');
+                      setNightTime('19:30');
+                      setHostTimezone(detectedTimezone);
+                    }}
+                    className="text-[10px] font-mono text-accent-2 hover:underline"
+                  >
+                    Reset defaults
+                  </button>
+                </div>
+
+                <label className="flex items-center justify-between gap-2 text-xs">
+                  <span className="text-ink-muted shrink-0">Time Zone</span>
+                  <select
+                    value={hostTimezone}
+                    onChange={(e) => setHostTimezone(e.target.value)}
+                    className="rounded-lg border border-border bg-surface px-2 py-1 text-xs font-mono text-ink max-w-[65%]"
+                  >
+                    {COMMON_TZS.map((tz) => (
+                      <option key={tz} value={tz}>
+                        {tz === detectedTimezone ? `${tz} (Your device)` : tz}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <div className="space-y-1.5 text-xs">
+                  {!threePhaseDay && (
+                    <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded border border-border bg-surface px-2.5 py-1.5">
+                      <span className="text-ink font-medium truncate">{copy.morningPhase}</span>
+                      <input
+                        type="time"
+                        value={morningTime}
+                        onChange={(e) => setMorningTime(e.target.value)}
+                        className="bg-transparent font-mono text-xs text-ink"
+                      />
+                      <select
+                        aria-label={`${copy.morningPhase} duration`}
+                        value={morningDur}
+                        onChange={(e) => setMiddayTime(toHm(parseMins(morningTime, '07:30') + Number(e.target.value)))}
+                        className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink-muted"
+                      >
+                        {durationChoices(morningDur, [15, 30, 45, 60, 90, 120]).map((m) => (
+                          <option key={m} value={m}>
+                            {fmtDur(m)}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded border border-border bg-surface px-2.5 py-1.5">
+                    <span className="text-ink font-medium truncate">{copy.middayPhase}</span>
+                    <input
+                      type="time"
+                      value={missionStart}
+                      onChange={(e) => {
+                        if (threePhaseDay) {
+                          setMorningTime(e.target.value);
+                          setMiddayTime(toHm(parseMins(e.target.value, '07:30') + 30));
+                        } else {
+                          setMiddayTime(e.target.value);
+                        }
+                      }}
+                      className="bg-transparent font-mono text-xs text-ink"
+                    />
+                    <select
+                      aria-label={`${copy.middayPhase} duration`}
+                      value={missionDur}
+                      onChange={(e) =>
+                        setEveningTime(toHm(parseMins(missionStart, '07:30') + Number(e.target.value)))
+                      }
+                      className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink-muted"
+                    >
+                      {durationChoices(missionDur, [120, 180, 240, 300, 330, 360, 420, 480]).map((m) => (
+                        <option key={m} value={m}>
+                          {fmtDur(m)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded border border-border bg-surface px-2.5 py-1.5">
+                    <span className="text-ink font-medium truncate">{copy.eveningPhase}</span>
+                    <input
+                      type="time"
+                      value={eveningTime}
+                      onChange={(e) => setEveningTime(e.target.value)}
+                      className="bg-transparent font-mono text-xs text-ink"
+                    />
+                    <select
+                      aria-label={`${copy.eveningPhase} duration`}
+                      value={eveningDur}
+                      onChange={(e) =>
+                        setNightTime(toHm(parseMins(eveningTime, '13:30') + Number(e.target.value)))
+                      }
+                      className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink-muted"
+                    >
+                      {durationChoices(eveningDur, [120, 180, 240, 300, 360, 420, 480]).map((m) => (
+                        <option key={m} value={m}>
+                          {fmtDur(m)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded border border-border bg-surface px-2.5 py-1.5">
+                    <span className="text-ink font-medium truncate">{copy.nightPhase}</span>
+                    <input
+                      type="time"
+                      value={nightTime}
+                      onChange={(e) => setNightTime(e.target.value)}
+                      className="bg-transparent font-mono text-xs text-ink"
+                    />
+                    <span className="font-mono text-[11px] text-ink-muted px-1.5">
+                      {fmtDur(nightDur)}
+                    </span>
+                  </div>
+                </div>
+                <p className="text-[11px] text-ink-muted">
+                  Set each phase&apos;s start time or duration — the next phase shifts automatically.
+                  {!threePhaseDay && ' A 30m Vote Reveal runs between Vote and Night.'}
+                </p>
+              </div>
+            );
+          })()}
 
           <button
             type="button"
@@ -1140,6 +1289,34 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           {showAdvanced && (
             <div className="space-y-3 border-t border-border pt-3 text-xs">
               <div className="space-y-2">
+                <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">Ready Check timer</span>
+                    <select
+                      value={readyCheckMinutes}
+                      onChange={(e) => setReadyCheckMinutes(Number(e.target.value))}
+                      className="rounded border border-border bg-surface px-2 py-1 font-mono text-xs text-ink"
+                    >
+                      {[5, 10, 15, 30, 60].map((m) => (
+                        <option key={m} value={m}>
+                          {m} min
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-ink-muted">Who must be Ready</span>
+                    <select
+                      value={readyCheckScope}
+                      onChange={(e) => setReadyCheckScope(e.target.value as 'actors' | 'living' | 'all')}
+                      className="rounded border border-border bg-surface px-2 py-1 text-xs text-ink"
+                    >
+                      <option value="living">All remaining living players</option>
+                      <option value="actors">Living players with actions left</option>
+                      <option value="all">All players (incl. eliminated)</option>
+                    </select>
+                  </div>
+                </div>
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
                     3-Phase Fast Day (Mission → Vote → Night)
