@@ -17,6 +17,7 @@ const FIELDS = [
   'eliminatedCollectiveVoteWeight',
   'passiveNightDanger',
   'day1Mercy',
+  'missedGoalDanger',
 ] as const;
 
 describe('Game size table', () => {

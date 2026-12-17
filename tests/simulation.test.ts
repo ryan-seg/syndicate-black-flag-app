@@ -138,7 +138,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 10);
     assert.equal(b.config.scaling.hiddenCount, 2);
-    assert.equal(b.config.scaling.sabotageDelta, 18);
+    assert.equal(b.config.scaling.sabotageDelta, 14);
 
     localDemoEngine.advancePhase(); // DAY_0
     localDemoEngine.advancePhase(); // MORNING Day 1
@@ -181,7 +181,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 26);
     assert.equal(b.config.scaling.nightMode, 'STANDARD');
-    assert.equal(b.config.scaling.sabotageDelta, 12);
+    assert.equal(b.config.scaling.sabotageDelta, 16);
     assert.equal(THEMES.pirates.copy.pg.brandTitle, 'Black Flag');
 
     localDemoEngine.advancePhase(); // DAY_0

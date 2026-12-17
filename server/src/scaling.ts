@@ -14,6 +14,10 @@
 // - Sabotage danger varies with the Hidden share of each size (bigger share, smaller swing).
 //   A lone Hidden (4–6 players) gets a big swing: without it, surviving the votes wasn't
 //   enough to win and the Hidden won only 5–20% of games.
+// - Dec 2026 re-tune (recommended new-game settings, bots that solve 85% of missions):
+//   6–9 players reached parity by day 3, so night hits there injure first (a second hit, or a
+//   clean mission heals); 10–11 and 15–30 got new sabotage swings; and an honest missed goal
+//   adds 5 (not 15) from 6 players, so the meter reflects the Hidden more than puzzle skill.
 export interface ScalingProfile {
   bracketLabel: string;
   hiddenCount: number;
@@ -26,6 +30,8 @@ export interface ScalingProfile {
   eliminatedCollectiveVoteWeight: number;
   passiveNightDanger: number;
   day1Mercy: boolean;
+  /** Danger added when a team honestly misses its mission goal (Mission stakes). */
+  missedGoalDanger: number;
 }
 
 /**
@@ -58,6 +64,7 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: SMALL_DANGER[n].slow[1],
       day1Mercy: true,
+      missedGoalDanger: 15,
     };
   }
   if (n <= 7) {
@@ -67,12 +74,14 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       loyalSpecialists: 2,
       targetDays: 4,
       dailySquads: 2,
-      nightMode: 'STANDARD',
+      // Hits injure first: with a kill every night the Hidden reached parity by day 3
+      nightMode: 'COMPROMISE',
       sabotageDelta: n === 6 ? SMALL_DANGER[6].slow[0] : 12,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,
       day1Mercy: true,
+      missedGoalDanger: 5,
     };
   }
   if (n <= 11) {
@@ -82,12 +91,13 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       loyalSpecialists: 3,
       targetDays: 5,
       dailySquads: 2,
-      nightMode: 'STANDARD',
-      sabotageDelta: n === 11 ? 22 : n === 10 ? 18 : n === 8 ? 8 : 12,
+      nightMode: n <= 9 ? 'COMPROMISE' : 'STANDARD',
+      sabotageDelta: n === 11 ? 15 : n === 10 ? 14 : n === 8 ? 8 : 12,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: 5,
       day1Mercy: true,
+      missedGoalDanger: 5,
     };
   }
   if (n <= 16) {
@@ -100,11 +110,12 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       // 12 players: two Hidden get caught by day 2, three reach parity too fast with a kill every
       // night. Three Hidden whose first hit only compromises, over 7 days, keeps it even and long.
       nightMode: n === 12 ? 'COMPROMISE' : 'STANDARD',
-      sabotageDelta: n >= 14 ? 10 : 6,
+      sabotageDelta: n >= 15 ? 12 : n === 14 ? 10 : 6,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 1,
       passiveNightDanger: n === 12 ? 0 : 5,
       day1Mercy: true,
+      missedGoalDanger: 5,
     };
   }
   if (n <= 23) {
@@ -115,11 +126,12 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
       targetDays: n >= 20 ? 8 : 7,
       dailySquads: 4,
       nightMode: 'STANDARD',
-      sabotageDelta: n >= 20 ? 7 : 14,
+      sabotageDelta: n >= 20 ? 12 : 20,
       sabotageCapPerDay: 2,
       eliminatedCollectiveVoteWeight: 2,
       passiveNightDanger: 5,
       day1Mercy: true,
+      missedGoalDanger: 5,
     };
   }
   return {
@@ -129,10 +141,11 @@ export function computeServerScaling(playerCount: number): ScalingProfile {
     targetDays: n >= 28 ? 10 : 9,
     dailySquads: n >= 28 ? 6 : 5,
     nightMode: 'STANDARD',
-    sabotageDelta: n >= 28 ? 6 : 12,
+    sabotageDelta: 16,
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 2,
     passiveNightDanger: 5,
     day1Mercy: true,
+    missedGoalDanger: 5,
   };
 }

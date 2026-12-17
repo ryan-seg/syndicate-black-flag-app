@@ -17,6 +17,7 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
     day1Mercy: true,
+    missedGoalDanger: 5, // 15 at 4–5 players
     safetyNetNote: 'Night 1 attacks only injure; from Night 2 an attack takes the player out. Two small squads so a sabotage narrows things down.',
   },
   {
@@ -27,12 +28,13 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     loyalSpecialists: 2,
     targetDays: 4,
     dailySquads: 2,
-    nightMode: 'STANDARD',
+    nightMode: 'COMPROMISE',
     sabotageDelta: 25, // 12 at 7 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
     day1Mercy: true,
+    missedGoalDanger: 5,
     safetyNetNote: 'At 6 players, Hidden unlocks Night-1 Recruit/Flip; at 7 players, 2 Hidden + Day-1 mercy.',
   },
   {
@@ -43,12 +45,13 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     loyalSpecialists: 3,
     targetDays: 5,
     dailySquads: 2,
-    nightMode: 'STANDARD',
-    sabotageDelta: 12, // 15 at 10–11 players
+    nightMode: 'COMPROMISE', // STANDARD at 10–11 players
+    sabotageDelta: 12, // 8 at 8, 14 at 10, 15 at 11 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
     day1Mercy: true,
+    missedGoalDanger: 5,
     safetyNetNote: 'If 1 Hidden exits Day 1, unlock 1x Flip.',
   },
   {
@@ -60,11 +63,12 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     targetDays: 6, // 7 at 12 and 15–16 players
     dailySquads: 3,
     nightMode: 'STANDARD', // COMPROMISE at 12 players
-    sabotageDelta: 6, // 10 at 14–16 players
+    sabotageDelta: 6, // 10 at 14, 12 at 15–16 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 1,
     passiveNightDanger: 5,
     day1Mercy: true,
+    missedGoalDanger: 5,
     safetyNetNote: 'Optional Neutral Wildcard enabled.',
   },
   {
@@ -76,11 +80,12 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     targetDays: 7, // 8 at 20–23 players
     dailySquads: 4,
     nightMode: 'STANDARD',
-    sabotageDelta: 14, // 7 at 20–23 players
+    sabotageDelta: 20, // 12 at 20–23 players
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 2,
     passiveNightDanger: 5,
     day1Mercy: true,
+    missedGoalDanger: 5,
     safetyNetNote: 'One night hit; eliminated players vote together with double weight.',
   },
   {
@@ -92,11 +97,12 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     targetDays: 9, // 10 at 28–30 players
     dailySquads: 5, // 6 at 28–30 players
     nightMode: 'STANDARD',
-    sabotageDelta: 12, // 6 at 28–30 players
+    sabotageDelta: 16,
     sabotageCapPerDay: 2,
     eliminatedCollectiveVoteWeight: 2,
     passiveNightDanger: 5,
     day1Mercy: true,
+    missedGoalDanger: 5,
     safetyNetNote: 'One night hit; Rotating Squad Leads.',
   },
 ];
@@ -107,6 +113,7 @@ export function computeScalingProfile(activePlayerCount: number): ScalingProfile
     SCALING_BRACKETS.find((b) => n >= b.minPlayers && n <= b.maxPlayers) ?? SCALING_BRACKETS[2];
 
   const profile: ScalingProfile = { ...base };
+  if (n <= 5) profile.missedGoalDanger = 15;
   if (n === 5) {
     profile.sabotageDelta = 35;
     profile.passiveNightDanger = 5;
@@ -116,26 +123,27 @@ export function computeScalingProfile(activePlayerCount: number): ScalingProfile
     profile.hiddenCount = 2;
     profile.sabotageDelta = 12;
   } else if (n === 10) {
-    profile.sabotageDelta = 18;
+    profile.nightMode = 'STANDARD';
+    profile.sabotageDelta = 14;
   } else if (n === 11) {
-    profile.sabotageDelta = 22;
+    profile.nightMode = 'STANDARD';
+    profile.sabotageDelta = 15;
   } else if (n === 12) {
     profile.nightMode = 'COMPROMISE';
     profile.targetDays = 7;
     profile.sabotageDelta = 6;
     profile.passiveNightDanger = 0;
   } else if (n >= 14 && n <= 16) {
-    profile.sabotageDelta = 10;
+    profile.sabotageDelta = n >= 15 ? 12 : 10;
     if (n >= 15) profile.targetDays = 7;
   } else if (n >= 20 && n <= 23) {
     profile.hiddenCount = 4;
-    profile.sabotageDelta = 7;
+    profile.sabotageDelta = 12;
     profile.targetDays = 8;
   } else if (n >= 28) {
     profile.hiddenCount = 5;
     profile.dailySquads = 6;
     profile.targetDays = 10;
-    profile.sabotageDelta = 6;
   }
   return profile;
 }
