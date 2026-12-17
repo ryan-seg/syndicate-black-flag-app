@@ -14,6 +14,7 @@ import type {
 import { auth, db, ensureAnonymousAuth, isFirebaseConfigured } from './firebase';
 import { localDemoEngine } from './localDemoEngine';
 import { normalizeSecret } from './normalize';
+import { getSavedProfileName, saveLocalProfileName } from './profileStore';
 import type { PlayerWinStats } from './statsStore';
 
 /** Setup choices from the lobby's game setup card. */
@@ -445,11 +446,61 @@ export class GameService {
       readyCheckScope?: 'actors' | 'living' | 'all';
     } & SetupExtrasPayload
   ): Promise<void> {
+    if (opts.organiserName?.trim()) {
+      saveLocalProfileName(opts.organiserName, auth?.currentUser?.uid);
+    }
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       localDemoEngine.updateLobbySettings(opts);
       return;
     }
     await callBackend('organiserUpdateSettings', { gameId, ...opts });
+  }
+
+  /** Fetch the user's UID-linked profile display name (local cache + server sync). */
+  public async getProfileName(): Promise<string | null> {
+    const uid = auth?.currentUser?.uid ?? null;
+    const local = getSavedProfileName(uid);
+    if (!isFirebaseConfigured) return local;
+    try {
+      const authedUid = await ensureAnonymousAuth();
+      const res = await callBackend<{ displayName?: string | null }>('getProfile', {});
+      const remote = typeof res?.displayName === 'string' && res.displayName.trim()
+        ? res.displayName.trim()
+        : null;
+      if (remote) {
+        saveLocalProfileName(remote, authedUid);
+        return remote;
+      }
+      return getSavedProfileName(authedUid) ?? local;
+    } catch {
+      return local;
+    }
+  }
+
+  /** Save the user's UID-linked profile display name and update their current lobby seat if in LOBBY. */
+  public async updateProfileName(displayName: string, gameId?: string): Promise<string> {
+    const cleaned = displayName.trim().slice(0, 24);
+    if (!cleaned) throw new Error('Enter a player name first.');
+    const localUid = auth?.currentUser?.uid ?? null;
+    saveLocalProfileName(cleaned, localUid);
+    if (!isFirebaseConfigured || (gameId && gameId.startsWith('demo_'))) {
+      localDemoEngine.updateMyDisplayName(cleaned);
+      if (!isFirebaseConfigured) return cleaned;
+    }
+    try {
+      const authedUid = await ensureAnonymousAuth();
+      saveLocalProfileName(cleaned, authedUid);
+      await callBackend('updateProfile', {
+        displayName: cleaned,
+        ...(gameId && !gameId.startsWith('demo_') ? { gameId } : {}),
+      });
+    } catch {
+      // Local profile is already saved; if offline, still succeed for local demo
+      if (gameId && !gameId.startsWith('demo_')) {
+        throw new Error('Could not update your name on the server.');
+      }
+    }
+    return cleaned;
   }
 
   public async updateDay0Options(

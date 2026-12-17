@@ -33,6 +33,7 @@ import {
 } from './statsStore.ts';
 import { SMALL_DANGER } from '../../server/src/scaling.ts';
 import { resultsAtDawnOn } from './options.ts';
+import { getSavedProfileName, saveLocalProfileName } from './profileStore.ts';
 import { simpleModeUpdates } from './simpleMode.ts';
 
 interface InternalDemoStore {
@@ -162,6 +163,12 @@ class LocalDemoEngine {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         this.store = JSON.parse(raw) as InternalDemoStore;
+        // Migrate older cached demo lobbies whose gameId started with "game_" instead of "demo_"
+        // so gameService routes them locally instead of hitting the live backend with a 403.
+        if (this.store?.bundle?.public?.gameId && !this.store.bundle.public.gameId.startsWith('demo_')) {
+          this.store.bundle.public.gameId = `demo_${this.store.bundle.public.gameId.replace(/^game_/, '')}`;
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(this.store));
+        }
       }
     } catch {
       this.store = null;
@@ -173,9 +180,23 @@ class LocalDemoEngine {
         tone: 'pg',
         playerCount: 1,
         title: 'Highland Castle',
-        organiserName: 'Host',
+        organiserName: getSavedProfileName() || 'Host',
       });
     }
+  }
+
+  public updateMyDisplayName(displayName: string): void {
+    if (!this.store) return;
+    const cleaned = displayName.trim().slice(0, 24);
+    if (!cleaned) return;
+    const uid = this.store.bundle.myUid;
+    if (this.store.bundle.public.players[uid]) {
+      this.store.bundle.public.players[uid].displayName = cleaned;
+    }
+    const inv = this.store.bundle.invites.find((i) => i.claimedByUid === uid);
+    if (inv) inv.seatName = cleaned;
+    saveLocalProfileName(cleaned, uid);
+    this.save();
   }
 
   private save(): void {
