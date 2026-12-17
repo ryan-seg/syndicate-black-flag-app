@@ -1949,8 +1949,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         };
       } else if (perf && !perf.passed) {
         // Real mission stakes: the team missed the goal (honest mistake or quiet throw!)
+        // Games dealt before this setting existed keep the old +15 for an honest miss.
+        const missBase = Number(config.scaling?.missedGoalDanger ?? 15);
         const missDelta = Math.min(
-          15 * (doubleStakes ? 2 : 1),
+          missBase * (doubleStakes ? 2 : 1),
           Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded)
         );
         dailySabotageDangerAdded += missDelta;

@@ -117,3 +117,43 @@ describe('Mission squad of 3 in a game', () => {
     assert.equal(g.public.players.u5.dirtyCash, 100);
   });
 });
+
+describe('Honest missed goal (Mission stakes)', () => {
+  async function missWith(missedGoalDanger: number | undefined) {
+    db = new FakeRtdb();
+    engine.setEngineDatabase(() => db as any);
+    const members = ['u3', 'u4', 'u5'];
+    const submissions: any = {};
+    // Everyone picks 10: far over the 4–6 per player target, and nobody sabotages
+    for (const u of members) submissions[u] = { choice: 'NUM:10', sabotage: false };
+    await db.ref(`games/${GAME_ID}`).set(
+      makeGame({
+        phase: 'MIDDAY',
+        day: 1,
+        playerCount: 5,
+        submissions: { day_1: { mission: submissions } },
+        extra: (g) => {
+          g.config.missionStakes = true;
+          g.config.missionSquad = false;
+          g.config.resultsAtDawn = false;
+          if (missedGoalDanger === undefined) delete g.config.scaling?.missedGoalDanger;
+          else g.config.scaling = { ...(g.config.scaling || {}), missedGoalDanger };
+          g.public.dangerMeter = 20;
+          g.public.currentSquads = [
+            { squadId: 's1', name: 'Team 1', missionId: 'hot_potato_cauldron', memberUids: members },
+          ];
+        },
+      })
+    );
+    await engine.advanceGamePhaseServer(GAME_ID);
+    return (await readGame()).public.dangerMeter;
+  }
+
+  it('adds the size table\'s amount for new games', async () => {
+    assert.equal(await missWith(5), 25);
+  });
+
+  it('keeps the old +15 for games dealt before the setting existed', async () => {
+    assert.equal(await missWith(undefined), 35);
+  });
+});

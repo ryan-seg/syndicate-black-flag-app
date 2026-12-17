@@ -30,7 +30,8 @@ describe('getScalingProfile (n = 4..30)', () => {
     assert.equal(p7.hiddenCount, 2);
     assert.equal(p7.dailySquads, 2);
     assert.equal(p7.sabotageDelta, 12);
-    assert.equal(p7.nightMode, 'STANDARD');
+    assert.equal(p7.nightMode, 'COMPROMISE');
+    assert.equal(p6.nightMode, 'COMPROMISE');
   });
 
   it('handles 8–11 players', () => {
@@ -39,8 +40,8 @@ describe('getScalingProfile (n = 4..30)', () => {
       assert.equal(p.hiddenCount, 2);
       assert.equal(p.targetDays, 5);
       assert.equal(p.dailySquads, 2);
-      assert.equal(p.sabotageDelta, n === 11 ? 22 : n === 10 ? 18 : n === 8 ? 8 : 12);
-      assert.equal(p.nightMode, 'STANDARD');
+      assert.equal(p.sabotageDelta, n === 11 ? 15 : n === 10 ? 14 : n === 8 ? 8 : 12);
+      assert.equal(p.nightMode, n <= 9 ? 'COMPROMISE' : 'STANDARD');
     }
   });
 
@@ -50,7 +51,7 @@ describe('getScalingProfile (n = 4..30)', () => {
       assert.equal(p.hiddenCount, 3);
       assert.equal(p.dailySquads, 3);
       assert.equal(p.nightMode, n === 12 ? 'COMPROMISE' : 'STANDARD');
-      assert.equal(p.sabotageDelta, n >= 14 ? 10 : 6);
+      assert.equal(p.sabotageDelta, n >= 15 ? 12 : n === 14 ? 10 : 6);
       assert.ok(p.targetDays >= 6 && p.targetDays <= 7);
     }
   });
@@ -61,7 +62,7 @@ describe('getScalingProfile (n = 4..30)', () => {
       assert.equal(p.hiddenCount, n >= 20 ? 4 : 3);
       assert.equal(p.dailySquads, 4);
       assert.equal(p.nightMode, 'STANDARD');
-      assert.equal(p.sabotageDelta, n >= 20 ? 7 : 14);
+      assert.equal(p.sabotageDelta, n >= 20 ? 12 : 20);
       assert.equal(p.eliminatedCollectiveVoteWeight, 2);
       assert.ok(p.targetDays >= 7 && p.targetDays <= 8);
     }
@@ -73,7 +74,7 @@ describe('getScalingProfile (n = 4..30)', () => {
       assert.equal(p.hiddenCount, n >= 28 ? 5 : 4);
       assert.ok(p.dailySquads >= 5 && p.dailySquads <= 6);
       assert.equal(p.nightMode, 'STANDARD');
-      assert.equal(p.sabotageDelta, n >= 28 ? 6 : 12);
+      assert.equal(p.sabotageDelta, 16);
       assert.equal(p.eliminatedCollectiveVoteWeight, 2);
       assert.ok(p.targetDays >= 8 && p.targetDays <= 10);
     }

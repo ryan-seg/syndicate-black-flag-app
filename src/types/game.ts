@@ -65,6 +65,8 @@ export interface ScalingProfile {
   eliminatedCollectiveVoteWeight: number;
   passiveNightDanger: number;
   day1Mercy: boolean;
+  /** Danger added when a team honestly misses its mission goal (Mission stakes) */
+  missedGoalDanger: number;
   safetyNetNote: string;
 }
 
