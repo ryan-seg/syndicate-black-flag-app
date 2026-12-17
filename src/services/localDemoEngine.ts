@@ -350,10 +350,10 @@ class LocalDemoEngine {
       }
     }
     if (typeof opts.missionSquad === 'boolean') {
-      config.extras = { ...(config.extras || {}), missionSquad: opts.missionSquad };
+      config.missionSquad = opts.missionSquad;
     }
     if (typeof opts.smallTeams === 'boolean') {
-      config.extras = { ...(config.extras || {}), smallTeams: opts.smallTeams };
+      config.smallTeams = opts.smallTeams;
     }
 
     const bundle: GameBundle = {
