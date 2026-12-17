@@ -52,7 +52,7 @@ describe('Bot Playtest Sandbox (localDemoEngine)', () => {
     assert.equal(bundle.secret?.faction, 'HIDDEN');
     assert.equal(bundle.config.specialistsEnabled, false);
     assert.equal(bundle.config.signatureMechanicEnabled, false);
-    assert.equal(bundle.config.extras?.missionSquad, true);
+    assert.equal(bundle.config.missionSquad, true);
 
     const roles = localDemoEngine.getDebugRoles();
     assert.equal(roles.length, 5);

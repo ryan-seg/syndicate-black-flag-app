@@ -199,7 +199,7 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
                 <div className="font-mono text-[10px] uppercase text-accent-2 font-bold">
                   Special Role: {roleDef.name}
                 </div>
-                <p className="text-ink-muted">{roleDef.description}</p>
+                <p className="text-ink-muted">{roleDef.abilityText}</p>
               </div>
             )}
 
@@ -207,7 +207,7 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
               {isHidden ? (
                 <>
                   <li>
-                    <strong className="text-ink">Blend in:</strong> Act just like the {copy.loyalFaction} in group chat and at the {copy.votePhase}.
+                    <strong className="text-ink">Blend in:</strong> Act just like the {copy.loyalFaction} in group chat and at the {copy.eveningPhase}.
                   </li>
                   <li>
                     <strong className="text-ink">Sabotage &amp; Strike:</strong> You can sabotage missions during {copy.middayPhase} and pick a target during {copy.nightPhase}.
@@ -222,7 +222,7 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
                     <strong className="text-ink">Play your own game:</strong> You win by completing your secret objective, no matter who wins the main game.
                   </li>
                   <li>
-                    <strong className="text-ink">Check {copy.backroomTab}:</strong> Your objective and progress live in the {copy.backroomTab} tab.
+                    <strong className="text-ink">Check {copy.covertTab}:</strong> Your objective and progress live in the {copy.covertTab} tab.
                   </li>
                 </>
               ) : (
