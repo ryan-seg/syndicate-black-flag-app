@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { HowToPlayCard } from './Extras';
-import { GamePlanCard } from './GamePlanCard';
-import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Pencil, RefreshCw } from 'lucide-react';
+import { BookOpen, CalendarDays, Camera, CheckCircle2, ChevronDown, ChevronUp, Clock, Pencil, RefreshCw } from 'lucide-react';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
 import { GameBundle, RolePreference } from '../types/game';
+import { HowToPlayCard } from './Extras';
+import { GamePlanCard } from './GamePlanCard';
 import { InfoTip } from './InfoTip';
+import { ModalSheet } from './ModalSheet';
 import { SelfieCropModal } from './SelfieCropModal';
 
 interface Day0IntakeViewProps {
@@ -19,7 +20,8 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const copy = themeDef.copy[config.tone];
   const me = pub.players[myUid];
 
-  const [slide, setSlide] = useState(0);
+  const [activeGuide, setActiveGuide] = useState<'how' | 'plan' | null>(null);
+  const [showTwoTruths, setShowTwoTruths] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [truth1, setTruth1] = useState('');
   const [truth2, setTruth2] = useState('');
@@ -48,13 +50,16 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const playersList = Object.values(pub.players);
   const submittedCount = playersList.filter((p) => p.day0Completed).length;
 
-  const customList = (config.customPrompts ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 3);
+  // Keep Day 0 quick and light: 2 prompts for Simple Mode / short 3-day games, 3 for longer games
+  const isLightDay0 = Boolean(config.simpleMode) || (config.scaling?.targetDays ?? 4) <= 3;
+  const targetPromptCount = isLightDay0 ? 2 : 3;
+  const customList = (config.customPrompts ?? []).map((s) => s.trim()).filter(Boolean).slice(0, targetPromptCount);
   const basePrompts =
     config.day0Prompts && config.day0Prompts.length > 0
       ? config.day0Prompts
-      : themeDef.day0Prompts.slice(0, 4);
-  const rotatingCount = Math.max(1, 4 - customList.length);
-  const prompts = [...basePrompts.slice(0, rotatingCount), ...customList].slice(0, 4);
+      : themeDef.day0Prompts.slice(0, targetPromptCount);
+  const rotatingCount = Math.max(0, targetPromptCount - customList.length);
+  const prompts = [...basePrompts.slice(0, rotatingCount), ...customList].slice(0, targetPromptCount);
 
   // Pre-load previously submitted Day 0 answers so players can edit them until Day 0 closes
   useEffect(() => {
@@ -67,9 +72,13 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         if (existing.rolePreference) setRolePreference(existing.rolePreference);
         if (existing.avatarUrl) setAvatarPreview(existing.avatarUrl);
         if (existing.twoTruths) {
-          setTruth1(existing.twoTruths.truths?.[0] ?? '');
-          setTruth2(existing.twoTruths.truths?.[1] ?? '');
-          setLie1(existing.twoTruths.lie ?? '');
+          const t1 = existing.twoTruths.truths?.[0] ?? '';
+          const t2 = existing.twoTruths.truths?.[1] ?? '';
+          const l1 = existing.twoTruths.lie ?? '';
+          setTruth1(t1);
+          setTruth2(t2);
+          setLie1(l1);
+          if (t1 || t2 || l1) setShowTwoTruths(true);
         }
       })
       .catch(() => undefined);
@@ -80,37 +89,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
 
   const answeredCount = prompts.filter((_, idx) => Boolean((answers[String(idx)] || '').trim())).length;
   const allPromptsAnswered = answeredCount === prompts.length;
-
   const fastDay = config.threePhaseDay === true;
-  const usesGold = Boolean(config.signatureMechanicEnabled) && config.theme !== 'pirates';
-  const hasMissionSquad = Boolean(config.missionSquad) && playersList.length >= 4 && playersList.length <= 7;
-
-  const slides = [
-    {
-      title: `1. Welcome to ${copy.brandTitle}`,
-      body: `Discussion and accusations happen in your WhatsApp group. This app handles your secret role, daily missions (${copy.middayPhase}), blind voting (${copy.eveningPhase}), and night check-ins (${copy.nightPhase}).${
-        fastDay ? ' This game uses 3-Phase Fast Days (no passive Morning or Reveal waiting rooms).' : ''
-      }`,
-    },
-    {
-      title: `2. Missions & ${copy.dangerMeterName}`,
-      body: `Clean missions lower ${copy.dangerMeterName}; sabotaged missions spike it. If it hits 100%, it stays full and that evening's vote is a last chance: catch the last of the ${copy.hiddenFaction}, or they win.${
-        hasMissionSquad
-          ? ' Each day a squad of 3 plays while any others watch as Observers (cleared if a mission is sabotaged).'
-          : ''
-      }${
-        config.missionStakes && !usesGold
-          ? ' Your answers decide pass or fail, and clean wins draw 1 secret Night Shield per night.'
-          : usesGold
-            ? ` Clean wins also earn ${copy.currencyName} to spend in ${copy.signatureMechanicName}.`
-            : ''
-      }`,
-    },
-    {
-      title: `3. Cover ID & Omertà`,
-      body: `${copy.hiddenFaction} can tap the ${copy.coverIdLabel} at the top-left of the header to silently switch their screen to a Loyal view. Turn it off again before locking your night choice, or your check-in counts as a Loyal one. ${copy.omertaReminder}`,
-    },
-  ];
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -124,7 +103,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     setSavedNotice(null);
     if (!allPromptsAnswered) {
       setValidationError(
-        `Please answer all ${prompts.length} Day 0 questions (${answeredCount}/${prompts.length} completed).`
+        `Please answer all ${prompts.length} questions (${answeredCount}/${prompts.length} completed).`
       );
       return;
     }
@@ -145,7 +124,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       setSavedNotice(
         me?.day0Completed
           ? 'Answers updated! You can keep editing until Day 0 closes.'
-          : 'Dossier submitted! You can still edit your answers anytime before Day 0 closes.'
+          : 'You’re all set! You can still edit your answers anytime before Day 0 closes.'
       );
     } catch (err) {
       setValidationError(err instanceof Error ? err.message : 'Could not save dossier.');
@@ -155,15 +134,12 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   };
 
   return (
-    <div className="space-y-4 pb-8">
-      <HowToPlayCard bundle={bundle} copy={copy} />
-      <GamePlanCard bundle={bundle} copy={copy} />
-
-      {/* Stage Countdown Banner */}
-      <div className="rounded-xl border-2 border-accent bg-surface p-3.5 space-y-1.5">
+    <div className="space-y-3 pb-8">
+      {/* Compact Day 0 Header + On-Demand Guide Buttons */}
+      <div className="rounded-xl border-2 border-accent bg-surface p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
-            Day 0 • Pre-Game Dossier
+            Day 0 • Quick Setup
           </span>
           <span className="inline-flex items-center gap-1 text-xs font-mono font-bold text-ink">
             <Clock className="w-3.5 h-3.5 text-accent-2" />
@@ -172,23 +148,43 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         </div>
         <div className="flex items-center justify-between text-[11px] text-ink-muted">
           <span>
-            Next stage ({fastDay ? copy.middayPhase : copy.morningPhase}) starts at{' '}
+            {fastDay ? copy.middayPhase : copy.morningPhase} starts{' '}
             <strong className="text-ink">{closesAtLabel}</strong>
           </span>
           <span className="font-mono">
             {submittedCount}/{playersList.length} ready
           </span>
         </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setActiveGuide('how')}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-alt"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-accent-2" />
+            How it works
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveGuide('plan')}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-alt"
+          >
+            <CalendarDays className="w-3.5 h-3.5 text-accent-2" />
+            Game plan
+          </button>
+        </div>
+
         {pub.roomCode && (
-          <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-border text-[11px] font-mono">
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-border text-[11px] font-mono">
             <span className="text-ink-muted">
-              3-Word Game Code: <strong className="text-accent-2">{pub.roomCode}</strong>
+              Game Code: <strong className="text-accent-2">{pub.roomCode}</strong>
             </span>
             <button
               type="button"
               onClick={() => {
                 navigator.clipboard?.writeText(pub.roomCode!).catch(() => undefined);
-                setSavedNotice(`Copied 3-word code: ${pub.roomCode}`);
+                setSavedNotice(`Copied game code: ${pub.roomCode}`);
               }}
               className="rounded border border-border bg-bg px-2 py-0.5 text-[10px] text-ink hover:bg-surface-alt"
             >
@@ -198,70 +194,39 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         )}
       </div>
 
-      {/* Time Commitment Callout */}
-      <div className="rounded-xl border border-accent-2/50 bg-surface-alt px-3.5 py-2.5 text-xs text-ink-muted leading-relaxed">
-        <strong className="text-ink">Heads up — biggest step of the game (~3–5 mins):</strong>{' '}
-        Answering these Day 0 questions is the longest part of Alibi. Once Day 1 begins, daily
-        check-ins only take 1–2 minutes.
-      </div>
-
-      <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-        <div className="flex items-center justify-between text-xs font-mono text-accent-2 uppercase">
-          <span>Onboarding Briefing</span>
-          <span>
-            Slide {slide + 1} / {slides.length}
-          </span>
-        </div>
-        <h2 className="font-display text-lg font-bold">{slides[slide].title}</h2>
-        <p className="text-sm text-ink-muted leading-relaxed">{slides[slide].body}</p>
-        <div className="flex items-center justify-between pt-2">
-          <button
-            type="button"
-            disabled={slide === 0}
-            onClick={() => setSlide((s) => Math.max(0, s - 1))}
-            className="flex items-center gap-1 text-xs font-mono px-3 py-1.5 rounded border border-border disabled:opacity-40"
-          >
-            <ChevronLeft className="w-3.5 h-3.5" /> Prev
-          </button>
-          <button
-            type="button"
-            disabled={slide === slides.length - 1}
-            onClick={() => setSlide((s) => Math.min(slides.length - 1, s + 1))}
-            className="flex items-center gap-1 text-xs font-mono px-3 py-1.5 rounded border border-border disabled:opacity-40"
-          >
-            Next <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
+      {/* Main Action Card — immediately visible without scrolling */}
       <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="font-display text-base font-bold">Dossier Photo, Role Preference & Clues</h3>
-          <span
-            className={`text-[11px] font-mono ${
-              allPromptsAnswered ? 'text-success font-bold' : 'text-accent-2'
-            }`}
-          >
-            {answeredCount}/{prompts.length} answered
-          </span>
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-base font-bold">Get Ready for Day 1</h3>
+            <span
+              className={`text-[11px] font-mono ${
+                allPromptsAnswered ? 'text-success font-bold' : 'text-accent-2'
+              }`}
+            >
+              {answeredCount}/{prompts.length} answered
+            </span>
+          </div>
+          <p className="text-xs text-ink-muted">
+            Add a photo, pick your preference, and answer {prompts.length} quick prompts (~1–2 mins). Daily check-ins after this take under a minute.
+          </p>
         </div>
 
         {me?.day0Completed && (
           <div className="rounded-lg border border-success/50 bg-bg p-2.5 flex items-center gap-2 text-xs text-success">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>
-              Dossier submitted! You can still edit and re-save your answers below until{' '}
-              <strong>{closesAtLabel}</strong>.
+              Submitted! You can still edit your answers below until <strong>{closesAtLabel}</strong>.
             </span>
           </div>
         )}
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3.5">
           {avatarPreview && (
             <img
               src={avatarPreview}
               alt="Stylised avatar"
-              className="w-16 h-16 rounded-lg object-cover border border-border"
+              className="w-14 h-14 rounded-lg object-cover border border-border shrink-0"
             />
           )}
           <label className="cursor-pointer inline-flex items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono hover:bg-surface-alt">
@@ -269,10 +234,10 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
             <span>
               Upload Selfie (
               {config.theme === 'mafia'
-                ? 'Halftone Mugshot'
+                ? 'Mugshot'
                 : config.theme === 'pirates'
-                ? 'Wanted Poster'
-                : 'Castle Portrait'}
+                  ? 'Wanted Poster'
+                  : 'Castle Portrait'}
               )
             </span>
             <input type="file" accept="image/*" className="hidden" onChange={handleFileChange} />
@@ -312,16 +277,12 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         </div>
 
         <div className="space-y-3">
-          <div className="text-[11px] font-mono text-ink-muted">
-            All {prompts.length} questions below are required (under 120 chars each) — your answers
-            may appear anonymously in midday quiz missions.
-          </div>
           {prompts.map((q, idx) => {
             const val = answers[String(idx)] ?? '';
             const missing = Boolean(validationError && !val.trim());
             return (
               <div key={idx} className="space-y-1">
-                <label className="text-xs text-ink-muted block">
+                <label className="text-xs text-ink block">
                   {idx + 1}. {q} <span className="text-danger">*</span>
                 </label>
                 <input
@@ -343,45 +304,59 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
               </div>
             );
           })}
-          <p className="text-[11px] text-accent-2/90 italic">
-            Keep it punchy—avoid naming your job, pets, or partner so you&apos;re harder to spot in missions!
+          <p className="text-[11px] text-ink-muted">
+            Your answers may appear anonymously in midday quiz missions — keep them punchy!
           </p>
         </div>
 
-        <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
-          <div className="text-xs font-mono uppercase text-accent-2 font-bold">
-            Universal Prompt: Two Truths &amp; a Lie
-          </div>
-          <p className="text-[11px] text-ink-muted">
-            Included in every game—enter two true facts and one believable lie to power the Two Truths &amp; a Lie Midday mission.
-          </p>
-          <input
-            type="text"
-            maxLength={120}
-            disabled={isClosed}
-            value={truth1}
-            onChange={(e) => setTruth1(e.target.value.slice(0, 120))}
-            placeholder="Truth #1..."
-            className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink"
-          />
-          <input
-            type="text"
-            maxLength={120}
-            disabled={isClosed}
-            value={truth2}
-            onChange={(e) => setTruth2(e.target.value.slice(0, 120))}
-            placeholder="Truth #2..."
-            className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink"
-          />
-          <input
-            type="text"
-            maxLength={120}
-            disabled={isClosed}
-            value={lie1}
-            onChange={(e) => setLie1(e.target.value.slice(0, 120))}
-            placeholder="The Lie..."
-            className="w-full rounded-lg border border-danger/50 bg-surface px-3 py-1.5 text-xs text-ink"
-          />
+        {/* Optional Two Truths & a Lie — tucked away until tapped so the form stays light */}
+        <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
+          <button
+            type="button"
+            onClick={() => setShowTwoTruths((v) => !v)}
+            className="w-full flex items-center justify-between gap-2 text-left text-xs font-mono text-ink-muted hover:text-ink"
+          >
+            <span>Optional bonus: Two Truths &amp; a Lie</span>
+            {showTwoTruths ? (
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+            )}
+          </button>
+          {showTwoTruths && (
+            <div className="space-y-2 pt-1">
+              <p className="text-[11px] text-ink-muted">
+                Enter two true facts and one believable lie to power a Two Truths &amp; a Lie mission.
+              </p>
+              <input
+                type="text"
+                maxLength={120}
+                disabled={isClosed}
+                value={truth1}
+                onChange={(e) => setTruth1(e.target.value.slice(0, 120))}
+                placeholder="Truth #1..."
+                className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink"
+              />
+              <input
+                type="text"
+                maxLength={120}
+                disabled={isClosed}
+                value={truth2}
+                onChange={(e) => setTruth2(e.target.value.slice(0, 120))}
+                placeholder="Truth #2..."
+                className="w-full rounded-lg border border-border bg-surface px-3 py-1.5 text-xs text-ink"
+              />
+              <input
+                type="text"
+                maxLength={120}
+                disabled={isClosed}
+                value={lie1}
+                onChange={(e) => setLie1(e.target.value.slice(0, 120))}
+                placeholder="The Lie..."
+                className="w-full rounded-lg border border-danger/50 bg-surface px-3 py-1.5 text-xs text-ink"
+              />
+            </div>
+          )}
         </div>
 
         {validationError && <div className="text-xs text-danger font-medium">{validationError}</div>}
@@ -399,7 +374,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
               {saving ? 'Updating...' : 'Update My Answers'}
             </>
           ) : (
-            <>{saving ? 'Submitting...' : 'Submit Dossier'}</>
+            <>{saving ? 'Submitting...' : 'Submit & Ready Up'}</>
           )}
         </button>
 
@@ -531,6 +506,25 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           </div>
         )}
       </div>
+
+      {/* On-demand guide modals */}
+      <ModalSheet
+        open={activeGuide === 'how'}
+        onClose={() => setActiveGuide(null)}
+        title="How This Game Works"
+        subtitle="Tailored to the exact rules switched on for this game"
+      >
+        <HowToPlayCard bundle={bundle} copy={copy} />
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeGuide === 'plan'}
+        onClose={() => setActiveGuide(null)}
+        title="Game Plan"
+        subtitle="Day-by-day overview and what each side can do"
+      >
+        <GamePlanCard bundle={bundle} copy={copy} />
+      </ModalSheet>
 
       <SelfieCropModal
         file={cropFile}

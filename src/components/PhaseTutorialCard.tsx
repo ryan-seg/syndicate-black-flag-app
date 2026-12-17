@@ -54,6 +54,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
   }, [myUid]);
 
   if (phase === 'LOBBY') return null;
+  if (phase === 'DAY_0' && !forceOpen) return null;
   const phaseKey = `${myUid}:${phase}`;
   const autoShow = !state.dismissedAll && !state.dismissedPhases[phaseKey];
   if (!forceOpen && !autoShow) return null;
