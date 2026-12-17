@@ -716,17 +716,21 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   } = req.body;
   const uid = req.uid!;
   const db = admin.database();
-  const orgSnap = await db.ref(`games/${gameId}/organisers/${uid}`).get();
-  if (!orgSnap.exists()) {
-    res.status(403).json({ error: 'Organiser only' });
-    return;
-  }
   const gameSnap = await db.ref(`games/${gameId}`).get();
   if (!gameSnap.exists()) {
     res.status(404).json({ error: 'Game not found' });
     return;
   }
   const game = gameSnap.val();
+  const isHostOrOrg = Boolean(
+    game.organisers?.[uid] ||
+      game.public?.hostUid === uid ||
+      game.public?.coHostUids?.[uid]
+  );
+  if (!isHostOrOrg) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
   if (game.public?.phase !== 'LOBBY') {
     res.status(400).json({ error: 'Settings can only be changed while in LOBBY' });
     return;
@@ -792,8 +796,15 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   if (typeof title === 'string' && title.trim()) {
     updates['public/title'] = title.trim().slice(0, 40);
   }
-  if (typeof organiserName === 'string' && organiserName.trim() && players[uid]) {
-    updates[`public/players/${uid}/displayName`] = organiserName.trim().slice(0, 24);
+  if (!game.organisers?.[uid]) {
+    updates[`organisers/${uid}`] = true;
+  }
+  const cleanOrgName =
+    typeof organiserName === 'string' && organiserName.trim()
+      ? organiserName.trim().slice(0, 24)
+      : null;
+  if (cleanOrgName && players[uid]) {
+    updates[`public/players/${uid}/displayName`] = cleanOrgName;
   }
   const deadlineMs = Number(joinClosesAt);
   if (!Number.isNaN(deadlineMs) && deadlineMs > Date.now()) {
@@ -803,12 +814,52 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   // Recompute starting cash for all joined players if handicap toggle changed
   const handicapsOn = Boolean(winRateHandicapsEnabled);
   for (const [pUid, pl] of Object.entries(players) as Array<[string, any]>) {
-    const name = pUid === uid && organiserName?.trim() ? organiserName.trim() : pl.displayName;
+    const name = pUid === uid && cleanOrgName ? cleanOrgName : pl.displayName;
     updates[`public/players/${pUid}/dirtyCash`] = await getServerStartingCash(name, handicapsOn);
   }
 
   await db.ref(`games/${gameId}`).update(updates);
+  if (cleanOrgName) {
+    await db.ref(`profiles/${uid}`).update({
+      displayName: cleanOrgName,
+      updatedAt: Date.now(),
+    });
+  }
   res.json({ ok: true });
+});
+
+app.post('/api/getProfile', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const snap = await admin.database().ref(`profiles/${uid}`).get();
+  const val = snap.val() || {};
+  res.json({
+    ok: true,
+    uid,
+    displayName: typeof val.displayName === 'string' ? val.displayName : null,
+  });
+});
+
+app.post('/api/updateProfile', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const uid = req.uid!;
+  const { displayName, gameId } = req.body || {};
+  const cleaned = typeof displayName === 'string' ? displayName.trim().slice(0, 24) : '';
+  if (!cleaned) {
+    res.status(400).json({ error: 'Display name is required' });
+    return;
+  }
+  const db = admin.database();
+  await db.ref(`profiles/${uid}`).update({
+    displayName: cleaned,
+    updatedAt: Date.now(),
+  });
+  if (typeof gameId === 'string' && gameId && !gameId.startsWith('demo_')) {
+    const gameSnap = await db.ref(`games/${gameId}`).get();
+    const game = gameSnap.val();
+    if (game?.public?.phase === 'LOBBY' && game?.public?.players?.[uid]) {
+      await db.ref(`games/${gameId}/public/players/${uid}/displayName`).set(cleaned);
+    }
+  }
+  res.json({ ok: true, uid, displayName: cleaned });
 });
 
 app.post('/api/organiserUpdateDay0', requireAuth, async (req: AuthedRequest, res: Response) => {

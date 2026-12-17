@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -26,6 +26,7 @@ import { validateHardenedPin } from '../config/pinSecurity';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
+import { getSavedProfileName } from '../services/profileStore';
 import { getRecentDay0Prompts, recordDay0Prompts } from '../services/statsStore';
 import { GameBundle, ThemeId, ToneId } from '../types/game';
 import { InfoTip } from './InfoTip';
@@ -66,11 +67,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [theme, setTheme] = useState<ThemeId>(config.theme);
   const [tone, setTone] = useState<ToneId>(config.tone);
   const [title, setTitle] = useState<string>(pub.title || 'Alibi');
-  const [organiserName, setOrganiserName] = useState<string>(
-    (isOrganiser ? pub.players[myUid]?.displayName : undefined) ||
-      joinedPlayers[0]?.displayName ||
-      'Host'
-  );
+  const seatName = pub.players[myUid]?.displayName;
+  const [organiserName, setOrganiserName] = useState<string>(() => {
+    const saved = getSavedProfileName(myUid);
+    if (seatName && seatName !== 'Host') return seatName;
+    if (saved) return saved;
+    return seatName || joinedPlayers[0]?.displayName || 'Host';
+  });
+  const [profileNameBusy, setProfileNameBusy] = useState(false);
+  const [profileNameSaved, setProfileNameSaved] = useState(false);
+  const [profileNameError, setProfileNameError] = useState<string | null>(null);
   const [joinHours, setJoinHours] = useState<number>(24);
   const [customDeadline, setCustomDeadline] = useState<string>('');
 
@@ -85,6 +91,49 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       ? recommendSetup(Math.max(4, joinedCount), 'new')
       : setupFromConfig(config)
   );
+
+  // Sync saved UID profile name from server on mount when seat is still unnamed/default
+  useEffect(() => {
+    let cancelled = false;
+    gameService.getProfileName().then((remoteName) => {
+      if (cancelled || !remoteName) return;
+      setOrganiserName((prev) => (!prev || prev === 'Host' ? remoteName : prev));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [myUid]);
+
+  // Whenever player count changes in the lobby, reset customisable options to the
+  // recommended defaults for the new player count & experience stage.
+  const prevJoinedCountRef = useRef<number>(joinedCount);
+  useEffect(() => {
+    if (prevJoinedCountRef.current !== joinedCount) {
+      prevJoinedCountRef.current = joinedCount;
+      setSetup(recommendSetup(Math.max(4, joinedCount), experience));
+    }
+  }, [joinedCount, experience]);
+
+  const handleSaveProfileName = async () => {
+    const trimmed = organiserName.trim();
+    if (!trimmed) {
+      setProfileNameError('Enter a name first.');
+      return;
+    }
+    setProfileNameBusy(true);
+    setProfileNameError(null);
+    setProfileNameSaved(false);
+    try {
+      const saved = await gameService.updateProfileName(trimmed, pub.gameId);
+      setOrganiserName(saved);
+      setProfileNameSaved(true);
+      setTimeout(() => setProfileNameSaved(false), 2000);
+    } catch (err) {
+      setProfileNameError(err instanceof Error ? err.message : 'Could not save name.');
+    } finally {
+      setProfileNameBusy(false);
+    }
+  };
   const {
     progressiveUnlocks,
     missionSquad,
@@ -997,6 +1046,35 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
       </div>
 
+      {!isOrganiser && pub.players[myUid] && (
+        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+          <div className="text-xs font-mono uppercase text-ink-muted">Your Profile Name</div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              maxLength={24}
+              value={organiserName}
+              onChange={(e) => setOrganiserName(e.target.value)}
+              className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
+            />
+            <button
+              type="button"
+              disabled={profileNameBusy || !organiserName.trim()}
+              onClick={handleSaveProfileName}
+              className="rounded-lg bg-accent-2 text-bg px-3 py-2 text-xs font-semibold disabled:opacity-50"
+            >
+              {profileNameBusy ? 'Saving...' : 'Save'}
+            </button>
+          </div>
+          {profileNameSaved && (
+            <div className="text-[11px] text-success">Profile name saved.</div>
+          )}
+          {profileNameError && (
+            <div className="text-[11px] text-danger">{profileNameError}</div>
+          )}
+        </div>
+      )}
+
       {isOrganiser && (
         <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
           <div className="flex items-center justify-between gap-2">
@@ -1021,12 +1099,30 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             </div>
             <div className="space-y-1">
               <label className="text-xs font-mono uppercase text-ink-muted">Your Name</label>
-              <input
-                type="text"
-                value={organiserName}
-                onChange={(e) => setOrganiserName(e.target.value)}
-                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
-              />
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={organiserName}
+                  onChange={(e) => setOrganiserName(e.target.value)}
+                  className="w-full min-w-0 rounded-lg border border-border bg-bg px-2.5 py-2 text-sm text-ink"
+                />
+                <button
+                  type="button"
+                  disabled={profileNameBusy || !organiserName.trim()}
+                  onClick={handleSaveProfileName}
+                  title="Save name to your profile"
+                  className="shrink-0 rounded-lg border border-border bg-surface-alt px-2.5 py-2 text-[11px] font-semibold text-ink hover:opacity-90 disabled:opacity-50"
+                >
+                  {profileNameBusy ? '…' : 'Save'}
+                </button>
+              </div>
+              {profileNameSaved && (
+                <div className="text-[10px] text-success">Saved to your profile.</div>
+              )}
+              {profileNameError && (
+                <div className="text-[10px] text-danger">{profileNameError}</div>
+              )}
             </div>
           </div>
 

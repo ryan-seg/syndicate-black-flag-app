@@ -3,6 +3,7 @@ import { Bell, CheckCircle2, Clock, Download, KeyRound, Smartphone, UserPlus } f
 import { validateHardenedPin } from '../config/pinSecurity';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
+import { getSavedProfileName, saveLocalProfileName } from '../services/profileStore';
 
 interface JoinGameViewProps {
   gameId: string;
@@ -38,7 +39,7 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
   onJoined,
 }) => {
   const [mode, setMode] = useState<'join' | 'reclaim'>(defaultMode);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(() => getSavedProfileName() || '');
   const [pin, setPin] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [enablingAlerts, setEnablingAlerts] = useState(false);
@@ -53,6 +54,18 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
       setMode('reclaim');
     }
   }, [isClosed]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    gameService.getProfileName().then((remote) => {
+      if (!cancelled && remote) {
+        setName((prev) => (prev ? prev : remote));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,6 +88,8 @@ export const JoinGameView: React.FC<JoinGameViewProps> = ({
       setError(res.error || 'Could not join this game.');
       return;
     }
+    saveLocalProfileName(name.trim());
+    gameService.updateProfileName(name.trim()).catch(() => undefined);
     onJoined(gameId);
   };
 
