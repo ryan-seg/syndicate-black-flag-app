@@ -128,6 +128,8 @@ export interface GameConfig {
   /** Host's answer to "who's playing?" in the lobby setup card. */
   experience?: 'new' | 'settling' | 'some' | 'veteran';
   maxBusyUses?: number;
+  /** Configurable countdown (minutes) for the live "Everyone Ready?" check (default 30) */
+  readyCheckMinutes?: number;
   allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];
   day0Prompts?: string[];
@@ -314,6 +316,18 @@ export interface PublicGameState {
   neutralWinnerReason?: string | null;
   /** Fire-Pit Finale revote runoff: UIDs of tied players when a banishment vote ties */
   firePitRunoffUids?: string[] | null;
+  /** Live timed "Everyone ready?" check: when all players confirm before expiresAt, the game continues */
+  readyCheck?: {
+    id: string;
+    startedByUid: string;
+    startedByName: string;
+    startedAt: number;
+    expiresAt: number;
+    durationMinutes: number;
+    action: 'resume' | 'resolve_finale';
+    requiredUids: string[];
+    readyUids: Record<string, number>;
+  } | null;
   flipUnlocked?: boolean;
   /** NIGHT: true once every living player has checked in (individual check-ins stay private) */
   nightAllIn?: boolean;

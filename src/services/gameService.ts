@@ -637,6 +637,27 @@ export class GameService {
     await callBackend('organiserTogglePause', { gameId });
   }
 
+  public async pressReadyCheck(gameId: string, durationMinutes?: number): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
+      localDemoEngine.togglePause();
+      return;
+    }
+    await callBackend('readyCheck', {
+      gameId,
+      ...(durationMinutes !== undefined ? { durationMinutes } : {}),
+    });
+  }
+
+  public async cancelReadyCheck(gameId: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('cancelReadyCheck', { gameId });
+  }
+
+  public async setReadyCheckMinutes(gameId: string, minutes: number): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('organiserSetReadyCheckMinutes', { gameId, minutes });
+  }
+
   public async submitDay0(
     gameId: string,
     uid: string,
