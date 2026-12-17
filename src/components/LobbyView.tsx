@@ -682,7 +682,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       )}
 
       {isDemoMode && (
-        <BotSandboxLauncher defaultTheme={theme} defaultName={hostName} />
+        <BotSandboxLauncher defaultTheme={theme} defaultName={organiserName} />
       )}
 
       {/* Shareable WhatsApp Join Link & Deadline */}
