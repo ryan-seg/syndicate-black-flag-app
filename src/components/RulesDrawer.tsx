@@ -12,11 +12,15 @@ import {
   squadFormatLabel,
 } from '../services/activeSettingsSummary';
 
+import type { DisplayMode } from './HeaderBar';
+
 interface RulesDrawerProps {
   open: boolean;
   onClose: () => void;
   bundle: GameBundle;
   isDemoMode?: boolean;
+  displayMode?: DisplayMode;
+  onChangeDisplayMode?: (mode: DisplayMode) => void;
   updateAvailable?: boolean;
   latestVersion?: string | null;
   checkingUpdate?: boolean;
@@ -30,6 +34,8 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   onClose,
   bundle,
   isDemoMode,
+  displayMode = 'theme',
+  onChangeDisplayMode,
   updateAvailable,
   latestVersion,
   checkingUpdate,
@@ -102,6 +108,36 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {onChangeDisplayMode && (
+          <section className="space-y-2 text-sm">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
+              Display Theme
+            </h3>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: 'theme', label: 'Game Theme' },
+                  { id: 'light', label: 'Black on White' },
+                  { id: 'high_contrast', label: 'High Contrast' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeDisplayMode(opt.id)}
+                  className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${
+                    displayMode === opt.id
+                      ? 'border-accent bg-accent text-white'
+                      : 'border-border bg-surface text-ink hover:bg-surface-alt'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="space-y-2.5 text-sm">
           <div className="flex items-center justify-between gap-2">

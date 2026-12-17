@@ -2222,12 +2222,25 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       if (capPick && tiedTop.includes(capPick)) topUid = capPick;
     }
     if (topUid && pub.players?.[topUid]) {
+      const existingFinaleRounds = Array.isArray(game.serverMeta?.finaleBallots?.[`day_${pub.day}`])
+        ? [...game.serverMeta.finaleBallots[`day_${pub.day}`]]
+        : [];
+      const roundBallots = active
+        .map((p) => ({
+          voterUid: p.uid,
+          targetUid: typeof voteSubs[p.uid]?.targetUid === 'string' ? voteSubs[p.uid].targetUid : null,
+          weight: 1,
+        }))
+        .filter((b) => Boolean(b.targetUid));
+      existingFinaleRounds.push({ eliminatedUid: topUid, ballots: roundBallots });
+
       const firePitUpdates: Record<string, any> = {
         [`public/players/${topUid}/status`]: 'ELIMINATED',
         [`public/players/${topUid}/eliminatedDay`]: pub.day,
         [`public/players/${topUid}/eliminatedBy`]: 'vote',
         [`public/players/${topUid}/revealedFaction`]: secrets[topUid]?.faction || 'LOYAL',
         'public/firePitRunoffUids': null,
+        [`serverMeta/finaleBallots/day_${pub.day}`]: existingFinaleRounds,
       };
       addPlayerNotice(firePitUpdates, topUid, 'voted_out', Number(pub.day || 1), { finale: true });
       await gameRef.update(firePitUpdates);

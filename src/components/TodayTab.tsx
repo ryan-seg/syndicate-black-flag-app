@@ -58,9 +58,15 @@ interface TodayTabProps {
   bundle: GameBundle;
   coverIdActive: boolean;
   onOpenGuide?: () => void;
+  onOpenRole?: () => void;
 }
 
-export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpenGuide }) => {
+export const TodayTab: React.FC<TodayTabProps> = ({
+  bundle,
+  coverIdActive,
+  onOpenGuide,
+  onOpenRole,
+}) => {
   const { config, public: pub, secret, myUid, mySubmissions } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const features = getActiveFeatures(config, pub.day);
@@ -1285,6 +1291,22 @@ export const TodayTab: React.FC<TodayTabProps> = ({ bundle, coverIdActive, onOpe
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-semibold text-ink">Phase Guide</span>
               <span className="block text-[10px] text-ink-muted truncate">Quick 10-sec rules</span>
+            </span>
+          </button>
+        )}
+
+        {onOpenRole && secret && !coverIdActive && (
+          <button
+            type="button"
+            onClick={onOpenRole}
+            className="col-span-2 flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+          >
+            <Eye className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-semibold text-ink">My Secret Role</span>
+              <span className="block text-[10px] text-ink-muted truncate">
+                Tap to peek (eyes only — never shown until tapped)
+              </span>
             </span>
           </button>
         )}

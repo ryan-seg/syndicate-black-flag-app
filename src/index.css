@@ -64,7 +64,8 @@ body {
   }
 }
 
-[data-plain-mode='true'] {
+[data-plain-mode='true'],
+[data-display-mode='high_contrast'] {
   --color-bg: #0b0d10 !important;
   --color-surface: #151921 !important;
   --color-surface-alt: #1f2633 !important;
@@ -74,8 +75,27 @@ body {
   --font-display: 'Plus Jakarta Sans', system-ui, sans-serif !important;
 }
 
+[data-display-mode='light'] {
+  --color-bg: #ffffff !important;
+  --color-surface: #f5f5f5 !important;
+  --color-surface-alt: #e8e8e8 !important;
+  --color-ink: #0a0a0a !important;
+  --color-ink-muted: #3f3f46 !important;
+  --color-accent: #b91c1c !important;
+  --color-accent-2: #92400e !important;
+  --color-danger: #b91c1c !important;
+  --color-success: #15803d !important;
+  --color-border: #cbd5e1 !important;
+  --font-display: 'Plus Jakarta Sans', system-ui, sans-serif !important;
+}
+
 [data-plain-mode='true'] body,
-[data-plain-mode='true'] .theme-canvas {
+[data-plain-mode='true'] .theme-canvas,
+[data-display-mode='high_contrast'] body,
+[data-display-mode='high_contrast'] .theme-canvas,
+[data-display-mode='light'] body,
+[data-display-mode='light'] .theme-canvas {
   background-image: none !important;
 }
+
 

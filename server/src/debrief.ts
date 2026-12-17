@@ -77,6 +77,14 @@ function tallyFrom(
   };
 }
 
+function ballotSignature(raw: Any[]): string {
+  return raw
+    .filter((b) => b && b.voterUid && b.targetUid)
+    .map((b) => `${b.voterUid}:${b.targetUid}`)
+    .sort()
+    .join('|');
+}
+
 function tallyDays(game: Any): DayTally[] {
   const pub = game.public || {};
   const days = pub.history?.days || {};
@@ -87,27 +95,46 @@ function tallyDays(game: Any): DayTally[] {
     .sort((a, b) => a - b)) {
     const dh = days[String(day)] || {};
     const anonymous = ANONYMOUS_BALLOT_EVENTS.has(dh.eventId);
-    // On the finale day the evening ballots are archived here, because the finale vote then
-    // replaces that day's record. Count them as their own round so awards still see them.
+    const mainRaw = listOf<Any>(game.serverMeta?.ballots?.[`day_${day}`]).length
+      ? listOf<Any>(game.serverMeta?.ballots?.[`day_${day}`])
+      : listOf<Any>(dh.voteRevealOrder);
+
+    // On the finale day the evening ballots may be archived in eveningVote if a regular finale
+    // overwrote day_N ballots. Avoid double-counting when mainRaw already holds those same ballots
+    // (which happens in Fire Pit finales where day_N ballots are untouched).
     const evening = game.submissions?.[`day_${day}`]?.eveningVote;
     if (evening && typeof evening === 'object') {
-      out.push(
-        tallyFrom(
-          day,
-          anonymous,
-          Object.entries<Any>(evening).map(([voterUid, b]) => ({ voterUid, targetUid: b?.targetUid ?? null, weight: 1 })),
-          null
-        )
-      );
+      const eveningRaw = Object.entries<Any>(evening).map(([voterUid, b]) => ({
+        voterUid,
+        targetUid: b?.targetUid ?? null,
+        weight: 1,
+      }));
+      const evSig = ballotSignature(eveningRaw);
+      const mainSig = ballotSignature(mainRaw);
+      if (evSig && evSig !== mainSig) {
+        out.push(tallyFrom(day, anonymous, eveningRaw, null));
+      }
     }
+
     out.push(
-      ((): DayTally => {
-        const raw = listOf<Any>(game.serverMeta?.ballots?.[`day_${day}`]).length
-          ? listOf<Any>(game.serverMeta?.ballots?.[`day_${day}`])
-          : listOf<Any>(dh.voteRevealOrder);
-        return tallyFrom(day, anonymous, raw, typeof dh.eliminatedUid === 'string' ? dh.eliminatedUid : null);
-      })()
+      tallyFrom(day, anonymous, mainRaw, typeof dh.eliminatedUid === 'string' ? dh.eliminatedUid : null)
     );
+
+    // Include any Fire Pit finale voting rounds recorded for this day
+    const finaleRounds = listOf<Any>(game.serverMeta?.finaleBallots?.[`day_${day}`]);
+    for (const round of finaleRounds) {
+      const roundBallots = listOf<Any>(round?.ballots);
+      if (roundBallots.length > 0) {
+        out.push(
+          tallyFrom(
+            day,
+            false,
+            roundBallots,
+            typeof round?.eliminatedUid === 'string' ? round.eliminatedUid : null
+          )
+        );
+      }
+    }
   }
   return out;
 }
@@ -132,7 +159,7 @@ export function buildHiddenReveal(game: Any): HiddenReveal {
         uid: p.uid,
         name: p.displayName,
         day: typeof p.eliminatedDay === 'number' ? p.eliminatedDay : null,
-        how: votedOut.has(p.uid) ? ('VOTE' as const) : ('OTHER' as const),
+        how: votedOut.has(p.uid) || p.eliminatedBy === 'vote' ? ('VOTE' as const) : ('OTHER' as const),
       }))
       .sort((a, b) => (a.day ?? 99) - (b.day ?? 99)),
   };
@@ -394,7 +421,7 @@ export function buildAwards(game: Any, winner: string): Award[] {
       title: 'Master of Disguise',
       subtitle: `The ${theme.one} nobody saw coming.`,
       tone: 'glory',
-      eligible: isHidden,
+      eligible: (u) => isHidden(u) && (alive(u) || (daysPlayed(u) >= 2 && votesAgainst[u] <= 2)),
       score: (u) => daysPlayed(u) * 10 + (alive(u) ? 25 : 0) - votesAgainst[u] + 1,
       statText: (u) => `${alive(u) ? 'Survived to the end' : `Lasted to Day ${daysPlayed(u)}`}, ${plural(votesAgainst[u], 'vote')} against`,
     },
@@ -439,7 +466,7 @@ export function buildAwards(game: Any, winner: string): Award[] {
       subtitle: 'Called it before anyone would listen.',
       tone: 'close',
       eligible: (u) => !isHidden(u),
-      score: (u) => rightTooEarly[u],
+      score: (u) => (rightTooEarly[u] >= 2 ? rightTooEarly[u] : 0),
       statText: (u) => `${plural(rightTooEarly[u], 'vote')} for a ${theme.one} who got away with it`,
     },
     {
@@ -513,6 +540,7 @@ export function buildAwards(game: Any, winner: string): Award[] {
       title: 'Tycoon',
       subtitle: 'Finished with the deepest pockets.',
       tone: 'fun',
+      eligible: () => Boolean(game.config?.signatureMechanicEnabled),
       score: (u) => Number(pub.players?.[u]?.dirtyCash || 0) + 1,
       statText: (u) => `${Number(pub.players?.[u]?.dirtyCash || 0)} ${theme.cash}`,
     },
