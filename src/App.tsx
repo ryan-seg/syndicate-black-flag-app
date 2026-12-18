@@ -84,6 +84,7 @@ export const App: React.FC = () => {
     urlGameId && urlTransfer ? 'claiming' : 'idle'
   );
   const [transferError, setTransferError] = useState<string | null>(null);
+  const [closedGameNotice, setClosedGameNotice] = useState<string | null>(null);
   const bundle = useGame(adminMode ? null : activeGameId);
   const {
     updateAvailable,
@@ -348,6 +349,15 @@ export const App: React.FC = () => {
     gameService.resetToLobby();
   };
 
+  // A finished game closes a few days after it ends: go back to the start screen
+  const closedAt = bundle && !isDemoMode ? bundle.public.closedAt : null;
+  useEffect(() => {
+    if (!closedAt || !bundle) return;
+    setClosedGameNotice(`"${bundle.public.title}" has finished and is now closed.`);
+    handleLeaveGame();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closedAt]);
+
   if (adminMode) {
     return (
       <AdminPanel
@@ -510,6 +520,18 @@ export const App: React.FC = () => {
       />
 
       <main className="max-w-lg mx-auto px-3 pt-2.5">
+        {closedGameNotice && (
+          <div className="mb-2.5 rounded-xl border border-border bg-surface px-3 py-2 flex items-center justify-between gap-2 text-xs">
+            <span className="text-ink-muted">{closedGameNotice}</span>
+            <button
+              type="button"
+              onClick={() => setClosedGameNotice(null)}
+              className="text-ink-muted hover:text-ink font-mono"
+            >
+              OK
+            </button>
+          </div>
+        )}
         {!isDemoMode && pub.players[bundle.myUid]?.newDeviceAlert ? (
           <div className="mb-2.5 rounded-xl border border-accent-2/60 bg-surface px-3 py-2 flex items-center justify-between gap-2 text-xs">
             <span className="text-ink-muted truncate">

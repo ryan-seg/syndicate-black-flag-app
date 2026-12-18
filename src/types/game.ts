@@ -380,6 +380,10 @@ export interface PublicGameState {
   prizePotResult?: { total: number; winner: string; winnerUids: string[]; share: number } | null;
   /** Set when the host posts this game's score to the Hall of Fame */
   hallOfFame?: { teamName: string; goldPerPlayer: number; totalGold: number } | null;
+  /** When the game ended (ms) */
+  endedAt?: number | null;
+  /** Set a few days after the end: phones stop reopening the finished game */
+  closedAt?: number | null;
   /** "Play again?" vote, opened when the game ends */
   rematch?: {
     status: 'OPEN' | 'STARTING' | 'STARTED' | 'CLOSED';

@@ -53,11 +53,14 @@ export async function enterDebriefServer(
   // "Play again?" opens as soon as the game ends
   const rematch = openRematch(pub.hostUid || null);
   updates['public/rematch'] = rematch;
+  updates['public/endedAt'] = Date.now();
 
   await gameRef.update(updates);
   if (gameRef.key) {
     // The scheduler no longer needs to look at a finished game
     await getDb().ref(`activeGames/${gameRef.key}`).remove();
+    // The end screen closes a few days later (closeFinished.ts)
+    await getDb().ref(`finishedGames/${gameRef.key}`).set(Date.now());
     await getDb().ref(`${REMATCH_PENDING_PATH}/${gameRef.key}`).set(rematch.closesAt);
   }
 

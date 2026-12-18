@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, CalendarDays, Camera, CheckCircle2, ChevronDown, ChevronUp, Clock, Pencil, RefreshCw } from 'lucide-react';
+import { BookOpen, CalendarDays, Camera, CheckCircle2, Clock, Pencil, RefreshCw } from 'lucide-react';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
@@ -21,7 +21,6 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const me = pub.players[myUid];
 
   const [activeGuide, setActiveGuide] = useState<'how' | 'plan' | null>(null);
-  const [showTwoTruths, setShowTwoTruths] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [truth1, setTruth1] = useState('');
   const [truth2, setTruth2] = useState('');
@@ -78,7 +77,6 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           setTruth1(t1);
           setTruth2(t2);
           setLie1(l1);
-          if (t1 || t2 || l1) setShowTwoTruths(true);
         }
       })
       .catch(() => undefined);
@@ -107,12 +105,13 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       );
       return;
     }
+    if (!truth1.trim() || !truth2.trim() || !lie1.trim()) {
+      setValidationError('Please fill in Two Truths & a Lie: two true facts about you and one believable lie.');
+      return;
+    }
     setSaving(true);
     try {
-      const twoTruths =
-        truth1.trim() && truth2.trim() && lie1.trim()
-          ? { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() }
-          : undefined;
+      const twoTruths = { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() };
       await gameService.submitDay0(
         pub.gameId,
         myUid,
@@ -312,24 +311,12 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           </p>
         </div>
 
-        {/* Optional Two Truths & a Lie — tucked away until tapped so the form stays light */}
+        {/* Two Truths & a Lie: everyone fills it in, so the mission always has facts to use */}
         <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
-          <button
-            type="button"
-            onClick={() => setShowTwoTruths((v) => !v)}
-            className="w-full flex items-center justify-between gap-2 text-left text-xs font-mono text-ink-muted hover:text-ink"
-          >
-            <span>Optional bonus: Two Truths &amp; a Lie</span>
-            {showTwoTruths ? (
-              <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-            ) : (
-              <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-            )}
-          </button>
-          {showTwoTruths && (
+          <div className="text-xs font-mono text-ink">Two Truths &amp; a Lie</div>
             <div className="space-y-2 pt-1">
               <p className="text-[11px] text-ink-muted">
-                Enter two true facts and one believable lie to power a Two Truths &amp; a Lie mission.
+                Two true facts about you and one believable lie. Your team-mates may have to spot the lie in a mission.
               </p>
               <input
                 type="text"
@@ -359,7 +346,6 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
                 className="w-full rounded-lg border border-danger/50 bg-surface px-3 py-1.5 text-xs text-ink"
               />
             </div>
-          )}
         </div>
 
         {validationError && <div className="text-xs text-danger font-medium">{validationError}</div>}
