@@ -1,0 +1,722 @@
+// Milestone 4: 8 Async Dilemma Missions, Economy Swap, and Private Blurry Intel.
+// Pure module (no Firebase dependency) shared by server/src/engine.ts and src/services/localDemoEngine.ts.
+
+import type { MissionRewardMode } from './setupRules.ts';
+
+export type DilemmaMissionId =
+  | 'alibi_lineup'
+  | 'short_straw'
+  | 'watch_duty'
+  | 'safehouse_drop'
+  | 'the_courier'
+  | 'silent_veto'
+  | 'blackmail_file'
+  | 'scapegoat_pact';
+
+export type DirectPerkKind = 'night_shield' | 'extra_ballot' | 'spyglass' | 'private_clue';
+
+export interface DilemmaMissionMeta {
+  id: DilemmaMissionId;
+  title: string;
+  stage: 'day1' | 'early_mid' | 'mid' | 'mid_late' | 'late';
+  summary: string;
+}
+
+export const DILEMMA_MISSIONS: DilemmaMissionMeta[] = [
+  {
+    id: 'alibi_lineup',
+    title: 'The Alibi Lineup',
+    stage: 'day1',
+    summary: 'Pick a nominee together or place a Dark Horse Bet for a Spyglass.',
+  },
+  {
+    id: 'short_straw',
+    title: 'The Short Straw',
+    stage: 'early_mid',
+    summary: 'Carry (+2, no protection tonight), Steady (+1), or Pocket a Ticket (0, Shield draw).',
+  },
+  {
+    id: 'watch_duty',
+    title: 'Watch Duty',
+    stage: 'early_mid',
+    summary: 'Cover Keep Watch & Run Supplies with at most 1 Barricade Self.',
+  },
+  {
+    id: 'safehouse_drop',
+    title: 'The Safehouse Drop',
+    stage: 'mid',
+    summary: 'Avoid the Trap and claim the Secret Stash alone using asymmetric private hints.',
+  },
+  {
+    id: 'the_courier',
+    title: 'The Courier',
+    stage: 'mid',
+    summary: 'Elect a squadmate as Courier while deciding whether to Back the Squad or Take a Cut.',
+  },
+  {
+    id: 'silent_veto',
+    title: 'The Silent Veto',
+    stage: 'mid_late',
+    summary: 'Enough squadmates must Surrender Tonight’s Vote (earning a Shield) to pass.',
+  },
+  {
+    id: 'blackmail_file',
+    title: 'The Blackmail File',
+    stage: 'mid_late',
+    summary: 'Expose both spotlighted outsiders or secretly Shield one for an Extra Ballot.',
+  },
+  {
+    id: 'scapegoat_pact',
+    title: 'The Scapegoat Pact',
+    stage: 'late',
+    summary: 'Play Clean or Skim Protection while calling out who you think is skimming.',
+  },
+];
+
+export function pickDilemmaMissionId(day: number, recentIds: string[] = []): DilemmaMissionId {
+  if (day <= 1) return 'alibi_lineup';
+  const stagePool: DilemmaMissionId[] =
+    day === 2
+      ? ['short_straw', 'watch_duty']
+      : day <= 4
+        ? ['short_straw', 'watch_duty', 'safehouse_drop', 'the_courier']
+        : day <= 6
+          ? ['safehouse_drop', 'the_courier', 'silent_veto', 'blackmail_file']
+          : ['silent_veto', 'blackmail_file', 'scapegoat_pact'];
+
+  const fresh = stagePool.filter((id) => !recentIds.includes(id));
+  const pool = fresh.length > 0 ? fresh : DILEMMA_MISSIONS.map((m) => m.id).filter((id) => id !== 'alibi_lineup' && !recentIds.includes(id));
+  const finalPool = pool.length > 0 ? pool : stagePool;
+  return finalPool[Math.floor(Math.random() * finalPool.length)];
+}
+
+export type SafehouseLocation = 'docks' | 'clocktower' | 'cellar' | 'greenhouse';
+
+export interface SafehouseLayout {
+  trap: SafehouseLocation;
+  stash: SafehouseLocation;
+  safe: [SafehouseLocation, SafehouseLocation];
+}
+
+export function generateSafehouseLayout(): SafehouseLayout {
+  const locs: SafehouseLocation[] = ['docks', 'clocktower', 'cellar', 'greenhouse'];
+  for (let i = locs.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [locs[i], locs[j]] = [locs[j], locs[i]];
+  }
+  return { trap: locs[0], stash: locs[1], safe: [locs[2], locs[3]] };
+}
+
+/**
+ * Private Day-open hints for The Safehouse Drop:
+ * - 1 random Loyal learns Trap
+ * - 1 other Loyal learns Stash
+ * - Remaining Loyals learn 1 Safe location
+ * - Hidden learns BOTH Trap and Stash
+ */
+export function generateSafehouseHints(
+  squadUids: string[],
+  factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>,
+  layout: SafehouseLayout
+): Record<string, string> {
+  const hints: Record<string, string> = {};
+  const loyals = squadUids.filter((u) => factions[u] !== 'HIDDEN');
+  const hiddens = squadUids.filter((u) => factions[u] === 'HIDDEN');
+
+  loyals.forEach((uid, idx) => {
+    if (idx === 0) {
+      hints[uid] = `Private Intel: ${layout.trap.toUpperCase()} is the TRAP — avoid it.`;
+    } else if (idx === 1) {
+      hints[uid] = `Private Intel: ${layout.stash.toUpperCase()} holds the SECRET STASH.`;
+    } else {
+      const safeLoc = layout.safe[idx % 2];
+      hints[uid] = `Private Intel: ${safeLoc.toUpperCase()} is SAFE.`;
+    }
+  });
+
+  for (const uid of hiddens) {
+    hints[uid] = `Hidden Intel: ${layout.trap.toUpperCase()} is the TRAP and ${layout.stash.toUpperCase()} is the SECRET STASH.`;
+  }
+  return hints;
+}
+
+export interface MissionPlayerSubmission {
+  /** Primary choice string */
+  choice: string;
+  /** Optional secondary target (e.g. nomineeUid, courierVoteUid, callOutUid) */
+  targetUid?: string | null;
+  /** Hidden-only option (e.g. spoilIfElected for The Courier) */
+  spoilIfElected?: boolean;
+  /** Optional display spoof choice (e.g. Ghost Shift displaying as keep_watch or run_supplies) */
+  spoofDisplay?: string;
+}
+
+export interface RewardGrant {
+  uid: string;
+  perk?: DirectPerkKind;
+  bonusGold?: number;
+  note: string;
+}
+
+export interface DilemmaResolutionContext {
+  missionId: DilemmaMissionId;
+  squadUids: string[];
+  submissions: Record<string, MissionPlayerSubmission | undefined>;
+  factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>;
+  playerNames: Record<string, string>;
+  rewardMode: MissionRewardMode;
+  failDangerDelta: number;
+  /** All living player UIDs across the entire game (for Blurry Intel fallback) */
+  livingUids: string[];
+  /** Optional mission-specific context */
+  safehouseLayout?: SafehouseLayout;
+  spotlightPair?: [string, string];
+  yesterdayTopVoteUid?: string | null;
+  yesterdayVotersForTop?: string[];
+  neverFailedUids?: string[];
+  otherSquadsHiddenFailed?: boolean;
+  keptVoteUidsAllSquads?: string[];
+}
+
+export interface DilemmaResolutionResult {
+  passed: boolean;
+  dangerDelta: number;
+  failureReason: string | null;
+  /** Public evening reveal lines (strictly uses spoofed displays for Hidden decoys) */
+  publicReveals: Array<{ uid: string; name: string; display: string }>;
+  /** Extra public numeric/summary line (e.g. Short Straw total or Watch Duty reason) */
+  publicSummary: string;
+  /** Perks or Bonus Gold awarded (strictly respects rewardMode) */
+  rewards: RewardGrant[];
+  /** Players ineligible for Night protection tonight (e.g. Short Straw Carry) */
+  noProtectionUids: string[];
+  /** Players who surrendered tonight's vote (Silent Veto) */
+  surrenderedVoteUids: string[];
+  /** Private Blurry Intel clues keyed strictly by recipient UID (NEVER broadcast to public/) */
+  privateIntelByUid: Record<string, string[]>;
+  /** True if failure was caused by a Hidden decoy/sabotage */
+  hiddenCausedFailure: boolean;
+}
+
+function grantReward(
+  uid: string,
+  perk: DirectPerkKind,
+  rewardMode: MissionRewardMode,
+  label: string
+): RewardGrant {
+  if (rewardMode === 'gold_for_auction') {
+    const gold = perk === 'night_shield' || perk === 'extra_ballot' ? 2 : 1;
+    return {
+      uid,
+      bonusGold: gold,
+      note: `${label}: +${gold} Bonus Gold for the Black Market.`,
+    };
+  }
+  return {
+    uid,
+    perk,
+    note: `${label}: earned ${perk.replace('_', ' ')}.`,
+  };
+}
+
+/**
+ * Fallback Blurry Intel generator:
+ * "At least one of [3 outsiders] is Hidden" (4 outsiders in 15+ player games).
+ * Never narrows below 2 suspects.
+ */
+export function buildFallbackBlurryIntel(
+  squadUids: string[],
+  livingUids: string[],
+  factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>,
+  playerNames: Record<string, string>
+): string {
+  const squadSet = new Set(squadUids);
+  const outsiders = livingUids.filter((u) => !squadSet.has(u));
+  const pool = outsiders.length >= 3 ? outsiders : livingUids;
+  const hiddenPool = pool.filter((u) => factions[u] === 'HIDDEN');
+  const loyalPool = pool.filter((u) => factions[u] !== 'HIDDEN');
+  const groupSize = livingUids.length >= 15 ? 4 : 3;
+
+  if (hiddenPool.length === 0 || pool.length < 2) {
+    return 'Blurry Intel: No clear pattern emerged outside your squad today.';
+  }
+  const picked: string[] = [hiddenPool[0]];
+  for (const u of loyalPool) {
+    if (picked.length >= groupSize) break;
+    picked.push(u);
+  }
+  for (const u of hiddenPool.slice(1)) {
+    if (picked.length >= groupSize) break;
+    picked.push(u);
+  }
+  const names = picked.map((u) => playerNames[u] || u).sort();
+  return `Blurry Intel: At least one of [${names.join(', ')}] is Hidden.`;
+}
+
+export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaResolutionResult {
+  const {
+    missionId,
+    squadUids,
+    submissions,
+    factions,
+    playerNames,
+    rewardMode,
+    failDangerDelta,
+    livingUids,
+  } = ctx;
+
+  const squadSize = squadUids.length;
+  const nameOf = (uid: string) => playerNames[uid] || uid;
+  const isHidden = (uid: string) => factions[uid] === 'HIDDEN';
+
+  const rewards: RewardGrant[] = [];
+  const noProtectionUids: string[] = [];
+  const surrenderedVoteUids: string[] = [];
+  const privateIntelByUid: Record<string, string[]> = {};
+  const addPrivateIntel = (uid: string, clue: string) => {
+    (privateIntelByUid[uid] ||= []).push(clue);
+  };
+  const deliverSquadIntel = (clue: string) => {
+    for (const uid of squadUids) addPrivateIntel(uid, clue);
+  };
+
+  let passed = false;
+  let failureReason: string | null = null;
+  let publicSummary = '';
+  let hiddenCausedFailure = false;
+  const publicReveals: Array<{ uid: string; name: string; display: string }> = [];
+
+  if (missionId === 'alibi_lineup') {
+    const genuineCounts: Record<string, number> = {};
+    const darkHorses: string[] = [];
+    const splitters: string[] = [];
+    const nomineeMentions: Record<string, number> = {};
+
+    for (const uid of squadUids) {
+      const sub = submissions[uid];
+      const nominee = sub?.targetUid || '';
+      const choice = sub?.choice || 'team_vote';
+      if (nominee) nomineeMentions[nominee] = (nomineeMentions[nominee] || 0) + 1;
+      if (choice === 'split_ballot' && isHidden(uid)) {
+        splitters.push(uid);
+      } else if (choice === 'dark_horse') {
+        darkHorses.push(uid);
+      } else if (nominee) {
+        genuineCounts[nominee] = (genuineCounts[nominee] || 0) + 1;
+      }
+    }
+
+    const ranked = Object.entries(genuineCounts).sort((a, b) => b[1] - a[1]);
+    const consensusNominee = ranked[0]?.[0] || Object.keys(nomineeMentions)[0] || '';
+    const needed = Math.ceil(squadSize / 2);
+    const topCount = ranked[0]?.[1] || 0;
+    passed = topCount >= needed;
+    if (!passed) {
+      hiddenCausedFailure = splitters.length > 0;
+      failureReason = `Failed: needed ${needed} matching Team Votes (highest was ${topCount}).`;
+    }
+
+    for (const uid of squadUids) {
+      const sub = submissions[uid];
+      const choice = sub?.choice || 'team_vote';
+      if (choice === 'split_ballot' && isHidden(uid)) {
+        // Hidden spoof: displays consensus nominee as Team Vote
+        publicReveals.push({
+          uid,
+          name: nameOf(uid),
+          display: `${consensusNominee ? nameOf(consensusNominee) : 'Consensus'} (Team Vote)`,
+        });
+      } else if (choice === 'dark_horse') {
+        publicReveals.push({
+          uid,
+          name: nameOf(uid),
+          display: `${sub?.targetUid ? nameOf(sub.targetUid) : 'None'} (Dark Horse Bet)`,
+        });
+      } else {
+        publicReveals.push({
+          uid,
+          name: nameOf(uid),
+          display: `${sub?.targetUid ? nameOf(sub.targetUid) : 'None'} (Team Vote)`,
+        });
+      }
+    }
+
+    if (passed) {
+      for (const uid of darkHorses) {
+        rewards.push(grantReward(uid, 'spyglass', rewardMode, 'Dark Horse Bet'));
+      }
+      const top2 = Object.entries(nomineeMentions)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+        .map(([u]) => u);
+      const clue =
+        top2.length === 2 && top2.some((u) => !isHidden(u))
+          ? `Blurry Intel: Between ${nameOf(top2[0])} and ${nameOf(top2[1])}, at least one is Loyal.`
+          : buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+      deliverSquadIntel(clue);
+      publicSummary = `Passed (${topCount}/${squadSize} matched on ${nameOf(consensusNominee)}).`;
+    } else {
+      publicSummary = failureReason!;
+    }
+  } else if (missionId === 'short_straw') {
+    const quota = squadSize <= 3 ? 5 : squadSize === 4 ? 6 : 8;
+    let total = 0;
+    const ticketPickers: string[] = [];
+    let skimmers = 0;
+
+    for (const uid of squadUids) {
+      const choice = submissions[uid]?.choice || 'steady';
+      if (choice === 'carry') {
+        total += 2;
+        noProtectionUids.push(uid);
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Carry (+2)' });
+      } else if (choice === 'ticket') {
+        ticketPickers.push(uid);
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Pocket a Ticket (0)' });
+      } else if (choice === 'skim' && isHidden(uid)) {
+        total -= 1;
+        skimmers++;
+        // Spoofed display: appears as Steady (+1)
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Steady (+1)' });
+      } else {
+        total += 1;
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Steady (+1)' });
+      }
+    }
+
+    passed = total >= quota;
+    if (!passed) {
+      hiddenCausedFailure = skimmers > 0;
+      failureReason = `Failed: total ${total} (needed ${quota}).`;
+      publicSummary = failureReason;
+    } else {
+      publicSummary = `Passed: total ${total} (needed ${quota}).`;
+      if (ticketPickers.length > 0) {
+        const winner = ticketPickers[0];
+        rewards.push(grantReward(winner, 'night_shield', rewardMode, 'Short Straw Ticket'));
+      }
+      const nonVoters = ctx.yesterdayTopVoteUid
+        ? livingUids.filter(
+            (u) =>
+              u !== ctx.yesterdayTopVoteUid &&
+              !(ctx.yesterdayVotersForTop || []).includes(u)
+          )
+        : [];
+      const clue =
+        ctx.yesterdayTopVoteUid &&
+        nonVoters.length >= 2 &&
+        nonVoters.some((u) => isHidden(u))
+          ? `Blurry Intel: Among players who did NOT vote for ${nameOf(ctx.yesterdayTopVoteUid)}, at least one is Hidden.`
+          : buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+      deliverSquadIntel(clue);
+    }
+  } else if (missionId === 'watch_duty') {
+    let keepWatch = 0;
+    let runSupplies = 0;
+    let barricades = 0;
+    const genuineBarricaders: string[] = [];
+    let ghostShifts = 0;
+
+    for (const uid of squadUids) {
+      const sub = submissions[uid];
+      const choice = sub?.choice || 'keep_watch';
+      if (choice === 'ghost_shift' && isHidden(uid)) {
+        barricades++;
+        ghostShifts++;
+        const spoof = sub?.spoofDisplay === 'run_supplies' ? 'Run Supplies' : 'Keep Watch';
+        publicReveals.push({ uid, name: nameOf(uid), display: spoof });
+      } else if (choice === 'barricade') {
+        barricades++;
+        genuineBarricaders.push(uid);
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Barricade Self' });
+      } else if (choice === 'run_supplies') {
+        runSupplies++;
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Run Supplies' });
+      } else {
+        keepWatch++;
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Keep Watch' });
+      }
+    }
+
+    const reasons: string[] = [];
+    if (keepWatch < 1) reasons.push('0 Keep Watch');
+    if (runSupplies < 1) reasons.push('0 Run Supplies');
+    if (barricades > 1) reasons.push(`${barricades} Barricades`);
+    passed = reasons.length === 0;
+    if (!passed) {
+      hiddenCausedFailure = ghostShifts > 0;
+      failureReason = `Failed: ${reasons.join(', ')}.`;
+      publicSummary = failureReason;
+    } else {
+      publicSummary = 'Passed: Watch Duty covered.';
+      for (const uid of genuineBarricaders) {
+        rewards.push(grantReward(uid, 'night_shield', rewardMode, 'Watch Duty Barricade'));
+      }
+      deliverSquadIntel(buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames));
+    }
+  } else if (missionId === 'safehouse_drop') {
+    const layout = ctx.safehouseLayout || generateSafehouseLayout();
+    let trapHits = 0;
+    const stashPickers: string[] = [];
+    let hiddenTrapOrStash = false;
+
+    for (const uid of squadUids) {
+      const loc = (submissions[uid]?.choice || layout.safe[0]) as SafehouseLocation;
+      publicReveals.push({
+        uid,
+        name: nameOf(uid),
+        display: loc.charAt(0).toUpperCase() + loc.slice(1),
+      });
+      if (loc === layout.trap) {
+        trapHits++;
+        if (isHidden(uid)) hiddenTrapOrStash = true;
+      } else if (loc === layout.stash) {
+        stashPickers.push(uid);
+        if (isHidden(uid)) hiddenTrapOrStash = true;
+      }
+    }
+
+    passed = trapHits === 0 && stashPickers.length <= 1;
+    if (!passed) {
+      hiddenCausedFailure = hiddenTrapOrStash;
+      failureReason = 'Failed: Safehouse compromised.';
+      publicSummary = failureReason;
+    } else {
+      publicSummary = 'Passed: Safehouse drop succeeded.';
+      if (stashPickers.length === 1) {
+        rewards.push(grantReward(stashPickers[0], 'extra_ballot', rewardMode, 'Safehouse Stash'));
+      }
+      deliverSquadIntel(buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames));
+    }
+  } else if (missionId === 'the_courier') {
+    const votes: Record<string, number> = {};
+    for (const uid of squadUids) {
+      const pick = submissions[uid]?.targetUid;
+      if (pick && pick !== uid && squadUids.includes(pick)) {
+        votes[pick] = (votes[pick] || 0) + 1;
+      }
+    }
+    const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+    const courierUid = ranked[0]?.[0] || squadUids[0];
+    const courierSub = submissions[courierUid];
+    const courierSpoiled = Boolean(isHidden(courierUid) && courierSub?.spoilIfElected);
+    const courierCut = courierSub?.choice === 'cut';
+
+    const nonCouriers = squadUids.filter((u) => u !== courierUid);
+    const backCount = nonCouriers.filter((u) => (submissions[u]?.choice || 'back') === 'back').length;
+    const neededBack = courierCut ? nonCouriers.length : Math.max(1, nonCouriers.length - 1);
+
+    passed = !courierSpoiled && backCount >= neededBack;
+    if (!passed) {
+      hiddenCausedFailure = courierSpoiled || nonCouriers.some((u) => isHidden(u) && submissions[u]?.choice === 'cut');
+      failureReason = courierSpoiled
+        ? 'Failed: the Courier delivery was spoiled.'
+        : `Failed: not enough squadmates backed the Courier (${backCount}/${neededBack}).`;
+      publicSummary = failureReason;
+    } else {
+      publicSummary = `Passed: ${nameOf(courierUid)} delivered cleanly.`;
+      if (courierCut) {
+        rewards.push(grantReward(courierUid, 'night_shield', rewardMode, 'Courier Cut'));
+      }
+      for (const uid of nonCouriers) {
+        if (submissions[uid]?.choice === 'cut') {
+          rewards.push(grantReward(uid, 'private_clue', rewardMode, 'Courier Side Cut'));
+          if (rewardMode === 'direct_perks') {
+            addPrivateIntel(
+              uid,
+              buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames)
+            );
+          }
+        }
+      }
+      const otherInfo =
+        typeof ctx.otherSquadsHiddenFailed === 'boolean'
+          ? ctx.otherSquadsHiddenFailed
+            ? 'Blurry Intel: Another squad today suffered a Hidden-caused failure.'
+            : 'Blurry Intel: No other squad suffered a Hidden-caused failure today.'
+          : buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+      deliverSquadIntel(otherInfo);
+    }
+
+    for (const uid of squadUids) {
+      const pick = submissions[uid]?.targetUid;
+      if (uid === courierUid) {
+        publicReveals.push({
+          uid,
+          name: nameOf(uid),
+          display: `Courier (Sealed) · voted ${pick ? nameOf(pick) : '—'}`,
+        });
+      } else {
+        const stance = submissions[uid]?.choice === 'cut' ? 'Take a Cut' : 'Back the Squad';
+        publicReveals.push({
+          uid,
+          name: nameOf(uid),
+          display: `${stance} · voted ${pick ? nameOf(pick) : '—'}`,
+        });
+      }
+    }
+  } else if (missionId === 'silent_veto') {
+    const quota = squadSize <= 3 ? 1 : 2;
+    const genuineSurrenders: string[] = [];
+    let phantoms = 0;
+
+    for (const uid of squadUids) {
+      const choice = submissions[uid]?.choice || 'keep';
+      if (choice === 'phantom_martyr' && isHidden(uid)) {
+        phantoms++;
+        // Displays as Surrendered Vote, contributes 0 to quota, still allows voting tonight!
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Surrendered Vote' });
+      } else if (choice === 'surrender') {
+        genuineSurrenders.push(uid);
+        surrenderedVoteUids.push(uid);
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Surrendered Vote' });
+      } else {
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Kept Vote' });
+      }
+    }
+
+    passed = genuineSurrenders.length >= quota;
+    if (!passed) {
+      hiddenCausedFailure = phantoms > 0;
+      failureReason = `Failed: needed ${quota} genuine vote surrenders (got ${genuineSurrenders.length}).`;
+      publicSummary = failureReason;
+    } else {
+      publicSummary = `Passed: ${genuineSurrenders.length} surrendered tonight's vote.`;
+      for (const uid of genuineSurrenders) {
+        rewards.push(grantReward(uid, 'night_shield', rewardMode, 'Silent Veto'));
+      }
+      const keptAll = ctx.keptVoteUidsAllSquads || [];
+      if (keptAll.length >= 2) {
+        const hiddenKept = keptAll.filter((u) => isHidden(u)).length;
+        deliverSquadIntel(
+          `Blurry Intel: Among players who kept their vote across all squads today, ${hiddenKept} ${
+            hiddenKept === 1 ? 'is' : 'are'
+          } Hidden.`
+        );
+      } else {
+        deliverSquadIntel(buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames));
+      }
+    }
+  } else if (missionId === 'blackmail_file') {
+    const outsiders = livingUids.filter((u) => !squadUids.includes(u));
+    const pair: [string, string] | null =
+      ctx.spotlightPair ||
+      (outsiders.length >= 2 ? [outsiders[0], outsiders[1]] : null);
+    let exposeCount = 0;
+    const shielders: Array<{ uid: string; shieldedUid: string }> = [];
+
+    for (const uid of squadUids) {
+      const choice = submissions[uid]?.choice || 'expose_both';
+      if (choice === 'shield_a' && pair) {
+        shielders.push({ uid, shieldedUid: pair[0] });
+        publicReveals.push({ uid, name: nameOf(uid), display: `Shield ${nameOf(pair[0])}` });
+      } else if (choice === 'shield_b' && pair) {
+        shielders.push({ uid, shieldedUid: pair[1] });
+        publicReveals.push({ uid, name: nameOf(uid), display: `Shield ${nameOf(pair[1])}` });
+      } else {
+        exposeCount++;
+        publicReveals.push({ uid, name: nameOf(uid), display: 'Expose Both' });
+      }
+    }
+
+    const needed = Math.max(1, squadSize - 1);
+    passed = exposeCount >= needed;
+    if (!passed) {
+      hiddenCausedFailure = shielders.some((s) => isHidden(s.uid));
+      failureReason = `Failed: needed ${needed} Expose Both (got ${exposeCount}).`;
+      publicSummary = failureReason;
+    } else {
+      publicSummary = `Passed: ${exposeCount}/${squadSize} exposed both dossiers.`;
+      for (const sh of shielders) {
+        rewards.push(
+          grantReward(
+            sh.uid,
+            'extra_ballot',
+            rewardMode,
+            `Shielded ${nameOf(sh.shieldedUid)} (if they survive tonight)`
+          )
+        );
+      }
+      if (pair) {
+        const same = isHidden(pair[0]) === isHidden(pair[1]);
+        deliverSquadIntel(
+          `Blurry Intel: ${nameOf(pair[0])} and ${nameOf(pair[1])} are on ${
+            same ? 'the SAME team' : 'DIFFERENT teams'
+          }.`
+        );
+      } else {
+        deliverSquadIntel(buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames));
+      }
+    }
+  } else {
+    // scapegoat_pact
+    const skimmers: string[] = [];
+    const cleanCallers: Array<{ uid: string; callOutUid: string }> = [];
+
+    for (const uid of squadUids) {
+      const sub = submissions[uid];
+      const stance = sub?.choice === 'skim' ? 'skim' : 'clean';
+      const callOut = sub?.targetUid || '';
+      if (stance === 'skim') {
+        skimmers.push(uid);
+      } else if (callOut) {
+        cleanCallers.push({ uid, callOutUid: callOut });
+      }
+      publicReveals.push({
+        uid,
+        name: nameOf(uid),
+        display: `${stance === 'skim' ? 'Skim Protection' : 'Play Clean'}${
+          callOut ? ` · Called out ${nameOf(callOut)}` : ''
+        }`,
+      });
+    }
+
+    if (skimmers.length >= 2) {
+      passed = false;
+      hiddenCausedFailure = skimmers.some((u) => isHidden(u));
+      failureReason = `Failed: ${skimmers.length} players skimmed protection.`;
+      publicSummary = failureReason;
+    } else if (skimmers.length === 1) {
+      passed = true;
+      const soleSkimmer = skimmers[0];
+      const caughtBy = cleanCallers.filter((c) => c.callOutUid === soleSkimmer);
+      if (caughtBy.length > 0) {
+        publicSummary = `Passed: ${nameOf(soleSkimmer)} skimmed, but was called out — Shield cancelled!`;
+        for (const c of caughtBy) {
+          rewards.push(grantReward(c.uid, 'private_clue', rewardMode, 'Scapegoat Call-Out'));
+          if (rewardMode === 'direct_perks') {
+            addPrivateIntel(
+              c.uid,
+              buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames)
+            );
+          }
+        }
+      } else {
+        publicSummary = `Passed: 1 player skimmed protection (no squad Intel).`;
+        rewards.push(grantReward(soleSkimmer, 'night_shield', rewardMode, 'Scapegoat Skim'));
+      }
+    } else {
+      passed = true;
+      publicSummary = 'Passed: All players played Clean.';
+      const neverFailed = (ctx.neverFailedUids || []).filter((u) => livingUids.includes(u));
+      const clue =
+        neverFailed.length >= 2 && neverFailed.some((u) => isHidden(u))
+          ? 'Blurry Intel: Among living players who have NEVER been on a failed mission, at least one is Hidden.'
+          : buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+      deliverSquadIntel(clue);
+    }
+  }
+
+  return {
+    passed,
+    dangerDelta: passed ? 0 : failDangerDelta,
+    failureReason,
+    publicReveals,
+    publicSummary,
+    rewards,
+    noProtectionUids,
+    surrenderedVoteUids,
+    privateIntelByUid,
+    hiddenCausedFailure,
+  };
+}
