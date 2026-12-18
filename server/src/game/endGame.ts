@@ -1,9 +1,9 @@
 // Entering the debrief at the end of a game.
-import * as admin from 'firebase-admin';
+import type * as admin from 'firebase-admin';
 import { optionOn, splitPrizePot } from '../moleTasks.ts';
 import { buildAwards, buildHiddenReveal, buildHighlights } from '../debrief.ts';
 import { openRematch, REMATCH_PENDING_PATH } from '../rematch.ts';
-import { applyDawnResults, getDb, resolveTheme } from './core.ts';
+import { applyDawnResults, getDb } from './core.ts';
 
 export async function enterDebriefServer(
   gameRef: admin.database.Reference,
@@ -15,7 +15,6 @@ export async function enterDebriefServer(
   game = await applyDawnResults(gameRef, game);
   const pub = game.public || {};
   const config = game.config || {};
-  const theme = resolveTheme(config.theme);
   const secrets = game.secrets || {};
   const players = Object.values(pub.players || {}) as Array<any>;
   const trueRoles: Record<string, any> = {};

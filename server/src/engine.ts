@@ -1,6 +1,6 @@
 // Game engine entry points: dealing roles, advancing phases and win checks.
 // The rest of the rules live in ./game/ and are re-exported here.
-import * as admin from 'firebase-admin';
+import type * as admin from 'firebase-admin';
 import { computeActiveSquads, computeServerScaling } from './scaling.ts';
 import { optionOn, potDeltaForSquad } from './moleTasks.ts';
 import { enforceSetupLimits, normalizePreset, resolveGameRules } from './setupRules.ts';

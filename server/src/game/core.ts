@@ -1,5 +1,5 @@
 // Shared engine plumbing: database access, phase locks, themes, rules versions, notices.
-import * as admin from 'firebase-admin';
+import type * as admin from 'firebase-admin';
 import { shouldAutoPauseShortPhase } from '../readyCheck.ts';
 import { ledgerList } from './night.ts';
 
@@ -33,10 +33,16 @@ export function applyShortPhaseAutoPause(
 // The engine talks to RTDB through this provider so tests can run it against an in-memory
 // fake. Production code never calls setEngineDatabase and gets the Admin SDK database.
 export type EngineDatabase = Pick<admin.database.Database, 'ref'>;
-export let databaseProvider: () => EngineDatabase = () => admin.database();
+// The server sets this to the Firebase Admin database at start-up (http/common.ts); tests and the
+// offline demo pass their own in-memory database. The engine has no runtime Firebase dependency,
+// so the same code runs in the browser.
+const noDatabase = (): EngineDatabase => {
+  throw new Error('Engine database not configured: call setEngineDatabase() first');
+};
+export let databaseProvider: () => EngineDatabase = noDatabase;
 
 export function setEngineDatabase(provider: (() => EngineDatabase) | null): void {
-  databaseProvider = provider ?? (() => admin.database());
+  databaseProvider = provider ?? noDatabase;
 }
 
 export function getDb(): EngineDatabase {

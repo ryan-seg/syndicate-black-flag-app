@@ -1,12 +1,11 @@
 // Night: check-ins, attacks, marks, shields and the night summary.
-import * as admin from 'firebase-admin';
+import type * as admin from 'firebase-admin';
 import { getNightKillLimit } from '../scaling.ts';
 import { newGameOptionOn, recruitCap, recruitOpen, spotlightUid, discussionAidOn, tallySuspicion } from '../extras.ts';
-import { addPlayerNotice, compromisedPenalty, getServerActiveFeatures, resolveTheme, rulesVersionOf, shuffle } from './core.ts';
+import { addPlayerNotice, compromisedPenalty, getServerActiveFeatures, rulesVersionOf, shuffle } from './core.ts';
 
 export function buildNightEntryExtras(game: any, day: number): Record<string, any> {
   const config = game.config || {};
-  const secrets = game.secrets || {};
   const updates: Record<string, any> = {};
   // Tonight's kill-or-recruit choice (host option): open once the Hidden have lost someone
   if (newGameOptionOn(config, 'nightChoice')) {
@@ -57,7 +56,6 @@ export function ledgerList(raw: unknown): Array<{ day: number; summary: string }
 export async function resolveNightServer(gameRef: admin.database.Reference, game: any): Promise<void> {
   const pub = game.public || {};
   const config = game.config || {};
-  const theme = resolveTheme(config.theme);
   const features = getServerActiveFeatures(config, pub.day || 1);
   const secrets = game.secrets || {};
   const scaling = config.scaling || {};

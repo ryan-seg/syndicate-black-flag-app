@@ -3,11 +3,13 @@ import express, { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
 import cors from 'cors';
 import * as admin from 'firebase-admin';
+import { setEngineDatabase } from '../engine';
 
 export const allowedOrigin = (process.env.ALLOWED_ORIGIN || '*').trim().replace(/\/+$/, '');
 admin.initializeApp({
   databaseURL: process.env.FIREBASE_DATABASE_URL,
 });
+setEngineDatabase(() => admin.database());
 
 export const app = express();
 app.set('trust proxy', 1);

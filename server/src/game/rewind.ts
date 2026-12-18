@@ -1,5 +1,5 @@
 // The host's Back button: snapshots taken before each phase change, and restoring them.
-import * as admin from 'firebase-admin';
+import type * as admin from 'firebase-admin';
 import { getDb, withPhaseLock } from './core.ts';
 import { computeNextScheduledTimeMs, computePhaseDeadline } from './schedule.ts';
 

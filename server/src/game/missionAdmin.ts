@@ -1,5 +1,5 @@
 // Host tools for today's mission: swap it, or re-pick Two Truths subjects.
-import * as admin from 'firebase-admin';
+import type * as admin from 'firebase-admin';
 import { resolveTheme, shuffle } from './core.ts';
 import { ANSWER_KEY, MISSION_IDS, buildTwoTruthsClueFor, getServerMissionBucket, isTriviaMission, isTwoTruthsMission, splitMissionAnswers } from './missions.ts';
 
