@@ -135,7 +135,20 @@ export function describeActiveGameSettings(
   );
 
   const nightMode = config.scaling?.nightMode;
-  if (nightMode === 'COMPROMISE') {
+  if (nightMode === 'paced') {
+    rhythm.push({
+      key: 'nightMode',
+      label: 'Paced nights',
+      detail:
+        'Odd nights (1, 3…) an attack only marks a player, and only they are told. Even nights (2, 4…) an attack takes any player out, and a marked player’s Night Shield won’t save them.',
+    });
+  } else if (nightMode === 'private_mark') {
+    rhythm.push({
+      key: 'nightMode',
+      label: 'Private marks',
+      detail: 'A night attack marks a player (only they are told); a second attack on a marked player takes them out.',
+    });
+  } else if (nightMode === 'COMPROMISE') {
     rhythm.push({
       key: 'nightMode',
       label: 'Two-hit nights',
@@ -159,14 +172,6 @@ export function describeActiveGameSettings(
       key: 'nightMode',
       label: 'Lethal nights',
       detail: 'A night attack eliminates outright (unless blocked by a Shield).',
-    });
-  }
-
-  if (Number(config.rulesVersion || 1) >= 2 && playerCount <= 6) {
-    rhythm.push({
-      key: 'day1Warning',
-      label: 'Day 1 warning vote',
-      detail: 'On Day 1, the top vote-getter is put on notice as top suspect rather than eliminated immediately.',
     });
   }
 

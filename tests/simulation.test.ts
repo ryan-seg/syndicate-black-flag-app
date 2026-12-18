@@ -93,7 +93,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     localDemoEngine.submitCounterIntel('delay_spike');
     assert.equal(localDemoEngine.getBundle().counterIntelUsed, true);
   });
-  it('runs a 4-player game (private marks, no ghost votes)', () => {
+  it('runs a 4-player game (paced nights, no ghost votes)', () => {
     memStorage.clear();
     localDemoEngine.createNewGame({
       theme: 'mafia',
@@ -105,7 +105,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
 
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 4);
-    assert.equal(b.config.scaling.nightMode, 'private_mark');
+    assert.equal(b.config.scaling.nightMode, 'paced');
     // Ghost votes are retired: eliminated players no longer swing living votes
     assert.equal(b.config.scaling.eliminatedCollectiveVoteWeight, 0);
 

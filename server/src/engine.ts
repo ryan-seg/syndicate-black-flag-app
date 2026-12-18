@@ -603,8 +603,10 @@ export function cleanMissionReward(
  *  5: 5-player games reveal mission results at dawn instead of when missions close
  *  6: catch-up help is the Tide (from public facts, up to twice per side), and the planned last
  *     day is High Tide (missions count double)
+ *  7: 4–9 players get paced nights (odd nights mark, even nights take out anyone), and a marked
+ *     player's Night Shield doesn't save them on a kill night
  */
-export const CURRENT_RULES_VERSION = 6;
+export const CURRENT_RULES_VERSION = 7;
 
 /**
  * Catch-up help is on: the host's "Catch-up help" switch, which from rules v6 (or once switched
@@ -2710,6 +2712,10 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       const limit = getNightKillLimit(scaling.nightMode, Number(pub.day || 1), aliveHidden.length);
       const isMarkStrike = limit.kills === 0 && limit.marks > 0;
       const maxHits = isMarkStrike ? limit.marks : limit.kills;
+      // Paced nights: a mark is never lethal; marks pay off on kill nights instead
+      const pacedNights = scaling.nightMode === 'paced';
+      // Rules v7: a marked player's Night Shield doesn't hold on a kill night
+      const marksPierceShields = rulesVersionOf(config) >= 7;
 
       const targetVotes: Record<string, number> = {};
       const addValidVote = (candidateUid: unknown) => {
@@ -2746,7 +2752,10 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         const alreadyMarked = Boolean(secrets[targetUid]?.marked || target.status === 'COMPROMISED');
 
         if (isMarkStrike) {
-          if (alreadyMarked) {
+          if (alreadyMarked && pacedNights) {
+            // Marking someone already marked changes nothing (and reads like any other mark)
+            summaries.push('Someone was Marked in the night.');
+          } else if (alreadyMarked) {
             if (shielded) {
               // Night Shield blocks the lethal second strike and leaves the player Marked
               updates[`secrets/${targetUid}/activePerks/alibi`] = false;
@@ -2777,13 +2786,16 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
             summaries.push('Someone was Marked in the night.');
             addLedger(
               targetUid,
-              'You were Marked in the night. One more night strike will eliminate you (a Night Shield can block it).'
+              pacedNights
+                ? 'You were Marked in the night. On a kill night a Night Shield won’t save you.'
+                : 'You were Marked in the night. One more night strike will eliminate you (a Night Shield can block it).'
             );
             addPlayerNotice(updates, targetUid, 'injured', Number(pub.day || 1), {
               privateMark: true,
+              ...(pacedNights ? { paced: true } : {}),
             });
           }
-        } else if (shielded) {
+        } else if (shielded && !(marksPierceShields && alreadyMarked)) {
           updates[`secrets/${targetUid}/activePerks/alibi`] = false;
           updates[`secrets/${targetUid}/activePerks/alibiExpiresDay`] = null;
           summaries.push('A Night Shield blocked an ambush in the dark.');

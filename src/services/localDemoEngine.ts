@@ -356,7 +356,7 @@ class LocalDemoEngine {
       day0Prompts: drawnPrompts,
       schedule: { morning: '07:30', midday: '08:00', evening: '13:30', night: '19:30' },
       scaling,
-      rulesVersion: 5,
+      rulesVersion: 7,
     };
 
     if (typeof opts.missionSquad === 'boolean') {
@@ -1835,6 +1835,8 @@ class LocalDemoEngine {
           }
         }
 
+        const pacedNights = scaling.nightMode === 'paced';
+        const marksPierceShields = Number(s.bundle.config.rulesVersion || 1) >= 7;
         for (const targetUid of chosenTargets.slice(0, maxHits)) {
           const target = pub.players[targetUid];
           if (!target) continue;
@@ -1843,7 +1845,9 @@ class LocalDemoEngine {
           const alreadyMarked = Boolean(targetSec?.marked || target.status === 'COMPROMISED');
 
           if (isMarkStrike) {
-            if (alreadyMarked) {
+            if (alreadyMarked && pacedNights) {
+              summaries.push('Someone was Marked in the night.');
+            } else if (alreadyMarked) {
               if (shielded) {
                 if (targetSec?.activePerks) targetSec.activePerks.alibi = false;
                 if (targetSec) targetSec.marked = true;
@@ -1866,12 +1870,14 @@ class LocalDemoEngine {
                 targetSec.marked = true;
                 targetSec.powerResults.push({
                   day: pub.day,
-                  summary: 'You were Marked in the night. One more night strike will eliminate you.',
+                  summary: pacedNights
+                    ? 'You were Marked in the night. On a kill night a Night Shield won’t save you.'
+                    : 'You were Marked in the night. One more night strike will eliminate you.',
                 });
               }
               summaries.push('Someone was Marked in the night.');
             }
-          } else if (shielded) {
+          } else if (shielded && !(marksPierceShields && alreadyMarked)) {
             if (targetSec?.activePerks) targetSec.activePerks.alibi = false;
             summaries.push('A Night Shield blocked an ambush in the dark.');
           } else {

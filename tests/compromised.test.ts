@@ -68,19 +68,89 @@ describe('4–5 player nights (new size table)', () => {
     assert.ok(!JSON.stringify(g.public).includes('marked'));
   });
 
-  it('needs a second strike on a marked player to take them out', async () => {
-    await seed(fivePlayerNight(2));
+  it('older games: needs a second strike on a marked player to take them out', async () => {
+    const legacy = (day: number) => {
+      const g = fivePlayerNight(day);
+      g.config.scaling.nightMode = 'private_mark';
+      return g;
+    };
+    await seed(legacy(2));
     await advance();
     let g = await readGame();
     assert.equal(g.public.players.u3.status, 'ACTIVE', 'first strike only marks');
     assert.equal(g.secrets.u3.marked, true);
 
-    const again = fivePlayerNight(3);
+    const again = legacy(3);
     again.secrets.u3 = { ...again.secrets.u3, marked: true };
     await seed(again);
     await advance();
     g = await readGame();
     assert.equal(g.public.players.u3.status, 'ELIMINATED');
+  });
+});
+
+describe('Paced nights (4–9 players)', () => {
+  const pacedNight = (day: number, target: string, rulesVersion = 7) =>
+    makeGame({
+      phase: 'NIGHT',
+      day,
+      playerCount: 5,
+      rulesVersion,
+      submissions: { [`day_${day}`]: { night: { u1: { targetUid: target } } } },
+      extra: (g) => {
+        g.config.scaling = { ...g.config.scaling, ...computeServerScaling(5) };
+        g.secrets.u2 = { ...g.secrets.u2, faction: 'LOYAL', roleId: 'soldier' };
+      },
+    });
+
+  it('new 4–9 player games get paced nights', () => {
+    for (const n of [4, 5, 6, 7, 8, 9]) assert.equal(computeServerScaling(n).nightMode, 'paced', `${n} players`);
+    assert.equal(computeServerScaling(10).nightMode, 'standard');
+  });
+
+  it('Night 2 takes out any player, not just the marked one', async () => {
+    const g0 = pacedNight(2, 'u4');
+    g0.secrets.u3 = { ...g0.secrets.u3, marked: true };
+    await seed(g0);
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.players.u4.status, 'ELIMINATED');
+    assert.equal(g.public.players.u3.status, 'ACTIVE');
+  });
+
+  it('Night 3 only marks, even a player who is already marked', async () => {
+    const g0 = pacedNight(3, 'u3');
+    g0.secrets.u3 = { ...g0.secrets.u3, marked: true };
+    await seed(g0);
+    await advance();
+    const g = await readGame();
+    assert.equal(g.public.players.u3.status, 'ACTIVE');
+    assert.equal(g.secrets.u3.marked, true);
+  });
+
+  it("a marked player's Night Shield doesn't save them on a kill night", async () => {
+    const g0 = pacedNight(2, 'u3');
+    g0.secrets.u3 = { ...g0.secrets.u3, marked: true, activePerks: { alibi: true } };
+    await seed(g0);
+    await advance();
+    assert.equal((await readGame()).public.players.u3.status, 'ELIMINATED');
+  });
+
+  it('a Night Shield still saves an unmarked player', async () => {
+    const g0 = pacedNight(2, 'u3');
+    g0.secrets.u3 = { ...g0.secrets.u3, activePerks: { alibi: true } };
+    await seed(g0);
+    await advance();
+    assert.equal((await readGame()).public.players.u3.status, 'ACTIVE');
+  });
+
+  it('games dealt before rules v7 keep the Night Shield for marked players', async () => {
+    const g0 = pacedNight(2, 'u3', 6);
+    g0.config.scaling.nightMode = 'standard';
+    g0.secrets.u3 = { ...g0.secrets.u3, marked: true, activePerks: { alibi: true } };
+    await seed(g0);
+    await advance();
+    assert.equal((await readGame()).public.players.u3.status, 'ACTIVE');
   });
 });
 

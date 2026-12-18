@@ -14,19 +14,19 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     ...computeServerScaling(5),
     minPlayers: 4,
     maxPlayers: 5,
-    safetyNetNote: 'Squad of 3 with Watchtower. Private Mark nights (2 strikes to eliminate).',
+    safetyNetNote: 'Squad of 3 with Watchtower. Paced nights: Night 1 marks, Night 2 kills.',
   },
   {
     ...computeServerScaling(6),
     minPlayers: 6,
     maxPlayers: 7,
-    safetyNetNote: '2 squads of 3 (or 1 Squad + Watchtower override). Private Mark nights.',
+    safetyNetNote: '2 squads of 3 (or 1 Squad + Watchtower override). Paced nights: odd nights mark, even nights kill.',
   },
   {
     ...computeServerScaling(8),
     minPlayers: 8,
     maxPlayers: 11,
-    safetyNetNote: '2 squads of 4–5. Private Mark at 8–9p, Standard kills at 10–11p.',
+    safetyNetNote: '2 squads of 4–5. Paced nights at 8–9p, Standard kills at 10–11p.',
   },
   {
     ...computeServerScaling(12),

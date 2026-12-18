@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import { getScalingProfile } from '../src/config/scaling.ts';
 
 describe('getScalingProfile (n = 4..30)', () => {
-  it('handles 4–5 players (private_mark nights, 1 Squad of 3, +45% fail / +10% passive)', () => {
+  it('handles 4–5 players (paced nights, 1 Squad of 3, +45% fail / +10% passive)', () => {
     for (const n of [4, 5]) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 1);
       assert.equal(p.targetDays, n === 4 ? 2 : 3);
       assert.equal(p.dailySquads, 1);
-      assert.equal(p.nightMode, 'private_mark');
+      assert.equal(p.nightMode, 'paced');
       assert.equal(p.failDangerDelta, 45);
       assert.equal(p.dailyMissionDangerCap, 45);
       assert.equal(p.passiveNightDanger, 10);
@@ -18,23 +18,23 @@ describe('getScalingProfile (n = 4..30)', () => {
     }
   });
 
-  it('handles 6–7 players (1 hidden at 6, 2 hidden at 7, private_mark)', () => {
+  it('handles 6–7 players (1 hidden at 6, 2 hidden at 7, paced nights)', () => {
     const p6 = getScalingProfile(6);
     assert.equal(p6.hiddenCount, 1);
     assert.equal(p6.dailySquads, 2);
     assert.equal(p6.failDangerDelta, 16);
     assert.equal(p6.dailyMissionDangerCap, 30);
-    assert.equal(p6.nightMode, 'private_mark');
+    assert.equal(p6.nightMode, 'paced');
     assert.equal(p6.eliminatedCollectiveVoteWeight, 0);
 
     const p7 = getScalingProfile(7);
     assert.equal(p7.hiddenCount, 2);
     assert.equal(p7.dailySquads, 2);
     assert.equal(p7.failDangerDelta, 16);
-    assert.equal(p7.nightMode, 'private_mark');
+    assert.equal(p7.nightMode, 'paced');
   });
 
-  it('handles 8–11 players (private_mark 8–9, standard 10–11)', () => {
+  it('handles 8–11 players (paced 8–9, standard 10–11)', () => {
     for (let n = 8; n <= 11; n++) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 2);
@@ -42,7 +42,7 @@ describe('getScalingProfile (n = 4..30)', () => {
       assert.equal(p.dailySquads, 2);
       assert.equal(p.failDangerDelta, 12);
       assert.equal(p.dailyMissionDangerCap, 24);
-      assert.equal(p.nightMode, n <= 9 ? 'private_mark' : 'standard');
+      assert.equal(p.nightMode, n <= 9 ? 'paced' : 'standard');
     }
   });
 

@@ -90,7 +90,6 @@ describe('Settings-aware summaries & active roles', () => {
 
     assert.ok(summary.rhythm.some((r) => r.key === 'threePhaseDay'));
     assert.ok(summary.rhythm.some((r) => r.key === 'earlyAutoAdvance'));
-    assert.ok(summary.rhythm.some((r) => r.key === 'day1Warning'));
 
     const ruleKeys = summary.activeRules.map((r) => r.key);
     assert.ok(ruleKeys.includes('missionSquad'));
