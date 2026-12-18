@@ -269,7 +269,7 @@ class LocalDemoEngine {
 
   public createNewGame(opts: {
     theme: ThemeId;
-    preset: 'casual' | 'standard' | 'hardcore';
+    preset: PresetId;
     tone: 'pg' | 'gritty';
     playerCount: number;
     title: string;
