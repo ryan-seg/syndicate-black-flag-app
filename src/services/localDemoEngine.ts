@@ -470,6 +470,7 @@ class LocalDemoEngine {
       }
       this.dealRoles();
       this.enterMorning(1);
+      this.enterMidday();
     } else {
       this.startDay0();
     }
@@ -644,9 +645,10 @@ class LocalDemoEngine {
       return;
     }
     if (pub.phase === 'DAY_0') {
-      // Re-deal using all submitted Day-0 role preferences right as Day 1 begins
+      // Re-deal using all submitted Day-0 role preferences right as Day 1 begins (3-phase loop)
       this.dealRoles();
       this.enterMorning(1);
+      this.enterMidday();
       return;
     }
     if (pub.phase === 'MORNING') {
@@ -659,6 +661,12 @@ class LocalDemoEngine {
     }
     if (pub.phase === 'EVENING') {
       this.resolveEveningAndEnterReveal();
+      if (this.store.bundle.public.phase === 'DEBRIEF') return;
+      if (this.checkWinConditions()) {
+        this.enterDebrief();
+      } else {
+        this.enterNight();
+      }
       return;
     }
     if (pub.phase === 'REVEAL') {
@@ -681,6 +689,7 @@ class LocalDemoEngine {
         this.save();
       } else {
         this.enterMorning(pub.day + 1);
+        this.enterMidday();
       }
       return;
     }

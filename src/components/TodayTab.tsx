@@ -784,7 +784,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                       </button>
                     );
                   })}
-                  {!firePitRunoffUids && (
+                  {!(firePitRunoffUids || (pub.phase === 'EVENING' && (pub.redAlert || pub.dangerMeter >= 100))) && (
                     <button
                       type="button"
                       onClick={() => setSelectedVoteUid(null)}

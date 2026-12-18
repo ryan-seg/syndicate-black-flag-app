@@ -638,9 +638,9 @@ export function highTideOn(config: any): boolean {
   return rulesVersionOf(config) >= 6;
 }
 /** Rules version 4+: a Compromised player is held back until a clean mission clears them. */
-/** 3-phase fast day: skip passive Morning and 30m Reveal waiting rooms (Mission -> Vote -> Night). */
-export function threePhaseDayOn(config: any): boolean {
-  return config?.threePhaseDay === true;
+/** Universal 3-phase daily loop: Day (Mission) -> Evening (Vote) -> Night. */
+export function threePhaseDayOn(_config: any): boolean {
+  return true;
 }
 
 /** Real mission stakes: answers decide pass/fail, unified 4–5p squad, and Shield draw when Gold is off. */
@@ -1189,6 +1189,14 @@ async function rewindGamePhaseUnlocked(gameId: string): Promise<{ phase: string;
   }
 
   const now = Date.now();
+  const lastManualAdvanceAt = Number(game.serverMeta?.lastManualAdvanceAt || 0);
+  if (lastManualAdvanceAt > 0 && now - lastManualAdvanceAt > 5 * 60_000) {
+    throw new Error('Undo is only available within 5 minutes of a manual phase advance.');
+  }
+  if (game.serverMeta?.privateResultsViewed === true) {
+    throw new Error('Cannot undo after private Night or Reveal results have been viewed.');
+  }
+
   const restoredPublic: Record<string, any> = { ...target.public };
   LIVE_PUBLIC_FIELDS.forEach((k) => {
     if (pub[k] !== undefined) restoredPublic[k] = pub[k];
@@ -1210,11 +1218,13 @@ async function rewindGamePhaseUnlocked(gameId: string): Promise<{ phase: string;
   const updates: Record<string, any> = {
     public: restoredPublic,
     'serverMeta/rewindStack': stack.slice(0, -1),
+    'serverMeta/lastManualAdvanceAt': null,
     'serverMeta/earlyAdvanceAt': null,
     'serverMeta/jitterScheduledForPhase': null,
     'eliminatedChat/collectiveBallots': target.collectiveBallots ?? null,
     [`submissions/day_${target.day}/vote`]: target.votes?.vote ?? null,
     [`submissions/day_${target.day}/eveningVote`]: target.votes?.eveningVote ?? null,
+    [`public/history/days/${target.day}/hostNotice`]: `Host undid an accidental phase advance back to ${target.phase} (Day ${target.day}).`,
   };
   SNAPSHOT_META_KEYS.forEach((k) => {
     updates[`serverMeta/${k}`] = target.meta?.[k] ?? null;
