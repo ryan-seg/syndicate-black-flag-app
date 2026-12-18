@@ -6,11 +6,15 @@ import type { ThemeId } from '../types/game';
 interface BotSandboxLauncherProps {
   defaultTheme: ThemeId;
   defaultName?: string;
+  onBeforeLaunch?: () => void;
+  inLiveLobby?: boolean;
 }
 
 export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
   defaultTheme,
   defaultName,
+  onBeforeLaunch,
+  inLiveLobby = false,
 }) => {
   const [open, setOpen] = useState(false);
   const [playerCount, setPlayerCount] = useState(5);
@@ -19,6 +23,7 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
   const [skipDay0, setSkipDay0] = useState(true);
 
   const handleLaunch = () => {
+    onBeforeLaunch?.();
     gameService.startBotSandbox({
       theme,
       playerCount,
@@ -166,7 +171,10 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
             Launch {playerCount}-Player Bot Game
           </button>
           <p className="text-[11px] text-ink-muted">
-            Runs 100% locally on your device — never affects live games. Use the top Bot Sandbox bar to advance phases, peek roles, or switch to any bot&apos;s phone view.
+            Runs 100% locally on your device — never affects live games.
+            {inLiveLobby &&
+              ' Your live lobby stays open; keep its join link or 3-word code to return anytime.'}{' '}
+            Use the top Bot Sandbox bar to advance phases, peek roles, or switch to any bot&apos;s phone view.
           </p>
         </div>
       )}

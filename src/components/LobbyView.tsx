@@ -669,9 +669,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
       )}
 
-      {isDemoMode && (
-        <BotSandboxLauncher defaultTheme={theme} defaultName={organiserName} />
-      )}
+      <BotSandboxLauncher
+        defaultTheme={theme}
+        defaultName={organiserName}
+        inLiveLobby={!isDemoMode}
+        onBeforeLaunch={!isDemoMode ? onLeaveLobby : undefined}
+      />
 
       {/* Shareable WhatsApp Join Link & Deadline */}
       <div className="rounded-xl border border-accent-2/60 bg-surface p-4 space-y-3">
