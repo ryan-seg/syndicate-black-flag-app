@@ -4,7 +4,6 @@ import cors from 'cors';
 import * as admin from 'firebase-admin';
 import {
   advanceGamePhaseServer,
-  passHandoffCardsServer,
   computeEarlyAdvanceJitterMs,
   computeNextScheduledTimeMs,
   rewindGamePhaseServer,
@@ -16,9 +15,7 @@ import {
   repickOwnTwoTruthsServer,
 } from './engine';
 import { computeServerScaling } from './scaling';
-import { CALLOUTS_PER_GAME, checkCallOut, TASK_PHASES } from './moleTasks';
 import { buildHallEntry, cleanTeamName, TEAM_NAME_MAX } from './hallOfFame';
-import { checkHaunt } from './extras';
 import {
   REMATCH_MAX_MS,
   REMATCH_MIN_MS,
@@ -45,8 +42,6 @@ import {
   PUSH_SUBS_PATH,
   subscriptionId,
 } from './push';
-import { SMALL_DANGER } from './scaling.ts';
-import { simpleModeUpdates } from './simpleMode.ts';
 import {
   clampReadyCheckMinutes,
   normalizeReadyCheckScope,
@@ -412,7 +407,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       signatureMechanicEnabled: signatureMechanicEnabled ?? preset !== 'casual',
       firePitFinale: firePitFinale ?? resolvedTheme === 'traitors',
       blindEliminations: blindEliminations ?? preset === 'hardcore',
-      gossipEnabled: gossipEnabled ?? preset !== 'casual',
+      gossipEnabled: false,
       dyingDeclarationsEnabled: dyingDeclarationsEnabled ?? preset !== 'casual',
       winRateHandicapsEnabled: Boolean(winRateHandicapsEnabled),
       neutralEnabled: typeof neutralEnabled === 'boolean' ? neutralEnabled : preset === 'hardcore',
@@ -755,7 +750,7 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     'config/wildcardsEnabled': Boolean(wildcardsEnabled),
     'config/signatureMechanicEnabled': Boolean(signatureMechanicEnabled),
     'config/firePitFinale': Boolean(firePitFinale),
-    'config/gossipEnabled': Boolean(gossipEnabled),
+    'config/gossipEnabled': false,
     'config/dyingDeclarationsEnabled': Boolean(dyingDeclarationsEnabled),
     'config/blindEliminations': Boolean(blindEliminations),
     'config/winRateHandicapsEnabled': Boolean(winRateHandicapsEnabled),
@@ -1163,26 +1158,9 @@ app.post('/api/organiserSetEvidenceAids', requireAuth, async (req: AuthedRequest
 
 // Operational options allowed before Day 1 starts (all gameplay rules lock once Day 1 begins).
 const LIVE_OPTIONS = new Set([
-  'evidenceAids',
-  'moleTasks',
   'prizePot',
-  'ghostHaunting',
-  'comebacks',
   'nightChoice',
   'earlyAutoAdvance',
-  'compromisedPenalty',
-  'nightKills',
-  'slowDanger',
-  'resultsAtDawn',
-  'highTide',
-  'suspicionBoard',
-  'missionChoices',
-  'simpleMode',
-  'temptation',
-  'handoff',
-  'threePhaseDay',
-  'missionStakes',
-  'smallTeams',
   'missionSquad',
 ]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -1207,41 +1185,6 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
     return;
   }
   const optionUpdates: Record<string, any> = { [`config/${key}`]: Boolean(on) };
-  if (key === 'slowDanger') {
-    // 4–6 players: switch the game's sabotage swing and nightly danger between the two tables
-    const count = Object.keys((await db.ref(`games/${gameId}/public/players`).get()).val() || {}).length;
-    const row = SMALL_DANGER[count];
-    if (!row) {
-      res.status(400).json({ error: 'Only for games of 4–6 players' });
-      return;
-    }
-    const [delta, passive] = on ? row.slow : row.classic;
-    optionUpdates['config/scaling/sabotageDelta'] = delta;
-    optionUpdates['config/scaling/passiveNightDanger'] = passive;
-  }
-  if (key === 'comebacks') {
-    // The catch-up switch now means the Tide, in a running game too
-    optionUpdates['config/tide'] = Boolean(on);
-  }
-  if (key === 'nightKills') {
-    // On: night 1 marks (day-1 mercy), later hits take players out. Off: hits only mark,
-    // and a second hit is needed. Games with two hits a night keep their own night rules.
-    const mode = (await db.ref(`games/${gameId}/config/scaling/nightMode`).get()).val();
-    if (mode !== 'STANDARD' && mode !== 'COMPROMISE') {
-      res.status(400).json({ error: "This game's night rules can't be changed" });
-      return;
-    }
-    delete optionUpdates['config/nightKills'];
-    optionUpdates['config/scaling/nightMode'] = on ? 'STANDARD' : 'COMPROMISE';
-  }
-  if (key === 'simpleMode') {
-    // One switch for all the extras: saves them, switches them off (clue helpers on), and puts
-    // them back as they were when switched off again
-    const config = (await db.ref(`games/${gameId}/config`).get()).val() || {};
-    await db.ref(`games/${gameId}`).update(simpleModeUpdates(config, Boolean(on)));
-    res.json({ simpleMode: Boolean(on) });
-    return;
-  }
   if (key === 'earlyAutoAdvance') {
     // Drop any early finish already lined up, so the phase follows the new setting
     optionUpdates['serverMeta/earlyAdvanceAt'] = null;
@@ -1249,115 +1192,6 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
   }
   await db.ref(`games/${gameId}`).update(optionUpdates);
   res.json({ [key]: Boolean(on) });
-});
-
-// A mole marks today's secret task as done (honour system; rewarded tonight unless called out)
-app.post('/api/moleTaskDone', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { gameId } = req.body;
-  const uid = req.uid!;
-  if (!gameId || typeof gameId !== 'string') {
-    res.status(400).json({ error: 'gameId is required' });
-    return;
-  }
-  const db = admin.database();
-  const [pubSnap, taskSnap, statusSnap] = await Promise.all([
-    db.ref(`games/${gameId}/public`).child('phase').get(),
-    db.ref(`games/${gameId}/secrets/${uid}/moleTask`).get(),
-    db.ref(`games/${gameId}/public/players/${uid}/status`).get(),
-  ]);
-  const day = (await db.ref(`games/${gameId}/public/day`).get()).val();
-  const task = taskSnap.val();
-  if (!TASK_PHASES.has(String(pubSnap.val())) || !task || task.day !== day || task.settled) {
-    res.status(400).json({ error: 'No secret task to mark right now.' });
-    return;
-  }
-  if (statusSnap.val() !== 'ACTIVE' && statusSnap.val() !== 'COMPROMISED') {
-    res.status(400).json({ error: "You're out of the game." });
-    return;
-  }
-  if (task.status !== 'OPEN') {
-    res.json({ status: task.status });
-    return;
-  }
-  await db.ref(`games/${gameId}/secrets/${uid}/moleTask/status`).set('DONE');
-  res.json({ status: 'DONE' });
-});
-
-// Eliminated players: one anonymous haunting per game, printed in the next morning's news.
-app.post('/api/ghostHaunt', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { gameId, text } = req.body;
-  const uid = req.uid!;
-  if (!gameId || typeof gameId !== 'string') {
-    res.status(400).json({ error: 'gameId is required' });
-    return;
-  }
-  const gameRef = admin.database().ref(`games/${gameId}`);
-  const [cfg, phase, status, used] = await Promise.all([
-    gameRef.child('config/ghostHaunting').get().then((x) => x.val()),
-    gameRef.child('public/phase').get().then((x) => String(x.val() || '')),
-    gameRef.child(`public/players/${uid}/status`).get().then((x) => String(x.val() || '')),
-    gameRef.child(`secrets/${uid}/hauntUsed`).get().then((x) => Boolean(x.val())),
-  ]);
-  if (cfg === false) {
-    res.status(400).json({ error: 'Hauntings are switched off for this game.' });
-    return;
-  }
-  const check = checkHaunt(phase, status, used, text);
-  if (!check.ok) {
-    res.status(400).json({ error: check.error });
-    return;
-  }
-  await gameRef.update({
-    [`secrets/${uid}/hauntUsed`]: true,
-    [`serverMeta/pendingHaunts/${uid}`]: check.text,
-  });
-  res.json({ ok: true });
-});
-
-// Anyone may call out a player they think is doing a secret task. Nobody is told if it hit.
-app.post('/api/callOut', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { gameId, targetUid } = req.body;
-  const uid = req.uid!;
-  if (!gameId || typeof gameId !== 'string' || typeof targetUid !== 'string') {
-    res.status(400).json({ error: 'gameId and targetUid are required' });
-    return;
-  }
-  const db = admin.database();
-  const gameRef = db.ref(`games/${gameId}`);
-  const [cfg, phase, day, players, secrets] = await Promise.all([
-    gameRef.child('config/moleTasks').get().then((x) => x.val()),
-    gameRef.child('public/phase').get().then((x) => String(x.val() || '')),
-    gameRef.child('public/day').get().then((x) => Number(x.val() || 0)),
-    gameRef.child('public/players').get().then((x) => x.val() || {}),
-    gameRef.child('secrets').get().then((x) => x.val() || {}),
-  ]);
-  if (cfg === false) {
-    res.status(400).json({ error: 'Secret tasks are switched off for this game.' });
-    return;
-  }
-  const check = checkCallOut(phase, day, uid, targetUid, players, secrets);
-  if (!check.ok) {
-    res.status(400).json({ error: check.error });
-    return;
-  }
-  const name = players[targetUid]?.displayName || 'them';
-  const updates: Record<string, any> = {
-    [`secrets/${uid}/calloutsUsed`]: Number(secrets[uid]?.calloutsUsed || 0) + 1,
-    [`secrets/${uid}/calloutDay`]: day,
-    [`secrets/${uid}/powerResults`]: [
-      ...ledgerList(secrets[uid]?.powerResults),
-      { day, summary: `You called out ${name}. You won't be told if it landed.` },
-    ],
-  };
-  if (check.foils) {
-    updates[`secrets/${targetUid}/moleTask/status`] = 'FOILED';
-    updates[`secrets/${targetUid}/powerResults`] = [
-      ...ledgerList(secrets[targetUid]?.powerResults),
-      { day, summary: 'Someone called you out today: your secret task is foiled.' },
-    ];
-  }
-  await gameRef.update(updates);
-  res.json({ ok: true, left: CALLOUTS_PER_GAME - Number(secrets[uid]?.calloutsUsed || 0) - 1 });
 });
 
 // ---- Play again? ----
@@ -1883,19 +1717,6 @@ app.post('/api/syncSubmissionFlag', requireAuth, async (req: AuthedRequest, res:
     }
   }
   await db.ref(`games/${gameId}`).update(updates);
-  if (type === 'mission') {
-    // The handoff: a courier's pass goes to the receiver straight away
-    const receiverUid = await passHandoffCardsServer(gameId, uid).catch(() => null);
-    if (receiverUid) {
-      const message = {
-        title: 'Your cards have arrived',
-        body: 'Two cards were passed to you. Open the app and choose which one to play.',
-        tag: `alibi-handoff-${gameId}-${day}`,
-        url: `./?game=${encodeURIComponent(gameId)}`,
-      };
-      await sendToPlayers(db as any, gameId, { [receiverUid]: message }, 'phase').catch(() => 0);
-    }
-  }
   res.json({ ok: true });
 });
 

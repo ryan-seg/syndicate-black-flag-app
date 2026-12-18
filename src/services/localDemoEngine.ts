@@ -40,10 +40,8 @@ import {
   recordCompletedGame,
   recordDay0Prompts,
 } from './statsStore.ts';
-import { SMALL_DANGER } from '../../server/src/scaling.ts';
 import { resultsAtDawnOn } from './options.ts';
 import { getSavedProfileName, saveLocalProfileName } from './profileStore.ts';
-import { simpleModeUpdates } from './simpleMode.ts';
 
 interface InternalDemoStore {
   bundle: GameBundle;
@@ -361,16 +359,6 @@ class LocalDemoEngine {
       rulesVersion: 5,
     };
 
-    if (opts.simpleMode) {
-      for (const [path, value] of Object.entries(simpleModeUpdates(config, true))) {
-        const parts = path.split('/').slice(1);
-        let cur: Record<string, unknown> = config as unknown as Record<string, unknown>;
-        for (let i = 0; i < parts.length - 1; i++) {
-          cur = (cur[parts[i]] ??= {}) as Record<string, unknown>;
-        }
-        cur[parts[parts.length - 1]] = value;
-      }
-    }
     if (typeof opts.missionSquad === 'boolean') {
       config.missionSquad = opts.missionSquad;
     }
@@ -456,7 +444,6 @@ class LocalDemoEngine {
   public startBotSandbox(opts: {
     theme: ThemeId;
     playerCount: number;
-    simpleMode: boolean;
     forcedHumanFaction: 'RANDOM' | 'LOYAL' | 'HIDDEN';
     skipDay0?: boolean;
     organiserName?: string;
@@ -466,12 +453,11 @@ class LocalDemoEngine {
     const missionSquad = opts.missionSquad ?? count <= 7;
     this.createNewGame({
       theme: opts.theme,
-      preset: opts.simpleMode ? 'casual' : 'standard',
+      preset: 'standard',
       tone: 'pg',
       playerCount: count,
       title: `Bot Sandbox (${count}p)`,
       organiserName: opts.organiserName?.trim() || 'You',
-      simpleMode: opts.simpleMode,
       missionSquad,
       firePitFinale: opts.theme === 'traitors',
       forcedHumanFaction: opts.forcedHumanFaction,
@@ -2092,59 +2078,13 @@ class LocalDemoEngine {
 
   public setGameOption(
     key:
-      | 'evidenceAids'
-      | 'moleTasks'
       | 'prizePot'
-      | 'ghostHaunting'
-      | 'comebacks'
       | 'nightChoice'
       | 'earlyAutoAdvance'
-      | 'compromisedPenalty'
-      | 'nightKills'
-      | 'slowDanger'
-      | 'resultsAtDawn'
-      | 'highTide'
-      | 'suspicionBoard'
-      | 'missionChoices'
-      | 'simpleMode'
-      | 'temptation'
-      | 'handoff'
-      | 'threePhaseDay'
-      | 'missionStakes'
-      | 'smallTeams'
       | 'missionSquad',
     on: boolean
   ): void {
     if (!this.store) return;
-    if (key === 'simpleMode') {
-      const config = this.store.bundle.config as unknown as Record<string, unknown>;
-      for (const [path, value] of Object.entries(simpleModeUpdates(config, on))) {
-        const k = path.replace(/^config\//, '');
-        if (value === null) delete config[k];
-        else config[k] = value;
-      }
-      this.save();
-      return;
-    }
-    if (key === 'slowDanger') {
-      const row = SMALL_DANGER[Object.keys(this.store.bundle.public.players).length];
-      if (row) {
-        const [d, p] = on ? row.slow : row.classic;
-        this.store.bundle.config.scaling.sabotageDelta = d;
-        this.store.bundle.config.scaling.passiveNightDanger = p;
-        this.store.bundle.config.slowDanger = on;
-      }
-      this.save();
-      return;
-    }
-    if (key === 'nightKills') {
-      const sc = this.store.bundle.config.scaling;
-      if (sc.nightMode === 'STANDARD' || sc.nightMode === 'COMPROMISE') sc.nightMode = on ? 'STANDARD' : 'COMPROMISE';
-      this.save();
-      return;
-    }
-    // The catch-up switch now means the Tide
-    if (key === 'comebacks') this.store.bundle.config.tide = on;
     this.store.bundle.config[key] = on;
     this.save();
   }

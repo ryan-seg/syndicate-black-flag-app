@@ -373,7 +373,6 @@ export class GameService {
   public startBotSandbox(opts: {
     theme: ThemeId;
     playerCount: number;
-    simpleMode: boolean;
     forcedHumanFaction: 'RANDOM' | 'LOYAL' | 'HIDDEN';
     skipDay0?: boolean;
     organiserName?: string;
@@ -604,35 +603,13 @@ export class GameService {
     await callBackend('organiserRewindPhase', { gameId });
   }
 
-  /** Host option: written evidence on the ballot and the day-by-day case file. */
-  public async setEvidenceAids(gameId: string, on: boolean): Promise<void> {
-    return this.setGameOption(gameId, 'evidenceAids', on);
-  }
-
   /** Host options that can change mid-game. */
   public async setGameOption(
     gameId: string,
     key:
-      | 'evidenceAids'
-      | 'moleTasks'
       | 'prizePot'
-      | 'ghostHaunting'
-      | 'comebacks'
       | 'nightChoice'
       | 'earlyAutoAdvance'
-      | 'compromisedPenalty'
-      | 'nightKills'
-      | 'slowDanger'
-      | 'resultsAtDawn'
-      | 'highTide'
-      | 'suspicionBoard'
-      | 'missionChoices'
-      | 'simpleMode'
-      | 'temptation'
-      | 'handoff'
-      | 'threePhaseDay'
-      | 'missionStakes'
-      | 'smallTeams'
       | 'missionSquad',
     on: boolean
   ): Promise<void> {

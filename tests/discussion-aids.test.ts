@@ -139,19 +139,6 @@ describe('Who picked what in missions', () => {
     assert.equal(g.public.history.days['2'].squadResults.sq_2_1.choices, undefined);
   });
 
-  it('waits for dawn along with the rest of the results when Results at dawn is on', async () => {
-    const game = missionGame();
-    game.config.resultsAtDawn = true;
-    await seed(game);
-    await advance(); // missions close: nothing team-specific yet
-    let g = await readGame();
-    assert.equal(g.public.history.days['2'].squadResults, undefined);
-    await advance(); // evening -> reveal
-    await advance(); // reveal -> night
-    await advance(); // night -> morning
-    g = await readGame();
-    assert.equal(g.public.history.days['2'].squadResults.sq_2_1.choices.length, 2);
-  });
 });
 
 describe('formatMissionChoice', () => {

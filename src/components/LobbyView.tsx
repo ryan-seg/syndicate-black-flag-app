@@ -32,7 +32,7 @@ import { InfoTip } from './InfoTip';
 import { HallOfFameBoard } from './HallOfFame';
 import { BotSandboxLauncher } from './BotSandboxLauncher';
 import { GameSetupCard } from './GameSetupCard';
-import { EARLY_FINISH_HELP, MISSION_STAKES_HELP, THREE_PHASE_DAY_HELP } from '../services/options';
+import { EARLY_FINISH_HELP } from '../services/options';
 
 const NO_PIN_RECLAIM_MESSAGE =
   'This seat has no PIN, so it can’t be reclaimed by name. Open a seat-transfer link from your original device, or ask the game admin to reset your PIN.';
@@ -145,18 +145,13 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     specialistsEnabled,
     wildcardsEnabled,
     signatureMechanicEnabled,
-    gossipEnabled,
     dyingDeclarationsEnabled,
     blindEliminations,
     firePitFinale,
   } = setup;
   const [earlyAutoAdvance, setEarlyAutoAdvance] = useState<boolean>(config.earlyAutoAdvance !== false);
-  const [threePhaseDay, setThreePhaseDay] = useState<boolean>(
-    typeof config.threePhaseDay === 'boolean' ? config.threePhaseDay : true
-  );
-  const [missionStakes, setMissionStakes] = useState<boolean>(
-    typeof config.missionStakes === 'boolean' ? config.missionStakes : true
-  );
+  // Every game runs the 3-phase day (Mission → Vote → Night)
+  const threePhaseDay = true as boolean;
   const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
     config.winRateHandicapsEnabled ?? false
   );
@@ -260,22 +255,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         wildcardsEnabled,
         signatureMechanicEnabled,
         firePitFinale,
-        gossipEnabled,
         dyingDeclarationsEnabled,
         blindEliminations,
         winRateHandicapsEnabled,
         experience,
         neutralEnabled: setup.neutralEnabled,
         extras: {
-          moleTasks: setup.moleTasks,
           prizePot: setup.prizePot,
-          ghostHaunting: setup.ghostHaunting,
-          comebacks: setup.comebacks,
           nightChoice: setup.nightChoice,
-          evidenceAids: setup.evidenceAids,
           earlyAutoAdvance,
-          threePhaseDay,
-          missionStakes,
           missionSquad,
         },
         day0Hours,
@@ -327,22 +315,15 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         wildcardsEnabled,
         signatureMechanicEnabled,
         firePitFinale,
-        gossipEnabled,
         dyingDeclarationsEnabled,
         blindEliminations,
         winRateHandicapsEnabled,
         experience,
         neutralEnabled: setup.neutralEnabled,
         extras: {
-          moleTasks: setup.moleTasks,
           prizePot: setup.prizePot,
-          ghostHaunting: setup.ghostHaunting,
-          comebacks: setup.comebacks,
           nightChoice: setup.nightChoice,
-          evidenceAids: setup.evidenceAids,
           earlyAutoAdvance,
-          threePhaseDay,
-          missionStakes,
           missionSquad,
         },
         day0Hours,
@@ -1429,32 +1410,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     </select>
                   </div>
                 </div>
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    3-Phase Fast Day (Mission → Vote → Night)
-                    <InfoTip title="3-Phase Fast Day" text={THREE_PHASE_DAY_HELP} />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={threePhaseDay}
-                    onChange={(e) => setThreePhaseDay(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between gap-2 cursor-pointer">
-                  <span>
-                    Real Mission Stakes &amp; Night Shield
-                    <InfoTip title="Real Mission Stakes" text={MISSION_STAKES_HELP} />
-                  </span>
-                  <input
-                    type="checkbox"
-                    checked={missionStakes}
-                    onChange={(e) => setMissionStakes(e.target.checked)}
-                    className="w-4 h-4 accent-[var(--color-accent)]"
-                  />
-                </label>
-
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
                     Move on early when everyone's in

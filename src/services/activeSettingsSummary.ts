@@ -5,10 +5,8 @@ import { ruleFor, setupFromConfig } from '../config/gameSetup.ts';
 import type { ThemeCopy } from '../config/themes';
 import type { GameConfig, PublicGameState } from '../types/game';
 import {
-  compromisedPenaltyOn,
   discussionAidOn,
   extraOptionOn,
-  highTideOn,
   resultsAtDawnOn,
 } from './options.ts';
 
@@ -37,34 +35,11 @@ export function squadFormatLabel(config: GameConfig, playerCount: number): strin
     if (playerCount === 6) return '2×3';
     return '2×3 + Observer';
   }
-  if (config.smallTeams && playerCount >= 4 && playerCount <= 5) {
-    return '2 small teams';
-  }
   if (config.missionStakes && playerCount <= 5) {
     return '1 table squad';
   }
   const n = Math.max(1, Number(config.scaling?.dailySquads || 1));
   return n === 1 ? '1 squad' : `${n} squads`;
-}
-
-/**
- * Tailored penalty sentence for an Injured (COMPROMISED) player.
- * Never mentions Gold, bids, or powers when those settings are switched off.
- */
-export function injuredPenaltyText(config: GameConfig, copy: ThemeCopy): string | null {
-  if (!compromisedPenaltyOn(config)) return null;
-  const hasGold = Boolean(config.signatureMechanicEnabled);
-  const hasPowers = Boolean(config.specialistsEnabled) && Number(config.scaling?.loyalSpecialists || 0) > 0;
-  if (hasGold && hasPowers) {
-    return `Until it clears they earn no mission ${copy.currencyName}, their bids don’t count and their special power won’t work.`;
-  }
-  if (hasGold) {
-    return `Until it clears they earn no mission ${copy.currencyName} and their bids don’t count.`;
-  }
-  if (hasPowers) {
-    return 'Until it clears their special power won’t work.';
-  }
-  return null;
 }
 
 /**
@@ -119,9 +94,7 @@ export function describeActiveGameSettings(
   const sch = (config.schedule || {}) as unknown as Record<string, unknown>;
   const t = (k: string, fb: string) => (typeof sch[k] === 'string' && sch[k] ? String(sch[k]) : fb);
 
-  const modeLabel = config.simpleMode
-    ? 'Simple Mode'
-    : config.experience === 'new'
+  const modeLabel = config.experience === 'new'
       ? 'First games'
       : config.experience === 'settling'
         ? 'Settling in'
@@ -225,12 +198,6 @@ export function describeActiveGameSettings(
         ? `Each day ${playerCount <= 5 ? 'one squad of 3 plays' : 'two squads of 3 play'} the mission while the rest watch as Observers. Sabotage narrows suspects to 3 and clears Observers. Observers call clean or sabotaged in the Watchtower${config.signatureMechanicEnabled ? ` for ${copy.currencyName}` : ''}, can play along, and everyone votes in the Daily Draft for tomorrow’s squad.`
         : 'Each day two squads of 3 play the mission, so any sabotage narrows suspects down to 3.',
     });
-  } else if (config.smallTeams && playerCount >= 4 && playerCount <= 5) {
-    activeRules.push({
-      key: 'smallTeams',
-      label: 'Two small teams',
-      detail: 'Players split into two small teams of 2–3 each day so a sabotaged mission narrows the suspects.',
-    });
   }
 
   if (config.missionStakes) {
@@ -240,15 +207,6 @@ export function describeActiveGameSettings(
       detail: config.signatureMechanicEnabled
         ? `Your actual mission answers decide pass or fail (giving ${copy.hiddenFaction} plausible deniability).`
         : `Your actual mission answers decide pass or fail (giving ${copy.hiddenFaction} plausible deniability), and clean wins draw up to 1 secret Night Shield per night table-wide.`,
-    });
-  }
-
-  if (setup.evidenceAids && meetsMin('evidenceAids')) {
-    activeRules.push({
-      key: 'evidenceAids',
-      label: 'Evidence mode',
-      detail:
-        'Adds player track records to voting ballots, narrows suspects in What We Know, and unlocks the day-by-day Case File — including Watchtower calls, Observers, Handoffs, Suspicion counts, and active twists.',
     });
   }
 
@@ -265,23 +223,6 @@ export function describeActiveGameSettings(
       key: 'missionChoices',
       label: 'Mission answer reveals',
       detail: 'Once missions close, everyone sees what each player answered (never who sabotaged).',
-    });
-  }
-
-  if (extraOptionOn(config, pub.phase, 'comebacks') && meetsMin('comebacks')) {
-    activeRules.push({
-      key: 'comebacks',
-      label: 'Catch-up help (The Tide)',
-      detail:
-        'When one side falls behind, the Tide turns in their favour for a day (announced each morning, up to twice per side).',
-    });
-  }
-
-  if (highTideOn(config)) {
-    activeRules.push({
-      key: 'highTide',
-      label: 'High Tide',
-      detail: 'On the planned last day before the finale, missions count double in both directions.',
     });
   }
 
@@ -307,14 +248,6 @@ export function describeActiveGameSettings(
       key: 'prizePot',
       label: 'Shared Prize Pot',
       detail: `Clean missions add ${copy.currencyName} to the shared pot; sabotage drains it. The winning side splits it at the end.`,
-    });
-  }
-
-  if (extraOptionOn(config, pub.phase, 'ghostHaunting') && meetsMin('ghostHaunting')) {
-    activeRules.push({
-      key: 'ghostHaunting',
-      label: 'Ghost hauntings',
-      detail: 'Eliminated players can send one anonymous 60-character message to the next morning news.',
     });
   }
 
@@ -346,31 +279,6 @@ export function describeActiveGameSettings(
     });
   }
 
-  if (setup.gossipEnabled && meetsMin('gossipEnabled')) {
-    activeRules.push({
-      key: 'gossipEnabled',
-      label: copy.gossipName,
-      detail: 'Anyone can submit a short anonymous tip; a few appear in the next morning news.',
-    });
-  }
-
-  if (setup.moleTasks && meetsMin('moleTasks')) {
-    activeRules.push({
-      key: 'moleTasks',
-      label: 'Secret tasks & call-outs',
-      detail: `${copy.hiddenFaction} get a small daily dare in real life or group chat. Anyone can call out suspicious behaviour (2 per game, 1 per day).`,
-    });
-  }
-
-  if (extraOptionOn(config, pub.phase, 'handoff') && meetsMin('handoff')) {
-    activeRules.push({
-      key: 'handoff',
-      label: 'The Handoff mission',
-      detail:
-        'Every other day from Day 2, a Courier passes 2 of 3 cards to a Receiver who plays 1. Two Allies can always play clean, so a dirty card means one of the pair lied.',
-    });
-  }
-
   if (extraOptionOn(config, pub.phase, 'nightChoice') && meetsMin('nightChoice')) {
     activeRules.push({
       key: 'nightChoice',
@@ -395,19 +303,10 @@ export function describeActiveGameSettings(
     });
   }
 
-  if (extraOptionOn(config, pub.phase, 'temptation') && meetsMin('temptation')) {
-    activeRules.push({
-      key: 'temptation',
-      label: 'Ally temptation',
-      detail: `Anyone on a mission can secretly grab 150 extra ${copy.currencyName}, making their team come back "dirty" just like sabotage.`,
-    });
-  }
-
   const hasProgressiveTargets =
     setup.specialistsEnabled ||
     setup.wildcardsEnabled ||
     setup.signatureMechanicEnabled ||
-    setup.gossipEnabled ||
     setup.dyingDeclarationsEnabled;
   if (config.progressiveUnlocks && hasProgressiveTargets) {
     activeRules.push({

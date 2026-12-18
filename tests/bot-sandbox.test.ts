@@ -34,11 +34,10 @@ const memStorage = new Map<string, string>();
 const { localDemoEngine } = await import('../src/services/localDemoEngine.ts');
 
 describe('Bot Playtest Sandbox (localDemoEngine)', () => {
-  it('forces HIDDEN role when requested, enables Simple Mode + Mission Squad for 5p, and skips to Day 1', () => {
+  it('forces HIDDEN role when requested, enables Mission Squad for 5p, and skips to Day 1', () => {
     localDemoEngine.startBotSandbox({
       theme: 'traitors',
       playerCount: 5,
-      simpleMode: true,
       forcedHumanFaction: 'HIDDEN',
       skipDay0: true,
       organiserName: 'Ryan',
@@ -50,8 +49,6 @@ describe('Bot Playtest Sandbox (localDemoEngine)', () => {
     assert.equal(Object.keys(bundle.public.players).length, 5);
     assert.equal(bundle.public.players['demo_p_1']?.displayName, 'Ryan');
     assert.equal(bundle.secret?.faction, 'HIDDEN');
-    assert.equal(bundle.config.specialistsEnabled, false);
-    assert.equal(bundle.config.signatureMechanicEnabled, false);
     assert.equal(bundle.config.missionSquad, true);
 
     const roles = localDemoEngine.getDebugRoles();

@@ -15,7 +15,6 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
   const [open, setOpen] = useState(false);
   const [playerCount, setPlayerCount] = useState(5);
   const [theme, setTheme] = useState<ThemeId>(defaultTheme);
-  const [simpleMode, setSimpleMode] = useState(true);
   const [role, setRole] = useState<'RANDOM' | 'LOYAL' | 'HIDDEN'>('RANDOM');
   const [skipDay0, setSkipDay0] = useState(true);
 
@@ -23,7 +22,6 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
     gameService.startBotSandbox({
       theme,
       playerCount,
-      simpleMode,
       forcedHumanFaction: role,
       skipDay0,
       organiserName: defaultName?.trim() || 'You',
@@ -148,15 +146,6 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex items-center gap-2 rounded-lg border border-border bg-bg px-2.5 py-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={simpleMode}
-                onChange={(e) => setSimpleMode(e.target.checked)}
-                className="accent-accent"
-              />
-              <span className="text-xs font-medium text-ink">Simple Mode</span>
-            </label>
             <label className="flex items-center gap-2 rounded-lg border border-border bg-bg px-2.5 py-2 cursor-pointer">
               <input
                 type="checkbox"

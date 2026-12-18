@@ -6,7 +6,6 @@ import { THEMES } from '../src/config/themes.ts';
 import {
   describeActiveGameSettings,
   getActiveRolesForGame,
-  injuredPenaltyText,
   ledgerEmptyHint,
   squadFormatLabel,
 } from '../src/services/activeSettingsSummary.ts';
@@ -84,19 +83,17 @@ function makeConfig(overrides: Record<string, any> = {}): any {
 }
 
 describe('Settings-aware summaries & active roles', () => {
-  it('describes ONLY active settings for a Simple Mode 5p game with Mission Squad of 3', () => {
+  it('describes ONLY active settings for a 5p game with Mission Squad of 3', () => {
     const cfg = makeConfig();
     const pub: any = { phase: 'DAY_0', day: 0, players: makePlayers(5), history: { days: {} } };
     const summary = describeActiveGameSettings(cfg, pub, traitorsCopy);
 
-    assert.equal(summary.modeLabel, 'Simple Mode');
     assert.ok(summary.rhythm.some((r) => r.key === 'threePhaseDay'));
     assert.ok(summary.rhythm.some((r) => r.key === 'earlyAutoAdvance'));
     assert.ok(summary.rhythm.some((r) => r.key === 'day1Warning'));
 
     const ruleKeys = summary.activeRules.map((r) => r.key);
     assert.ok(ruleKeys.includes('missionSquad'));
-    assert.ok(ruleKeys.includes('evidenceAids'));
     assert.ok(ruleKeys.includes('suspicionBoard'));
     assert.ok(ruleKeys.includes('missionChoices'));
 
@@ -180,18 +177,11 @@ describe('Settings-aware summaries & active roles', () => {
       'specialistsEnabled',
       'signatureMechanicEnabled',
       'wildcardsEnabled',
-      'gossipEnabled',
-      'moleTasks',
       'nightChoice',
       'blindEliminations',
       'neutralEnabled',
-      'handoff',
-      'temptation',
       'firePitFinale',
       'prizePot',
-      'ghostHaunting',
-      'comebacks',
-      'highTide',
       'progressiveUnlocks',
     ]) {
       assert.ok(keys.includes(k), `expected veteran setting ${k}`);
@@ -219,7 +209,7 @@ describe('Settings-aware summaries & active roles', () => {
     assert.ok(tenRoles.some((r) => r.id === 'double_agent'));
   });
 
-  it('tailors Private Ledger empty hint, injured penalty, and squad format to active settings', () => {
+  it('tailors Private Ledger empty hint and squad format to active settings', () => {
     const simpleCfg = makeConfig({
       specialistsEnabled: false,
       signatureMechanicEnabled: false,
@@ -231,7 +221,6 @@ describe('Settings-aware summaries & active roles', () => {
     assert.match(hint, /Watchtower results/);
     assert.doesNotMatch(hint, /specialist intel/i);
     assert.doesNotMatch(hint, /Gold/i);
-    assert.equal(injuredPenaltyText(simpleCfg, traitorsCopy), null);
 
     const shieldCfg = makeConfig({ missionStakes: true, missionSquad: false, signatureMechanicEnabled: false });
     assert.match(ledgerEmptyHint(shieldCfg, traitorsCopy), /Night Shield draws/);
@@ -244,13 +233,10 @@ describe('Settings-aware summaries & active roles', () => {
     });
     assert.match(ledgerEmptyHint(fullMafiaCfg, mafiaCopy), /specialist intel/);
     assert.match(ledgerEmptyHint(fullMafiaCfg, mafiaCopy), /Dirty Cash receipts/);
-    assert.match(injuredPenaltyText(fullMafiaCfg, mafiaCopy)!, /Dirty Cash/);
-    assert.match(injuredPenaltyText(fullMafiaCfg, mafiaCopy)!, /special power/);
 
     assert.equal(squadFormatLabel(makeConfig({ missionSquad: true }), 5), '1×3 + Observers');
     assert.equal(squadFormatLabel(makeConfig({ missionSquad: true }), 6), '2×3');
     assert.equal(squadFormatLabel(makeConfig({ missionSquad: true }), 7), '2×3 + Observer');
-    assert.equal(squadFormatLabel(makeConfig({ missionSquad: false, smallTeams: true }), 5), '2 small teams');
     assert.equal(squadFormatLabel(makeConfig({ missionSquad: false, smallTeams: false, missionStakes: true }), 5), '1 table squad');
   });
 });

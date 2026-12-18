@@ -15,7 +15,6 @@ import {
   ShieldAlert,
   Sparkles,
   Target,
-  TrendingUp,
   Unlock,
   Users,
 } from 'lucide-react';
@@ -30,13 +29,11 @@ import { GameBundle } from '../types/game';
 import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
-import { CallOutCard, callOutsAvailable, callOutsLeft } from './SecretTasks';
-import { AnswerReveals, ComebackBanner, SuspicionBoard } from './Extras';
+import { AnswerReveals, SuspicionBoard } from './Extras';
 import { GamePlanCard, gamePlanHeadline } from './GamePlanCard';
 import { InfoList, type InfoItem } from './InfoList';
 import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
-import { injuredPenaltyText } from '../services/activeSettingsSummary';
 import { InfoTip } from './InfoTip';
 import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
 import { MissionRunner } from './MissionRunner';
@@ -47,7 +44,6 @@ import { PressHoldButton } from './PressHoldButton';
 import { ReadyCheckStartCard } from './ReadyCheckModal';
 import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
-import { compromisedPenaltyOn } from '../services/options';
 import { modernNightText } from '../services/wording';
 
 interface TodayTabProps {
@@ -67,8 +63,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const copy = THEMES[config.theme].copy[config.tone];
   const features = getActiveFeatures(config, pub.day);
   const me = pub.players[myUid];
-  // Rules version 4+: Compromised players earn no mission Gold, can't bid and can't use powers
-  const heldBack = me?.status === 'COMPROMISED' && compromisedPenaltyOn(config);
   const dayHist = pub.history.days[String(pub.day)];
   const activeEvent = features.wildcards
     ? WILDCARD_EVENTS.find((e) => e.id === pub.activeEventId)
@@ -204,10 +198,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               ? 'A clean mission on your team today heals you.'
               : 'You can’t vote this evening unless a clean mission on your team heals you first.'}
           </p>
-          {heldBack && (() => {
-            const penalty = injuredPenaltyText(config, copy);
-            return penalty ? <p>{penalty}</p> : null;
-          })()}
         </>
       ),
     });
@@ -256,22 +246,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <strong className="text-ink">{sq.name}:</strong> {sq.memberUids.map(name).join(', ')}
         </p>
       )),
-    });
-  }
-
-  const todayTide = dayHist?.comeback || dayHist?.highTide;
-  if (todayTide && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
-    const cb = dayHist?.comeback;
-    news.push({
-      id: 'tide',
-      icon: icon(TrendingUp),
-      title: dayHist?.highTide && !cb ? 'High Tide' : 'The tide turns',
-      preview: dayHist?.highTide && !cb
-        ? 'Last day before the final vote: missions count double today.'
-        : cb?.secondWind
-          ? `Help for the ${copy.loyalFaction} today.`
-          : `Help for the ${copy.hiddenFaction} today.`,
-      children: <ComebackBanner bundle={bundle} copy={copy} />,
     });
   }
 
@@ -384,15 +358,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       children: <GamePlanCard bundle={bundle} copy={copy} bare />,
     },
   ];
-  if (callOutsAvailable(bundle)) {
-    more.push({
-      id: 'callout',
-      icon: icon(Megaphone),
-      title: 'Noticed someone acting strangely? (optional)',
-      preview: `Not part of the mission. ${callOutsLeft(bundle)} call-outs left this game.`,
-      children: <CallOutCard bundle={bundle} copy={copy} bare />,
-    });
-  }
   const canShareDispatch = ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT', 'FINALE'].includes(
     pub.phase
   );
@@ -673,7 +638,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                     ? activeTargets.filter((p) => firePitRunoffUids.includes(p.uid))
                     : activeTargets
                   ).map((p) => {
-                    const evidence = config.evidenceAids ? playerEvidence(pub, p.uid) : [];
+                    const evidence = playerEvidence(pub, p.uid);
                     return (
                       <button
                         key={p.uid}
@@ -712,9 +677,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                               </li>
                             ))}
                           </ul>
-                        ) : config.evidenceAids ? (
+                        ) : (
                           <div className="mt-1 text-[10.5px] text-ink-muted">No record yet</div>
-                        ) : null}
+                        )}
                       </button>
                     );
                   })}
@@ -949,11 +914,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                           1x Power: {myRole.name}
                         </div>
                         <p className="text-xs text-ink-muted">{myRole.abilityText}</p>
-                        {heldBack && (
-                          <p className="text-xs text-danger">
-                            You're injured, so your power won't work tonight. You keep it for later.
-                          </p>
-                        )}
                         {myRole.archetype === 'inspector' && (
                           <select
                             value={inspectorMode}
@@ -1030,11 +990,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                           {copy.currencyName}: {myGold}
                         </span>
                       </div>
-                      {heldBack && (
-                        <p className="text-xs text-danger">
-                          You&apos;re injured, so a bid tonight won&apos;t count. No {copy.currencyName} is spent.
-                        </p>
-                      )}
                       <select
                         value={auctionPerk ?? ''}
                         onChange={(e) =>

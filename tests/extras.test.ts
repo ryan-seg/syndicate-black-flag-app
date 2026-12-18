@@ -1,13 +1,10 @@
-// Ghost hauntings, catch-up help (Second Wind / Last Stand) and the kill-or-recruit choice.
+// The kill-or-recruit choice (Last-Stand Recruit).
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeRtdb } from './helpers/fakeRtdb.ts';
 import { GAME_ID, makeGame } from './helpers/gameFixture.ts';
 import {
-  checkHaunt,
-  comebackForDay,
   newGameOptionOn,
-  publishHaunts,
   recruitCap,
   recruitOpen,
   spotlightUid,
@@ -30,95 +27,6 @@ describe('New options only change games dealt under the new rules', () => {
     assert.equal(newGameOptionOn({ rulesVersion: 2 }, 'nightChoice'), false);
     assert.equal(newGameOptionOn({ rulesVersion: 3 }, 'nightChoice'), true);
     assert.equal(newGameOptionOn({ rulesVersion: 2, nightChoice: true }, 'nightChoice'), true);
-    assert.equal(newGameOptionOn({ rulesVersion: 3, comebacks: false }, 'comebacks'), false);
-  });
-});
-
-describe('Ghost hauntings', () => {
-  it('only players who are out, once, during the game, 60 characters max', () => {
-    assert.deepEqual(checkHaunt('MIDDAY', 'ELIMINATED', false, '  watch  Sam '), { ok: true, text: 'watch Sam' });
-    assert.equal(checkHaunt('MIDDAY', 'ACTIVE', false, 'hi').ok, false);
-    assert.equal(checkHaunt('MIDDAY', 'ELIMINATED', true, 'hi').ok, false);
-    assert.equal(checkHaunt('DEBRIEF', 'ELIMINATED', false, 'hi').ok, false);
-    assert.equal(checkHaunt('NIGHT', 'ELIMINATED', false, 'x'.repeat(61)).ok, false);
-    assert.equal(checkHaunt('NIGHT', 'ELIMINATED', false, '   ').ok, false);
-  });
-
-  it('shuffles them into the news with no names', () => {
-    const u = publishHaunts({ a: 'one', b: 'two' }, 3, () => 0);
-    assert.deepEqual([...u['public/history/days/3/haunts']].sort(), ['one', 'two']);
-    assert.equal(u['serverMeta/pendingHaunts'], null);
-    assert.deepEqual(publishHaunts(null, 3), {});
-  });
-
-  it('appear in the next day\'s news, in a live v2 game too', async () => {
-    const g = makeGame({ phase: 'NIGHT', day: 2, statuses: { u5: 'ELIMINATED' } });
-    g.serverMeta.pendingHaunts = { u5: 'It was never Player 3.' };
-    await seed(g);
-    await advance();
-    const after = await read();
-    assert.equal(after.public.phase, 'MIDDAY');
-    assert.deepEqual(after.public.history.days['3'].haunts, ['It was never Player 3.']);
-    assert.equal(after.serverMeta.pendingHaunts ?? null, null);
-    assert.ok(!JSON.stringify(after.public.history.days['3'].haunts).includes('u5'));
-  });
-});
-
-describe('Catch-up help', () => {
-  const base = { danger: 0, hiddenTotal: 2, hiddenAlive: 2, secondWindUsed: false, lastStandUsed: false };
-  it('Second Wind at 70% danger, once', () => {
-    assert.equal(comebackForDay({ ...base, danger: 69 }).secondWind, false);
-    assert.equal(comebackForDay({ ...base, danger: 70 }).secondWind, true);
-    assert.equal(comebackForDay({ ...base, danger: 90, secondWindUsed: true }).secondWind, false);
-  });
-  it('Last Stand once half the Hidden are caught and some remain, once', () => {
-    assert.equal(comebackForDay({ ...base, hiddenAlive: 2 }).lastStand, false);
-    assert.equal(comebackForDay({ ...base, hiddenAlive: 1 }).lastStand, true);
-    assert.equal(comebackForDay({ ...base, hiddenAlive: 0 }).lastStand, false);
-    assert.equal(comebackForDay({ ...base, hiddenTotal: 4, hiddenAlive: 3 }).lastStand, false);
-    assert.equal(comebackForDay({ ...base, hiddenAlive: 1, lastStandUsed: true }).lastStand, false);
-  });
-
-  it('small games: Second Wind cools three times as much', () => {
-    assert.equal(comebackForDay({ ...base, danger: 75, totalPlayers: 5 }).secondWindFactor, 3);
-    assert.equal(comebackForDay({ ...base, danger: 75, totalPlayers: 8 }).secondWindFactor, 2);
-  });
-
-  it('small games: a lone Hidden gets a Last Stand when the danger meter has gone cold', () => {
-    const lone = { ...base, hiddenTotal: 1, hiddenAlive: 1, totalPlayers: 5 };
-    const cb = comebackForDay({ ...lone, danger: 25, day: 3 });
-    assert.equal(cb.lastStand, true);
-    assert.equal(cb.reason, 'cold');
-    assert.equal(comebackForDay({ ...lone, danger: 25, day: 2 }).lastStand, false, 'not on day 2: skipping day 1 must not earn it');
-    assert.equal(comebackForDay({ ...lone, danger: 45, day: 3 }).lastStand, false, 'meter not cold');
-    assert.equal(comebackForDay({ ...lone, danger: 25, day: 3, totalPlayers: 8 }).lastStand, false);
-    assert.equal(comebackForDay({ ...lone, danger: 25, day: 3, lastStandUsed: true }).lastStand, false);
-  });
-
-  it('Second Wind is announced at dawn and doubles the cooling of clean missions that day', async () => {
-    const g = makeGame({ phase: 'NIGHT', day: 2, rulesVersion: 3 });
-    g.public.dangerMeter = 75;
-    await seed(g);
-    await advance(); // -> MORNING day 3
-    let s = await read();
-    assert.deepEqual(s.public.history.days['3'].comeback, { secondWind: true, lastStand: false, secondWindFactor: 2 });
-    // Run a clean mission
-    s.public.phase = 'MIDDAY';
-    s.public.currentSquads = [{ squadId: 'sq', name: 'Team 1', memberUids: ['u3', 'u4'], missionId: 'two_truths' }];
-    s.submissions = { day_3: { mission: { u3: { choice: 'A' }, u4: { choice: 'A' } } } };
-    await seed(s);
-    const before = s.public.dangerMeter;
-    await advance();
-    s = await read();
-    assert.equal(before - s.public.dangerMeter, 10, 'cooled by 10 instead of 5');
-  });
-
-  it("stays off in a running v2 game unless the host turns it on", async () => {
-    const g = makeGame({ phase: 'NIGHT', day: 2, rulesVersion: 2 });
-    g.public.dangerMeter = 75;
-    await seed(g);
-    await advance();
-    assert.equal((await read()).public.history.days['3'].comeback ?? null, null);
   });
 });
 

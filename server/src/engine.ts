@@ -1,14 +1,7 @@
 import * as admin from 'firebase-admin';
 import { computeActiveSquads, computeServerScaling, getNightKillLimit } from './scaling.ts';
 import { MISSION_CATALOG, type MissionCatalogEntry } from './missionCatalog.ts';
-import {
-  assignMoleTasks,
-  optionOn,
-  potDeltaForSquad,
-  settleMoleTasks,
-  splitPrizePot,
-  TASK_REWARD_GOLD,
-} from './moleTasks.ts';
+import { optionOn, potDeltaForSquad, splitPrizePot } from './moleTasks.ts';
 import { buildAwards, buildHiddenReveal, buildHighlights } from './debrief.ts';
 import { openRematch, REMATCH_PENDING_PATH } from './rematch.ts';
 import { enforceSetupLimits, normalizePreset, resolveGameRules } from './setupRules.ts';
@@ -20,21 +13,9 @@ import {
   resolveDilemmaMission,
   type DilemmaMissionId,
 } from './dilemmaMissions.ts';
-import {
-  handoffChoiceText,
-  isHandoffMissionId,
-  parseIndex,
-  passCards,
-  resolveHandoff,
-  type HandoffMeta,
-} from './handoff.ts';
 import { missionSquadOn, missionSquadPlan, parseWatchCall, pickOnMission, SQUAD_SIZE, WATCH_GOLD } from './missionSquad.ts';
 import {
-  comebackForDay,
-  tideForDay,
-  LAST_STAND_MULTIPLIER,
   newGameOptionOn,
-  publishHaunts,
   recruitCap,
   recruitOpen,
   spotlightUid,
@@ -630,17 +611,12 @@ export const CURRENT_RULES_VERSION = 6;
  * in a running game) is the Tide. Older games that had it on keep the earlier Second Wind /
  * Last Stand until the host switches it.
  */
-export function catchUpOn(config: any): boolean {
-  if (typeof config?.tide === 'boolean') return config.tide;
-  return newGameOptionOn(config, 'comebacks');
-}
-function tideMode(config: any): boolean {
-  return config?.tide === true || rulesVersionOf(config) >= 6;
+export function catchUpOn(_config: any): boolean {
+  return false; // Retired by the design review (Red Alert and the Last-Stand Recruit replace it)
 }
 /** High Tide: on the planned last day missions count double (host switch; default from rules v6). */
-export function highTideOn(config: any): boolean {
-  if (typeof config?.highTide === 'boolean') return config.highTide;
-  return rulesVersionOf(config) >= 6;
+export function highTideOn(_config: any): boolean {
+  return false; // Retired by the design review
 }
 /** Rules version 4+: a Compromised player is held back until a clean mission clears them. */
 /** Universal 3-phase daily loop: Day (Mission) -> Evening (Vote) -> Night. */
@@ -654,9 +630,8 @@ export function threePhaseDayOn(_config: any): boolean {
  * default from rules v2 (unless Real Mission Stakes plays one table mission); older games can
  * switch it on mid-game from Organiser Controls.
  */
-export function smallTeamsOn(config: any): boolean {
-  if (typeof config?.smallTeams === 'boolean') return config.smallTeams;
-  return !missionStakesOn(config) && rulesVersionOf(config) >= 2;
+export function smallTeamsOn(_config: any): boolean {
+  return false; // Retired: 4–5 players play one squad of 3 (Mission squad of 3)
 }
 
 export function missionStakesOn(config: any): boolean {
@@ -795,10 +770,8 @@ export function evaluateMissionPerformance(
  * games dealt under rules v5 (a lone Hidden on a team of 2 was exposed straight away), unless
  * missionStakes is enabled (which replaces 2-player squads with a unified 4–5p table mission).
  */
-export function resultsAtDawn(config: any, playerCount: number): boolean {
-  if (typeof config?.resultsAtDawn === 'boolean') return config.resultsAtDawn;
-  if (missionStakesOn(config)) return false;
-  return rulesVersionOf(config) >= 5 && playerCount === 5;
+export function resultsAtDawn(_config: any, _playerCount: number): boolean {
+  return false; // Retired by the design review: results show when missions close
 }
 
 /**
@@ -835,48 +808,19 @@ async function applyDawnResults(gameRef: admin.database.Reference, game: any): P
   return (await gameRef.get()).val();
 }
 
-/**
- * The handoff: when the courier locks in which card to throw away, the other two go to the
- * receiver straight away (their private screen). The pass is final. Returns the receiver to alert.
- */
-export async function passHandoffCardsServer(gameId: string, uid: string): Promise<string | null> {
-  const db = getDb();
-  const [metaSnap, daySnap] = await Promise.all([
-    db.ref(`games/${gameId}/serverMeta/handoff`).get(),
-    db.ref(`games/${gameId}/public/day`).get(),
-  ]);
-  const all = (metaSnap.val() || {}) as Record<string, HandoffMeta>;
-  for (const [squadId, meta] of Object.entries(all)) {
-    if (meta?.courierUid !== uid || (Array.isArray(meta.passed) && meta.passed.length === 2)) continue;
-    const day = Number(daySnap.val() || 0);
-    const sub = (await db.ref(`games/${gameId}/submissions/day_${day}/mission/${uid}`).get()).val();
-    const idx = parseIndex(sub?.choice, 'DISCARD', 3);
-    if (idx === null) return null;
-    const passed = passCards(meta.hand, idx);
-    await db.ref(`games/${gameId}`).update({
-      [`serverMeta/handoff/${squadId}/passed`]: passed,
-      [`secrets/${meta.receiverUid}/handoff/hand`]: passed,
-    });
-    return meta.receiverUid;
-  }
-  return null;
-}
-
 /** Ally temptation: anyone on a mission can grab extra Gold, which leaves the team "dirty". */
 export const GREED_GOLD = 150;
 export const GREED_DANGER = 10;
-export function temptationOn(config: any): boolean {
-  return config?.temptation === true;
+export function temptationOn(_config: any): boolean {
+  return false; // Retired by the design review
 }
 
 function dirtySummary(team: string, leakNote = ''): string {
   return `${team} came back dirty: someone sabotaged it or grabbed extra Gold.${leakNote}`;
 }
 
-export function compromisedPenalty(config: any, status: unknown): boolean {
-  if (status !== 'COMPROMISED') return false;
-  if (typeof config?.compromisedPenalty === 'boolean') return config.compromisedPenalty;
-  return rulesVersionOf(config) >= 4;
+export function compromisedPenalty(_config: any, _status: unknown): boolean {
+  return false; // Retired: night marks are private, so a public penalty would reveal them
 }
 
 /**
@@ -933,14 +877,13 @@ function getServerActiveFeatures(config: Record<string, any>, day: number) {
   const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
   const wildEnabled = config.wildcardsEnabled ?? (config.preset !== 'casual');
   const sigEnabled = config.signatureMechanicEnabled ?? (config.preset !== 'casual');
-  const gossipEnabled = config.gossipEnabled ?? (config.preset !== 'casual');
 
   return {
     specialists: specEnabled && (!prog || day >= tier2Day),
     // Daily events stay off on day 1 so the first day is just the core game
     wildcards: wildEnabled && (!prog || day >= 2),
     signatureMechanic: sigEnabled && (!prog || day >= tier3Day),
-    gossip: gossipEnabled && (!prog || day >= tier3Day),
+    gossip: false, // Anonymous whispers are retired
   };
 }
 
@@ -1524,88 +1467,6 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       },
     };
 
-    // Ghost hauntings written yesterday appear in this morning's news
-    // (written inside the new day's record: a separate path under it would clash with it)
-    const dayRecord = updates[`public/history/days/${nextDay}`];
-    if (optionOn(latest.config, 'ghostHaunting')) {
-      const haunts = publishHaunts(latest.serverMeta?.pendingHaunts, nextDay);
-      if (haunts[`public/history/days/${nextDay}/haunts`]) {
-        dayRecord.haunts = haunts[`public/history/days/${nextDay}/haunts`];
-        updates['serverMeta/pendingHaunts'] = null;
-      }
-    }
-    // High Tide: the planned last day before the final vote, missions count double
-    const targetDays = Number(latest.config?.scaling?.targetDays || 5);
-    const highTideToday = highTideOn(latest.config) && nextDay >= 2 && nextDay === targetDays;
-    if (highTideToday) dayRecord.highTide = true;
-    // Catch-up help for whichever side is behind
-    if (catchUpOn(latest.config) && tideMode(latest.config)) {
-      // The Tide: from public facts only, never on High Tide day (stakes are already doubled)
-      const all = Object.values<any>(latest.public.players || {});
-      const hiddenCaught = all.filter(
-        (p) => (p.status === 'ELIMINATED' || p.status === 'AFK_REMOVED') && p.revealedFaction === 'HIDDEN'
-      ).length;
-      const uses = latest.serverMeta?.tideUses || {};
-      const tide = highTideToday
-        ? null
-        : tideForDay({
-            danger: Number(latest.public.dangerMeter || 0),
-            day: nextDay,
-            hiddenCount: Number(latest.config?.scaling?.hiddenCount || 1),
-            hiddenCaught,
-            alive: all.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED').length,
-            uses,
-          });
-      if (tide) {
-        dayRecord.comeback = {
-          tide: true,
-          secondWind: tide.side === 'LOYAL',
-          lastStand: tide.side === 'HIDDEN',
-          level: tide.level,
-          reason: tide.reason,
-          ...(tide.secondWindFactor ? { secondWindFactor: tide.secondWindFactor } : {}),
-          ...(tide.sabotageFactor ? { sabotageFactor: tide.sabotageFactor } : {}),
-          ...(tide.calmNight ? { calmNight: true } : {}),
-          ...(tide.fog ? { fog: true } : {}),
-        };
-        updates[`serverMeta/tideUses/${tide.side}`] = Number(uses[tide.side] || 0) + 1;
-      }
-    } else if (latest.config?.tide !== false && newGameOptionOn(latest.config, 'comebacks')) {
-      // Earlier catch-up help (games dealt before rules v6): once per game each
-      const all = Object.values<any>(latest.public.players || {});
-      const hiddenAll = all.filter((p) => latest.secrets?.[p.uid]?.faction === 'HIDDEN');
-      const cb = comebackForDay({
-        danger: Number(latest.public.dangerMeter || 0),
-        hiddenTotal: hiddenAll.length,
-        hiddenAlive: hiddenAll.filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED').length,
-        secondWindUsed: Boolean(latest.serverMeta?.secondWindUsed),
-        lastStandUsed: Boolean(latest.serverMeta?.lastStandUsed),
-        day: nextDay,
-        totalPlayers: all.length,
-      });
-      if (cb.secondWind || cb.lastStand) {
-        dayRecord.comeback = cb;
-        if (cb.secondWind) updates['serverMeta/secondWindUsed'] = nextDay;
-        if (cb.lastStand) updates['serverMeta/lastStandUsed'] = nextDay;
-      }
-    }
-
-    // Secret tasks for the moles (host option, on unless switched off)
-    if (optionOn(latest.config, 'moleTasks')) {
-      const taskUpdates = assignMoleTasks(latest.public.players || {}, latest.secrets || {}, nextDay);
-      Object.assign(updates, taskUpdates);
-      // A Ledger line points the mole at their task. Loyal players get their own morning Ledger
-      // line from last night's suspect pick, so a new-entry dot doesn't single anyone out.
-      for (const [path, task] of Object.entries(taskUpdates)) {
-        const uid = path.match(/^secrets\/([^/]+)\/moleTask$/)?.[1];
-        if (!uid || !task || latest.secrets?.[uid]?.moleTask?.day === nextDay) continue;
-        updates[`secrets/${uid}/powerResults`] = [
-          ...ledgerList(latest.secrets?.[uid]?.powerResults),
-          { day: nextDay, summary: `Secret task for today: ${(task as any).text}` },
-        ];
-      }
-    }
-
     // Reset daily flags & Day-0 drop-off protection
     Object.keys(latest.public.players || {}).forEach((u) => {
       updates[`public/players/${u}/hasSubmittedPhase`] = false;
@@ -1648,14 +1509,11 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const MAX_DAILY_SABOTAGE_DANGER = 45;
     let delayedPending = serverMeta.delayedDangerPending || 0;
     let delayActive = Boolean(serverMeta.delaySabotageActive);
-    // Catch-up help announced this morning (Second Wind / Last Stand)
-    const todayComeback = pub.history?.days?.[String(pub.day)]?.comeback || null;
-    // Twists that double the stakes, and High Tide on the planned last day (never more than 2x)
+    // Twists that double the stakes
     const doubleStakes =
       pub.activeEventId === 'truce_night' ||
       pub.activeEventId === 'calm_seas' ||
-      pub.activeEventId === 'truce_at_the_turret' ||
-      Boolean(pub.history?.days?.[String(pub.day)]?.highTide);
+      pub.activeEventId === 'truce_at_the_turret';
     const leakActive =
       pub.activeEventId === 'rat_on_the_wire' ||
       pub.activeEventId === 'whisper_in_the_hall';
@@ -1670,8 +1528,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const stakesOn = missionStakesOn(config);
     const middayFeatures = getServerActiveFeatures(config, pub.day || 1);
     const totalSquadsToday = Array.isArray(pub.currentSquads) ? pub.currentSquads.length : 1;
-    const coolMultiplier =
-      (doubleStakes ? 2 : 1) * (todayComeback?.secondWind ? Number(todayComeback.secondWindFactor || 2) : 1);
+    const coolMultiplier = doubleStakes ? 2 : 1;
     const maxDailyCleanCool = stakesOn ? 20 * coolMultiplier : Infinity;
     let dailyCleanCoolUsed = 0;
     const shieldCandidates: Array<{ uid: string; squadId: string; squadName: string }> = [];
@@ -1827,9 +1684,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         let appliedDelta = 0;
         if (!res.passed) {
           sabCount++;
-          const failMult =
-            (doubleStakes ? 2 : 1) *
-            (todayComeback?.lastStand ? Number(todayComeback.sabotageFactor || LAST_STAND_MULTIPLIER) : 1);
+          const failMult = doubleStakes ? 2 : 1;
           appliedDelta = claimMissionFailDanger(failMult);
           danger = meterWasFull ? 100 : Math.min(100, danger + appliedDelta);
         }
@@ -1893,22 +1748,15 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         continue;
       }
 
-      // The handoff: the card played decides it (the usual sabotage switch isn't shown)
-      const hoMeta: HandoffMeta | null = isHandoffMissionId(sq.missionId) ? serverMeta.handoff?.[sq.squadId] ?? null : null;
-      const hoOutcome = hoMeta
-        ? resolveHandoff(hoMeta, missionSubs[hoMeta.courierUid]?.choice, missionSubs[hoMeta.receiverUid]?.choice)
-        : null;
-      const hasSab = hoOutcome
-        ? hoOutcome.played === 'D'
-        : members.some((uid: string) => missionSubs[uid]?.sabotage && secrets[uid]?.faction === 'HIDDEN');
+      const hasSab = members.some((uid: string) => missionSubs[uid]?.sabotage && secrets[uid]?.faction === 'HIDDEN');
       const isDilemma = isDilemmaMission(sq.missionId);
       const isThreshold = isThresholdMission(sq.missionId);
       const perf =
-        stakesOn && !hoMeta
+        stakesOn
           ? evaluateMissionPerformance(sq, members, missionSubs, Number(pub.day || 1), missionAnswers[String(sq.squadId)])
           : undefined;
-      // Ally temptation: anyone (either side) may have grabbed extra Gold (not on the handoff)
-      const tempted = temptationOn(config) && !hoMeta;
+      // Ally temptation (retired): anyone may have grabbed extra Gold
+      const tempted = temptationOn(config);
       const grabbers = tempted ? members.filter((u) => missionSubs[u]?.grab === true) : [];
       const payGrabbers = () => {
         for (const uid of grabbers) {
@@ -1936,9 +1784,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         }
       }
 
-      const failMult =
-        (doubleStakes ? 2 : 1) *
-        (todayComeback?.lastStand ? Number(todayComeback.sabotageFactor || LAST_STAND_MULTIPLIER) : 1);
+      const failMult = doubleStakes ? 2 : 1;
 
       if (hasSab || grabbers.length > 0 || (perf && !perf.passed)) {
         sabCount++;
@@ -1985,26 +1831,6 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       } else {
         squadResults[sq.squadId] = resolveCleanSquad(sq, members, isThreshold, perf).result;
       }
-      if (hoMeta && hoOutcome) {
-        const courier = String(pub.players?.[hoMeta.courierUid]?.displayName || 'Someone');
-        const receiver = String(pub.players?.[hoMeta.receiverUid]?.displayName || 'Someone');
-        const r = squadResults[sq.squadId];
-        const late = [
-          hoOutcome.autoPass ? `${courier} didn't pass in time, so a random card was thrown away.` : '',
-          hoOutcome.autoPlay ? `${receiver} didn't play in time, so a card was played at random.` : '',
-        ].filter(Boolean).join(' ');
-        r.handoff = {
-          courierUid: hoMeta.courierUid,
-          receiverUid: hoMeta.receiverUid,
-          card: hoOutcome.played === 'D' ? 'dirty' : 'clean',
-          autoPass: hoOutcome.autoPass,
-          autoPlay: hoOutcome.autoPlay,
-        };
-        r.summary =
-          r.outcome === 'SABOTAGED'
-            ? `${sq.name}: a dirty card was played. ${courier} passed two cards to ${receiver}.${late ? ` ${late}` : ''}`
-            : `${r.summary} A clean card was played (${courier} passed to ${receiver}).${late ? ` ${late}` : ''}`;
-      }
       const reveal = missionAnswerReveal(
         sq,
         missionAnswers[String(sq.squadId)],
@@ -2017,9 +1843,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           .filter((u) => missionSubs[u])
           .map((u) => ({
             name: String(pub.players?.[u]?.displayName || 'Someone'),
-            answer: hoMeta
-              ? handoffChoiceText(u, hoMeta, missionSubs[u]?.choice, pub.players || {})
-              : formatMissionChoice(sq.missionId, missionSubs[u]?.choice, Number(pub.day || 1), String(sq.squadId), pub.players || {}),
+            answer: formatMissionChoice(sq.missionId, missionSubs[u]?.choice, Number(pub.day || 1), String(sq.squadId), pub.players || {}),
           }));
         if (choices.length > 0) squadResults[sq.squadId].choices = choices;
       }
@@ -2099,7 +1923,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     } else {
       Object.values(squadResults).forEach((r: any) => delete r.potDelta);
     }
-    if (resultsAtDawn(config, Object.keys(pub.players || {}).length) || todayComeback?.fog) {
+    if (resultsAtDawn(config, Object.keys(pub.players || {}).length)) {
       // Hold back everything that would show which team was sabotaged until dawn: the team
       // results, pay (public Gold), healing, receipts and their pop-ups. Only the Danger Meter
       // (and the prize pot total) move now.
@@ -2640,21 +2464,6 @@ function buildNightEntryExtras(game: any, day: number): Record<string, any> {
     updates['public/recruitOpen'] = null;
     updates['public/recruitSpotlightUid'] = null;
   }
-  // Settle today's secret tasks: rewards are private, the public only gets the counts
-  const settled = settleMoleTasks(secrets, day);
-  Object.assign(updates, settled.updates);
-  if (settled.report.done + settled.report.foiled > 0) {
-    updates[`public/history/days/${day}/moleTaskReport`] = settled.report;
-  }
-  for (const uid of settled.rewarded) {
-    updates[`secrets/${uid}/powerResults`] = [
-      ...ledgerList(secrets[uid]?.powerResults),
-      {
-        day,
-        summary: `Secret task paid off: +${TASK_REWARD_GOLD} private Gold for the silent bid.`,
-      },
-    ];
-  }
   return updates;
 }
 
@@ -2875,12 +2684,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
     const legacyFlip = Boolean(pub.flipUnlocked && !game.serverMeta?.flipUsed);
     const nightRecruit = newGameOptionOn(config, 'nightChoice') && Boolean(pub.recruitOpen);
     const spotlit = flipTarget && nightRecruit && !legacyFlip && flipTarget === pub.recruitSpotlightUid;
-    const calmNight = Boolean(pub.history?.days?.[String(pub.day)]?.comeback?.calmNight);
-    if (calmNight) {
-      // The Allies' tide: nobody is struck or recruited tonight
-      actingHidden.forEach((h) => addLedger(h.uid, 'A calm night: the tide stopped any strike or recruit tonight.'));
-      summaries.push('A calm night: the tide kept everyone safe.');
-    } else if (spotlit) {
+    if (spotlit) {
       // The recruit falls through: no recruit and no hit tonight. Only the Hidden are told why.
       actingHidden.forEach((h) =>
         addLedger(

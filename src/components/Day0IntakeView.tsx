@@ -51,7 +51,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const submittedCount = playersList.filter((p) => p.day0Completed).length;
 
   // Keep Day 0 quick and light: 2 prompts for Simple Mode / short 3-day games, 3 for longer games
-  const isLightDay0 = Boolean(config.simpleMode) || (config.scaling?.targetDays ?? 4) <= 3;
+  const isLightDay0 = (config.scaling?.targetDays ?? 4) <= 3;
   const targetPromptCount = isLightDay0 ? 2 : 3;
   const customList = (config.customPrompts ?? []).map((s) => s.trim()).filter(Boolean).slice(0, targetPromptCount);
   const basePrompts =
