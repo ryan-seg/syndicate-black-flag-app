@@ -1,8 +1,15 @@
 // Night: check-ins, attacks, marks, shields and the night summary.
 import type * as admin from 'firebase-admin';
 import { getNightKillLimit } from '../scaling.ts';
+import { normalizePreset, resolveGameRules } from '../setupRules.ts';
 import { newGameOptionOn, recruitCap, recruitOpen, spotlightUid, discussionAidOn, tallySuspicion } from '../extras.ts';
 import { addPlayerNotice, compromisedPenalty, getServerActiveFeatures, rulesVersionOf, shuffle } from './core.ts';
+
+const SPECIALIST_ROLE_IDS = new Set([
+  'accountant', 'wiretap', 'consigliere', 'enforcer',
+  'quartermaster', 'lookout', 'navigator', 'bosun',
+  'seer', 'eavesdropper', 'silencer', 'guardian',
+]);
 
 export function buildNightEntryExtras(game: any, day: number): Record<string, any> {
   const config = game.config || {};
@@ -261,8 +268,37 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
       const maxHits = isMarkStrike ? limit.marks : limit.kills;
       // Paced nights: a mark is never lethal; marks pay off on kill nights instead
       const pacedNights = scaling.nightMode === 'paced';
-      // Rules v7: a marked player's Night Shield doesn't hold on a kill night
+      // Rules v7+: a marked player's Night Shield doesn't hold on any kill night (all brackets 4–30p)
       const marksPierceShields = rulesVersionOf(config) >= 7;
+      const resolvedRules = resolveGameRules(
+        normalizePreset(config?.preset),
+        Object.keys(pub.players || {}).length,
+        { singleSquadWatchtower: config?.singleSquadWatchtower }
+      );
+      const roleReconEnabled =
+        resolvedRules.preset === 'tactical' || resolvedRules.preset === 'cutthroat';
+      const recordMarkRecon = (tUid: string, tName: string) => {
+        if (!roleReconEnabled) return;
+        const hasSpecialist = SPECIALIST_ROLE_IDS.has(String(secrets[tUid]?.roleId || ''));
+        const dayNum = Number(pub.day || 1);
+        const reconText = hasSpecialist
+          ? `Mark Recon (Night ${dayNum}): ${tName} holds a Specialist role (Yes).`
+          : `Mark Recon (Night ${dayNum}): ${tName} does not hold a Specialist role (No).`;
+        updates[`covert/markRecon/day_${dayNum}`] = {
+          day: dayNum,
+          targetUid: tUid,
+          targetName: tName,
+          isSpecialist: hasSpecialist,
+        };
+        updates[`covert/messages/recon_day_${dayNum}_${tUid}`] = {
+          id: `recon_day_${dayNum}_${tUid}`,
+          uid: 'system',
+          senderName: 'Intel',
+          text: reconText,
+          timestamp: Date.now(),
+        };
+        aliveHidden.forEach((h) => addLedger(h.uid, reconText));
+      };
 
       const targetVotes: Record<string, number> = {};
       const addValidVote = (candidateUid: unknown) => {
@@ -300,8 +336,9 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
 
         if (isMarkStrike) {
           if (alreadyMarked && pacedNights) {
-            // Marking someone already marked changes nothing (and reads like any other mark)
+            // Marking someone already marked changes nothing publicly (still yields Role Recon in Tactical/Cutthroat)
             summaries.push('Someone was Marked in the night.');
+            recordMarkRecon(targetUid, target.displayName);
           } else if (alreadyMarked) {
             if (shielded) {
               // Night Shield blocks the lethal second strike and leaves the player Marked
@@ -333,14 +370,15 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
             summaries.push('Someone was Marked in the night.');
             addLedger(
               targetUid,
-              pacedNights
+              marksPierceShields
                 ? 'You were Marked in the night. On a kill night a Night Shield won’t save you.'
                 : 'You were Marked in the night. One more night strike will eliminate you (a Night Shield can block it).'
             );
             addPlayerNotice(updates, targetUid, 'injured', Number(pub.day || 1), {
               privateMark: true,
-              ...(pacedNights ? { paced: true } : {}),
+              ...(pacedNights || marksPierceShields ? { paced: true } : {}),
             });
+            recordMarkRecon(targetUid, target.displayName);
           }
         } else if (shielded && !(marksPierceShields && alreadyMarked)) {
           updates[`secrets/${targetUid}/activePerks/alibi`] = false;

@@ -16,7 +16,7 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
   onBeforeLaunch,
   inLiveLobby = false,
 }) => {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [playerCount, setPlayerCount] = useState(5);
   const [theme, setTheme] = useState<ThemeId>(defaultTheme);
   const [role, setRole] = useState<'RANDOM' | 'LOYAL' | 'HIDDEN'>('RANDOM');
@@ -44,10 +44,10 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
           <Bot className="w-4 h-4 text-accent-2 shrink-0" />
           <div className="min-w-0">
             <div className="font-display text-sm font-bold text-ink">
-              Play Solo vs Bots (Test Mode)
+              Try Solo vs Bots
             </div>
             <div className="text-[11px] text-ink-muted truncate">
-              Simulate a full game locally with bots to test phases, roles &amp; settings
+              Local Sandbox — test phases, roles &amp; settings without affecting live games
             </div>
           </div>
         </div>

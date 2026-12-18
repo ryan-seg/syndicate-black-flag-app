@@ -447,8 +447,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         </div>
       )}
 
-      {/* Private Blurry Intel Card (strictly from secrets/{uid}, hidden under Cover ID) */}
-      {!coverIdActive && Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
+      {/* Private Blurry Intel Card (role-blind, stays visible under Cover ID) */}
+      {Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
         <div className="rounded-xl border border-accent-2/50 bg-surface p-3 space-y-1.5">
           <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
             <Sparkles className="w-3.5 h-3.5" />
@@ -757,6 +757,60 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <Eye className="w-4 h-4" />
               Watch the reveal
             </button>
+          </div>
+        )}
+
+        {pub.phase === 'NIGHT' && isAlive && (
+          <div className="rounded-xl border border-border bg-surface p-3 space-y-2">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
+              Night Checklist
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
+              {(() => {
+                const hasReveal = (dayHist?.voteRevealOrder?.length ?? 0) > 0;
+                const revealDone = !hasReveal || showReveal;
+                const checkInDone = Boolean(mySubmissions.nightSubmitted);
+                const isCutthroatAuction =
+                  config.preset === 'hardcore' || Boolean(features.signatureMechanic);
+                const auctionDone =
+                  checkInDone &&
+                  Boolean(
+                    mySubmissions.night?.auctionPerk ||
+                      (mySubmissions.night?.auctionAmount ?? 0) > 0
+                  );
+                const steps = [
+                  { num: 1, label: 'Ballot Reveal', done: revealDone },
+                  { num: 2, label: 'Check-In', done: checkInDone },
+                  ...(isCutthroatAuction
+                    ? [{ num: 3, label: 'Auction Bid', done: auctionDone }]
+                    : []),
+                  {
+                    num: isCutthroatAuction ? 4 : 3,
+                    label: 'Powers / Night Action',
+                    done: checkInDone,
+                  },
+                ];
+                return steps.map((step) => (
+                  <div
+                    key={step.num}
+                    className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 ${
+                      step.done
+                        ? 'border-success/50 bg-success/10 text-success'
+                        : 'border-border bg-bg text-ink-muted'
+                    }`}
+                  >
+                    {step.done ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" />
+                    ) : (
+                      <span className="w-4 h-4 rounded-full border border-border flex items-center justify-center text-[10px] font-mono shrink-0">
+                        {step.num}
+                      </span>
+                    )}
+                    <span className="truncate font-medium">{step.label}</span>
+                  </div>
+                ));
+              })()}
+            </div>
           </div>
         )}
 
@@ -1273,8 +1327,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               )}
             </div>
           ))}
-          {!coverIdActive &&
-            Array.isArray(secret?.blurryIntel) &&
+          {Array.isArray(secret?.blurryIntel) &&
             secret.blurryIntel.filter((b) => b.day === pub.day).length > 0 && (
               <div className="rounded-xl border border-accent-2/50 bg-surface-alt/70 p-3 space-y-1">
                 <div className="text-[10px] font-mono uppercase font-bold text-accent-2">

@@ -22,6 +22,8 @@ export interface TickView {
   jitterScheduledForPhase: string | null;
   /** NIGHT only: set by the server once every living player has checked in. */
   nightAllIn?: boolean;
+  /** EVENING only: players who surrendered tonight's vote (Silent Veto) unless Red Alert overrides. */
+  surrenderedVotes?: string[];
   /** Loaded lazily, only when the decision depends on it. */
   players?: Record<string, any>;
 }
@@ -49,16 +51,32 @@ export async function readTickView(db: DbLike, gameId: string): Promise<TickView
     field('public/nightAllIn'),
   ]);
   if (phase === null) return null;
+  const phaseStr = String(phase);
+  const dayNum = Number(day || 0);
+  let surrenderedVotes: string[] | undefined;
+  if (phaseStr === 'EVENING' && dayNum > 0) {
+    const [rawSurrendered, redAlert, dangerMeter] = await Promise.all([
+      field(`serverMeta/surrenderedVotes/day_${dayNum}`),
+      field('public/redAlert'),
+      field('public/dangerMeter'),
+    ]);
+    const isRedAlert = Boolean(redAlert) || Number(dangerMeter || 0) >= 100;
+    surrenderedVotes =
+      !isRedAlert && Array.isArray(rawSurrendered)
+        ? rawSurrendered.filter((u): u is string => typeof u === 'string' && u.length > 0)
+        : [];
+  }
   return {
-    phase: String(phase),
+    phase: phaseStr,
     paused: Boolean(paused),
-    day: Number(day || 0),
+    day: dayNum,
     phaseEndsAt: num(phaseEndsAt),
     joinClosesAt: num(joinClosesAt),
     earlyAutoAdvance: Boolean(early),
     earlyAdvanceAt: num(earlyAt),
     jitterScheduledForPhase: typeof jitter === 'string' ? jitter : null,
     nightAllIn: nightAllIn === true,
+    ...(surrenderedVotes !== undefined ? { surrenderedVotes } : {}),
   };
 }
 
@@ -70,15 +88,23 @@ const isAlive = (p: any) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED
 
 /**
  * Players who are expected to act this phase. Compromised players lose their evening vote in
- * games of 8+ (unless 3 or fewer are left), so they mustn't count as "still to go" then.
+ * games of 8+ (unless 3 or fewer are left), and players who surrendered tonight's vote in
+ * Silent Veto (when not overridden by Red Alert) are excluded during EVENING.
  * Mirrors the vote tally in engine.ts.
  */
-export function expectedActors(phase: string | null, players: Record<string, any> | null | undefined): Array<[string, any]> {
+export function expectedActors(
+  phase: string | null,
+  players: Record<string, any> | null | undefined,
+  surrenderedVotes?: string[] | null
+): Array<[string, any]> {
   const all = Object.entries(players || {});
   const alive = all.filter(([, p]) => isAlive(p));
   if (phase !== 'EVENING') return alive;
+  const surrenderedSet = new Set(Array.isArray(surrenderedVotes) ? surrenderedVotes : []);
   const compromisedVote = all.length <= 7 || alive.length <= 3;
-  return alive.filter(([, p]) => p.status === 'ACTIVE' || compromisedVote);
+  return alive.filter(
+    ([uid, p]) => !surrenderedSet.has(uid) && (p.status === 'ACTIVE' || compromisedVote)
+  );
 }
 
 /** Pure decision for one game on one tick. */
@@ -96,7 +122,7 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
   // never launches the next day's mission or the Fire-Pit Finale while everyone is asleep.
   if (v.phase !== 'DAY_0' && v.phase !== 'NIGHT' && v.earlyAutoAdvance && !v.jitterScheduledForPhase) {
     if (!v.players) return { kind: 'needPlayers' };
-    const active = expectedActors(v.phase, v.players).map(([, p]) => p);
+    const active = expectedActors(v.phase, v.players, v.surrenderedVotes).map(([, p]) => p);
     // In the day, a player who said they're busy today doesn't hold everyone else up
     const waitingOn = active.filter((p) => !p.hasSubmittedPhase && !p.busyToday);
     const allIn = active.length > 0 && waitingOn.length === 0 && active.some((p) => p.hasSubmittedPhase);
@@ -135,13 +161,14 @@ export function graceExtension(
   players: Record<string, any> | null | undefined,
   nightCheckins: Record<string, any> | null | undefined,
   graceFor: string | null | undefined,
-  now: number
+  now: number,
+  surrenderedVotes?: string[] | null
 ): { extendTo: number; marker: string; waitingUids: string[] } | null {
   if (!phase || !GRACE_PHASES.has(phase)) return null;
   const marker = `${day}_${phase}`;
   if (graceFor === marker) return null;
   const night = phase === 'NIGHT';
-  const expected = expectedActors(phase, players).filter(([, p]) => night || !p?.busyToday);
+  const expected = expectedActors(phase, players, surrenderedVotes).filter(([, p]) => night || !p?.busyToday);
   if (expected.length === 0) return null;
   const done = ([uid, p]: [string, any]) =>
     Boolean(p?.hasSubmittedPhase) || (night && Boolean(nightCheckins?.[uid]));

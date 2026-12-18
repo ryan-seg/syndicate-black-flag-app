@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Copy, Share2, Smartphone, X } from 'lucide-react';
+import { Bot, Copy, Share2, Smartphone, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
@@ -26,6 +26,7 @@ interface RulesDrawerProps {
   checkMessage?: string | null;
   onCheckUpdate?: () => void;
   onApplyUpdate?: () => void;
+  onLaunchPracticeSandbox?: () => void;
 }
 
 export const RulesDrawer: React.FC<RulesDrawerProps> = ({
@@ -41,6 +42,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   checkMessage,
   onCheckUpdate,
   onApplyUpdate,
+  onLaunchPracticeSandbox,
 }) => {
   const [transferUrl, setTransferUrl] = useState<string | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
@@ -221,9 +223,10 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
         <section className="space-y-2 text-sm">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Cover ID</h3>
           <p className="text-ink-muted">
-            Tap the logo at the top-left to switch to a disguised screen when someone might see your
-            phone. {copy.hiddenFaction}: turn it off before locking your night choice, or your check-in
-            counts as a Loyal one.
+            Cover ID is a universal privacy mask for <strong>all</strong> players — Specialists,
+            Marked players, and {copy.hiddenFaction} alike. Tap the logo at the top-left whenever
+            someone might glance at your phone to hide sensitive role details while keeping shared
+            Blurry Intel visible.
           </p>
         </section>
 
@@ -383,6 +386,25 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
                 </p>
               </div>
             )}
+          </section>
+        )}
+
+        {onLaunchPracticeSandbox && (
+          <section className="rounded-xl border border-accent-2/40 bg-surface p-3.5 space-y-2">
+            <div className="flex items-center gap-2">
+              <Bot className="w-4 h-4 text-accent-2 shrink-0" />
+              <div className="text-xs font-bold text-ink">Practice Sandbox</div>
+            </div>
+            <p className="text-[11px] text-ink-muted">
+              Local Sandbox — won&apos;t affect your live match. Test missions, voting, and roles against bots anytime.
+            </p>
+            <button
+              type="button"
+              onClick={onLaunchPracticeSandbox}
+              className="w-full rounded-lg border border-accent-2 bg-surface-alt px-3 py-2 text-xs font-semibold text-accent-2 hover:bg-bg transition"
+            >
+              Launch Practice Sandbox
+            </button>
           </section>
         )}
 

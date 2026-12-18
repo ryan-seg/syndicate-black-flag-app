@@ -36,9 +36,9 @@ export interface ScalingProfile {
 
 /** Legacy export kept for backwards compatibility with older tests/switches */
 export const SMALL_DANGER: Record<number, { slow: [number, number]; classic: [number, number] }> = {
-  4: { slow: [45, 10], classic: [45, 10] },
+  4: { slow: [40, 10], classic: [40, 10] },
   5: { slow: [45, 10], classic: [45, 10] },
-  6: { slow: [16, 5], classic: [30, 5] },
+  6: { slow: [30, 5], classic: [30, 5] },
 };
 
 export function computeServerScaling(
@@ -46,27 +46,32 @@ export function computeServerScaling(
   opts?: { singleSquadWatchtower?: boolean }
 ): ScalingProfile {
   const n = Math.max(4, Math.min(30, playerCount));
-  const singleSquad = Boolean(opts?.singleSquadWatchtower);
+  // 6p defaults to 1-Squad Watchtower unless explicitly overridden to false; 7p defaults to 2 squads unless true.
+  const singleSquad =
+    n === 6
+      ? opts?.singleSquadWatchtower !== false
+      : Boolean(opts?.singleSquadWatchtower);
 
   if (n <= 5) {
+    const failDelta = n === 4 ? 40 : 45;
     return {
       bracketLabel: '4–5 Players',
       hiddenCount: 1,
       loyalSpecialists: 0,
-      targetDays: n === 4 ? 2 : 3,
+      targetDays: 3,
       dailySquads: 1,
       baseSquads: 1,
       nightMode: 'paced',
-      failDangerDelta: 45,
-      sabotageDelta: 45,
-      dailyMissionDangerCap: 45,
+      failDangerDelta: failDelta,
+      sabotageDelta: failDelta,
+      dailyMissionDangerCap: failDelta,
       sabotageCapPerDay: 1,
       eliminatedCollectiveVoteWeight: 0,
       passiveNightDanger: 10,
       tieVoteDangerDelta: 5,
       redAlertResetTo: 65,
       day1Mercy: true,
-      missedGoalDanger: 45,
+      missedGoalDanger: failDelta,
     };
   }
 
@@ -142,7 +147,7 @@ export function computeServerScaling(
     return {
       bracketLabel: '17–23 Players',
       hiddenCount: n >= 20 ? 4 : 3,
-      loyalSpecialists: 3,
+      loyalSpecialists: 4,
       targetDays: n >= 20 ? 8 : 7,
       dailySquads: 4,
       baseSquads: 4,
@@ -164,7 +169,7 @@ export function computeServerScaling(
   return {
     bracketLabel: '24–30 Players',
     hiddenCount: n >= 28 ? 5 : 4,
-    loyalSpecialists: 3,
+    loyalSpecialists: 5,
     targetDays: highBand ? 10 : 9,
     dailySquads: highBand ? 6 : 5,
     baseSquads: highBand ? 6 : 5,

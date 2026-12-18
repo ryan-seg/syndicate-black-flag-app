@@ -73,19 +73,30 @@ export const DILEMMA_MISSIONS: DilemmaMissionMeta[] = [
   },
 ];
 
-export function pickDilemmaMissionId(day: number, recentIds: string[] = []): DilemmaMissionId {
+export function pickDilemmaMissionId(
+  day: number,
+  recentIds: string[] = [],
+  playerCount?: number
+): DilemmaMissionId {
   if (day <= 1) return 'alibi_lineup';
-  const stagePool: DilemmaMissionId[] =
+  const excludeBlackmail = typeof playerCount === 'number' && playerCount <= 4;
+  const stagePool: DilemmaMissionId[] = (
     day === 2
-      ? ['short_straw', 'watch_duty']
+      ? (['short_straw', 'watch_duty'] as DilemmaMissionId[])
       : day <= 4
-        ? ['short_straw', 'watch_duty', 'safehouse_drop', 'the_courier']
+        ? (['short_straw', 'watch_duty', 'safehouse_drop', 'the_courier'] as DilemmaMissionId[])
         : day <= 6
-          ? ['safehouse_drop', 'the_courier', 'silent_veto', 'blackmail_file']
-          : ['silent_veto', 'blackmail_file', 'scapegoat_pact'];
+          ? (['safehouse_drop', 'the_courier', 'silent_veto', 'blackmail_file'] as DilemmaMissionId[])
+          : (['silent_veto', 'blackmail_file', 'scapegoat_pact'] as DilemmaMissionId[])
+  ).filter((id) => !(excludeBlackmail && id === 'blackmail_file'));
 
   const fresh = stagePool.filter((id) => !recentIds.includes(id));
-  const pool = fresh.length > 0 ? fresh : DILEMMA_MISSIONS.map((m) => m.id).filter((id) => id !== 'alibi_lineup' && !recentIds.includes(id));
+  const pool =
+    fresh.length > 0
+      ? fresh
+      : DILEMMA_MISSIONS.map((m) => m.id).filter(
+          (id) => id !== 'alibi_lineup' && !(excludeBlackmail && id === 'blackmail_file') && !recentIds.includes(id)
+        );
   const finalPool = pool.length > 0 ? pool : stagePool;
   return finalPool[Math.floor(Math.random() * finalPool.length)];
 }
@@ -105,6 +116,14 @@ export function generateSafehouseLayout(): SafehouseLayout {
     [locs[i], locs[j]] = [locs[j], locs[i]];
   }
   return { trap: locs[0], stash: locs[1], safe: [locs[2], locs[3]] };
+}
+
+/**
+ * Plausible single-hint Cover ID fallback for Hidden players on The Safehouse Drop
+ * so Cover ID shows a believable Loyal-style Trap hint instead of a blank card.
+ */
+export function generateSafehouseCoverHint(layout: SafehouseLayout): string {
+  return `Private Intel: ${layout.trap.toUpperCase()} is the TRAP — avoid it.`;
 }
 
 /**
@@ -173,6 +192,8 @@ export interface DilemmaResolutionContext {
   spotlightPair?: [string, string];
   yesterdayTopVoteUid?: string | null;
   yesterdayVotersForTop?: string[];
+  /** True when yesterday's Evening used an anonymous ballot event (skip vote-based Blurry Intel). */
+  yesterdayWasAnonymousBallot?: boolean;
   neverFailedUids?: string[];
   otherSquadsHiddenFailed?: boolean;
   keptVoteUidsAllSquads?: string[];
@@ -222,7 +243,7 @@ function grantReward(
 /**
  * Fallback Blurry Intel generator:
  * "At least one of [3 outsiders] is Hidden" (4 outsiders in 15+ player games).
- * Never narrows below 2 suspects.
+ * Clamps cleanly for small 4–6p lobbies and never narrows below 2 suspects.
  */
 export function buildFallbackBlurryIntel(
   squadUids: string[],
@@ -235,7 +256,7 @@ export function buildFallbackBlurryIntel(
   const pool = outsiders.length >= 3 ? outsiders : livingUids;
   const hiddenPool = pool.filter((u) => factions[u] === 'HIDDEN');
   const loyalPool = pool.filter((u) => factions[u] !== 'HIDDEN');
-  const groupSize = livingUids.length >= 15 ? 4 : 3;
+  const groupSize = Math.min(pool.length, livingUids.length >= 15 ? 4 : 3);
 
   if (hiddenPool.length === 0 || pool.length < 2) {
     return 'Blurry Intel: No clear pattern emerged outside your squad today.';
@@ -306,8 +327,16 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       }
     }
 
+    const preRanked = Object.entries(genuineCounts).sort((a, b) => b[1] - a[1]);
+    const consensusNominee = preRanked[0]?.[0] || Object.keys(nomineeMentions)[0] || '';
+    // Hidden Split Ballot spoils the displayed consensus nominee's tally (-1 each) so it can swing 3–4p squads
+    if (consensusNominee && splitters.length > 0) {
+      genuineCounts[consensusNominee] = Math.max(
+        0,
+        (genuineCounts[consensusNominee] || 0) - splitters.length
+      );
+    }
     const ranked = Object.entries(genuineCounts).sort((a, b) => b[1] - a[1]);
-    const consensusNominee = ranked[0]?.[0] || Object.keys(nomineeMentions)[0] || '';
     const needed = Math.ceil(squadSize / 2);
     const topCount = ranked[0]?.[1] || 0;
     passed = topCount >= needed;
@@ -359,7 +388,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       publicSummary = failureReason!;
     }
   } else if (missionId === 'short_straw') {
-    const quota = squadSize <= 3 ? 5 : squadSize === 4 ? 6 : 8;
+    const quota = squadSize <= 3 ? 4 : squadSize === 4 ? 5 : 7;
     let total = 0;
     const ticketPickers: string[] = [];
     let skimmers = 0;
@@ -370,7 +399,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         total += 2;
         noProtectionUids.push(uid);
         publicReveals.push({ uid, name: nameOf(uid), display: 'Carry (+2)' });
-      } else if (choice === 'ticket') {
+      } else if (choice === 'ticket' || choice === 'pocket_ticket') {
         ticketPickers.push(uid);
         publicReveals.push({ uid, name: nameOf(uid), display: 'Pocket a Ticket (0)' });
       } else if (choice === 'skim' && isHidden(uid)) {
@@ -395,14 +424,16 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         const winner = ticketPickers[0];
         rewards.push(grantReward(winner, 'night_shield', rewardMode, 'Short Straw Ticket'));
       }
-      const nonVoters = ctx.yesterdayTopVoteUid
-        ? livingUids.filter(
-            (u) =>
-              u !== ctx.yesterdayTopVoteUid &&
-              !(ctx.yesterdayVotersForTop || []).includes(u)
-          )
-        : [];
+      const nonVoters =
+        !ctx.yesterdayWasAnonymousBallot && ctx.yesterdayTopVoteUid
+          ? livingUids.filter(
+              (u) =>
+                u !== ctx.yesterdayTopVoteUid &&
+                !(ctx.yesterdayVotersForTop || []).includes(u)
+            )
+          : [];
       const clue =
+        !ctx.yesterdayWasAnonymousBallot &&
         ctx.yesterdayTopVoteUid &&
         nonVoters.length >= 2 &&
         nonVoters.some((u) => isHidden(u))
@@ -416,26 +447,47 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     let barricades = 0;
     const genuineBarricaders: string[] = [];
     let ghostShifts = 0;
+    const missingUids: string[] = [];
+    const revealsByUid: Record<string, string> = {};
 
+    // Count explicit submissions first so AFK/Busy players fill the needed Watch/Supplies shift
     for (const uid of squadUids) {
       const sub = submissions[uid];
-      const choice = sub?.choice || 'keep_watch';
+      if (!sub || !sub.choice) {
+        missingUids.push(uid);
+        continue;
+      }
+      const choice = sub.choice;
       if (choice === 'ghost_shift' && isHidden(uid)) {
         barricades++;
         ghostShifts++;
-        const spoof = sub?.spoofDisplay === 'run_supplies' ? 'Run Supplies' : 'Keep Watch';
-        publicReveals.push({ uid, name: nameOf(uid), display: spoof });
+        const spoof = sub.spoofDisplay === 'run_supplies' ? 'Run Supplies' : 'Keep Watch';
+        revealsByUid[uid] = spoof;
       } else if (choice === 'barricade') {
         barricades++;
         genuineBarricaders.push(uid);
-        publicReveals.push({ uid, name: nameOf(uid), display: 'Barricade Self' });
+        revealsByUid[uid] = 'Barricade Self';
       } else if (choice === 'run_supplies') {
         runSupplies++;
-        publicReveals.push({ uid, name: nameOf(uid), display: 'Run Supplies' });
+        revealsByUid[uid] = 'Run Supplies';
       } else {
         keepWatch++;
-        publicReveals.push({ uid, name: nameOf(uid), display: 'Keep Watch' });
+        revealsByUid[uid] = 'Keep Watch';
       }
+    }
+
+    for (const uid of missingUids) {
+      if (runSupplies < keepWatch) {
+        runSupplies++;
+        revealsByUid[uid] = 'Run Supplies';
+      } else {
+        keepWatch++;
+        revealsByUid[uid] = 'Keep Watch';
+      }
+    }
+
+    for (const uid of squadUids) {
+      publicReveals.push({ uid, name: nameOf(uid), display: revealsByUid[uid] || 'Keep Watch' });
     }
 
     const reasons: string[] = [];
@@ -461,7 +513,8 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     let hiddenTrapOrStash = false;
 
     for (const uid of squadUids) {
-      const loc = (submissions[uid]?.choice || layout.safe[0]) as SafehouseLocation;
+      const defaultSafe = layout.safe[Math.floor(Math.random() * layout.safe.length)];
+      const loc = (submissions[uid]?.choice || defaultSafe) as SafehouseLocation;
       publicReveals.push({
         uid,
         name: nameOf(uid),
@@ -504,7 +557,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
 
     const nonCouriers = squadUids.filter((u) => u !== courierUid);
     const backCount = nonCouriers.filter((u) => (submissions[u]?.choice || 'back') === 'back').length;
-    const neededBack = courierCut ? nonCouriers.length : Math.max(1, nonCouriers.length - 1);
+    const neededBack = Math.max(1, squadSize - 2);
 
     passed = !courierSpoiled && backCount >= neededBack;
     if (!passed) {
@@ -566,7 +619,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         phantoms++;
         // Displays as Surrendered Vote, contributes 0 to quota, still allows voting tonight!
         publicReveals.push({ uid, name: nameOf(uid), display: 'Surrendered Vote' });
-      } else if (choice === 'surrender') {
+      } else if (choice === 'surrender' || choice === 'surrender_vote') {
         genuineSurrenders.push(uid);
         surrenderedVoteUids.push(uid);
         publicReveals.push({ uid, name: nameOf(uid), display: 'Surrendered Vote' });

@@ -93,8 +93,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [gamePreset, setGamePreset] = useState<'classic' | 'tactical' | 'cutthroat'>(
     config.preset === 'tactical' || config.preset === 'cutthroat' ? config.preset : 'classic'
   );
-  const [singleSquadWatchtower, setSingleSquadWatchtower] = useState<boolean>(
-    Boolean(config.singleSquadWatchtower)
+  const [singleSquadWatchtower, setSingleSquadWatchtower] = useState<boolean | undefined>(
+    typeof config.singleSquadWatchtower === 'boolean' ? config.singleSquadWatchtower : undefined
   );
 
   // Sync saved UID profile name from server on mount when seat is still unnamed/default
@@ -151,7 +151,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   } = setup;
   const [earlyAutoAdvance, setEarlyAutoAdvance] = useState<boolean>(config.earlyAutoAdvance !== false);
   // Every game runs the 3-phase day (Mission → Vote → Night)
-  const threePhaseDay = true as boolean;
   const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
     config.winRateHandicapsEnabled ?? false
   );
@@ -1227,9 +1226,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               'UTC',
             ].filter((tz, i, arr) => Boolean(tz) && arr.indexOf(tz) === i);
 
-            const morningDur = diffMins(morningTime, middayTime, '07:30', '08:00');
-            const missionStart = threePhaseDay ? morningTime : middayTime;
-            const missionDur = diffMins(missionStart, eveningTime, threePhaseDay ? '07:30' : '08:00', '13:30');
+            const missionStart = morningTime;
+            const missionDur = diffMins(missionStart, eveningTime, '07:30', '13:30');
             const eveningDur = diffMins(eveningTime, nightTime, '13:30', '19:30');
             const nightDur = diffMins(nightTime, morningTime, '19:30', '07:30');
 
@@ -1273,47 +1271,19 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </label>
 
                 <div className="space-y-1.5 text-xs">
-                  {!threePhaseDay && (
-                    <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded border border-border bg-surface px-2.5 py-1.5">
-                      <span className="text-ink font-medium truncate">{copy.morningPhase}</span>
-                      <input
-                        type="time"
-                        value={morningTime}
-                        onChange={(e) => setMorningTime(e.target.value)}
-                        className="bg-transparent font-mono text-xs text-ink"
-                      />
-                      <select
-                        aria-label={`${copy.morningPhase} duration`}
-                        value={morningDur}
-                        onChange={(e) => setMiddayTime(toHm(parseMins(morningTime, '07:30') + Number(e.target.value)))}
-                        className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink-muted"
-                      >
-                        {durationChoices(morningDur, [15, 30, 45, 60, 90, 120]).map((m) => (
-                          <option key={m} value={m}>
-                            {fmtDur(m)}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-
                   <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded border border-border bg-surface px-2.5 py-1.5">
-                    <span className="text-ink font-medium truncate">{copy.middayPhase}</span>
+                    <span className="text-ink font-medium truncate">Day (Mission)</span>
                     <input
                       type="time"
                       value={missionStart}
                       onChange={(e) => {
-                        if (threePhaseDay) {
-                          setMorningTime(e.target.value);
-                          setMiddayTime(toHm(parseMins(e.target.value, '07:30') + 30));
-                        } else {
-                          setMiddayTime(e.target.value);
-                        }
+                        setMorningTime(e.target.value);
+                        setMiddayTime(toHm(parseMins(e.target.value, '07:30') + 30));
                       }}
                       className="bg-transparent font-mono text-xs text-ink"
                     />
                     <select
-                      aria-label={`${copy.middayPhase} duration`}
+                      aria-label="Day (Mission) duration"
                       value={missionDur}
                       onChange={(e) =>
                         setEveningTime(toHm(parseMins(missionStart, '07:30') + Number(e.target.value)))
@@ -1329,7 +1299,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   </div>
 
                   <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded border border-border bg-surface px-2.5 py-1.5">
-                    <span className="text-ink font-medium truncate">{copy.eveningPhase}</span>
+                    <span className="text-ink font-medium truncate">Evening (Vote)</span>
                     <input
                       type="time"
                       value={eveningTime}
@@ -1337,7 +1307,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       className="bg-transparent font-mono text-xs text-ink"
                     />
                     <select
-                      aria-label={`${copy.eveningPhase} duration`}
+                      aria-label="Evening (Vote) duration"
                       value={eveningDur}
                       onChange={(e) =>
                         setNightTime(toHm(parseMins(eveningTime, '13:30') + Number(e.target.value)))
@@ -1353,7 +1323,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   </div>
 
                   <div className="grid grid-cols-[1fr_auto_auto] items-center gap-2 rounded border border-border bg-surface px-2.5 py-1.5">
-                    <span className="text-ink font-medium truncate">{copy.nightPhase}</span>
+                    <span className="text-ink font-medium truncate">Night</span>
                     <input
                       type="time"
                       value={nightTime}
@@ -1367,7 +1337,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 </div>
                 <p className="text-[11px] text-ink-muted">
                   Set each phase&apos;s start time or duration — the next phase shifts automatically.
-                  {!threePhaseDay && ' A 30m Vote Reveal runs between Vote and Night.'}
                 </p>
               </div>
             );

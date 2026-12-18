@@ -38,7 +38,7 @@ describe('Game size table', () => {
       const s = computeServerScaling(n);
       assert.ok(s.hiddenCount * 2 < n, `${n} players`);
       assert.equal(s.eliminatedCollectiveVoteWeight, 0, `${n} players ghostVoteWeight must be 0`);
-      assert.ok(s.baseSquads >= (n <= 5 ? 1 : 2), `${n} players`);
+      assert.ok(s.baseSquads >= (n <= 6 ? 1 : 2), `${n} players`);
     }
   });
 });

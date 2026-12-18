@@ -20,7 +20,7 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     ...computeServerScaling(6),
     minPlayers: 6,
     maxPlayers: 7,
-    safetyNetNote: '2 squads of 3 (or 1 Squad + Watchtower override). Paced nights: odd nights mark, even nights kill.',
+    safetyNetNote: '6p defaults to 1 Squad + Watchtower (7p defaults to 2 squads of 3; host toggle overrides). Paced nights: odd nights mark, even nights kill.',
   },
   {
     ...computeServerScaling(8),

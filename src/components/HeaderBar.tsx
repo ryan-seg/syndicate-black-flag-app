@@ -201,7 +201,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 </div>
                 {(
                   [
-                    { id: 'all_key', label: 'All Key Phases', hint: 'Morning, Reveal, Night + nudges' },
+                    { id: 'all_key', label: 'All Key Phases', hint: 'Day (Mission), Evening (Vote), Night + nudges' },
                     { id: 'deadlines_only', label: 'Deadlines Only', hint: 'Only <1h before lock' },
                     { id: 'off', label: 'Off (WhatsApp Only)', hint: 'Zero push alerts' },
                   ] as const

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, EyeOff, ShieldAlert, Sparkles } from 'lucide-react';
+import { CheckCircle2, ShieldAlert, Sparkles } from 'lucide-react';
 import {
   DILEMMA_MISSIONS,
   type DilemmaMissionId,
@@ -119,7 +119,35 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     }
   };
 
+  const getPassRequirement = (id: DilemmaMissionId, size: number): string => {
+    switch (id) {
+      case 'alibi_lineup':
+        return `Need ${Math.ceil(size / 2)}+ matching Team Votes on one nominee to pass`;
+      case 'short_straw': {
+        const q = size <= 3 ? 4 : size === 4 ? 5 : 7;
+        return `Need ${q}+ total to pass`;
+      }
+      case 'watch_duty':
+        return 'Need ≥1 Keep Watch, ≥1 Run Supplies, and ≤1 Barricade to pass';
+      case 'safehouse_drop':
+        return 'Avoid the Trap and have ≤1 player on the Secret Stash to pass';
+      case 'the_courier':
+        return `Need ${Math.max(1, size - 2)}+ non-Couriers to Back the Squad to pass`;
+      case 'silent_veto':
+        return `Need ${size <= 3 ? 1 : 2}+ genuine vote surrender(s) to pass`;
+      case 'blackmail_file':
+        return `Need ${Math.max(1, size - 1)}+ Expose Both picks to pass`;
+      case 'scapegoat_pact':
+        return 'At most 1 player may Skim Protection to pass';
+    }
+  };
+
   if (alreadySubmitted && !editing) {
+    const showSurrenderedCover =
+      missionId === 'silent_veto' &&
+      (choice === 'surrender_vote' ||
+        choice === 'surrender' ||
+        (choice === 'phantom_martyr' && coverIdActive));
     return (
       <div className="p-4 rounded-xl bg-emerald-950/25 border border-emerald-700/40 space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -135,15 +163,23 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             Change
           </button>
         </div>
-        <p className="text-xs text-slate-400">
-          Your choice is sealed. Submission order never affects the outcome.
-        </p>
+        {showSurrenderedCover ? (
+          <p className="text-xs text-amber-200 font-medium">
+            Vote surrendered for tonight. Your choice is sealed.
+          </p>
+        ) : (
+          <p className="text-xs text-slate-400">
+            Your choice is sealed. Submission order never affects the outcome.
+          </p>
+        )}
       </div>
     );
   }
 
   const rewardHint = (directLabel: string, goldAmt: number) =>
     goldMode ? `+${goldAmt} Bonus Gold for Black Market` : directLabel;
+
+  const passRequirement = getPassRequirement(missionId, squad.memberUids.length);
 
   return (
     <div className="space-y-4">
@@ -154,25 +190,26 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             Async Dilemma
           </span>
         </div>
+        <div className="text-xs font-semibold text-amber-300 bg-amber-950/40 border border-amber-700/40 rounded-lg px-2.5 py-1.5">
+          Pass goal: {passRequirement}
+        </div>
         <p className="text-xs text-slate-300">{meta?.summary}</p>
         <p className="text-[11px] text-slate-400">
           Squad ({squad.memberUids.length}): {squad.memberUids.map(playerName).join(', ')}
         </p>
       </div>
 
-      {/* Asymmetric Private Safehouse Hint — masked for Hidden if Cover ID is active */}
+      {/* Asymmetric Private Safehouse Hint — shows 1 plausible single hint under Cover ID for Hidden */}
       {missionId === 'safehouse_drop' && mySecret?.safehouseHint && mySecret.safehouseHint.day === pub.day && (
-        coverIdActive && isHidden ? (
-          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-700 text-xs text-slate-400 flex items-center gap-2">
-            <EyeOff className="w-4 h-4 shrink-0 text-slate-500" />
-            <span>Safehouse intel hidden while Cover ID is active.</span>
-          </div>
-        ) : (
-          <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-600/40 text-xs text-amber-200 flex items-start gap-2">
-            <Sparkles className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
-            <span>{mySecret.safehouseHint.text}</span>
-          </div>
-        )
+        <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-600/40 text-xs text-amber-200 flex items-start gap-2">
+          <Sparkles className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+          <span>
+            {coverIdActive && isHidden
+              ? mySecret.safehouseHint.coverText ||
+                'Private Intel: Check the Trap room carefully and avoid it.'
+              : mySecret.safehouseHint.text}
+          </span>
+        </div>
       )}
 
       {/* 1. The Alibi Lineup */}
@@ -255,18 +292,25 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       {missionId === 'short_straw' && (
         <div className="space-y-2">
           <div className="text-xs text-slate-400">
-            Target total: {squad.memberUids.length <= 3 ? 5 : squad.memberUids.length === 4 ? 6 : 8}.
+            Target total: {squad.memberUids.length <= 3 ? 4 : squad.memberUids.length === 4 ? 5 : 7}.
           </div>
           {[
             {
               id: 'carry',
               label: 'Carry (+2)',
+              tag: 'No Night Shield tonight',
               desc: 'Heavy lift for the squad, but you cannot be protected by a Night Shield tonight.',
             },
-            { id: 'steady', label: 'Steady (+1)', desc: 'Reliable contribution with no downside.' },
+            {
+              id: 'steady',
+              label: 'Steady (+1)',
+              tag: 'Safe +1, no downside',
+              desc: 'Reliable contribution with no downside.',
+            },
             {
               id: 'pocket_ticket',
               label: 'Pocket a Ticket (0)',
+              tag: `0 pts · ${rewardHint('Night Shield draw', 2)}`,
               desc: `Contributes 0, but enters the ${rewardHint('Night Shield draw', 2)} if the squad passes.`,
             },
           ].map((opt) => (
@@ -280,8 +324,13 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   : 'bg-slate-900/60 border-slate-700 text-slate-200'
               }`}
             >
-              <div className="text-xs font-bold">{opt.label}</div>
-              <div className="text-[11px] text-slate-400">{opt.desc}</div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">{opt.label}</span>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">
+                  {opt.tag}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-400 mt-0.5">{opt.desc}</div>
             </button>
           ))}
           {showHiddenOptions && (
