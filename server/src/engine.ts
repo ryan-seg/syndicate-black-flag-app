@@ -1029,10 +1029,10 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
 
   const specialistPool =
     theme === 'mafia'
-      ? ['accountant', 'wiretap', 'enforcer', 'consigliere']
+      ? ['accountant', 'wiretap', 'consigliere']
       : theme === 'pirates'
-      ? ['quartermaster', 'lookout', 'bosun', 'navigator']
-      : ['seer', 'eavesdropper', 'guardian', 'silencer'];
+      ? ['quartermaster', 'lookout', 'navigator']
+      : ['seer', 'eavesdropper', 'silencer'];
 
   const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
   const activeSpecs: string[] = [];
@@ -1044,8 +1044,6 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
   }
 
   const hiddenBase = theme === 'mafia' ? 'undercover' : theme === 'pirates' ? 'mole' : 'traitor';
-  const hiddenCounter =
-    theme === 'mafia' ? 'planted_evidence' : theme === 'pirates' ? 'false_flag' : 'blackmail';
   const loyalBase = theme === 'mafia' ? 'soldier' : theme === 'pirates' ? 'corsair' : 'faithful';
   const neutralRole =
     theme === 'mafia' ? 'freelancer' : theme === 'pirates' ? 'stowaway' : 'double_agent';
@@ -1057,7 +1055,7 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
     if (idx < scaling.hiddenCount) {
       dealtSecrets[uid] = {
         faction: 'HIDDEN',
-        roleId: idx === 0 ? hiddenCounter : hiddenBase,
+        roleId: hiddenBase,
         powerUsed: false,
         powerResults: [],
         isRecruited: false,

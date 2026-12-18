@@ -1,18 +1,10 @@
-import React, { useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react';
+import React from 'react';
 import {
-  EXPERIENCE_OPTIONS,
-  SETUP_GROUPS,
-  baseGameSetup,
-  isBaseGame,
-  recommendSetup,
-  ruleFor,
-  sameSetup,
-  setupHelp,
-  setupLabel,
-  setupWarnings,
+  PRESET_CARDS,
+  resolveGameRules,
+  setupStateForPreset,
   type Experience,
-  type SetupKey,
+  type GamePreset,
   type SetupState,
 } from '../config/gameSetup';
 import type { ThemeId } from '../types/game';
@@ -23,148 +15,129 @@ interface Props {
   players: number;
   experience: Experience;
   setup: SetupState;
+  preset?: GamePreset;
+  singleSquadWatchtower?: boolean;
+  onPreset?: (p: GamePreset) => void;
+  onSingleSquadWatchtower?: (on: boolean) => void;
   onExperience: (e: Experience) => void;
   onSetup: (s: SetupState) => void;
 }
 
-/** Lobby card: 4-stage experience ladder (First games -> Veteran) with tailored size recommendations. */
-export const GameSetupCard: React.FC<Props> = ({ theme, players, experience, setup, onExperience, onSetup }) => {
-  const [showExtras, setShowExtras] = useState(false);
+function inferPreset(setup: SetupState, preset?: GamePreset): GamePreset {
+  if (preset) return preset;
+  if (setup.signatureMechanicEnabled || setup.blindEliminations) return 'cutthroat';
+  if (setup.specialistsEnabled) return 'tactical';
+  return 'classic';
+}
+
+/**
+ * Simplified 3-Preset Host Setup Card (Classic / Tactical / Cutthroat)
+ * with automatic player-count guardrails and 6–7p Squad Format toggle.
+ */
+export const GameSetupCard: React.FC<Props> = ({
+  players,
+  setup,
+  preset,
+  singleSquadWatchtower = false,
+  onPreset,
+  onSingleSquadWatchtower,
+  onExperience,
+  onSetup,
+}) => {
   const n = Math.max(4, players);
-  const recommended = recommendSetup(n, experience);
-  const usingRecommended = sameSetup(setup, recommended);
-  const usingBase = isBaseGame(setup);
-  const extrasOn = SETUP_GROUPS.flatMap((g) => g.keys).filter((k) => {
-    const r = ruleFor(k);
-    return setup[k] && n >= r.minPlayers && (r.maxPlayers === undefined || n <= r.maxPlayers);
-  }).length;
-  const warnings = setupWarnings(setup, n, experience);
+  const selectedPreset = inferPreset(setup, preset);
+  const resolved = resolveGameRules(selectedPreset, n, { singleSquadWatchtower });
 
-  const toggle = (key: SetupKey, on: boolean) => onSetup({ ...setup, [key]: on });
-
-  const row = (key: SetupKey) => {
-    const rule = ruleFor(key);
-    const outOfRange = n < rule.minPlayers || (rule.maxPlayers !== undefined && n > rule.maxPlayers);
-    const rangeBadge =
-      rule.maxPlayers !== undefined
-        ? `${rule.minPlayers}–${rule.maxPlayers} players`
-        : rule.minPlayers > 4
-          ? `${rule.minPlayers}+ players`
-          : null;
-    return (
-      <label key={key} className="flex items-start justify-between gap-2 cursor-pointer py-1">
-        <span className={outOfRange ? 'opacity-60' : ''}>
-          <span className="text-ink">{setupLabel(key, theme)}</span>
-          {recommended[key] && (
-            <span className="ml-1.5 rounded bg-surface-alt px-1 py-px text-[9px] font-mono uppercase text-accent-2">
-              Recommended
-            </span>
-          )}
-          {rangeBadge && (
-            <span className="ml-1.5 text-[10px] font-mono text-ink-muted">{rangeBadge}</span>
-          )}
-          <span className="block text-[11px] text-ink-muted leading-snug">{setupHelp(key, theme)}</span>
-        </span>
-        <input
-          type="checkbox"
-          checked={setup[key]}
-          onChange={(e) => toggle(key, e.target.checked)}
-          className="mt-0.5 w-4 h-4 shrink-0 accent-[var(--color-accent)]"
-        />
-      </label>
-    );
+  const handleSelectPreset = (p: GamePreset) => {
+    onPreset?.(p);
+    onExperience(p === 'cutthroat' ? 'veteran' : p === 'tactical' ? 'some' : 'new');
+    onSetup(setupStateForPreset(p, n));
   };
 
   return (
     <div className="rounded-lg border border-border bg-bg p-3 space-y-3 text-xs">
       <div className="space-y-1.5">
         <div className="font-mono uppercase text-ink-muted">
-          Who&apos;s playing?
+          Game Preset
           <InfoTip
-            title="Experience Stage"
-            text="Start on First games (core loop + clues), then move up one stage every couple of games to unlock comebacks, powers, Gold, and advanced twists—auto-tuned for your group size."
+            title="3 Game Presets"
+            text="All games share the universal 3-phase loop, 8 dilemma missions, Case File log, Cover ID, and Fire-Pit Finale. Pick a preset to add Specialist roles or the Cutthroat Black Market economy."
           />
         </div>
-        <div className="grid grid-cols-2 gap-1.5">
-          {EXPERIENCE_OPTIONS.map((o) => (
+        <div className="space-y-2">
+          {PRESET_CARDS.map((card) => {
+            const locked = n < card.minPlayers;
+            const active = resolved.preset === card.id;
+            return (
+              <button
+                key={card.id}
+                type="button"
+                disabled={locked}
+                onClick={() => handleSelectPreset(card.id)}
+                className={`w-full rounded-lg border p-2.5 text-left transition ${
+                  active
+                    ? 'border-accent-2 bg-surface-alt'
+                    : locked
+                      ? 'border-border bg-surface opacity-50 cursor-not-allowed'
+                      : 'border-border bg-surface hover:border-accent-2/60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`font-mono uppercase font-bold text-xs ${
+                      active ? 'text-accent-2' : 'text-ink'
+                    }`}
+                  >
+                    {card.label}
+                    {card.id === 'classic' ? ' (Default)' : ''}
+                  </span>
+                  <span className="text-[10px] font-mono text-ink-muted">
+                    {locked ? `Requires ${card.minPlayers}+ players` : `${card.minPlayers}–30 players`}
+                  </span>
+                </div>
+                <ul className="mt-1 space-y-0.5 text-[11px] text-ink-muted leading-snug list-disc pl-4">
+                  {card.bullets.map((line, i) => (
+                    <li key={i}>{line}</li>
+                  ))}
+                </ul>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Squad Format selector (6–7 players only) */}
+      {n >= 6 && n <= 7 && onSingleSquadWatchtower && (
+        <div className="border-t border-border pt-2.5 space-y-1.5">
+          <div className="font-mono uppercase text-ink-muted text-[11px]">
+            Squad Format ({n} players)
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
             <button
-              key={o.id}
               type="button"
-              onClick={() => onExperience(o.id)}
-              className={`rounded-lg border py-1.5 px-2 text-left transition ${
-                experience === o.id
-                  ? 'border-accent-2 bg-surface-alt text-accent-2'
-                  : 'border-border bg-surface text-ink-muted hover:text-ink'
+              onClick={() => onSingleSquadWatchtower(false)}
+              className={`rounded-lg border p-2 text-left transition ${
+                !singleSquadWatchtower
+                  ? 'border-accent-2 bg-surface-alt text-accent-2 font-semibold'
+                  : 'border-border bg-surface text-ink-muted'
               }`}
             >
-              <div className="font-mono uppercase font-bold text-[11px]">{o.label}</div>
-              <div className="text-[10px] opacity-80 leading-tight mt-0.5">{o.hint}</div>
+              <div className="text-xs font-bold">2 Squads of 3</div>
+              <div className="text-[10px] opacity-80">+16% fail Δ (30% cap)</div>
             </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
-        <span>
-          {usingBase
-            ? 'Pure base game: missions, votes, nights and the danger meter only.'
-            : `Core game + ${extrasOn} option${extrasOn === 1 ? '' : 's'} for ${n} players${usingRecommended ? ' (recommended)' : ' (custom)'}.`}
-        </span>
-        {!usingRecommended && (
-          <button
-            type="button"
-            onClick={() => onSetup(recommended)}
-            className="shrink-0 font-mono text-[10px] uppercase text-accent-2 underline"
-          >
-            Use recommended
-          </button>
-        )}
-      </div>
-
-      <div className="border-t border-border pt-2">
-        <button
-          type="button"
-          onClick={() => setShowExtras((v) => !v)}
-          aria-expanded={showExtras}
-          className="w-full flex items-center justify-between text-xs font-mono uppercase text-ink-muted hover:text-ink py-0.5"
-        >
-          <span className="flex items-center gap-1">
-            {showExtras ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-            Customize options ({extrasOn} on)
-          </span>
-        </button>
-      </div>
-
-      {showExtras && (
-        <div className="space-y-2.5 pt-1">
-          <div className="flex justify-end">
             <button
               type="button"
-              onClick={() => onSetup(baseGameSetup())}
-              className="text-[11px] font-mono text-ink-muted underline hover:text-ink"
+              onClick={() => onSingleSquadWatchtower(true)}
+              className={`rounded-lg border p-2 text-left transition ${
+                singleSquadWatchtower
+                  ? 'border-accent-2 bg-surface-alt text-accent-2 font-semibold'
+                  : 'border-border bg-surface text-ink-muted'
+              }`}
             >
-              Switch all extras off
+              <div className="text-xs font-bold">1 Squad + Watchtower</div>
+              <div className="text-[10px] opacity-80">+30% fail Δ (1 squad of 3)</div>
             </button>
           </div>
-          <div className="border-t border-border pt-2">{row('progressiveUnlocks')}</div>
-          {SETUP_GROUPS.map((g) => (
-            <div key={g.id} className="space-y-0.5 border-t border-border pt-2">
-              <div className="font-mono uppercase text-accent-2 font-bold">{g.title}</div>
-              <div className="text-[11px] text-ink-muted">{g.hint}</div>
-              {g.keys.map(row)}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {warnings.length > 0 && (
-        <div className="rounded-lg border border-accent-2/60 bg-surface p-2 space-y-1 text-[11px] text-accent-2">
-          {warnings.map((w) => (
-            <div key={w} className="flex gap-1.5">
-              <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />
-              <span>{w}</span>
-            </div>
-          ))}
         </div>
       )}
     </div>
