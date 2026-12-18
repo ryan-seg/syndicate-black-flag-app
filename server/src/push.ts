@@ -125,7 +125,6 @@ export function phaseMessage(
   const alive = isAlive(player);
   const make = (body: string): PushMessage => ({ title, body, tag, url });
 
-  const fastDay = config?.threePhaseDay === true;
   const morningLabel = MORNING_LABEL[config?.theme] || 'The morning briefing';
 
   switch (pub?.phase) {
@@ -134,32 +133,38 @@ export function phaseMessage(
     case 'MORNING':
       return make(`${morningLabel} is out. See what happened overnight.`);
     case 'MIDDAY':
-      if (fastDay) {
-        if (day > 1) {
-          return make(
-            alive
-              ? `${morningLabel} is out — see what happened overnight and lock in today's mission.`
-              : `${morningLabel} is out. See what happened overnight.`
-          );
-        }
-        return alive
-          ? make("Day 1 has begun — lock in today's mission.")
-          : make('Day 1 has begun.');
+      if (day > 1) {
+        return make(
+          alive
+            ? `${morningLabel} is out — see what happened overnight and lock in today's mission.`
+            : `${morningLabel} is out. See what happened overnight.`
+        );
       }
-      return alive ? make("Missions are open. Lock in your squad's mission.") : null;
-    case 'EVENING':
+      return alive
+        ? make("Day 1 has begun — lock in today's mission.")
+        : make('Day 1 has begun.');
+    case 'EVENING': {
+      const runoff = Array.isArray(pub?.redAlertRunoffUids) && pub.redAlertRunoffUids.length > 1;
+      if (runoff) {
+        return alive
+          ? make('Red Alert runoff is open (1 hour) — cast your tie-breaker ballot.')
+          : make('Red Alert runoff vote is underway.');
+      }
+      if (pub?.redAlert) {
+        return alive
+          ? make('Red Alert vote is open — no abstentions. Cast your ballot.')
+          : make('Red Alert vote is open.');
+      }
       return alive ? make('Voting is open. Cast your ballot.') : null;
+    }
     case 'REVEAL':
       return make('Ballots are sealed. Watch the reveal.');
     case 'NIGHT':
-      if (fastDay) {
-        return make(
-          alive
-            ? 'Ballots are sealed — watch the reveal and complete your 2-min night check-in.'
-            : 'Ballots are sealed. Watch the reveal.'
-        );
-      }
-      return alive ? make('Night check-in is open. It takes about 2 minutes.') : null;
+      return make(
+        alive
+          ? 'Ballots are sealed — watch the reveal and complete your 2-min night check-in.'
+          : 'Ballots are sealed. Watch the reveal.'
+      );
     case 'FINALE':
       return make('The final vote is open.');
     case 'DEBRIEF':

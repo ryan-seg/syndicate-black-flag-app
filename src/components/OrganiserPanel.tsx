@@ -106,7 +106,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
                 setSwapping(true);
                 setNotice(null);
                 try {
-                  await gameService.togglePause(pub.gameId, !pub.paused);
+                  await gameService.togglePause(pub.gameId);
                   setNotice(pub.paused ? 'Clock resumed.' : 'Clock paused.');
                 } finally {
                   setSwapping(false);
@@ -158,11 +158,10 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
                   const mins = Number(e.target.value);
                   setSwapping(true);
                   try {
-                    await gameService.setReadyCheckMinutes(
-                      pub.gameId,
-                      mins,
-                      config.readyCheckScope ?? 'living'
-                    );
+                    await gameService.setReadyCheckSettings(pub.gameId, {
+                      minutes: mins,
+                      scope: config.readyCheckScope ?? 'living',
+                    });
                     setNotice(`Ready check timer set to ${mins} mins.`);
                   } finally {
                     setSwapping(false);
@@ -182,11 +181,10 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
                   const scope = e.target.value as 'living' | 'actors' | 'all';
                   setSwapping(true);
                   try {
-                    await gameService.setReadyCheckMinutes(
-                      pub.gameId,
-                      config.readyCheckMinutes ?? 30,
-                      scope
-                    );
+                    await gameService.setReadyCheckSettings(pub.gameId, {
+                      minutes: config.readyCheckMinutes ?? 30,
+                      scope,
+                    });
                     setNotice('Updated Ready Check audience.');
                   } finally {
                     setSwapping(false);

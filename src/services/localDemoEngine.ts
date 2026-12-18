@@ -1,13 +1,22 @@
 import { pickWildcardEvent } from '../config/events.ts';
 import { buildAwards, buildHiddenReveal } from '../../server/src/debrief.ts';
-import { getMissionBucket, pickDailyMission } from '../config/missions.ts';
+import {
+  DILEMMA_MISSIONS,
+  generateSafehouseHints,
+  generateSafehouseLayout,
+  pickDilemmaMissionId,
+  resolveDilemmaMission,
+  type DilemmaMissionId,
+  type MissionPlayerSubmission,
+  type SafehouseLayout,
+} from '../../server/src/dilemmaMissions.ts';
+import { normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { getThemeSpecialists, ROLES } from '../config/roles.ts';
 import { computeActiveSquads, computeScalingProfile, getNightKillLimit } from '../config/scaling.ts';
-import { pickFreshDay0Prompts, THEMES } from '../config/themes.ts';
+import { pickFreshDay0Prompts } from '../config/themes.ts';
 import { getActiveFeatures } from '../config/unlocks.ts';
 import type {
   ChatMessage,
-  Day0TriviaClue,
   DebriefData,
   DebriefEvent,
   GameAward,
@@ -15,13 +24,13 @@ import type {
   GameConfig,
   InviteSeat,
   PlayerSecret,
+  PresetId,
   PublicPlayer,
   RoleId,
   RolePreference,
   SquadAssignment,
   SquadResult,
   ThemeId,
-  TwoTruthsClue,
   VoteRevealEntry,
 } from '../types/game';
 import { generatePresetAvatar } from './avatarFilter.ts';
@@ -47,7 +56,17 @@ interface InternalDemoStore {
       twoTruths?: { truths: [string, string]; lie: string };
     }
   >;
-  missionSubmissions: Record<string, { choice: string; sabotage: boolean; grab?: boolean }>;
+  missionSubmissions: Record<
+    string,
+    {
+      choice: string;
+      sabotage: boolean;
+      grab?: boolean;
+      targetUid?: string | null;
+      spoilIfElected?: boolean;
+      spoofDisplay?: string;
+    }
+  >;
   voteSubmissions: Record<string, { targetUid: string | null; changesCount: number }>;
   nightSubmissions: Record<
     string,
@@ -79,6 +98,9 @@ interface InternalDemoStore {
     hand: Array<'C' | 'D'>;
     passed: Array<'C' | 'D'> | null;
   } | null;
+  safehouseLayouts?: Record<string, SafehouseLayout>;
+  surrenderedVotes?: string[];
+  noProtectionUids?: string[];
   delaySabotageActive: boolean;
   delayedDangerPending: number;
   flipUsed: boolean;
@@ -776,122 +798,64 @@ class LocalDemoEngine {
       active.length,
       Boolean(s.bundle.config.singleSquadWatchtower)
     );
-    const baseDay0 =
-      s.bundle.config.day0Prompts && s.bundle.config.day0Prompts.length > 0
-        ? s.bundle.config.day0Prompts
-        : THEMES[s.bundle.config.theme].day0Prompts;
-    const themePrompts = [...baseDay0, ...s.bundle.config.customPrompts];
-    const buildTriviaClue = (): Day0TriviaClue | null => {
-      const entries = Object.entries(s.day0Profiles).flatMap(([uid, prof]) =>
-        Object.entries(prof.answers)
-          .filter(([, ans]) => ans.trim().length > 0)
-          .map(([idx, ans]) => ({
-            uid,
-            prompt: themePrompts[Number(idx)] ?? 'Day-0 Dossier Clue',
-            answer: ans.trim(),
-          }))
-      );
-      if (entries.length === 0) return null;
-      const pick = entries[Math.floor(Math.random() * entries.length)];
-      const ownerName = pub.players[pick.uid]?.displayName ?? 'Unknown';
-      const decoys = shuffle(
-        Object.values(pub.players)
-          .filter((p) => p.uid !== pick.uid)
-          .map((p) => p.displayName)
-      ).slice(0, 2);
-      // The demo runs on one device, so the answer can sit on the clue (the server keeps it private)
-      return {
-        prompt: pick.prompt,
-        answer: pick.answer,
-        candidateNames: shuffle([ownerName, ...decoys]),
-        demoAnswer: ownerName,
-      } as Day0TriviaClue;
-    };
+    // Milestone 4: Assign today's Async Dilemma Mission (Day 1 always draws alibi_lineup)
+    const pickedDilemmaId: DilemmaMissionId = pickDilemmaMissionId(day, pub.recentMissionIds);
+    pub.recentMissionIds = [...pub.recentMissionIds, pickedDilemmaId];
+    pub.lastMissionBucket = 'SOCIAL';
 
-    const buildTwoTruthsClue = (): TwoTruthsClue | null => {
-      const entries = Object.entries(s.day0Profiles).filter(
-        ([, prof]) =>
-          prof.twoTruths &&
-          prof.twoTruths.truths[0] &&
-          prof.twoTruths.truths[1] &&
-          prof.twoTruths.lie
-      );
-      if (entries.length === 0) return null;
-      const [uid, prof] = entries[Math.floor(Math.random() * entries.length)];
-      const ownerName = pub.players[uid]?.displayName ?? 'A Player';
-      const tt = prof.twoTruths!;
-      return {
-        playerName: ownerName,
-        subjectUid: uid,
-        statements: shuffle([tt.truths[0], tt.truths[1], tt.lie]),
-        demoAnswer: tt.lie,
-      } as TwoTruthsClue;
-    };
-
-    // Graceful Day-0 Fallback: players who miss the Day 0 deadline are excluded from being
-    // the subject of Day-0 trivia questions (no robotic placeholder answers), while still
-    // remaining active to answer everyone else's questions normally.
-
-    const squads: SquadAssignment[] = [];
-    let pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' | null = null;
-    for (let i = 0; i < squadCount; i++) {
-      const m = pickDailyMission(s.bundle.config.theme, pub.recentMissionIds, {
-        lastBucket: pub.lastMissionBucket ?? null,
-        allowStrategy: features.signatureMechanic,
-        forceBucket: i === 0 ? undefined : pickedBucket ?? undefined,
-        allowedBuckets: s.bundle.config.allowedMissionBuckets,
-        day,
-      });
-      if (i === 0) pickedBucket = getMissionBucket(m);
-      pub.recentMissionIds = [...pub.recentMissionIds, m.id];
-      squads.push({
-        squadId: `sq_${day}_${i + 1}`,
-        name:
-          s.bundle.config.theme === 'mafia'
-            ? `Crew ${String.fromCharCode(65 + i)}`
-            : s.bundle.config.theme === 'pirates'
-            ? `Longboat ${i + 1}`
-            : `Team ${i + 1}`,
-        memberUids: [],
-        leadUid: null,
-        missionId: m.id,
-        triviaClue: m.gameKind === 'player_quiz' ? buildTriviaClue() : null,
-        twoTruthsClue: m.gameKind === 'two_truths_lie' ? buildTwoTruthsClue() : null,
-      });
-    }
-    if (pickedBucket) pub.lastMissionBucket = pickedBucket;
+    const squads: SquadAssignment[] = Array.from({ length: squadCount }, (_, i) => ({
+      squadId: `sq_${day}_${i + 1}`,
+      name:
+        s.bundle.config.theme === 'mafia'
+          ? `Crew ${String.fromCharCode(65 + i)}`
+          : s.bundle.config.theme === 'pirates'
+          ? `Longboat ${i + 1}`
+          : `Team ${i + 1}`,
+      memberUids: [],
+      leadUid: null,
+      missionId: pickedDilemmaId,
+      triviaClue: null,
+      twoTruthsClue: null,
+      dilemmaNominees: null,
+      dilemmaSpotlight: null,
+    }));
     active.forEach((p, idx) => {
       const sq = squads[idx % squads.length];
       sq.memberUids.push(p.uid);
       if (!sq.leadUid) sq.leadUid = p.uid;
     });
-    pub.currentSquads = squads;
 
-    // The handoff mission: one team, every other day from Day 2, when switched on
-    s.handoff = null;
-    if (s.bundle.config.handoff === true && day >= 2 && day % 2 === 0) {
-      const sq = squads.find((x) => x.memberUids.length >= 2);
-      if (sq) {
-        const [courierUid, receiverUid] = shuffle([...sq.memberUids]);
-        const hand = shuffle<'C' | 'D'>(Math.random() < 0.5 ? ['C', 'D', 'D'] : ['C', 'C', 'D']);
-        sq.missionId = `handoff_${s.bundle.config.theme}`;
-        sq.handoff = { courierUid, receiverUid };
-        // A bot courier passes straight away: honest bots keep a clean card, Hidden bots often don't
-        let passed: Array<'C' | 'D'> | null = null;
-        if (courierUid !== s.bundle.myUid) {
-          const hidden = s.allSecrets[courierUid]?.faction === 'HIDDEN';
-          const want: 'C' | 'D' = hidden && Math.random() < 0.55 ? 'C' : 'D';
-          const drop = hand.indexOf(want) >= 0 ? hand.indexOf(want) : 0;
-          passed = hand.filter((_, i) => i !== drop);
+    const activeUids = active.map((p) => p.uid);
+    const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
+    Object.entries(s.allSecrets).forEach(([uid, sec]) => {
+      factionsMap[uid] = sec.faction;
+      sec.safehouseHint = null;
+    });
+    s.safehouseLayouts = {};
+    s.surrenderedVotes = [];
+    s.noProtectionUids = [];
+
+    for (const sq of squads) {
+      const outsiders = shuffle(activeUids.filter((u) => !sq.memberUids.includes(u)));
+      const nomineePool = outsiders.length >= 2 ? outsiders : shuffle(activeUids);
+      if (sq.missionId === 'alibi_lineup') {
+        sq.dilemmaNominees = nomineePool.slice(0, 4);
+      } else if (sq.missionId === 'blackmail_file' && nomineePool.length >= 2) {
+        sq.dilemmaSpotlight = [nomineePool[0], nomineePool[1]];
+      } else if (sq.missionId === 'safehouse_drop') {
+        const layout = generateSafehouseLayout();
+        s.safehouseLayouts[sq.squadId] = layout;
+        const hints = generateSafehouseHints(sq.memberUids, factionsMap, layout);
+        for (const [uid, text] of Object.entries(hints)) {
+          if (s.allSecrets[uid]) {
+            s.allSecrets[uid].safehouseHint = { day, text };
+          }
         }
-        s.handoff = { day, squadId: sq.squadId, courierUid, receiverUid, hand, passed };
-        if (s.allSecrets[courierUid]) s.allSecrets[courierUid].handoff = { day, squadId: sq.squadId, role: 'courier', hand };
-        if (s.allSecrets[receiverUid]) s.allSecrets[receiverUid].handoff = { day, squadId: sq.squadId, role: 'receiver', hand: passed };
       }
     }
 
-    // Publish 2-3 random gossip if any
-    const gossipPool = shuffle(Object.values(s.gossipSubmissions).filter(Boolean)).slice(0, 3);
+    pub.currentSquads = squads;
+    s.handoff = null;
     s.gossipSubmissions = {};
 
     pub.history.days[String(day)] = {
@@ -904,7 +868,7 @@ class LocalDemoEngine {
       eliminatedUid: null,
       eliminatedReason: null,
       nightSummary: null,
-      gossipPrinted: gossipPool,
+      gossipPrinted: [],
       dispatchHeadline: `Day ${day} Dawn Briefing`,
     };
 
@@ -985,7 +949,183 @@ class LocalDemoEngine {
       'hot_potato_cannon',
     ]);
 
+    const newDilemmaIds = new Set<string>(DILEMMA_MISSIONS.map((m) => m.id));
+    const resolvedRules = resolveGameRules(
+      normalizePreset(s.bundle.config.preset),
+      Object.keys(pub.players).length,
+      { singleSquadWatchtower: Boolean(s.bundle.config.singleSquadWatchtower) }
+    );
+    const dilemmaFailDelta =
+      s.bundle.config.scaling.failDangerDelta ?? s.bundle.config.scaling.sabotageDelta ?? 20;
+    const dilemmaDailyCap =
+      s.bundle.config.scaling.dailyMissionDangerCap ?? MAX_DAILY_SABOTAGE_DANGER;
+    const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
+    const playerNamesMap: Record<string, string> = {};
+    const livingUidsList: string[] = [];
+    Object.values(pub.players).forEach((p) => {
+      playerNamesMap[p.uid] = p.displayName;
+      if (p.status === 'ACTIVE' || p.status === 'COMPROMISED') livingUidsList.push(p.uid);
+      factionsMap[p.uid] = s.allSecrets[p.uid]?.faction ?? 'LOYAL';
+    });
+
+    const buildBotDilemmaSub = (
+      missionId: DilemmaMissionId,
+      uid: string,
+      sq: SquadAssignment,
+      isHidden: boolean
+    ): MissionPlayerSubmission => {
+      const mates = sq.memberUids.filter((u) => u !== uid);
+      const randMate = mates.length > 0 ? mates[Math.floor(Math.random() * mates.length)] : uid;
+      switch (missionId) {
+        case 'alibi_lineup': {
+          const nominees = sq.dilemmaNominees && sq.dilemmaNominees.length > 0 ? sq.dilemmaNominees : livingUidsList;
+          const topNom = nominees[0] ?? uid;
+          const altNom = nominees[1] ?? topNom;
+          if (isHidden && Math.random() < 0.45) {
+            return { choice: 'split_ballot', targetUid: topNom };
+          }
+          if (Math.random() < 0.25) {
+            return { choice: 'dark_horse', targetUid: altNom };
+          }
+          return { choice: 'team_vote', targetUid: topNom };
+        }
+        case 'short_straw': {
+          if (isHidden && Math.random() < 0.45) return { choice: 'skim' };
+          const r = Math.random();
+          if (r < 0.35) return { choice: 'carry' };
+          if (r < 0.8) return { choice: 'steady' };
+          return { choice: 'pocket_ticket' };
+        }
+        case 'watch_duty': {
+          if (isHidden && Math.random() < 0.45) {
+            return {
+              choice: 'ghost_shift',
+              spoofDisplay: Math.random() < 0.5 ? 'keep_watch' : 'run_supplies',
+            };
+          }
+          const r = Math.random();
+          if (r < 0.45) return { choice: 'keep_watch' };
+          if (r < 0.85) return { choice: 'run_supplies' };
+          return { choice: 'barricade' };
+        }
+        case 'safehouse_drop': {
+          const layout = s.safehouseLayouts?.[sq.squadId];
+          if (layout) {
+            if (isHidden && Math.random() < 0.4) return { choice: layout.trap };
+            if (Math.random() < 0.25) return { choice: layout.stash };
+            return { choice: layout.safe[Math.floor(Math.random() * layout.safe.length)] };
+          }
+          return { choice: 'docks' };
+        }
+        case 'the_courier': {
+          const spoil = isHidden && Math.random() < 0.5;
+          const choice = Math.random() < 0.2 ? 'take_cut' : 'back_squad';
+          return { choice, targetUid: randMate, ...(spoil ? { spoilIfElected: true } : {}) };
+        }
+        case 'silent_veto': {
+          if (isHidden && Math.random() < 0.45) return { choice: 'phantom_martyr' };
+          return { choice: Math.random() < 0.5 ? 'surrender_vote' : 'keep_vote' };
+        }
+        case 'blackmail_file': {
+          const pair = sq.dilemmaSpotlight ?? [livingUidsList[0] ?? uid, livingUidsList[1] ?? uid];
+          if (isHidden && Math.random() < 0.45) return { choice: 'shield_a', targetUid: pair[0] };
+          if (Math.random() < 0.2) return { choice: 'shield_b', targetUid: pair[1] };
+          return { choice: 'expose_both' };
+        }
+        case 'scapegoat_pact': {
+          const skim = (isHidden && Math.random() < 0.5) || (!isHidden && Math.random() < 0.2);
+          return { choice: skim ? 'skim_protection' : 'play_clean', targetUid: randMate };
+        }
+      }
+    };
+
     pub.currentSquads.forEach((sq) => {
+      if (newDilemmaIds.has(sq.missionId)) {
+        const subsForSquad: Record<string, MissionPlayerSubmission> = {};
+        sq.memberUids.forEach((uid) => {
+          const existing = s.missionSubmissions[uid];
+          if (existing) {
+            subsForSquad[uid] = {
+              choice: existing.choice,
+              targetUid: existing.targetUid ?? null,
+              spoilIfElected: existing.spoilIfElected,
+              spoofDisplay: existing.spoofDisplay,
+            };
+          } else {
+            subsForSquad[uid] = buildBotDilemmaSub(
+              sq.missionId as DilemmaMissionId,
+              uid,
+              sq,
+              s.allSecrets[uid]?.faction === 'HIDDEN'
+            );
+          }
+        });
+
+        const res = resolveDilemmaMission({
+          missionId: sq.missionId as DilemmaMissionId,
+          squadUids: sq.memberUids,
+          submissions: subsForSquad,
+          factions: factionsMap,
+          playerNames: playerNamesMap,
+          rewardMode: resolvedRules.missionRewardMode,
+          failDangerDelta: dilemmaFailDelta,
+          livingUids: livingUidsList,
+          safehouseLayout: s.safehouseLayouts?.[sq.squadId],
+          spotlightPair: sq.dilemmaSpotlight ?? undefined,
+        });
+
+        let appliedDelta = 0;
+        if (!res.passed) {
+          totalSabotagesToday += 1;
+          const raw = Math.round(dilemmaFailDelta * (doubleStakes ? 2 : 1));
+          const remaining = Math.max(0, dilemmaDailyCap - dailySabotageDangerAdded);
+          appliedDelta = Math.min(raw, remaining);
+          dailySabotageDangerAdded += appliedDelta;
+          pub.dangerMeter = meterWasFull ? 100 : Math.min(100, pub.dangerMeter + appliedDelta);
+        }
+
+        res.rewards.forEach((r) => {
+          const sec = s.allSecrets[r.uid];
+          if (!sec) return;
+          const perks = sec.activePerks ?? (sec.activePerks = { alibi: false, extraBallot: false });
+          if (r.perk === 'night_shield') {
+            perks.alibi = true;
+            perks.alibiExpiresDay = pub.day;
+          } else if (r.perk === 'extra_ballot') {
+            perks.extraBallot = true;
+          } else if (r.perk === 'spyglass') {
+            perks.spyglass = true;
+          }
+          if (r.bonusGold && r.bonusGold > 0) {
+            sec.bonusGold = (sec.bonusGold ?? 0) + r.bonusGold;
+          }
+        });
+
+        Object.entries(res.privateIntelByUid).forEach(([uid, clues]) => {
+          const sec = s.allSecrets[uid];
+          if (!sec || !clues || clues.length === 0) return;
+          const prev = Array.isArray(sec.blurryIntel) ? sec.blurryIntel : [];
+          sec.blurryIntel = [...prev, ...clues.map((text) => ({ day: pub.day, text }))];
+        });
+
+        s.surrenderedVotes = [...(s.surrenderedVotes ?? []), ...res.surrenderedVoteUids];
+        s.noProtectionUids = [...(s.noProtectionUids ?? []), ...res.noProtectionUids];
+
+        results[sq.squadId] = {
+          squadId: sq.squadId,
+          name: sq.name,
+          missionId: sq.missionId,
+          outcome: res.passed ? 'CLEAN' : 'SABOTAGED',
+          dangerDelta: res.passed ? 0 : appliedDelta,
+          summary: res.passed
+            ? `${sq.name}: ${res.publicSummary}`
+            : `${sq.name}: ${res.publicSummary} (+${appliedDelta}% Danger).`,
+          dilemmaReveals: res.publicReveals,
+          choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
+        };
+        return;
+      }
+
       // Ally temptation: anyone may have grabbed extra Gold (demo bots do now and then)
       const tempted = s.bundle.config.temptation === true && !(s.handoff && s.handoff.squadId === sq.squadId);
       const grabbers = tempted
@@ -998,7 +1138,6 @@ class LocalDemoEngine {
           const pl = pub.players[u];
           if (pl && pl.status !== 'COMPROMISED') pl.dirtyCash += 150;
         });
-      const dirtySummary = `${sq.name} came back dirty: someone sabotaged it or grabbed extra Gold.`;
       let sabotaged = false;
       const ho = s.handoff && s.handoff.squadId === sq.squadId && s.handoff.day === pub.day ? s.handoff : null;
       let hoPlayed: 'C' | 'D' | null = null;
@@ -1883,10 +2022,22 @@ class LocalDemoEngine {
   }
 
   // Player actions
-  public submitMission(choice: string, sabotage: boolean, grab = false): void {
+  public submitMission(
+    choice: string,
+    sabotage: boolean,
+    grab = false,
+    extra?: { targetUid?: string | null; spoilIfElected?: boolean; spoofDisplay?: string }
+  ): void {
     if (!this.store) return;
     const uid = this.store.bundle.myUid;
-    this.store.missionSubmissions[uid] = { choice, sabotage, ...(grab ? { grab: true } : {}) };
+    this.store.missionSubmissions[uid] = {
+      choice,
+      sabotage,
+      ...(grab ? { grab: true } : {}),
+      ...(extra?.targetUid !== undefined ? { targetUid: extra.targetUid } : {}),
+      ...(extra?.spoilIfElected ? { spoilIfElected: true } : {}),
+      ...(extra?.spoofDisplay ? { spoofDisplay: extra.spoofDisplay } : {}),
+    };
     const ho = this.store.handoff;
     const discard = choice.match(/^DISCARD:([0-2])$/);
     if (ho && ho.courierUid === uid && !ho.passed && discard) {
@@ -2233,7 +2384,7 @@ class LocalDemoEngine {
 
   public updateLobbySettings(opts: {
     theme: ThemeId;
-    preset: 'casual' | 'standard' | 'hardcore';
+    preset: PresetId;
     tone: 'pg' | 'gritty';
     title: string;
     organiserName?: string;
@@ -2353,13 +2504,9 @@ class LocalDemoEngine {
     if (Array.isArray(allowedMissionBuckets) && allowedMissionBuckets.length > 0) {
       this.store.bundle.config.allowedMissionBuckets = allowedMissionBuckets;
     }
-    pub.currentSquads = pub.currentSquads.map((sq) => {
-      const m = pickDailyMission(this.store!.bundle.config.theme, pub.recentMissionIds, {
-        forceBucket: bucket,
-      });
-      pub.recentMissionIds = [...pub.recentMissionIds, m.id];
-      return { ...sq, missionId: m.id };
-    });
+    const nextId = pickDilemmaMissionId(Math.max(2, pub.day), pub.recentMissionIds);
+    pub.recentMissionIds = [...pub.recentMissionIds, nextId];
+    pub.currentSquads = pub.currentSquads.map((sq) => ({ ...sq, missionId: nextId }));
     pub.lastMissionBucket = bucket;
     this.resetMissionEntries();
   }

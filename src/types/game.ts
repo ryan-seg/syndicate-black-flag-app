@@ -1,5 +1,11 @@
 export type ThemeId = 'mafia' | 'pirates' | 'traitors';
-export type PresetId = 'casual' | 'standard' | 'hardcore';
+export type PresetId =
+  | 'classic'
+  | 'tactical'
+  | 'cutthroat'
+  | 'casual'
+  | 'standard'
+  | 'hardcore';
 export type ToneId = 'pg' | 'gritty';
 export type FactionId = 'LOYAL' | 'HIDDEN' | 'NEUTRAL';
 export type PlayerStatus = 'ACTIVE' | 'COMPROMISED' | 'ELIMINATED' | 'AFK_REMOVED';
@@ -225,6 +231,10 @@ export interface SquadAssignment {
   twoTruthsClue?: TwoTruthsClue | null;
   /** The handoff mission: who passes the cards and who plays one */
   handoff?: { courierUid: string; receiverUid: string } | null;
+  /** The Alibi Lineup: 4 outsider nominee UIDs */
+  dilemmaNominees?: string[] | null;
+  /** The Blackmail File: 2 spotlighted outsider UIDs */
+  dilemmaSpotlight?: [string, string] | null;
 }
 
 export interface SquadResult {
@@ -257,6 +267,8 @@ export interface SquadResult {
   answerReveal?: MissionAnswerReveal;
   /** Who picked what in the mission (never who sabotaged) */
   choices?: Array<{ name: string; answer: string }>;
+  /** Dilemma mission Evening "who picked what" reveal (strictly uses spoofed Hidden displays) */
+  dilemmaReveals?: Array<{ uid: string; name: string; display: string }> | null;
 }
 
 export type MissionAnswerReveal =
@@ -428,8 +440,20 @@ export interface PlayerSecret {
   } | null;
   activePerks?: {
     alibi?: boolean;
+    alibiExpiresDay?: number | null;
     extraBallot?: boolean;
+    spyglass?: boolean;
   };
+  /** Private Day-open hint for The Safehouse Drop (never exposed in public/) */
+  safehouseHint?: {
+    day: number;
+    text: string;
+  } | null;
+  /** Private Blurry Intel clues delivered strictly to passing squadmates (never in public/) */
+  blurryIntel?: Array<{
+    day: number;
+    text: string;
+  }> | null;
   /** Hidden only: today's secret real-world task */
   moleTask?: {
     day: number;

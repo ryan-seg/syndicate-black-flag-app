@@ -7,11 +7,8 @@ import {
   CheckCircle2,
   Copy,
   Eye,
-  Ghost,
-  Lightbulb,
   Megaphone,
   MessageCircleQuestion,
-  MessageSquareQuote,
   Newspaper,
   Search,
   Share2,
@@ -50,7 +47,6 @@ import { PressHoldButton } from './PressHoldButton';
 import { ReadyCheckStartCard } from './ReadyCheckModal';
 import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
-import { WhatWeKnowCard } from './WhatWeKnowCard';
 import { compromisedPenaltyOn } from '../services/options';
 import { modernNightText } from '../services/wording';
 
@@ -110,18 +106,37 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [suspectPick, setSuspectPick] = useState<string | null>(null);
   const [auctionPerk, setAuctionPerk] = useState<'alibi' | 'extra_ballot' | 'leaked_tally' | null>(null);
   const [auctionBid, setAuctionBid] = useState<number>(50);
-  const [gossipText, setGossipText] = useState('');
   const [showReveal, setShowReveal] = useState(false);
   const [showDispatch, setShowDispatch] = useState(false);
   const [questionCopied, setQuestionCopied] = useState(false);
-  const [activeSheet, setActiveSheet] = useState<'clues' | 'news' | 'plan' | 'host' | null>(null);
-  // Night check-ins and whispers can be changed until the phase ends
+  const [activeSheet, setActiveSheet] = useState<'news' | 'plan' | 'host' | null>(null);
+  const [phaseBriefModal, setPhaseBriefModal] = useState<'day' | 'evening' | null>(null);
+  // Night check-ins can be changed until the phase ends
   const [editingNight, setEditingNight] = useState(false);
-  const [editingGossip, setEditingGossip] = useState(false);
   useEffect(() => {
     setEditingNight(false);
-    setEditingGossip(false);
   }, [pub.day, pub.phase]);
+
+  // Universal 3-phase transition modals (once per gameId + day + phase)
+  useEffect(() => {
+    if (pub.day < 1) return;
+    const key = `alibi_phase_brief_${pub.gameId}_d${pub.day}_${pub.phase}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      if (pub.phase === 'MIDDAY' && pub.day >= 2) {
+        localStorage.setItem(key, '1');
+        setPhaseBriefModal('day');
+      } else if (pub.phase === 'EVENING' && Object.keys(dayHist?.squadResults || {}).length > 0) {
+        localStorage.setItem(key, '1');
+        setPhaseBriefModal('evening');
+      } else if (pub.phase === 'NIGHT' && (dayHist?.voteRevealOrder?.length ?? 0) > 0) {
+        localStorage.setItem(key, '1');
+        setShowReveal(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [pub.gameId, pub.day, pub.phase, dayHist]);
   const closesAt = new Date(pub.phaseEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const mySquad = pub.currentSquads.find((sq) => sq.memberUids.includes(myUid));
@@ -330,36 +345,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     });
   }
 
-  const whispers = features.gossip ? dayHist?.gossipPrinted ?? [] : [];
-  if (whispers.length > 0) {
-    news.push({
-      id: 'whispers',
-      icon: icon(MessageSquareQuote),
-      title: `${copy.gossipName} (${whispers.length})`,
-      preview: `“${whispers[0]}”`,
-      children: whispers.map((g, i) => (
-        <p key={i} className="italic border-l-2 border-accent-2 pl-2.5">
-          “{g}”
-        </p>
-      )),
-    });
-  }
-
-  const haunts = dayHist?.haunts ?? [];
-  if (haunts.length > 0) {
-    news.push({
-      id: 'haunts',
-      icon: icon(Ghost),
-      title: 'From beyond',
-      preview: `“${haunts[0]}”`,
-      children: haunts.map((h, i) => (
-        <p key={i} className="italic">
-          “{h}”
-        </p>
-      )),
-    });
-  }
-
   if (prevHist?.moleTaskReport && ['MORNING', 'MIDDAY'].includes(pub.phase)) {
     // Yes/no only: counts would hint how many Hidden are left
     const text = [
@@ -399,87 +384,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       children: <GamePlanCard bundle={bundle} copy={copy} bare />,
     },
   ];
-  if (features.gossip && isAlive && pub.day >= 1) {
-    const sentText = mySubmissions.gossipText;
-    const showForm = !mySubmissions.gossipSubmitted || editingGossip;
-    more.push({
-      id: 'whisper',
-      icon: icon(MessageSquareQuote),
-      title: `Send an anonymous ${copy.gossipName.toLowerCase()} (optional)`,
-      preview: mySubmissions.gossipSubmitted
-        ? `Yours: “${sentText ?? 'sent'}”`
-        : 'A tip, a suspicion or a bluff. 2 or 3 appear anonymously tomorrow morning.',
-      defaultOpen: editingGossip,
-      children: showForm ? (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-1.5">
-            {(config.theme === 'traitors'
-              ? [
-                  'Watch who switched their vote at the last minute.',
-                  'Two people defended each other way too fast today.',
-                ]
-              : config.theme === 'pirates'
-              ? [
-                  'Someone steered our Voyage straight into sabotage today.',
-                  'Two crewmates have been covering for each other.',
-                ]
-              : [
-                  'Notice who stayed silent until the votes locked?',
-                  'Two people have been voting together since Day 1.',
-                ]
-            ).map((example, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setGossipText(example)}
-                className="text-left text-[11px] rounded-lg border border-border bg-bg hover:bg-surface-alt px-2.5 py-1 text-ink-muted"
-              >
-                “{example}”
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              maxLength={100}
-              value={gossipText}
-              onChange={(e) => setGossipText(e.target.value)}
-              placeholder={`Write your ${copy.gossipName.toLowerCase()}...`}
-              className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                if (gossipText.trim()) {
-                  gameService.submitGossip(pub.gameId, pub.day, myUid, gossipText);
-                  setGossipText('');
-                  setEditingGossip(false);
-                }
-              }}
-              className="rounded-lg bg-surface-alt border border-border px-3 py-2 text-xs font-semibold text-ink"
-            >
-              {editingGossip ? 'Save' : 'Send'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          <p className="italic">“{sentText}”</p>
-          <button
-            type="button"
-            onClick={() => {
-              setGossipText(sentText ?? '');
-              setEditingGossip(true);
-            }}
-            className="rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-semibold text-ink"
-          >
-            Change it
-          </button>
-          <p>You can change it until {closesAt}.</p>
-        </div>
-      ),
-    });
-  }
   if (callOutsAvailable(bundle)) {
     more.push({
       id: 'callout',
@@ -519,7 +423,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   if (night?.auctionPerk && night.auctionAmount) nightLines.push(`Bid: ${night.auctionAmount} ${copy.currencyName}`);
 
   const cluePack = useMemo(() => buildClues(pub, config, copy), [pub, config, copy]);
-  const clueCount = cluePack.clues.length;
   const showQuestionOfDay = pub.phase !== 'REVEAL' && canShareDispatch && Boolean(cluePack.question);
   const hasNewsAlert = news.some((item) => item.tone === 'alert');
 
@@ -565,6 +468,37 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       </TopActionBanner>
 
       <ReadyCheckStartCard bundle={bundle} />
+
+      {/* Private Mark Alert (hidden under Cover ID) */}
+      {secret?.marked && !coverIdActive && (
+        <div className="rounded-xl border border-danger/60 bg-danger/10 p-3 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-danger shrink-0 mt-0.5" />
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-danger">You were Marked in the night</div>
+            <p className="text-[11px] text-ink-muted">
+              Only you can see this. One more night strike will eliminate you unless you hold a Night Shield.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Private Blurry Intel Card (strictly from secrets/{uid}, hidden under Cover ID) */}
+      {!coverIdActive && Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
+        <div className="rounded-xl border border-accent-2/50 bg-surface p-3 space-y-1.5">
+          <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
+            <Sparkles className="w-3.5 h-3.5" />
+            Private Blurry Intel (Squad Eyes Only)
+          </div>
+          <div className="space-y-1">
+            {secret.blurryIntel.slice(-3).map((item, idx) => (
+              <p key={idx} className="text-xs text-ink">
+                <span className="font-mono text-[10px] text-ink-muted mr-1.5">D{item.day}</span>
+                {item.text}
+              </p>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Primary Phase Action Card — always immediately visible without scrolling */}
       <div id="phase-action-card" className="space-y-3">
@@ -1223,27 +1157,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
       {/* Compact Quick-Access Info Bar — 1 tap opens clean popup modals */}
       <div className="grid grid-cols-2 gap-2 pt-0.5">
-        {pub.phase !== 'REVEAL' && (
-          <button
-            type="button"
-            onClick={() => setActiveSheet('clues')}
-            className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
-          >
-            <Lightbulb className="w-4 h-4 text-accent-2 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span>Clues</span>
-                {clueCount > 0 && (
-                  <span className="rounded-full bg-accent-2/20 px-1.5 py-px text-[10px] font-mono text-accent-2">
-                    {clueCount}
-                  </span>
-                )}
-              </span>
-              <span className="block text-[10px] text-ink-muted truncate">Facts &amp; chat question</span>
-            </span>
-          </button>
-        )}
-
         <button
           type="button"
           onClick={() => setActiveSheet('news')}
@@ -1337,14 +1250,91 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         )}
       </div>
 
-      {/* Pop-up Modals for Clues, News, Plan & Extras, and Host Controls */}
+      {/* 3-Phase Transition Modals: Overnight Brief (Day open) & Mission Outcomes (Evening open) */}
       <ModalSheet
-        open={activeSheet === 'clues'}
-        onClose={() => setActiveSheet(null)}
-        title="What We Know"
-        subtitle="Public facts so far & a question to spark your WhatsApp chat"
+        open={phaseBriefModal === 'day'}
+        onClose={() => setPhaseBriefModal(null)}
+        title={`Day ${pub.day} — Overnight Brief`}
+        subtitle="What happened in the night before today's mission opens"
       >
-        <WhatWeKnowCard bundle={bundle} bare />
+        <div className="space-y-3 text-xs text-ink">
+          <p className="rounded-lg border border-border bg-bg p-3">
+            {prevHist?.nightSummary
+              ? modernNightText(prevHist.nightSummary)
+              : 'The night passed quietly. Today’s squads are ready.'}
+          </p>
+          {secret?.marked && !coverIdActive && (
+            <div className="rounded-lg border border-danger/60 bg-danger/10 p-3 text-danger">
+              <strong>Private Notice:</strong> You were Marked in the night. One more strike will eliminate you unless shielded.
+            </div>
+          )}
+          {cluePack.question && (
+            <div className="rounded-lg border border-accent-2/40 bg-surface-alt/60 p-3 space-y-1">
+              <div className="text-[10px] font-mono uppercase text-accent-2 font-bold">Question of the Day</div>
+              <p>{cluePack.question}</p>
+            </div>
+          )}
+          {canShareDispatch && (
+            <button
+              type="button"
+              onClick={() => {
+                setPhaseBriefModal(null);
+                setShowDispatch(true);
+              }}
+              className="w-full py-2.5 rounded-lg bg-accent text-white font-semibold text-xs"
+            >
+              Share Morning Dispatch to WhatsApp
+            </button>
+          )}
+        </div>
+      </ModalSheet>
+
+      <ModalSheet
+        open={phaseBriefModal === 'evening'}
+        onClose={() => setPhaseBriefModal(null)}
+        title={`Day ${pub.day} — Mission Outcomes`}
+        subtitle="Who picked what before Evening banishment voting begins"
+      >
+        <div className="space-y-3 text-xs text-ink">
+          {Object.values(dayHist?.squadResults || {}).map((r) => (
+            <div
+              key={r.squadId}
+              className={`rounded-xl border p-3 space-y-2 ${
+                r.outcome === 'SABOTAGED'
+                  ? 'border-danger/60 bg-danger/10'
+                  : 'border-emerald-600/40 bg-emerald-950/20'
+              }`}
+            >
+              <div className="font-semibold">{r.summary}</div>
+              {Array.isArray(r.dilemmaReveals) && r.dilemmaReveals.length > 0 && (
+                <ul className="space-y-1 border-t border-border/60 pt-2">
+                  {r.dilemmaReveals.map((rev) => (
+                    <li key={rev.uid} className="flex items-center justify-between gap-2 text-[11px]">
+                      <span className="font-semibold">{rev.name}</span>
+                      <span className="text-ink-muted">{rev.display}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+          {!coverIdActive &&
+            Array.isArray(secret?.blurryIntel) &&
+            secret.blurryIntel.filter((b) => b.day === pub.day).length > 0 && (
+              <div className="rounded-xl border border-accent-2/50 bg-surface-alt/70 p-3 space-y-1">
+                <div className="text-[10px] font-mono uppercase font-bold text-accent-2">
+                  Private Blurry Intel (Squad Eyes Only)
+                </div>
+                {secret.blurryIntel
+                  .filter((b) => b.day === pub.day)
+                  .map((b, i) => (
+                    <p key={i} className="text-xs">
+                      {b.text}
+                    </p>
+                  ))}
+              </div>
+            )}
+        </div>
       </ModalSheet>
 
       <ModalSheet

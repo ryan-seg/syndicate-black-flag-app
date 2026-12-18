@@ -394,7 +394,7 @@ export class GameService {
 
   public async createLiveGame(opts: {
     theme: ThemeId;
-    preset: 'casual' | 'standard' | 'hardcore';
+    preset: 'classic' | 'tactical' | 'cutthroat' | 'casual' | 'standard' | 'hardcore';
     tone: 'pg' | 'gritty';
     title: string;
     organiserName: string;
@@ -415,6 +415,7 @@ export class GameService {
     schedule?: GameConfig['schedule'];
     readyCheckMinutes?: number;
     readyCheckScope?: 'actors' | 'living' | 'all';
+    singleSquadWatchtower?: boolean;
   } & SetupExtrasPayload): Promise<{ gameId: string; joinCode: string }> {
     return callBackend<{ gameId: string; joinCode: string }>('createGame', opts);
   }
@@ -423,7 +424,7 @@ export class GameService {
     gameId: string,
     opts: {
       theme: ThemeId;
-      preset: 'casual' | 'standard' | 'hardcore';
+      preset: 'classic' | 'tactical' | 'cutthroat' | 'casual' | 'standard' | 'hardcore';
       tone: 'pg' | 'gritty';
       title: string;
       organiserName: string;
@@ -433,6 +434,7 @@ export class GameService {
       progressiveUnlocks?: boolean;
       specialistsEnabled?: boolean;
       wildcardsEnabled?: boolean;
+      singleSquadWatchtower?: boolean;
       signatureMechanicEnabled?: boolean;
       firePitFinale?: boolean;
       winRateHandicapsEnabled?: boolean;
@@ -799,17 +801,20 @@ export class GameService {
     uid: string,
     choice: string,
     sabotage: boolean,
-    grab = false
+    grab = false,
+    extra?: { targetUid?: string | null; spoilIfElected?: boolean; spoofDisplay?: string }
   ): Promise<void> {
-    if (!isFirebaseConfigured || !db) {
-      localDemoEngine.submitMission(choice, sabotage, grab);
+    if (!isFirebaseConfigured || !db || gameId.startsWith('demo_')) {
+      localDemoEngine.submitMission(choice, sabotage, grab, extra);
       return;
     }
     await set(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), {
       choice,
       sabotage,
-      // Only sent when used, so games without ally temptation never depend on the newer rules
       ...(grab ? { grab: true } : {}),
+      ...(extra?.targetUid ? { targetUid: extra.targetUid } : {}),
+      ...(extra?.spoilIfElected ? { spoilIfElected: true } : {}),
+      ...(extra?.spoofDisplay ? { spoofDisplay: extra.spoofDisplay } : {}),
       updatedAt: Date.now(),
     });
     await callBackend('syncSubmissionFlag', { gameId, day, type: 'mission' }).catch(() => undefined);
@@ -1081,6 +1086,11 @@ export class GameService {
       throw new Error('PINs are only needed for Live Games.');
     }
     await callBackend('setPlayerPin', { gameId, pin });
+  }
+
+  public async resetPlayerPin(gameId: string, targetUid: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('organiserResetPlayerPin', { gameId, targetUid });
   }
 
   public async leaveLobby(gameId: string): Promise<void> {

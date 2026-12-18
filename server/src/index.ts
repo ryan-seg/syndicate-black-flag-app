@@ -355,6 +355,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     extras,
     readyCheckMinutes,
     readyCheckScope,
+    singleSquadWatchtower,
   } = req.body;
   const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
   const resolvedAllowedBuckets = Array.isArray(allowedMissionBuckets)
@@ -423,7 +424,8 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       ),
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: extras?.earlyAutoAdvance !== false,
-      threePhaseDay: extras?.threePhaseDay !== false,
+      threePhaseDay: true,
+      singleSquadWatchtower: Boolean(singleSquadWatchtower),
       missionStakes: extras?.missionStakes !== false,
       missionSquad: extras?.missionSquad !== false,
       readyCheckMinutes: clampReadyCheckMinutes(readyCheckMinutes),
@@ -713,6 +715,7 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     extras,
     readyCheckMinutes,
     readyCheckScope,
+    singleSquadWatchtower,
   } = req.body;
   const uid = req.uid!;
   const db = admin.database();
@@ -765,6 +768,9 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   }
   if (readyCheckScope !== undefined) {
     updates['config/readyCheckScope'] = normalizeReadyCheckScope(readyCheckScope);
+  }
+  if (typeof singleSquadWatchtower === 'boolean') {
+    updates['config/singleSquadWatchtower'] = singleSquadWatchtower;
   }
   if (cleanBuckets && cleanBuckets.length > 0) {
     updates['config/allowedMissionBuckets'] = cleanBuckets;
@@ -2833,6 +2839,38 @@ app.post('/api/admin/unlockPin', requireAdminPassword, async (req: Request, res:
   }
   await db.ref(`games/${gameId}`).update(updates);
   res.json({ ok: true, resetPin: Boolean(resetPin) });
+});
+
+app.post('/api/organiserResetPlayerPin', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, targetUid } = req.body;
+  if (!gameId || !targetUid || typeof gameId !== 'string' || typeof targetUid !== 'string') {
+    res.status(400).json({ error: 'gameId and targetUid are required' });
+    return;
+  }
+  const db = admin.database();
+  const snap = await db.ref(`games/${gameId}/public`).get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const pub = snap.val() || {};
+  const caller = req.uid!;
+  const isHostOrOrg = Boolean(
+    pub.organiserUid === caller ||
+      pub.coHostUids?.[caller] ||
+      pub.players?.[caller]?.isOrganiser
+  );
+  if (!isHostOrOrg) {
+    res.status(403).json({ error: 'Organiser or co-host only' });
+    return;
+  }
+  await db.ref(`games/${gameId}`).update({
+    [`serverMeta/pinAttempts/${targetUid}`]: null,
+    [`serverMeta/playerPins/${targetUid}`]: null,
+    [`serverMeta/pinResetAllowedUntil/${targetUid}`]: Date.now() + PIN_RESET_WINDOW_MS,
+    [`public/players/${targetUid}/hasPin`]: false,
+  });
+  res.json({ ok: true });
 });
 
 // Strictly read-only export for Gemini analysis.

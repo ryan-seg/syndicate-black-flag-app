@@ -1,0 +1,658 @@
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, EyeOff, ShieldAlert, Sparkles } from 'lucide-react';
+import {
+  DILEMMA_MISSIONS,
+  type DilemmaMissionId,
+} from '../../server/src/dilemmaMissions.ts';
+import { normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
+import { gameService } from '../services/gameService';
+import type { GameBundle, SquadAssignment } from '../types/game';
+
+interface DilemmaMissionRunnerProps {
+  bundle: GameBundle;
+  squad: SquadAssignment;
+  coverIdActive: boolean;
+}
+
+const SAFEHOUSE_LOCATIONS = [
+  { id: 'docks', label: 'Docks' },
+  { id: 'clocktower', label: 'Clocktower' },
+  { id: 'cellar', label: 'Cellar' },
+  { id: 'greenhouse', label: 'Greenhouse' },
+] as const;
+
+export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
+  bundle,
+  squad,
+  coverIdActive,
+}) => {
+  const { public: pub, secret: mySecret, myUid, mySubmissions, config } = bundle;
+  const missionId = squad.missionId as DilemmaMissionId;
+  const meta = DILEMMA_MISSIONS.find((m) => m.id === missionId);
+  const isHidden = mySecret?.faction === 'HIDDEN';
+  const showHiddenOptions = isHidden && !coverIdActive;
+  const alreadySubmitted = mySubmissions.missionSubmitted;
+
+  const rules = useMemo(
+    () =>
+      resolveGameRules(normalizePreset(config.preset), Object.keys(pub.players).length, {
+        singleSquadWatchtower: Boolean(config.singleSquadWatchtower),
+      }),
+    [config.preset, config.singleSquadWatchtower, pub.players]
+  );
+  const goldMode = rules.missionRewardMode === 'gold_for_auction';
+
+  const squadMates = useMemo(
+    () => squad.memberUids.filter((u) => u !== myUid),
+    [squad.memberUids, myUid]
+  );
+
+  const nominees = useMemo(() => {
+    if (Array.isArray(squad.dilemmaNominees) && squad.dilemmaNominees.length > 0) {
+      return squad.dilemmaNominees;
+    }
+    return Object.values(pub.players)
+      .filter((p) => (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && !squad.memberUids.includes(p.uid))
+      .slice(0, 4)
+      .map((p) => p.uid);
+  }, [squad.dilemmaNominees, squad.memberUids, pub.players]);
+
+  const spotlightPair: [string, string] | null = useMemo(() => {
+    if (squad.dilemmaSpotlight && squad.dilemmaSpotlight.length === 2) {
+      return squad.dilemmaSpotlight;
+    }
+    if (nominees.length >= 2) return [nominees[0], nominees[1]];
+    return null;
+  }, [squad.dilemmaSpotlight, nominees]);
+
+  const [choice, setChoice] = useState<string>('');
+  const [targetUid, setTargetUid] = useState<string>('');
+  const [spoilIfElected, setSpoilIfElected] = useState(false);
+  const [spoofDisplay, setSpoofDisplay] = useState<'keep_watch' | 'run_supplies'>('keep_watch');
+  const [submitting, setSubmitting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState('');
+
+  const playerName = (uid: string) => pub.players[uid]?.displayName || 'Player';
+
+  const canSubmit = useMemo(() => {
+    if (!choice) return false;
+    if (missionId === 'alibi_lineup' && !targetUid) return false;
+    if (missionId === 'the_courier' && squadMates.length > 0 && !targetUid) return false;
+    if (missionId === 'scapegoat_pact' && squadMates.length > 0 && !targetUid) return false;
+    return true;
+  }, [choice, targetUid, missionId, squadMates.length]);
+
+  const handleSubmit = async () => {
+    if (!canSubmit || submitting) return;
+    setSubmitting(true);
+    setError('');
+    try {
+      const isDecoyChoice =
+        choice === 'split_ballot' ||
+        choice === 'skim' ||
+        choice === 'ghost_shift' ||
+        choice === 'phantom_martyr' ||
+        spoilIfElected;
+      await gameService.submitMission(
+        pub.gameId,
+        pub.day,
+        myUid,
+        choice,
+        showHiddenOptions && isDecoyChoice,
+        false,
+        {
+          targetUid: targetUid || null,
+          ...(missionId === 'the_courier' && showHiddenOptions && spoilIfElected
+            ? { spoilIfElected: true }
+            : {}),
+          ...(missionId === 'watch_duty' && showHiddenOptions && choice === 'ghost_shift'
+            ? { spoofDisplay }
+            : {}),
+        }
+      );
+      setEditing(false);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Could not lock in mission choice.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (alreadySubmitted && !editing) {
+    return (
+      <div className="p-4 rounded-xl bg-emerald-950/25 border border-emerald-700/40 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-emerald-300 font-semibold text-sm">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{meta?.title ?? 'Mission'} — Locked In</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+          >
+            Change
+          </button>
+        </div>
+        <p className="text-xs text-slate-400">
+          Your choice is sealed. Submission order never affects the outcome.
+        </p>
+      </div>
+    );
+  }
+
+  const rewardHint = (directLabel: string, goldAmt: number) =>
+    goldMode ? `+${goldAmt} Bonus Gold for Black Market` : directLabel;
+
+  return (
+    <div className="space-y-4">
+      <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700/70 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <h4 className="text-sm font-bold text-slate-100">{meta?.title ?? 'Daily Mission'}</h4>
+          <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-950/60 text-amber-300 border border-amber-700/40">
+            Async Dilemma
+          </span>
+        </div>
+        <p className="text-xs text-slate-300">{meta?.summary}</p>
+        <p className="text-[11px] text-slate-400">
+          Squad ({squad.memberUids.length}): {squad.memberUids.map(playerName).join(', ')}
+        </p>
+      </div>
+
+      {/* Asymmetric Private Safehouse Hint — masked for Hidden if Cover ID is active */}
+      {missionId === 'safehouse_drop' && mySecret?.safehouseHint && mySecret.safehouseHint.day === pub.day && (
+        coverIdActive && isHidden ? (
+          <div className="p-3 rounded-xl bg-slate-900/70 border border-slate-700 text-xs text-slate-400 flex items-center gap-2">
+            <EyeOff className="w-4 h-4 shrink-0 text-slate-500" />
+            <span>Safehouse intel hidden while Cover ID is active.</span>
+          </div>
+        ) : (
+          <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-600/40 text-xs text-amber-200 flex items-start gap-2">
+            <Sparkles className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+            <span>{mySecret.safehouseHint.text}</span>
+          </div>
+        )
+      )}
+
+      {/* 1. The Alibi Lineup */}
+      {missionId === 'alibi_lineup' && (
+        <div className="space-y-3">
+          <div>
+            <div className="text-xs font-semibold text-slate-300 mb-1.5">
+              1. Pick a nominee (majority Team Votes on the same nominee passes):
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {nominees.map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                    targetUid === uid
+                      ? 'bg-amber-600/25 border-amber-500 text-amber-100'
+                      : 'bg-slate-900/60 border-slate-700 text-slate-200 hover:border-slate-500'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-slate-300">2. Choose your stance:</div>
+            <button
+              type="button"
+              onClick={() => setChoice('team_vote')}
+              className={`w-full p-3 rounded-xl border text-left transition ${
+                choice === 'team_vote'
+                  ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Team Vote</div>
+              <div className="text-[11px] text-slate-400">Counts toward squad consensus to pass.</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('dark_horse')}
+              className={`w-full p-3 rounded-xl border text-left transition ${
+                choice === 'dark_horse'
+                  ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Dark Horse Bet</div>
+              <div className="text-[11px] text-slate-400">
+                Doesn&apos;t count toward consensus, but if squad passes you earn {rewardHint('Spyglass tomorrow', 1)}.
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('split_ballot')}
+                className={`w-full p-3 rounded-xl border text-left transition ${
+                  choice === 'split_ballot'
+                    ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                    : 'bg-rose-950/20 border-rose-800/60 text-rose-200'
+                }`}
+              >
+                <div className="text-xs font-bold flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                  Split Ballot (Hidden Decoy)
+                </div>
+                <div className="text-[11px] text-rose-300/80">
+                  Displays as Team Vote on your chosen nominee, but secretly votes against consensus.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 2. The Short Straw */}
+      {missionId === 'short_straw' && (
+        <div className="space-y-2">
+          <div className="text-xs text-slate-400">
+            Target total: {squad.memberUids.length <= 3 ? 5 : squad.memberUids.length === 4 ? 6 : 8}.
+          </div>
+          {[
+            {
+              id: 'carry',
+              label: 'Carry (+2)',
+              desc: 'Heavy lift for the squad, but you cannot be protected by a Night Shield tonight.',
+            },
+            { id: 'steady', label: 'Steady (+1)', desc: 'Reliable contribution with no downside.' },
+            {
+              id: 'pocket_ticket',
+              label: 'Pocket a Ticket (0)',
+              desc: `Contributes 0, but enters the ${rewardHint('Night Shield draw', 2)} if the squad passes.`,
+            },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setChoice(opt.id)}
+              className={`w-full p-3 rounded-xl border text-left transition ${
+                choice === opt.id
+                  ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">{opt.label}</div>
+              <div className="text-[11px] text-slate-400">{opt.desc}</div>
+            </button>
+          ))}
+          {showHiddenOptions && (
+            <button
+              type="button"
+              onClick={() => setChoice('skim')}
+              className={`w-full p-3 rounded-xl border text-left transition ${
+                choice === 'skim'
+                  ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                  : 'bg-rose-950/20 border-rose-800/60 text-rose-200'
+              }`}
+            >
+              <div className="text-xs font-bold flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                Skim (Hidden Decoy · -1)
+              </div>
+              <div className="text-[11px] text-rose-300/80">
+                Displays as Steady (+1) in Evening reveal, but secretly contributes -1 to the total.
+              </div>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 3. Watch Duty */}
+      {missionId === 'watch_duty' && (
+        <div className="space-y-2">
+          {[
+            { id: 'keep_watch', label: 'Keep Watch', desc: 'At least 1 Keep Watch is required to pass.' },
+            { id: 'run_supplies', label: 'Run Supplies', desc: 'At least 1 Run Supplies is required to pass.' },
+            {
+              id: 'barricade',
+              label: 'Barricade Self',
+              desc: `Guaranteed ${rewardHint('Night Shield', 2)} if squad passes, but 2+ Barricades fail the mission.`,
+            },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setChoice(opt.id)}
+              className={`w-full p-3 rounded-xl border text-left transition ${
+                choice === opt.id
+                  ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">{opt.label}</div>
+              <div className="text-[11px] text-slate-400">{opt.desc}</div>
+            </button>
+          ))}
+          {showHiddenOptions && (
+            <div className="p-3 rounded-xl bg-rose-950/20 border border-rose-800/60 space-y-2">
+              <button
+                type="button"
+                onClick={() => setChoice('ghost_shift')}
+                className={`w-full text-left ${choice === 'ghost_shift' ? 'text-rose-100' : 'text-rose-200'}`}
+              >
+                <div className="text-xs font-bold flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                  Ghost Shift (Hidden Decoy)
+                </div>
+                <div className="text-[11px] text-rose-300/80">
+                  Counts secretly as Barricade Self while displaying as Keep Watch or Run Supplies.
+                </div>
+              </button>
+              {choice === 'ghost_shift' && (
+                <div className="flex items-center gap-2 pt-1">
+                  <span className="text-[11px] text-rose-300">Display publicly as:</span>
+                  {(['keep_watch', 'run_supplies'] as const).map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => setSpoofDisplay(sp)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] border ${
+                        spoofDisplay === sp
+                          ? 'bg-rose-600/40 border-rose-400 text-white'
+                          : 'bg-slate-900 border-slate-700 text-slate-300'
+                      }`}
+                    >
+                      {sp === 'keep_watch' ? 'Keep Watch' : 'Run Supplies'}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 4. The Safehouse Drop */}
+      {missionId === 'safehouse_drop' && (
+        <div className="space-y-2">
+          <div className="text-xs text-slate-400">
+            Avoid the Trap (instant fail). Sole player in the Secret Stash on a passing squad earns{' '}
+            {rewardHint('Extra Ballot tomorrow', 2)}.
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {SAFEHOUSE_LOCATIONS.map((loc) => (
+              <button
+                key={loc.id}
+                type="button"
+                onClick={() => setChoice(loc.id)}
+                className={`p-3 rounded-xl border text-left transition ${
+                  choice === loc.id
+                    ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                    : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                }`}
+              >
+                <div className="text-xs font-bold">{loc.label}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 5. The Courier */}
+      {missionId === 'the_courier' && (
+        <div className="space-y-3">
+          <div>
+            <div className="text-xs font-semibold text-slate-300 mb-1.5">1. Elect a Courier (not yourself):</div>
+            <div className="grid grid-cols-2 gap-2">
+              {squadMates.map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left ${
+                    targetUid === uid
+                      ? 'bg-amber-600/25 border-amber-500 text-amber-100'
+                      : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-slate-300">2. Choose your stance:</div>
+            <button
+              type="button"
+              onClick={() => setChoice('back_squad')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'back_squad'
+                  ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Back the Squad</div>
+              <div className="text-[11px] text-slate-400">Helps the squad pass (and delivers cleanly if elected).</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('take_cut')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'take_cut'
+                  ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Take a Cut</div>
+              <div className="text-[11px] text-slate-400">
+                If non-Courier &amp; pass: private clue. If elected Courier: steals {rewardHint('Night Shield', 2)}.
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <label className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-950/25 border border-rose-800/60 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={spoilIfElected}
+                  onChange={(e) => setSpoilIfElected(e.target.checked)}
+                  className="accent-rose-500"
+                />
+                <span className="text-xs text-rose-200">
+                  <strong>Spoil if Elected</strong> (Hidden): quietly fail the delivery if you are chosen as Courier.
+                </span>
+              </label>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 6. The Silent Veto */}
+      {missionId === 'silent_veto' && (
+        <div className="space-y-2">
+          <div className="text-xs text-slate-400">
+            Quota: {squad.memberUids.length <= 3 ? 1 : 2} genuine vote surrender(s) required to pass.
+          </div>
+          <button
+            type="button"
+            onClick={() => setChoice('surrender_vote')}
+            className={`w-full p-3 rounded-xl border text-left ${
+              choice === 'surrender_vote'
+                ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                : 'bg-slate-900/60 border-slate-700 text-slate-200'
+            }`}
+          >
+            <div className="text-xs font-bold">Surrender Tonight&apos;s Vote</div>
+            <div className="text-[11px] text-slate-400">
+              Counts toward pass quota and earns {rewardHint('Night Shield', 2)} if the squad passes.
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setChoice('keep_vote')}
+            className={`w-full p-3 rounded-xl border text-left ${
+              choice === 'keep_vote'
+                ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                : 'bg-slate-900/60 border-slate-700 text-slate-200'
+            }`}
+          >
+            <div className="text-xs font-bold">Keep My Vote</div>
+            <div className="text-[11px] text-slate-400">Keep your Evening ballot intact.</div>
+          </button>
+          {showHiddenOptions && (
+            <button
+              type="button"
+              onClick={() => setChoice('phantom_martyr')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'phantom_martyr'
+                  ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                  : 'bg-rose-950/20 border-rose-800/60 text-rose-200'
+              }`}
+            >
+              <div className="text-xs font-bold flex items-center gap-1.5">
+                <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                Phantom Martyr (Hidden Decoy)
+              </div>
+              <div className="text-[11px] text-rose-300/80">
+                Displays as Surrendered Vote, adds 0 to quota, and still lets you vote tonight.
+              </div>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 7. The Blackmail File */}
+      {missionId === 'blackmail_file' && (
+        <div className="space-y-2">
+          {spotlightPair && (
+            <div className="text-xs text-slate-300">
+              Spotlighted outsiders: <strong>{playerName(spotlightPair[0])}</strong> &amp;{' '}
+              <strong>{playerName(spotlightPair[1])}</strong>.
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setChoice('expose_both');
+              setTargetUid('');
+            }}
+            className={`w-full p-3 rounded-xl border text-left ${
+              choice === 'expose_both'
+                ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                : 'bg-slate-900/60 border-slate-700 text-slate-200'
+            }`}
+          >
+            <div className="text-xs font-bold">Expose Both</div>
+            <div className="text-[11px] text-slate-400">
+              At least {Math.max(1, squad.memberUids.length - 1)} Expose Both picks needed to pass.
+            </div>
+          </button>
+          {spotlightPair && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setChoice('shield_a');
+                  setTargetUid(spotlightPair[0]);
+                }}
+                className={`w-full p-3 rounded-xl border text-left ${
+                  choice === 'shield_a'
+                    ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                    : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                }`}
+              >
+                <div className="text-xs font-bold">Shield {playerName(spotlightPair[0])}</div>
+                <div className="text-[11px] text-slate-400">
+                  Earns {rewardHint('Extra Ballot tomorrow', 2)} if they survive tonight.
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setChoice('shield_b');
+                  setTargetUid(spotlightPair[1]);
+                }}
+                className={`w-full p-3 rounded-xl border text-left ${
+                  choice === 'shield_b'
+                    ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                    : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                }`}
+              >
+                <div className="text-xs font-bold">Shield {playerName(spotlightPair[1])}</div>
+                <div className="text-[11px] text-slate-400">
+                  Earns {rewardHint('Extra Ballot tomorrow', 2)} if they survive tonight.
+                </div>
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* 8. The Scapegoat Pact */}
+      {missionId === 'scapegoat_pact' && (
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-slate-300">1. Choose your play:</div>
+            <button
+              type="button"
+              onClick={() => setChoice('play_clean')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'play_clean'
+                  ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Play Clean</div>
+              <div className="text-[11px] text-slate-400">
+                0 skimmers passes with squad Blurry Intel; calling out a sole skimmer cancels their Shield.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('skim_protection')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'skim_protection'
+                  ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Skim Protection</div>
+              <div className="text-[11px] text-slate-400">
+                Sole uncalled skimmer steals {rewardHint('Night Shield', 2)}. 2+ skimmers fail the mission!
+              </div>
+            </button>
+          </div>
+          <div>
+            <div className="text-xs font-semibold text-slate-300 mb-1.5">
+              2. Call out 1 squadmate you suspect might skim:
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {squadMates.map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left ${
+                    targetUid === uid
+                      ? 'bg-amber-600/25 border-amber-500 text-amber-100'
+                      : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {error && <p className="text-xs text-rose-400">{error}</p>}
+
+      <button
+        type="button"
+        disabled={!canSubmit || submitting}
+        onClick={handleSubmit}
+        className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-sm transition"
+      >
+        {submitting ? 'Sealing Choice...' : 'Lock In Mission Choice'}
+      </button>
+    </div>
+  );
+};

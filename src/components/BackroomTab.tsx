@@ -7,7 +7,6 @@ import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { MoleTaskCard } from './SecretTasks';
-import { HauntCard } from './Extras';
 import { ledgerEmptyHint } from '../services/activeSettingsSummary';
 
 interface BackroomTabProps {
@@ -23,7 +22,6 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
     covertMessages,
     counterIntelUsed,
     eliminatedMessages,
-    collectiveBallotTarget,
     myUid,
   } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
@@ -90,13 +88,9 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
           <div className="text-xs font-mono uppercase text-danger">{copy.eliminatedZone}</div>
           <h2 className="font-display text-lg font-bold">Eliminated Lounge</h2>
           <p className="text-xs text-ink-muted">
-            {config.scaling.eliminatedCollectiveVoteWeight > 0
-              ? `Collective Vote Weight: ${config.scaling.eliminatedCollectiveVoteWeight}`
-              : 'Lock your Ghost Detective pick, play today’s Shadow Challenge, or chat with other eliminated players.'}
+            Lock your Ghost Detective pick, leave your final words, or chat with other eliminated players.
           </p>
         </div>
-
-        <HauntCard bundle={bundle} />
 
         {needsDyingDeclaration ? (
           <div className="rounded-xl border border-accent bg-surface p-4 space-y-3">
@@ -128,32 +122,6 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
           </div>
         ) : (
           <>
-            {config.scaling.eliminatedCollectiveVoteWeight > 0 && (
-              <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-                <div className="text-xs font-mono uppercase text-accent-2 font-bold">
-                  Collective {copy.eveningPhase} Ballot
-                  <InfoTip
-                    title="Collective Ballot"
-                    text="Eliminated players vote together here. Their top choice adds weight to the live evening vote so you stay involved after elimination."
-                  />
-                </div>
-                <select
-                  value={collectiveBallotTarget ?? ''}
-                  onChange={(e) =>
-                    gameService.submitCollectiveVote(pub.gameId, myUid, e.target.value || null)
-                  }
-                  className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-xs"
-                >
-                  <option value="">No collective target selected</option>
-                  {activePlayers.map((p) => (
-                    <option key={p.uid} value={p.uid}>
-                      Vote: {p.displayName}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
             <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
               <div className="text-xs font-mono uppercase text-accent-2 font-bold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />
