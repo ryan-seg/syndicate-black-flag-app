@@ -12,25 +12,25 @@ describe('Milestone 1: Rebalanced Scaling, Danger Cap, Dynamic Squad Floor & Nig
     for (const n of [4, 5]) {
       const s = computeServerScaling(n);
       assert.equal(s.hiddenCount, 1);
-      assert.equal(s.targetDays, n === 4 ? 2 : 3);
+      assert.equal(s.targetDays, 3);
       assert.equal(s.baseSquads, 1);
       assert.equal(s.nightMode, 'paced');
-      assert.equal(s.failDangerDelta, 45);
-      assert.equal(s.dailyMissionDangerCap, 45);
+      assert.equal(s.failDangerDelta, n === 4 ? 40 : 45);
+      assert.equal(s.dailyMissionDangerCap, n === 4 ? 40 : 45);
       assert.equal(s.passiveNightDanger, 10);
       assert.equal(s.tieVoteDangerDelta, 5);
       assert.equal(s.redAlertResetTo, 65);
       assert.equal(s.eliminatedCollectiveVoteWeight, 0);
     }
 
-    // 6–7p default & single-squad Watchtower override
+    // 6–7p default (6p defaults to 1-Squad Watchtower, 7p defaults to 2 squads) & host override
     for (const n of [6, 7]) {
       const s = computeServerScaling(n);
       assert.equal(s.hiddenCount, n === 6 ? 1 : 2);
       assert.equal(s.targetDays, 4);
-      assert.equal(s.baseSquads, 2);
+      assert.equal(s.baseSquads, n === 6 ? 1 : 2);
       assert.equal(s.nightMode, 'paced');
-      assert.equal(s.failDangerDelta, 16);
+      assert.equal(s.failDangerDelta, n === 6 ? 30 : 16);
       assert.equal(s.dailyMissionDangerCap, 30);
       assert.equal(s.passiveNightDanger, 5);
       assert.equal(s.redAlertResetTo, 65);

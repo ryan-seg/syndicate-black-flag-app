@@ -449,6 +449,7 @@ export interface PlayerSecret {
   safehouseHint?: {
     day: number;
     text: string;
+    coverText?: string;
   } | null;
   /** Private Blurry Intel clues delivered strictly to passing squadmates (never in public/) */
   blurryIntel?: Array<{

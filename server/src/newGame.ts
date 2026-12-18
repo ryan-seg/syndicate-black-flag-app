@@ -125,7 +125,7 @@ export function buildNewGameRecord(input: any, ctx: NewGameContext): { record: a
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: extras?.earlyAutoAdvance !== false,
       threePhaseDay: true,
-      singleSquadWatchtower: Boolean(singleSquadWatchtower),
+      ...(typeof singleSquadWatchtower === 'boolean' ? { singleSquadWatchtower } : {}),
       missionStakes: extras?.missionStakes !== false,
       missionSquad: extras?.missionSquad !== false,
       readyCheckMinutes: clampReadyCheckMinutes(readyCheckMinutes),

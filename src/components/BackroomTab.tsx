@@ -392,24 +392,177 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
           </div>
         </>
       ) : (
-        <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
-          <div className="text-xs font-mono uppercase text-accent-2">
-            {config.specialistsEnabled ? 'Detective Ledger & Intel' : 'Your Private Ledger'}
-          </div>
-          {!coverIdActive && secret && (secret.powerResults?.length ?? 0) > 0 ? (
-            <div className="space-y-2">
-              {secret.powerResults.map((res, idx) => (
-                <div key={idx} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
-                  <span className="font-mono text-accent-2">Day {res.day}: </span>
-                  <span>{res.summary}</span>
-                </div>
-              ))}
+        <div className="space-y-3">
+          {/* My Active Perks Summary (visible to Loyal / Cover ID view) */}
+          {secret && (
+            <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+              <div className="text-xs font-mono uppercase text-accent-2">My Active Perks</div>
+              {(() => {
+                const perks: Array<{ label: string; detail: string }> = [];
+                if (secret.activePerks?.alibi) {
+                  perks.push({
+                    label: 'Night Shield',
+                    detail: secret.activePerks.alibiExpiresDay
+                      ? `Active for Night ${secret.activePerks.alibiExpiresDay}`
+                      : 'Persists until used',
+                  });
+                }
+                if (secret.activePerks?.extraBallot) {
+                  perks.push({ label: 'Extra Ballot', detail: '2x weight on next evening vote' });
+                }
+                if (secret.activePerks?.spyglass) {
+                  perks.push({ label: 'Spyglass', detail: 'Mission perk ready' });
+                }
+                if (typeof secret.bonusGold === 'number' && secret.bonusGold > 0) {
+                  perks.push({
+                    label: `+${secret.bonusGold} Bonus Gold`,
+                    detail: 'For Black Market Auction',
+                  });
+                }
+                if (perks.length === 0) {
+                  return (
+                    <p className="text-xs text-ink-muted">
+                      No active perks yet. Earn Night Shields, Extra Ballots, or Bonus Gold from daily missions.
+                    </p>
+                  );
+                }
+                return (
+                  <div className="grid grid-cols-1 gap-1.5">
+                    {perks.map((pk) => (
+                      <div
+                        key={pk.label}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
+                      >
+                        <span className="font-semibold text-ink">{pk.label}</span>
+                        <span className="text-[11px] text-ink-muted">{pk.detail}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
-          ) : (
-            <p className="text-xs text-ink-muted">{ledgerEmptyHint(config, copy)}</p>
           )}
+
+          {/* Private Suspect Notes & Tags Scratchpad (stored locally per game) */}
+          <SuspectNotesCard
+            gameId={pub.gameId}
+            players={activePlayers.filter((p) => p.uid !== myUid)}
+          />
+
+          <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
+            <div className="text-xs font-mono uppercase text-accent-2">
+              {config.specialistsEnabled ? 'Detective Ledger & Intel' : 'Your Private Ledger'}
+            </div>
+            {!coverIdActive && secret && (secret.powerResults?.length ?? 0) > 0 ? (
+              <div className="space-y-2">
+                {secret.powerResults.map((res, idx) => (
+                  <div key={idx} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
+                    <span className="font-mono text-accent-2">Day {res.day}: </span>
+                    <span>{res.summary}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-ink-muted">{ledgerEmptyHint(config, copy)}</p>
+            )}
+          </div>
         </div>
       )}
+    </div>
+  );
+};
+
+type SuspectTag = 'none' | 'trusted' | 'suspect' | 'cleared';
+
+interface SuspectNoteEntry {
+  tag: SuspectTag;
+  note: string;
+}
+
+const SuspectNotesCard: React.FC<{
+  gameId: string;
+  players: Array<{ uid: string; displayName: string }>;
+}> = ({ gameId, players }) => {
+  const storageKey = `sbf_suspect_notes_${gameId}`;
+  const [notes, setNotes] = useState<Record<string, SuspectNoteEntry>>(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const updateEntry = (uid: string, patch: Partial<SuspectNoteEntry>) => {
+    setNotes((prev) => {
+      const next = {
+        ...prev,
+        [uid]: {
+          tag: prev[uid]?.tag ?? 'none',
+          note: prev[uid]?.note ?? '',
+          ...patch,
+        },
+      };
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        // ignore storage quota errors
+      }
+      return next;
+    });
+  };
+
+  if (players.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs font-mono uppercase text-accent-2">Suspect Notes &amp; Tags</div>
+        <span className="text-[10px] font-mono text-ink-muted">Private • This device only</span>
+      </div>
+      <div className="space-y-2">
+        {players.map((p) => {
+          const entry = notes[p.uid] ?? { tag: 'none' as SuspectTag, note: '' };
+          return (
+            <div key={p.uid} className="rounded-lg border border-border bg-bg p-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink truncate">{p.displayName}</span>
+                <div className="flex items-center gap-1 shrink-0">
+                  {(
+                    [
+                      { id: 'trusted', label: 'Trusted', activeClass: 'border-success text-success bg-success/10' },
+                      { id: 'suspect', label: 'Suspect', activeClass: 'border-danger text-danger bg-danger/10' },
+                      { id: 'cleared', label: 'Cleared', activeClass: 'border-accent-2 text-accent-2 bg-surface-alt' },
+                    ] as const
+                  ).map((t) => {
+                    const active = entry.tag === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => updateEntry(p.uid, { tag: active ? 'none' : t.id })}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-mono transition ${
+                          active ? t.activeClass : 'border-border text-ink-muted hover:text-ink'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <input
+                type="text"
+                value={entry.note}
+                onChange={(e) => updateEntry(p.uid, { note: e.target.value })}
+                placeholder={`Private note on ${p.displayName}...`}
+                maxLength={140}
+                className="w-full rounded border border-border bg-surface px-2 py-1 text-[11px] text-ink placeholder:text-ink-muted"
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };

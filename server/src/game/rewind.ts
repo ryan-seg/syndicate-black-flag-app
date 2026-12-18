@@ -15,7 +15,7 @@ export async function rewindGamePhaseServer(gameId: string): Promise<{ phase: st
 // a transition did (night kills, mission payouts, danger, squads, history) instead of
 // guessing at a partial undo.
 // ---------------------------------------------------------------------------------------
-export const REWIND_STACK_LIMIT = 6;
+export const REWIND_STACK_LIMIT = 1;
 export const SNAPSHOT_META_KEYS = [
   'delayedDangerPending',
   'delaySabotageActive',

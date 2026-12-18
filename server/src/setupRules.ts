@@ -163,7 +163,10 @@ export function resolveGameRules(
     effective = 'classic';
   }
 
-  const singleSquadWatchtower = Boolean(opts?.singleSquadWatchtower) && n >= 6 && n <= 7;
+  const singleSquadWatchtower =
+    n === 6
+      ? opts?.singleSquadWatchtower !== false
+      : n === 7 && Boolean(opts?.singleSquadWatchtower);
 
   const core = {
     requestedPreset: requested,

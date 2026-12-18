@@ -682,6 +682,17 @@ export const App: React.FC = () => {
         checkMessage={checkMessage}
         onCheckUpdate={() => checkNow(true)}
         onApplyUpdate={applyUpdate}
+        onLaunchPracticeSandbox={() => {
+          setRulesOpen(false);
+          setActiveGameId(null);
+          gameService.startBotSandbox({
+            theme: bundle.config.theme,
+            playerCount: 5,
+            forcedHumanFaction: 'RANDOM',
+            skipDay0: true,
+            organiserName: bundle.public.players[bundle.myUid]?.displayName || 'You',
+          });
+        }}
       />
 
       <InstallAppModal

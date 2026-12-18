@@ -3,26 +3,26 @@ import assert from 'node:assert/strict';
 import { getScalingProfile } from '../src/config/scaling.ts';
 
 describe('getScalingProfile (n = 4..30)', () => {
-  it('handles 4–5 players (paced nights, 1 Squad of 3, +45% fail / +10% passive)', () => {
+  it('handles 4–5 players (paced nights, 1 Squad of 3, +40/45% fail / +10% passive)', () => {
     for (const n of [4, 5]) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 1);
-      assert.equal(p.targetDays, n === 4 ? 2 : 3);
+      assert.equal(p.targetDays, 3);
       assert.equal(p.dailySquads, 1);
       assert.equal(p.nightMode, 'paced');
-      assert.equal(p.failDangerDelta, 45);
-      assert.equal(p.dailyMissionDangerCap, 45);
+      assert.equal(p.failDangerDelta, n === 4 ? 40 : 45);
+      assert.equal(p.dailyMissionDangerCap, n === 4 ? 40 : 45);
       assert.equal(p.passiveNightDanger, 10);
       assert.equal(p.eliminatedCollectiveVoteWeight, 0);
       assert.equal(p.redAlertResetTo, 65);
     }
   });
 
-  it('handles 6–7 players (1 hidden at 6, 2 hidden at 7, paced nights)', () => {
+  it('handles 6–7 players (1 hidden at 6 with 1-Squad Watchtower default, 2 hidden at 7 with 2 squads, paced nights)', () => {
     const p6 = getScalingProfile(6);
     assert.equal(p6.hiddenCount, 1);
-    assert.equal(p6.dailySquads, 2);
-    assert.equal(p6.failDangerDelta, 16);
+    assert.equal(p6.dailySquads, 1);
+    assert.equal(p6.failDangerDelta, 30);
     assert.equal(p6.dailyMissionDangerCap, 30);
     assert.equal(p6.nightMode, 'paced');
     assert.equal(p6.eliminatedCollectiveVoteWeight, 0);

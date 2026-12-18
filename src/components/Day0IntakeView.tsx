@@ -174,6 +174,9 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
             Game plan
           </button>
         </div>
+        <p className="text-[11px] text-ink-muted">
+          <strong className="text-ink">Cover ID:</strong> Tap the top-left logo anytime — it&apos;s a universal privacy mask for all players (Specialists, Marked players, and Hidden).
+        </p>
 
         {pub.roomCode && (
           <div className="flex items-center justify-between gap-2 pt-2 border-t border-border text-[11px] font-mono">

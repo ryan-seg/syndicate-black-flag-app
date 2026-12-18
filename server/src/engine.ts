@@ -4,7 +4,7 @@ import type * as admin from 'firebase-admin';
 import { computeActiveSquads, computeServerScaling } from './scaling.ts';
 import { optionOn, potDeltaForSquad } from './moleTasks.ts';
 import { enforceSetupLimits, normalizePreset, resolveGameRules } from './setupRules.ts';
-import { DILEMMA_MISSIONS, generateSafehouseHints, generateSafehouseLayout, pickDilemmaMissionId, resolveDilemmaMission, type DilemmaMissionId } from './dilemmaMissions.ts';
+import { DILEMMA_MISSIONS, generateSafehouseCoverHint, generateSafehouseHints, generateSafehouseLayout, pickDilemmaMissionId, resolveDilemmaMission, type DilemmaMissionId } from './dilemmaMissions.ts';
 import { missionSquadOn, missionSquadPlan, parseWatchCall, pickOnMission, SQUAD_SIZE, WATCH_GOLD } from './missionSquad.ts';
 import { discussionAidOn } from './extras.ts';
 import { type AdvanceOptions, type AdvanceResult, CURRENT_RULES_VERSION, SMALL_TABLE_MAX, addPlayerNotice, applyDawnResults, applyShortPhaseAutoPause, compromisedPenalty, currencyWord, getDb, getServerActiveFeatures, pickWeightedHiddenUids, resolveTheme, resultsAtDawn, rulesVersionOf, shuffle, threePhaseDayOn, withPhaseLock } from './game/core.ts';
@@ -70,12 +70,13 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
 
   const allUids = shuffle(Object.keys(pub.players || {}));
   const scaling = computeServerScaling(allUids.length, {
-    singleSquadWatchtower: Boolean(config.singleSquadWatchtower),
+    singleSquadWatchtower: config.singleSquadWatchtower,
   });
   const hiddenUids = pickWeightedHiddenUids(allUids, scaling.hiddenCount, intakeSubs);
   const hiddenSet = new Set(hiddenUids);
   const orderedUids = [...hiddenUids, ...shuffle(allUids.filter((u) => !hiddenSet.has(u)))];
 
+  // Order: [Comparator, Inspector, Suppressor]
   const specialistPool =
     theme === 'mafia'
       ? ['accountant', 'wiretap', 'consigliere']
@@ -85,9 +86,15 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
 
   const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
   const activeSpecs: string[] = [];
-  if (specEnabled) {
-    while (activeSpecs.length < scaling.loyalSpecialists) {
-      activeSpecs.push(...shuffle(specialistPool));
+  if (specEnabled && scaling.loyalSpecialists > 0) {
+    if (scaling.loyalSpecialists === 4) {
+      // 17–23p: 1 of each + 1 extra Inspector
+      activeSpecs.push(...shuffle([...specialistPool, specialistPool[1]]));
+    } else if (scaling.loyalSpecialists >= 5) {
+      // 24–30p: 1 of each + 1 extra Inspector + 1 extra Comparator
+      activeSpecs.push(...shuffle([...specialistPool, specialistPool[1], specialistPool[0]]));
+    } else {
+      activeSpecs.push(...shuffle(specialistPool).slice(0, scaling.loyalSpecialists));
     }
     activeSpecs.length = scaling.loyalSpecialists;
   }
@@ -284,18 +291,27 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const baseSquads = Number(
       latest.config?.scaling?.baseSquads ?? latest.config?.scaling?.dailySquads ?? 1
     );
+    const resolvedDayRules = resolveGameRules(
+      normalizePreset(latest.config?.preset),
+      Object.keys(latest.public.players || {}).length,
+      { singleSquadWatchtower: latest.config?.singleSquadWatchtower }
+    );
     const squadCount = squadPlan
       ? squadPlan.squads
       : computeActiveSquads(
           baseSquads,
           activeUids.length,
-          Boolean(latest.config?.singleSquadWatchtower)
+          resolvedDayRules.singleSquadWatchtower
         );
     const recentMissions: string[] = latest.public.recentMissionIds || [];
 
-    // Milestone 4: Assign today's Async Dilemma Mission (Day 1 always draws alibi_lineup)
+    // Milestone 4: Assign today's Async Dilemma Mission (Day 1 always draws alibi_lineup; 4p excludes blackmail_file)
     const pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL';
-    const pickedDilemmaId: DilemmaMissionId = pickDilemmaMissionId(nextDay, recentMissions);
+    const pickedDilemmaId: DilemmaMissionId = pickDilemmaMissionId(
+      nextDay,
+      recentMissions,
+      activeUids.length
+    );
     recentMissions.push(pickedDilemmaId);
 
     const squads = Array.from({ length: squadCount }, (_, i) => ({
@@ -345,24 +361,48 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
     for (const sq of squads) {
       const outsiders = shuffle(activeUids.filter((u) => !sq.memberUids.includes(u)));
-      const nomineePool = outsiders.length >= 2 ? outsiders : shuffle(activeUids);
+      const nomineePool =
+        outsiders.length >= 4
+          ? outsiders
+          : [...outsiders, ...shuffle(sq.memberUids)];
       if (sq.missionId === 'alibi_lineup') {
-        sq.dilemmaNominees = nomineePool.slice(0, 4);
-      } else if (sq.missionId === 'blackmail_file' && nomineePool.length >= 2) {
-        sq.dilemmaSpotlight = [nomineePool[0], nomineePool[1]];
+        sq.dilemmaNominees = nomineePool.slice(0, Math.min(4, activeUids.length));
+      } else if (sq.missionId === 'blackmail_file') {
+        const spotlightPool = outsiders.length >= 2 ? outsiders : nomineePool;
+        if (spotlightPool.length >= 2) {
+          sq.dilemmaSpotlight = [spotlightPool[0], spotlightPool[1]];
+        }
       } else if (sq.missionId === 'safehouse_drop') {
         const layout = generateSafehouseLayout();
         safehouseLayouts[sq.squadId] = layout;
         const hints = generateSafehouseHints(sq.memberUids, factionsMap, layout);
+        const coverHint = generateSafehouseCoverHint(layout);
         for (const [uid, text] of Object.entries(hints)) {
-          dilemmaSecrets[`secrets/${uid}/safehouseHint`] = { day: nextDay, text };
+          dilemmaSecrets[`secrets/${uid}/safehouseHint`] = {
+            day: nextDay,
+            text,
+            ...(factionsMap[uid] === 'HIDDEN' ? { coverText: coverHint } : {}),
+          };
         }
       }
     }
 
-    const activeEventId = features.wildcards
-      ? WILDCARD_IDS[theme][Math.floor(Math.random() * WILDCARD_IDS[theme].length)]
-      : null;
+    // Anonymous ballot events (Blackout / Fog / Candlelit) are restricted strictly to the
+    // single Mid-Game Wildcard Event in Cutthroat.
+    const midGameDay = Math.max(2, Math.ceil(Number(latest.config?.scaling?.targetDays || 5) / 2));
+    const anonymousAlreadyUsed = Boolean(latest.serverMeta?.anonymousBallotUsed);
+    let activeEventId: string | null = null;
+    if (resolvedDayRules.midGameWildcardEvent && !anonymousAlreadyUsed && nextDay === midGameDay) {
+      const anonPool = WILDCARD_IDS[theme].filter((id) => ANONYMOUS_BALLOT_EVENTS.has(id));
+      activeEventId = anonPool[0] ?? WILDCARD_IDS[theme][0] ?? null;
+    } else if (features.wildcards) {
+      const nonAnonPool = WILDCARD_IDS[theme].filter((id) => !ANONYMOUS_BALLOT_EVENTS.has(id));
+      activeEventId =
+        nonAnonPool.length > 0
+          ? nonAnonPool[Math.floor(Math.random() * nonAnonPool.length)]
+          : null;
+    }
+    const isAnonToday = Boolean(activeEventId && ANONYMOUS_BALLOT_EVENTS.has(activeEventId));
 
     let captainUid = latest.public.captainUid || null;
     let lastCaptainUid = latest.public.lastCaptainUid || null;
@@ -388,6 +428,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       'public/phaseEndsAt': dawnDeadline,
       'public/dangerMeter': danger,
       'public/activeEventId': activeEventId,
+      ...(isAnonToday
+        ? {
+            'serverMeta/anonymousBallotUsed': true,
+            'serverMeta/anonymousBallotDay': nextDay,
+          }
+        : {}),
       'public/captainUid': captainUid,
       'public/lastCaptainUid': lastCaptainUid,
       'public/currentSquads': split.squads,
@@ -603,7 +649,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     const resolvedRules = resolveGameRules(
       normalizePreset(config.preset),
       Object.keys(pub.players || {}).length,
-      { singleSquadWatchtower: Boolean(config.singleSquadWatchtower) }
+      { singleSquadWatchtower: config.singleSquadWatchtower }
     );
     const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
     const playerNamesMap: Record<string, string> = {};
@@ -616,6 +662,28 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     }
     const daySurrenderedVotes: string[] = [];
     const dayNoProtection: string[] = [];
+
+    const prevDayNum = Number(pub.day || 1) - 1;
+    const prevDayHist = prevDayNum >= 1 ? pub.history?.days?.[String(prevDayNum)] : null;
+    const yesterdayWasAnonymousBallot =
+      prevDayNum >= 1 &&
+      (Number(serverMeta.anonymousBallotDay || 0) === prevDayNum ||
+        ANONYMOUS_BALLOT_EVENTS.has(String(prevDayHist?.eventId || '')));
+    let yesterdayTopVoteUid: string | null = null;
+    let yesterdayVotersForTop: string[] = [];
+    if (!yesterdayWasAnonymousBallot && Array.isArray(prevDayHist?.voteRevealOrder)) {
+      const tally: Record<string, number> = {};
+      for (const b of prevDayHist.voteRevealOrder) {
+        if (b?.targetUid) tally[b.targetUid] = (tally[b.targetUid] || 0) + (Number(b.weight) || 1);
+      }
+      const top = Object.entries(tally).sort((a, b) => b[1] - a[1])[0];
+      if (top) {
+        yesterdayTopVoteUid = top[0];
+        yesterdayVotersForTop = prevDayHist.voteRevealOrder
+          .filter((b: any) => b?.targetUid === yesterdayTopVoteUid && typeof b?.voterUid === 'string')
+          .map((b: any) => b.voterUid);
+      }
+    }
 
     for (const sq of pub.currentSquads || []) {
       const members: string[] = sq.memberUids || [];
@@ -632,6 +700,9 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           livingUids: livingUidsList,
           safehouseLayout: serverMeta.safehouseLayouts?.[`day_${pub.day}`]?.[sq.squadId],
           spotlightPair: sq.dilemmaSpotlight ?? undefined,
+          yesterdayTopVoteUid,
+          yesterdayVotersForTop,
+          yesterdayWasAnonymousBallot,
         });
 
         let appliedDelta = 0;
@@ -844,8 +915,16 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       if (asides.length > 0) squadResults[firstSquadId].observerAnswers = asides;
     }
 
-    updates[`serverMeta/surrenderedVotes/day_${pub.day}`] =
-      daySurrenderedVotes.length > 0 ? daySurrenderedVotes : null;
+    const redAlertActiveForEvening = Boolean(pub.redAlert) || danger >= 100;
+    if (redAlertActiveForEvening) {
+      updates[`serverMeta/surrenderedVotes/day_${pub.day}`] = null;
+      for (const uid of daySurrenderedVotes) {
+        addReceipt(uid, 'Red Alert active: your surrendered vote was restored for tonight’s sudden-death ballot.');
+      }
+    } else {
+      updates[`serverMeta/surrenderedVotes/day_${pub.day}`] =
+        daySurrenderedVotes.length > 0 ? daySurrenderedVotes : null;
+    }
     updates[`serverMeta/noProtection/day_${pub.day}`] =
       dayNoProtection.length > 0 ? dayNoProtection : null;
     updates['public/dangerMeter'] = danger;
@@ -1077,8 +1156,9 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       'serverMeta/jitterScheduledForPhase': null,
     };
 
+    const isRedAlertEvening = !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
     const surrenderedToday = new Set<string>(
-      Array.isArray(serverMeta.surrenderedVotes?.[`day_${pub.day}`])
+      !isRedAlertEvening && Array.isArray(serverMeta.surrenderedVotes?.[`day_${pub.day}`])
         ? serverMeta.surrenderedVotes[`day_${pub.day}`]
         : []
     );
