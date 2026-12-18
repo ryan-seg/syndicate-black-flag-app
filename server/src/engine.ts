@@ -1217,6 +1217,17 @@ async function rewindGamePhaseUnlocked(gameId: string): Promise<{ phase: string;
   });
   restoredPublic.players = restoredPlayers;
   restoredPublic.phaseEndsAt = phaseDeadlineAfterRewind(game.config, target.phase, now);
+  // Inside the restored public tree: Firebase rejects an update that writes both "public" and a
+  // path under it, so a separate public/history/... key made every Back fail.
+  const dayKey = String(target.day);
+  const history = { ...(restoredPublic.history || {}) };
+  const days = { ...(history.days || {}) };
+  days[dayKey] = {
+    ...(days[dayKey] || {}),
+    hostNotice: `Host undid an accidental phase advance back to ${target.phase} (Day ${target.day}).`,
+  };
+  history.days = days;
+  restoredPublic.history = history;
 
   const updates: Record<string, any> = {
     public: restoredPublic,
@@ -1227,7 +1238,6 @@ async function rewindGamePhaseUnlocked(gameId: string): Promise<{ phase: string;
     'eliminatedChat/collectiveBallots': target.collectiveBallots ?? null,
     [`submissions/day_${target.day}/vote`]: target.votes?.vote ?? null,
     [`submissions/day_${target.day}/eveningVote`]: target.votes?.eveningVote ?? null,
-    [`public/history/days/${target.day}/hostNotice`]: `Host undid an accidental phase advance back to ${target.phase} (Day ${target.day}).`,
   };
   SNAPSHOT_META_KEYS.forEach((k) => {
     updates[`serverMeta/${k}`] = target.meta?.[k] ?? null;
@@ -2917,8 +2927,8 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         .map(([uid]) => uid);
 
       const noProtectionToday = new Set<string>(
-        Array.isArray(serverMeta.noProtection?.[`day_${pub.day}`])
-          ? serverMeta.noProtection[`day_${pub.day}`]
+        Array.isArray(game.serverMeta?.noProtection?.[`day_${pub.day}`])
+          ? game.serverMeta.noProtection[`day_${pub.day}`]
           : []
       );
       for (const targetUid of targets.slice(0, maxHits)) {
