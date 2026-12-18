@@ -1107,7 +1107,10 @@ app.post('/api/organiserAdvancePhase', requireAuth, async (req: AuthedRequest, r
     expectedPhase: typeof expectedPhase === 'string' ? expectedPhase : undefined,
     expectedDay: Number.isFinite(expectedDay) ? Number(expectedDay) : undefined,
   });
-  if (result.advanced) announcePhase(gameId);
+  if (result.advanced) {
+    await admin.database().ref(`games/${gameId}/serverMeta/lastManualAdvanceAt`).set(Date.now());
+    announcePhase(gameId);
+  }
   res.json({ ok: true, ...result });
 });
 
@@ -1126,7 +1129,7 @@ app.post('/api/organiserRewindPhase', requireAuth, async (req: AuthedRequest, re
   }
 });
 
-// Host option, allowed mid-game: it changes what every player sees in the same way.
+// Rules are locked once Day 1 starts.
 app.post('/api/organiserSetEvidenceAids', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, on } = req.body;
   if (!gameId || typeof gameId !== 'string') {
@@ -1144,11 +1147,15 @@ app.post('/api/organiserSetEvidenceAids', requireAuth, async (req: AuthedRequest
     res.status(400).json({ error: 'This game has finished' });
     return;
   }
+  if (phase !== 'LOBBY' && phase !== 'DAY_0') {
+    res.status(403).json({ error: 'Game rules are locked once Day 1 starts.' });
+    return;
+  }
   await db.ref(`games/${gameId}/config/evidenceAids`).set(Boolean(on));
   res.json({ evidenceAids: Boolean(on) });
 });
 
-// Host options that may change mid-game: they affect every player the same way.
+// Operational options allowed before Day 1 starts (all gameplay rules lock once Day 1 begins).
 const LIVE_OPTIONS = new Set([
   'evidenceAids',
   'moleTasks',
@@ -1187,6 +1194,10 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
   const phase = (await db.ref(`games/${gameId}/public/phase`).get()).val();
   if (!phase || phase === 'DEBRIEF') {
     res.status(400).json({ error: 'This game has finished' });
+    return;
+  }
+  if (phase !== 'LOBBY' && phase !== 'DAY_0') {
+    res.status(403).json({ error: 'Game rules are locked once Day 1 starts.' });
     return;
   }
   const optionUpdates: Record<string, any> = { [`config/${key}`]: Boolean(on) };

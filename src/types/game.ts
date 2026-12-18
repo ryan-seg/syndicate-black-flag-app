@@ -3,7 +3,13 @@ export type PresetId = 'casual' | 'standard' | 'hardcore';
 export type ToneId = 'pg' | 'gritty';
 export type FactionId = 'LOYAL' | 'HIDDEN' | 'NEUTRAL';
 export type PlayerStatus = 'ACTIVE' | 'COMPROMISED' | 'ELIMINATED' | 'AFK_REMOVED';
-export type NightMode = 'COMPROMISE' | 'STANDARD' | 'TWIN_HITS';
+export type NightMode =
+  | 'private_mark'
+  | 'standard'
+  | 'escalating'
+  | 'COMPROMISE'
+  | 'STANDARD'
+  | 'TWIN_HITS';
 
 export type GamePhase =
   | 'LOBBY'
@@ -59,13 +65,25 @@ export interface ScalingProfile {
   loyalSpecialists: number;
   targetDays: number;
   dailySquads: number;
+  /** Base squad count before dynamic 3-player floor */
+  baseSquads?: number;
   nightMode: NightMode;
+  /** Uniform Danger added by any failed mission */
+  failDangerDelta?: number;
+  /** Legacy alias kept in sync with failDangerDelta */
   sabotageDelta: number;
+  /** Maximum cumulative mission-sourced Danger added in a single day */
+  dailyMissionDangerCap?: number;
   sabotageCapPerDay: number;
+  /** Always 0 in v3+ (ghost votes removed) */
   eliminatedCollectiveVoteWeight: number;
   passiveNightDanger: number;
+  /** Danger added on a tied Evening vote (+5%, exempt from dailyMissionDangerCap) */
+  tieVoteDangerDelta?: number;
+  /** Danger reset value when Red Alert banishes a Hidden player while >= 1 Hidden remains */
+  redAlertResetTo?: number;
   day1Mercy: boolean;
-  /** Danger added when a team honestly misses its mission goal (Mission stakes) */
+  /** Legacy alias kept in sync with failDangerDelta */
   missedGoalDanger: number;
   safetyNetNote: string;
 }
@@ -125,6 +143,8 @@ export interface GameConfig {
   smallTeams?: boolean;
   /** 4–7 players: squads of 3, anyone left over watches as an Observer */
   missionSquad?: boolean;
+  /** 6–7 players: 1 Squad of 3 + Watchtower override (failDangerDelta = 30, dailyMissionDangerCap = 30, activeSquads = 1) */
+  singleSquadWatchtower?: boolean;
   /** Real mission stakes: choices decide pass/fail, unified 4-5p squad, and Shield draw when Gold is off. */
   missionStakes?: boolean;
   /** Host's answer to "who's playing?" in the lobby setup card. */
@@ -310,6 +330,10 @@ export interface PublicGameState {
   joinClosesAt?: number | null;
   paused: boolean;
   dangerMeter: number;
+  /** Red Alert: triggered whenever dangerMeter >= 100; disables No Vote and requires banishing a Hidden */
+  redAlert?: boolean;
+  /** Red Alert 1-hour runoff candidates when a Red Alert vote ties */
+  redAlertRunoffUids?: string[] | null;
   activeEventId: string | null;
   manifestRoleIds: RoleId[];
   captainUid: string | null;
@@ -423,6 +447,8 @@ export interface PlayerSecret {
   hauntUsed?: boolean;
   /** Private Gold from secret tasks; spendable at the silent bid, never shown publicly. */
   bonusGold?: number;
+  /** Private Mark: true once hit by a non-lethal strike (2nd strike eliminates; never exposed in public/) */
+  marked?: boolean;
 }
 
 export interface ChatMessage {

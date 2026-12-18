@@ -4,16 +4,80 @@
 import {
   SETUP_RULES,
   baseGameSetup,
+  normalizePreset,
   recommendSetup,
   resolveExperience,
+  resolveGameRules,
   type Experience,
+  type GamePreset,
+  type ResolvedGameRules,
   type SetupKey,
 } from '../../server/src/setupRules.ts';
 import type { GameConfig, ThemeId } from '../types/game';
 import { HANDOFF_HELP, MISSION_SQUAD_HELP, TEMPTATION_HELP } from '../services/options.ts';
 
-export { baseGameSetup, recommendSetup, resolveExperience, SETUP_RULES };
-export type { Experience, SetupKey };
+export {
+  baseGameSetup,
+  normalizePreset,
+  recommendSetup,
+  resolveExperience,
+  resolveGameRules,
+  SETUP_RULES,
+};
+export type { Experience, GamePreset, ResolvedGameRules, SetupKey };
+
+export const PRESET_CARDS: Array<{
+  id: GamePreset;
+  label: string;
+  minPlayers: number;
+  bullets: [string, string, string];
+}> = [
+  {
+    id: 'classic',
+    label: 'Classic',
+    minPlayers: 4,
+    bullets: [
+      'Pure social deduction — 8 dilemma missions, votes, and Private Mark / Standard nights.',
+      'Greedy mission choices earn direct perks (Night Shield, Extra Ballot, Spyglass).',
+      'No specialist powers, no auction, no blind eliminations. Great for any group size.',
+    ],
+  },
+  {
+    id: 'tactical',
+    label: 'Tactical',
+    minPlayers: 7,
+    bullets: [
+      'Adds 3 Specialist roles: Comparator, Inspector, and Suppressor.',
+      'At 8+ players: Daily Mission Lead swaps 2 players across squads before Day locks.',
+      'At 8+ players: 1× Last-Stand Recruit option if Hidden drops to 1 alive.',
+    ],
+  },
+  {
+    id: 'cutthroat',
+    label: 'Cutthroat',
+    minPlayers: 8,
+    bullets: [
+      'Economy Swap: mission perks convert to Bonus Gold for the Black Market Auction.',
+      'Blind eliminations during the final 2 days + 1 mid-game Wildcard event.',
+      'Includes Tactical roles & Mission Lead, plus Neutral Wildcard at 10+ players.',
+    ],
+  },
+];
+
+export function setupStateForPreset(preset: GamePreset, players: number): SetupState {
+  const rules = resolveGameRules(preset, players);
+  const out = baseGameSetup();
+  out.firePitFinale = true;
+  out.dyingDeclarationsEnabled = true;
+  out.missionSquad = players <= 5 || (players <= 7 && rules.singleSquadWatchtower);
+  out.specialistsEnabled = rules.enabledRoles.length > 0;
+  out.nightChoice = rules.lastStandRecruit;
+  out.signatureMechanicEnabled = rules.blackMarketAuction;
+  out.blindEliminations = rules.blindEliminationsLastTwoDays;
+  out.neutralEnabled = rules.neutralWildcard;
+  out.wildcardsEnabled = rules.midGameWildcardEvent;
+  return out;
+}
 
 export type SetupState = Record<SetupKey, boolean>;
 

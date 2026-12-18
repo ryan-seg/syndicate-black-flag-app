@@ -45,7 +45,7 @@ describe('Bot Playtest Sandbox (localDemoEngine)', () => {
     });
 
     const bundle = localDemoEngine.getBundle();
-    assert.equal(bundle.public.phase, 'MORNING');
+    assert.equal(bundle.public.phase, 'MIDDAY');
     assert.equal(bundle.public.day, 1);
     assert.equal(Object.keys(bundle.public.players).length, 5);
     assert.equal(bundle.public.players['demo_p_1']?.displayName, 'Ryan');

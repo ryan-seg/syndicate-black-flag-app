@@ -118,3 +118,120 @@ export function enforceSetupLimits(config: any, players: number): Record<string,
   }
   return updates;
 }
+
+// ---- Milestone 3: Core Game + 3 Host Presets (Classic / Tactical / Cutthroat) ----
+
+export type GamePreset = 'classic' | 'tactical' | 'cutthroat';
+export type MissionRewardMode = 'direct_perks' | 'gold_for_auction';
+export type ActiveRoleArchetype = 'comparator' | 'inspector' | 'suppressor';
+
+export interface ResolvedGameRules {
+  requestedPreset: GamePreset;
+  preset: GamePreset;
+  playerCount: number;
+  singleSquadWatchtower: boolean;
+  // Always-on core
+  threePhaseLoop: true;
+  caseFileLog: true;
+  autoSuspectSolver: false;
+  firePitFinale: true;
+  ghostVotesEnabled: false;
+  dyingDeclarations: true;
+  ghostDetective: true;
+  busyMaxUses: 2;
+  // Preset-controlled
+  missionRewardMode: MissionRewardMode;
+  dailyMissionLead: boolean;
+  enabledRoles: ActiveRoleArchetype[];
+  lastStandRecruit: boolean;
+  blackMarketAuction: boolean;
+  blindEliminationsLastTwoDays: boolean;
+  neutralWildcard: boolean;
+  midGameWildcardEvent: boolean;
+}
+
+export function normalizePreset(raw: unknown): GamePreset {
+  if (raw === 'tactical' || raw === 'cutthroat' || raw === 'classic') return raw;
+  if (raw === 'hardcore') return 'cutthroat';
+  if (raw === 'standard') return 'tactical';
+  return 'classic';
+}
+
+/**
+ * Resolve effective game rules for a preset and player count, enforcing automatic
+ * player-count downgrade guardrails:
+ * - cutthroat requires >= 8 players (downgrades to tactical at 7p, classic at 4–6p)
+ * - tactical requires >= 7 players (downgrades to classic at 4–6p)
+ */
+export function resolveGameRules(
+  requested: GamePreset,
+  playerCount: number,
+  opts?: { singleSquadWatchtower?: boolean }
+): ResolvedGameRules {
+  const n = Math.max(4, Math.min(30, playerCount));
+  let effective: GamePreset = requested;
+  if (effective === 'cutthroat' && n < 8) {
+    effective = n >= 7 ? 'tactical' : 'classic';
+  }
+  if (effective === 'tactical' && n < 7) {
+    effective = 'classic';
+  }
+
+  const singleSquadWatchtower = Boolean(opts?.singleSquadWatchtower) && n >= 6 && n <= 7;
+
+  const core = {
+    requestedPreset: requested,
+    preset: effective,
+    playerCount: n,
+    singleSquadWatchtower,
+    threePhaseLoop: true as const,
+    caseFileLog: true as const,
+    autoSuspectSolver: false as const,
+    firePitFinale: true as const,
+    ghostVotesEnabled: false as const,
+    dyingDeclarations: true as const,
+    ghostDetective: true as const,
+    busyMaxUses: 2 as const,
+  };
+
+  if (effective === 'classic') {
+    return {
+      ...core,
+      missionRewardMode: 'direct_perks',
+      dailyMissionLead: false,
+      enabledRoles: [],
+      lastStandRecruit: false,
+      blackMarketAuction: false,
+      blindEliminationsLastTwoDays: false,
+      neutralWildcard: false,
+      midGameWildcardEvent: false,
+    };
+  }
+
+  if (effective === 'tactical') {
+    return {
+      ...core,
+      missionRewardMode: 'direct_perks',
+      dailyMissionLead: n >= 8,
+      enabledRoles: ['comparator', 'inspector', 'suppressor'],
+      lastStandRecruit: n >= 8,
+      blackMarketAuction: false,
+      blindEliminationsLastTwoDays: false,
+      neutralWildcard: false,
+      midGameWildcardEvent: false,
+    };
+  }
+
+  // cutthroat (8–30p)
+  return {
+    ...core,
+    missionRewardMode: 'gold_for_auction',
+    dailyMissionLead: true,
+    enabledRoles: ['comparator', 'inspector', 'suppressor'],
+    lastStandRecruit: true,
+    blackMarketAuction: true,
+    blindEliminationsLastTwoDays: true,
+    neutralWildcard: n >= 10,
+    midGameWildcardEvent: true,
+  };
+}

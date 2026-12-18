@@ -11,11 +11,15 @@ const FIELDS = [
   'loyalSpecialists',
   'targetDays',
   'dailySquads',
+  'baseSquads',
   'nightMode',
+  'failDangerDelta',
+  'dailyMissionDangerCap',
   'sabotageDelta',
-  'sabotageCapPerDay',
   'eliminatedCollectiveVoteWeight',
   'passiveNightDanger',
+  'tieVoteDangerDelta',
+  'redAlertResetTo',
   'day1Mercy',
   'missedGoalDanger',
 ] as const;
@@ -29,11 +33,12 @@ describe('Game size table', () => {
     }
   });
 
-  it('always gives the Loyal a majority and at least two squads', () => {
+  it('always gives the Loyal a majority, removes ghost votes, and enforces >=1 squad', () => {
     for (let n = 4; n <= 30; n++) {
       const s = computeServerScaling(n);
       assert.ok(s.hiddenCount * 2 < n, `${n} players`);
-      assert.ok(s.dailySquads >= 2, `${n} players`);
+      assert.equal(s.eliminatedCollectiveVoteWeight, 0, `${n} players ghostVoteWeight must be 0`);
+      assert.ok(s.baseSquads >= (n <= 5 ? 1 : 2), `${n} players`);
     }
   });
 });
