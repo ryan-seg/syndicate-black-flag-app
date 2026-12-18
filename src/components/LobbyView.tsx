@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { computeScalingProfile } from '../config/scaling';
 import {
-  presetFor,
   recommendSetup,
   resolveExperience,
   setupFromConfig,
@@ -90,6 +89,12 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     isNewSetup
       ? recommendSetup(Math.max(4, joinedCount), 'new')
       : setupFromConfig(config)
+  );
+  const [gamePreset, setGamePreset] = useState<'classic' | 'tactical' | 'cutthroat'>(
+    config.preset === 'tactical' || config.preset === 'cutthroat' ? config.preset : 'classic'
+  );
+  const [singleSquadWatchtower, setSingleSquadWatchtower] = useState<boolean>(
+    Boolean(config.singleSquadWatchtower)
   );
 
   // Sync saved UID profile name from server on mount when seat is still unnamed/default
@@ -242,7 +247,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
       await gameService.updateLobbySettings(pub.gameId, {
         theme,
-        preset: presetFor(setup),
+        preset: gamePreset,
+        singleSquadWatchtower,
         tone,
         title,
         organiserName: organiserName.trim() || 'Host',
@@ -308,7 +314,8 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
       recordDay0Prompts(theme, freshPrompts);
       const res = await gameService.createLiveGame({
         theme,
-        preset: presetFor(setup),
+        preset: gamePreset,
+        singleSquadWatchtower,
         tone,
         title,
         organiserName: organiserName.trim() || 'Host',
@@ -1155,6 +1162,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             players={joinedCount}
             experience={experience}
             setup={setup}
+            preset={gamePreset}
+            singleSquadWatchtower={singleSquadWatchtower}
+            onPreset={setGamePreset}
+            onSingleSquadWatchtower={setSingleSquadWatchtower}
             onExperience={(e) => {
               setExperience(e);
               setSetup(recommendSetup(Math.max(4, joinedCount), e));

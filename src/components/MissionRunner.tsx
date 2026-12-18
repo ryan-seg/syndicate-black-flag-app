@@ -17,6 +17,8 @@ import { MISSIONS, MissionGameKind } from '../config/missions';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
 import { GameBundle, SquadAssignment } from '../types/game';
+import { DILEMMA_MISSIONS } from '../../server/src/dilemmaMissions.ts';
+import { DilemmaMissionRunner } from './DilemmaMissionRunner';
 import { PressHoldButton } from './PressHoldButton';
 import { HandoffMission } from './HandoffMission';
 import { InfoTip } from './InfoTip';
@@ -90,6 +92,15 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
   squad,
   coverIdActive,
 }) => {
+  if (DILEMMA_MISSIONS.some((m) => m.id === squad.missionId)) {
+    return (
+      <DilemmaMissionRunner
+        bundle={bundle}
+        squad={squad}
+        coverIdActive={coverIdActive}
+      />
+    );
+  }
   const { config, public: pub, secret, myUid, mySubmissions } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const mission = MISSIONS.find((m) => m.id === squad.missionId) ?? MISSIONS[0];

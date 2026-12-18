@@ -355,6 +355,7 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
     extras,
     readyCheckMinutes,
     readyCheckScope,
+    singleSquadWatchtower,
   } = req.body;
   const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
   const resolvedAllowedBuckets = Array.isArray(allowedMissionBuckets)
@@ -423,7 +424,8 @@ app.post('/api/createGame', requireAuth, async (req: AuthedRequest, res: Respons
       ),
       tieBreakerMode: 'hung_or_captain',
       earlyAutoAdvance: extras?.earlyAutoAdvance !== false,
-      threePhaseDay: extras?.threePhaseDay !== false,
+      threePhaseDay: true,
+      singleSquadWatchtower: Boolean(singleSquadWatchtower),
       missionStakes: extras?.missionStakes !== false,
       missionSquad: extras?.missionSquad !== false,
       readyCheckMinutes: clampReadyCheckMinutes(readyCheckMinutes),
@@ -713,6 +715,7 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
     extras,
     readyCheckMinutes,
     readyCheckScope,
+    singleSquadWatchtower,
   } = req.body;
   const uid = req.uid!;
   const db = admin.database();
@@ -765,6 +768,9 @@ app.post('/api/organiserUpdateSettings', requireAuth, async (req: AuthedRequest,
   }
   if (readyCheckScope !== undefined) {
     updates['config/readyCheckScope'] = normalizeReadyCheckScope(readyCheckScope);
+  }
+  if (typeof singleSquadWatchtower === 'boolean') {
+    updates['config/singleSquadWatchtower'] = singleSquadWatchtower;
   }
   if (cleanBuckets && cleanBuckets.length > 0) {
     updates['config/allowedMissionBuckets'] = cleanBuckets;

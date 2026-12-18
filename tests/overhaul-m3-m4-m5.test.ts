@@ -253,4 +253,38 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
       assert.equal(Object.keys(end.debrief.trueRoles).length, count);
     });
   }
+
+  it('wires Day 1 alibi_lineup end-to-end with dilemmaReveals and private Blurry Intel', () => {
+    localDemoEngine.startBotSandbox({
+      theme: 'traitors',
+      playerCount: 6,
+      simpleMode: true,
+      forcedHumanFaction: 'LOYAL',
+      skipDay0: true,
+      organiserName: 'Tester',
+    });
+
+    const day1 = localDemoEngine.getBundle();
+    assert.equal(day1.public.day, 1);
+    assert.equal(day1.public.phase, 'MIDDAY');
+    assert.ok(day1.public.currentSquads.length >= 1);
+    assert.equal(day1.public.currentSquads[0].missionId, 'alibi_lineup');
+    assert.ok(Array.isArray(day1.public.currentSquads[0].dilemmaNominees));
+
+    // Submit a real dilemma choice with targetUid and advance to EVENING
+    const nominee = day1.public.currentSquads[0].dilemmaNominees![0];
+    localDemoEngine.submitMission('team_vote', false, false, { targetUid: nominee });
+    localDemoEngine.advancePhase();
+
+    const evening = localDemoEngine.getBundle();
+    assert.equal(evening.public.phase, 'EVENING');
+    const results = Object.values(evening.public.history.days['1'].squadResults);
+    assert.ok(results.length >= 1);
+    assert.ok(Array.isArray(results[0].dilemmaReveals) && results[0].dilemmaReveals.length > 0);
+    // Public state must never leak blurryIntel or safehouseHint
+    const pubJson = JSON.stringify(evening.public);
+    assert.equal(pubJson.includes('blurryIntel'), false);
+    assert.equal(pubJson.includes('safehouseHint'), false);
+  });
 });
+
