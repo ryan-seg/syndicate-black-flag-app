@@ -275,12 +275,12 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
             <BookOpen className="w-4 h-4" />
           </button>
 
-          {pub.phase !== 'LOBBY' && (
+          {(pub.phase !== 'LOBBY' || !isDemoMode) && (
             <button
               type="button"
               onClick={() => setConfirmExit(true)}
-              aria-label="Exit to Lobby"
-              title="Exit / Reset Game"
+              aria-label={pub.phase === 'LOBBY' ? 'Exit Live Lobby to Home' : 'Exit to Lobby'}
+              title={pub.phase === 'LOBBY' ? 'Back to Home / Staging Lobby' : 'Exit / Reset Game'}
               className="p-2 rounded-lg border border-border bg-surface text-ink-muted hover:text-danger"
             >
               <LogOut className="w-4 h-4" />
@@ -292,9 +292,13 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
       {confirmExit && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="w-full max-w-xs rounded-xl border border-border bg-surface p-4 space-y-3">
-            <h3 className="font-display text-base font-bold">Leave / Reset Game?</h3>
+            <h3 className="font-display text-base font-bold">
+              {pub.phase === 'LOBBY' ? 'Leave Live Lobby Screen?' : 'Leave / Reset Game?'}
+            </h3>
             <p className="text-xs text-ink-muted">
-              This will exit the current game and take you back to the Lobby setup screen.
+              {pub.phase === 'LOBBY'
+                ? 'This returns you to the home Staging Lobby (to start a new game, rejoin another, or play solo vs bots). Your live lobby stays open — keep your join link or 3-word code to return anytime.'
+                : 'This will exit the current game and take you back to the Lobby setup screen.'}
             </p>
             <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
               <button
@@ -312,7 +316,7 @@ export const HeaderBar: React.FC<HeaderBarProps> = ({
                 }}
                 className="rounded-lg bg-danger text-white py-2"
               >
-                Back to Lobby
+                {pub.phase === 'LOBBY' ? 'Home Lobby' : 'Back to Lobby'}
               </button>
             </div>
           </div>
