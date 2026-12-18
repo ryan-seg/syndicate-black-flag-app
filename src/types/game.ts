@@ -1,5 +1,11 @@
 export type ThemeId = 'mafia' | 'pirates' | 'traitors';
-export type PresetId = 'casual' | 'standard' | 'hardcore';
+export type PresetId =
+  | 'classic'
+  | 'tactical'
+  | 'cutthroat'
+  | 'casual'
+  | 'standard'
+  | 'hardcore';
 export type ToneId = 'pg' | 'gritty';
 export type FactionId = 'LOYAL' | 'HIDDEN' | 'NEUTRAL';
 export type PlayerStatus = 'ACTIVE' | 'COMPROMISED' | 'ELIMINATED' | 'AFK_REMOVED';
@@ -434,6 +440,7 @@ export interface PlayerSecret {
   } | null;
   activePerks?: {
     alibi?: boolean;
+    alibiExpiresDay?: number | null;
     extraBallot?: boolean;
     spyglass?: boolean;
   };

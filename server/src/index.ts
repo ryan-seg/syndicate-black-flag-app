@@ -2841,6 +2841,38 @@ app.post('/api/admin/unlockPin', requireAdminPassword, async (req: Request, res:
   res.json({ ok: true, resetPin: Boolean(resetPin) });
 });
 
+app.post('/api/organiserResetPlayerPin', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, targetUid } = req.body;
+  if (!gameId || !targetUid || typeof gameId !== 'string' || typeof targetUid !== 'string') {
+    res.status(400).json({ error: 'gameId and targetUid are required' });
+    return;
+  }
+  const db = admin.database();
+  const snap = await db.ref(`games/${gameId}/public`).get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: 'Game not found' });
+    return;
+  }
+  const pub = snap.val() || {};
+  const caller = req.uid!;
+  const isHostOrOrg = Boolean(
+    pub.organiserUid === caller ||
+      pub.coHostUids?.[caller] ||
+      pub.players?.[caller]?.isOrganiser
+  );
+  if (!isHostOrOrg) {
+    res.status(403).json({ error: 'Organiser or co-host only' });
+    return;
+  }
+  await db.ref(`games/${gameId}`).update({
+    [`serverMeta/pinAttempts/${targetUid}`]: null,
+    [`serverMeta/playerPins/${targetUid}`]: null,
+    [`serverMeta/pinResetAllowedUntil/${targetUid}`]: Date.now() + PIN_RESET_WINDOW_MS,
+    [`public/players/${targetUid}/hasPin`]: false,
+  });
+  res.json({ ok: true });
+});
+
 // Strictly read-only export for Gemini analysis.
 // Public summary is readable; hidden roles/sabotages/night targets are Base64-sealed
 // in `geminiSealedAnalysis` so the host isn't spoiled when downloading/copying.

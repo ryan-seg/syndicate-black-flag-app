@@ -1088,6 +1088,11 @@ export class GameService {
     await callBackend('setPlayerPin', { gameId, pin });
   }
 
+  public async resetPlayerPin(gameId: string, targetUid: string): Promise<void> {
+    if (!isFirebaseConfigured || gameId.startsWith('demo_')) return;
+    await callBackend('organiserResetPlayerPin', { gameId, targetUid });
+  }
+
   public async leaveLobby(gameId: string): Promise<void> {
     if (!isFirebaseConfigured || gameId.startsWith('demo_')) {
       return;

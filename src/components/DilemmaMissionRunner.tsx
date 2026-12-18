@@ -97,6 +97,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       await gameService.submitMission(
         pub.gameId,
         pub.day,
+        myUid,
         choice,
         showHiddenOptions && isDecoyChoice,
         false,

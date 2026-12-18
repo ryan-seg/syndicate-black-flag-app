@@ -24,6 +24,7 @@ import type {
   GameConfig,
   InviteSeat,
   PlayerSecret,
+  PresetId,
   PublicPlayer,
   RoleId,
   RolePreference,
@@ -1086,16 +1087,14 @@ class LocalDemoEngine {
         res.rewards.forEach((r) => {
           const sec = s.allSecrets[r.uid];
           if (!sec) return;
-          if (!sec.activePerks) {
-            sec.activePerks = { alibi: false, extraBallot: false, leakedTally: false };
-          }
+          const perks = sec.activePerks ?? (sec.activePerks = { alibi: false, extraBallot: false });
           if (r.perk === 'night_shield') {
-            sec.activePerks.alibi = true;
-            sec.activePerks.alibiExpiresDay = pub.day;
+            perks.alibi = true;
+            perks.alibiExpiresDay = pub.day;
           } else if (r.perk === 'extra_ballot') {
-            sec.activePerks.extraBallot = true;
+            perks.extraBallot = true;
           } else if (r.perk === 'spyglass') {
-            sec.activePerks.spyglass = true;
+            perks.spyglass = true;
           }
           if (r.bonusGold && r.bonusGold > 0) {
             sec.bonusGold = (sec.bonusGold ?? 0) + r.bonusGold;
@@ -1139,7 +1138,6 @@ class LocalDemoEngine {
           const pl = pub.players[u];
           if (pl && pl.status !== 'COMPROMISED') pl.dirtyCash += 150;
         });
-      const dirtySummary = `${sq.name} came back dirty: someone sabotaged it or grabbed extra Gold.`;
       let sabotaged = false;
       const ho = s.handoff && s.handoff.squadId === sq.squadId && s.handoff.day === pub.day ? s.handoff : null;
       let hoPlayed: 'C' | 'D' | null = null;
@@ -2386,7 +2384,7 @@ class LocalDemoEngine {
 
   public updateLobbySettings(opts: {
     theme: ThemeId;
-    preset: 'casual' | 'standard' | 'hardcore';
+    preset: PresetId;
     tone: 'pg' | 'gritty';
     title: string;
     organiserName?: string;
