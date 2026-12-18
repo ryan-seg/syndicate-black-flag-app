@@ -24,7 +24,7 @@ Alibi is a hybrid social-deduction Progressive Web App (PWA) designed to run alo
 └───────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Frontend (`src/`)**: React 18, TypeScript, Tailwind CSS, Vite. Hosted on Cloudflare Pages (`play-alibi.pages.dev`). Supports both **Live Mode** (Firebase + backend API) and **Local Demo Mode** (`localDemoEngine.ts`).
+- **Frontend (`src/`)**: React 18, TypeScript, Tailwind CSS, Vite. Hosted on Cloudflare Pages (`play-alibi.pages.dev`). Supports both **Live Mode** (Firebase + backend API) and **Local Demo Mode** (the real server engine running in the browser on an in-memory database, `src/services/demo/`).
 - **Backend (`server/src/`)**: Express + TypeScript running in Docker (`node:22-alpine`), executing an in-process 60-second phase scheduler (`runPhaseTick`) and all authoritative game mutations via Firebase Admin SDK.
 - **Database (`database.rules.json`)**: Firebase Realtime Database with strict per-UID isolation for `secrets/$uid`, `submissions/*/*/$uid`, `covert`, `eliminatedChat`, `organisers/$uid`, and `serverMeta`.
 
@@ -37,7 +37,7 @@ Alibi is a hybrid social-deduction Progressive Web App (PWA) designed to run alo
 | `src/App.tsx` | Top-level game shell, routing (`?game=`, `?join=`, `?rejoin=1`), stealth notification triggers, Cover ID toggle |
 | `src/components/` | UI views: `LobbyView`, `JoinGameView`, `Day0IntakeView`, `TodayTab`, `RosterTab`, `RecordsTab`, `BackroomTab`, `OrganiserPanel`, `AdminPanel`, `PhaseTutorialCard`, `SelfieCropModal`, `HeaderBar`, `BottomNav` |
 | `src/services/gameService.ts` | Unified client API wrapping Firebase RTDB listeners, backend REST calls, and `localDemoEngine` fallback |
-| `src/services/localDemoEngine.ts` | Full offline/staging simulation engine for local testing |
+| `src/services/demo/demoGame.ts` | Offline demo and bot sandbox: the server engine (`server/src/engine.ts`) on an in-memory DB (`demo/memoryDb.ts`), with bots (`demo/bots.ts`) |
 | `src/services/avatarFilter.ts` | Client-side selfie cropping, thematic stylisation (halftone/sepia), and size-capped JPEG encoding |
 | `src/services/notifications.ts` | Role-blind alert wording and in-page fallback alerts (used only when server push is unavailable) |
 | `src/services/pushRegistration.ts` | Registers the phone with the API server for Web Push |
@@ -54,7 +54,7 @@ Alibi is a hybrid social-deduction Progressive Web App (PWA) designed to run alo
 | `server/src/missionCatalog.ts` | **Generated** from `src/config/missions.ts` by `npm run gen:missions`: mission pool, categories, payouts and puzzle answers for the server. A test fails if it is stale. |
 | `server/src/tick.ts` | Scheduler decisions; the tick reads the `activeGames` index and a few fields per game instead of the whole `games` tree |
 | `public/` | PWA manifest (`manifest.webmanifest`), service worker (`sw.js`), and app icons |
-| `tests/` | Node `--experimental-strip-types` test suite (`scaling`, `security-rules`, `simulation`, `v2`, `engine` — the server engine against an in-memory RTDB fake in `tests/helpers/fakeRtdb.ts`) |
+| `tests/` | Node `--experimental-strip-types` test suite (`scaling`, `security-rules`, `simulation`, `v2`, `engine` — the server engine against an in-memory RTDB fake in `tests/helpers/fakeRtdb.ts`; `demo-engine` plays whole bot games through the offline demo) |
 
 ---
 

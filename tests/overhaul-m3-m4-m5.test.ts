@@ -1,35 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-// Minimal DOM & storage stubs for LocalDemoEngine under Node
-const memStorage = new Map<string, string>();
-(globalThis as any).localStorage = {
-  getItem: (k: string) => memStorage.get(k) ?? null,
-  setItem: (k: string, v: string) => memStorage.set(k, String(v)),
-  removeItem: (k: string) => memStorage.delete(k),
-};
-(globalThis as any).document = {
-  createElement: () => ({
-    width: 0,
-    height: 0,
-    getContext: () => ({
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 0,
-      font: '',
-      textAlign: '',
-      textBaseline: '',
-      fillRect: () => {},
-      strokeRect: () => {},
-      beginPath: () => {},
-      arc: () => {},
-      fill: () => {},
-      stroke: () => {},
-      fillText: () => {},
-    }),
-    toDataURL: () => 'data:image/png;base64,',
-  }),
-};
+const { memStorage } = await import('./helpers/browserStubs.ts');
 
 const { resolveGameRules } = await import('../server/src/setupRules.ts');
 const { getThemeSpecialists } = await import('../src/config/roles.ts');
@@ -39,10 +11,10 @@ const {
   pickDilemmaMissionId,
   resolveDilemmaMission,
 } = await import('../server/src/dilemmaMissions.ts');
-const { localDemoEngine } = await import('../src/services/localDemoEngine.ts');
+const { localDemoEngine } = await import('../src/services/demo/demoGame.ts');
 
 describe('Milestone 3: Presets, Guardrails & Standardized Role Subtitles', () => {
-  it('enforces player-count downgrade guardrails for Tactical (7+) and Cutthroat (8+)', () => {
+  it('enforces player-count downgrade guardrails for Tactical (7+) and Cutthroat (8+)', async () => {
     assert.equal(resolveGameRules('cutthroat', 5).preset, 'classic');
     assert.equal(resolveGameRules('cutthroat', 7).preset, 'tactical');
     assert.equal(resolveGameRules('cutthroat', 8).preset, 'cutthroat');
@@ -60,7 +32,7 @@ describe('Milestone 3: Presets, Guardrails & Standardized Role Subtitles', () =>
     assert.equal(cut10.autoSuspectSolver, false);
   });
 
-  it('retires Protector and appends functional subtitles across all 3 themes', () => {
+  it('retires Protector and appends functional subtitles across all 3 themes', async () => {
     for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
       const specs = getThemeSpecialists(theme);
       assert.equal(specs.length, 3);
@@ -98,12 +70,12 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     return { squadUids, livingUids, factions, playerNames, rewardMode, failDangerDelta: 16 };
   };
 
-  it('always draws alibi_lineup on Day 1 and covers all 8 missions', () => {
+  it('always draws alibi_lineup on Day 1 and covers all 8 missions', async () => {
     assert.equal(DILEMMA_MISSIONS.length, 8);
     assert.equal(pickDilemmaMissionId(1, []), 'alibi_lineup');
   });
 
-  it('resolves all 8 missions cleanly at 3, 4, and 5 squadmates (all-Loyal pass + private Blurry Intel)', () => {
+  it('resolves all 8 missions cleanly at 3, 4, and 5 squadmates (all-Loyal pass + private Blurry Intel)', async () => {
     for (const size of [3, 4, 5]) {
       const base = makeBaseCtx(size, 'direct_perks');
       const layout = { trap: 'docks' as const, stash: 'clocktower' as const, safe: ['cellar', 'greenhouse'] as ['cellar', 'greenhouse'] };
@@ -145,7 +117,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     }
   });
 
-  it('enforces uniform failDangerDelta on greedy all-Loyal failures and Hidden decoy spoofing', () => {
+  it('enforces uniform failDangerDelta on greedy all-Loyal failures and Hidden decoy spoofing', async () => {
     // Watch Duty: Hidden Ghost Shift displays as Keep Watch while secretly counting as 2nd Barricade
     const base = makeBaseCtx(3, 'direct_perks');
     base.factions.p3 = 'HIDDEN';
@@ -192,7 +164,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     assert.equal(vetoRes.surrenderedVoteUids.includes('p3'), false);
   });
 
-  it('Economy Swap: gold_for_auction awards ZERO direct shields/ballots/spyglasses from missions', () => {
+  it('Economy Swap: gold_for_auction awards ZERO direct shields/ballots/spyglasses from missions', async () => {
     const base = makeBaseCtx(3, 'gold_for_auction');
     const res = resolveDilemmaMission({
       ...base,
@@ -209,7 +181,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     assert.equal(res.rewards[0].bonusGold, 2);
   });
 
-  it('Safehouse Drop gives asymmetric private hints and never reveals Trap/Stash publicly', () => {
+  it('Safehouse Drop gives asymmetric private hints and never reveals Trap/Stash publicly', async () => {
     const layout = { trap: 'docks' as const, stash: 'clocktower' as const, safe: ['cellar', 'greenhouse'] as ['cellar', 'greenhouse'] };
     const hints = generateSafehouseHints(
       ['p1', 'p2', 'p3'],
@@ -230,7 +202,7 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
     [20, false],
     [30, false],
   ] as const) {
-    it(`simulates a complete ${count}-player game cleanly from Day 1 to Debrief`, () => {
+    it(`simulates a complete ${count}-player game cleanly from Day 1 to Debrief`, async () => {
       localDemoEngine.startBotSandbox({
         theme: 'traitors',
         playerCount: count,
@@ -238,11 +210,11 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
         forcedHumanFaction: 'LOYAL',
         skipDay0: true,
         organiserName: 'Tester',
-      });
+      }); await localDemoEngine.whenIdle();
 
       let steps = 0;
       while (localDemoEngine.getBundle().public.phase !== 'DEBRIEF' && steps < 80) {
-        localDemoEngine.advancePhase();
+        localDemoEngine.advancePhase(); await localDemoEngine.whenIdle();
         steps++;
       }
 
@@ -254,7 +226,7 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
     });
   }
 
-  it('wires Day 1 alibi_lineup end-to-end with dilemmaReveals and private Blurry Intel', () => {
+  it('wires Day 1 alibi_lineup end-to-end with dilemmaReveals and private Blurry Intel', async () => {
     localDemoEngine.startBotSandbox({
       theme: 'traitors',
       playerCount: 6,
@@ -262,7 +234,7 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
       forcedHumanFaction: 'LOYAL',
       skipDay0: true,
       organiserName: 'Tester',
-    });
+    }); await localDemoEngine.whenIdle();
 
     const day1 = localDemoEngine.getBundle();
     assert.equal(day1.public.day, 1);
@@ -274,7 +246,7 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
     // Submit a real dilemma choice with targetUid and advance to EVENING
     const nominee = day1.public.currentSquads[0].dilemmaNominees![0];
     localDemoEngine.submitMission('team_vote', false, false, { targetUid: nominee });
-    localDemoEngine.advancePhase();
+    localDemoEngine.advancePhase(); await localDemoEngine.whenIdle();
 
     const evening = localDemoEngine.getBundle();
     assert.equal(evening.public.phase, 'EVENING');

@@ -1,0 +1,166 @@
+// Demo bots: fill in plausible submissions for every seat the person at the keyboard isn't
+// playing, written to the same database paths a real phone would use. The real engine then
+// resolves them, so the demo follows exactly the live rules.
+import {
+  evaluateMissionPerformance,
+  SUBMISSION_TYPE_FOR_PHASE,
+  wordleTargetFor,
+} from '../../../server/src/engine.ts';
+import { MISSION_CATALOG } from '../../../server/src/missionCatalog.ts';
+
+const pick = <T,>(a: T[]): T | undefined => a[Math.floor(Math.random() * a.length)];
+
+/** Chance a Hidden bot sabotages a mission it is on. */
+const SABOTAGE_RATE = 0.5;
+
+const DEMO_TWO_TRUTHS: Array<{ truths: [string, string]; lie: string }> = [
+  { truths: ['I have been to Iceland', 'I can juggle'], lie: 'I have never seen the sea' },
+  { truths: ['I play the guitar', 'I hate olives'], lie: 'I was born on a boat' },
+  { truths: ['I ran a half marathon', 'I collect mugs'], lie: 'I have met the King' },
+  { truths: ['I can speak French', 'I own a kayak'], lie: 'I have never eaten pizza' },
+];
+const DEMO_DAY0_ANSWERS = [
+  'Always late to meetings',
+  'Left the stove on twice',
+  'Never loses at poker',
+  'Secretly loves karaoke',
+  'Over-explains every story',
+  'Drinks espresso at midnight',
+];
+
+/** A finished Day 0 form for a bot seat. */
+export function botIntake(index: number): Record<string, unknown> {
+  return {
+    avatarUrl: '',
+    answers: { '0': DEMO_DAY0_ANSWERS[index % DEMO_DAY0_ANSWERS.length] },
+    rolePreference: 'either',
+    twoTruths: DEMO_TWO_TRUTHS[index % DEMO_TWO_TRUTHS.length],
+    completedAt: Date.now(),
+  };
+}
+
+/** An answer that passes a single-player mission check, if one of the usual forms works. */
+function passingChoice(sq: any, uid: string, day: number, game: any): string {
+  const entry: any = (MISSION_CATALOG as any)[sq.missionId] || {};
+  const answer = game.serverMeta?.missionAnswers?.[String(sq.squadId)];
+  const candidates = [
+    answer,
+    `SOLVED:${wordleTargetFor(sq.missionId, day, String(sq.squadId || ''))}`,
+    entry.answer,
+    `SOLVED_${entry.connectionsCount ?? 3}_OF_${entry.connectionsCount ?? 3}`,
+    entry.estimate ? `EST:${entry.estimate.answer}` : null,
+    'NUM:5',
+    'A',
+  ].filter(Boolean);
+  for (const c of candidates) {
+    const r = evaluateMissionPerformance(sq, [uid], { [uid]: { choice: c } }, day, answer);
+    if (r.passed && r.qualifiedUids.includes(uid)) return String(c);
+  }
+  return 'A';
+}
+
+/** Team-choice missions need the squad to coordinate, as real players would in the chat. */
+function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: string[]): Record<string, unknown> | null {
+  const members = [...(sq.memberUids || [])].sort();
+  const idx = members.indexOf(uid);
+  const quota = members.length <= 3 ? 5 : members.length === 4 ? 6 : 8;
+  switch (sq.missionId) {
+    case 'alibi_lineup':
+      return sabotage ? { choice: 'split_ballot' } : { choice: 'team_vote', targetUid: [...livingUids].sort()[0] };
+    case 'watch_duty':
+      return sabotage ? { choice: 'ghost_shift' } : { choice: idx === 0 ? 'run_supplies' : 'keep_watch' };
+    case 'short_straw':
+      return sabotage ? { choice: 'skim' } : { choice: idx < quota - members.length ? 'carry' : 'steady' };
+    case 'the_courier':
+      return sabotage ? { choice: 'cut' } : { choice: 'back' };
+    case 'safehouse_drop':
+      return {};
+    default:
+      return null;
+  }
+}
+
+/**
+ * Multi-path updates (relative to `games/{gameId}`) that submit for every listed bot that
+ * hasn't acted yet in the current phase.
+ */
+export function botSubmissions(game: any, botUids: string[]): Record<string, unknown> {
+  const pub = game?.public || {};
+  const phase = String(pub.phase || '');
+  const day = Number(pub.day || 0);
+  const types = SUBMISSION_TYPE_FOR_PHASE[phase] || [];
+  const players: Record<string, any> = pub.players || {};
+  const secrets: Record<string, any> = game?.secrets || {};
+  const daySubs = game?.submissions?.[`day_${day}`] || {};
+  const living = Object.values(players).filter((p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED');
+  const livingUids = living.map((p: any) => p.uid as string);
+  const isHidden = (uid: string) => secrets[uid]?.faction === 'HIDDEN';
+  const loyalUids = livingUids.filter((u) => !isHidden(u));
+  const updates: Record<string, unknown> = {};
+  const bots = botUids.filter((u) => livingUids.includes(u) || (phase === 'DAY_0' && players[u]));
+
+  if (types.includes('intake')) {
+    bots.forEach((uid, i) => {
+      if (daySubs.intake?.[uid]) return;
+      updates[`submissions/day_0/intake/${uid}`] = botIntake(i + 1);
+      updates[`public/players/${uid}/day0Completed`] = true;
+      updates[`public/players/${uid}/hasSubmittedPhase`] = true;
+    });
+  }
+
+  if (types.includes('mission')) {
+    const squads: any[] = Array.isArray(pub.currentSquads) ? pub.currentSquads : [];
+    for (const uid of bots) {
+      if (daySubs.mission?.[uid]) continue;
+      const sq = squads.find((s) => (s.memberUids || []).includes(uid));
+      if (!sq) {
+        // An Observer: make a Watchtower call and draft someone for tomorrow
+        updates[`submissions/day_${day}/mission/${uid}`] = {
+          choice: `WATCH:${Math.random() < 0.5 ? 'CLEAN' : 'DIRTY'}`,
+          sabotage: false,
+          updatedAt: Date.now(),
+        };
+      } else {
+        const sabotage = isHidden(uid) && Math.random() < SABOTAGE_RATE;
+        const dilemma = dilemmaChoice(sq, uid, sabotage, livingUids);
+        updates[`submissions/day_${day}/mission/${uid}`] = {
+          ...(dilemma ?? { choice: passingChoice(sq, uid, day, game) }),
+          sabotage,
+          updatedAt: Date.now(),
+        };
+      }
+      const draft = pick(livingUids.filter((u) => u !== uid));
+      if (draft && !daySubs.draft?.[uid]) {
+        updates[`submissions/day_${day}/draft/${uid}`] = { targetUid: draft, updatedAt: Date.now() };
+      }
+      updates[`public/players/${uid}/hasSubmittedPhase`] = true;
+    }
+  }
+
+  if (types.includes('vote')) {
+    for (const uid of bots) {
+      if (daySubs.vote?.[uid]) continue;
+      const pool = isHidden(uid) ? loyalUids.filter((u) => u !== uid) : livingUids.filter((u) => u !== uid);
+      updates[`submissions/day_${day}/vote/${uid}`] = {
+        targetUid: pick(pool) ?? null,
+        changesCount: 1,
+        updatedAt: Date.now(),
+      };
+      updates[`public/players/${uid}/hasSubmittedPhase`] = true;
+    }
+  }
+
+  if (types.includes('night')) {
+    // The Hidden bots agree on one target, like a real team would in their chat
+    const target = pick(loyalUids);
+    for (const uid of bots) {
+      if (daySubs.night?.[uid]) continue;
+      updates[`submissions/day_${day}/night/${uid}`] = isHidden(uid)
+        ? { targetUid: target ?? null, updatedAt: Date.now() }
+        : { targetUid: null, suspectPick: pick(livingUids.filter((u) => u !== uid)) ?? null, updatedAt: Date.now() };
+      updates[`serverMeta/nightCheckins/${uid}`] = true;
+    }
+  }
+
+  return updates;
+}

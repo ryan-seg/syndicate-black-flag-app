@@ -1,4 +1,5 @@
 // Host and co-host controls during a game: phases, options, missions, pause, ready checks.
+import { LIVE_OPTIONS } from '../newGame';
 import { Response } from 'express';
 import * as admin from 'firebase-admin';
 import { advanceGamePhaseServer, rewindGamePhaseServer, deadlineAfterResume, swapTodaysMissionServer, repickOwnTwoTruthsServer } from '../engine';
@@ -220,12 +221,6 @@ app.post('/api/organiserSetEvidenceAids', requireAuth, async (req: AuthedRequest
 });
 
 // Operational options allowed before Day 1 starts (all gameplay rules lock once Day 1 begins).
-export const LIVE_OPTIONS = new Set([
-  'prizePot',
-  'nightChoice',
-  'earlyAutoAdvance',
-  'missionSquad',
-]);
 app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, key, on } = req.body;
   if (!gameId || typeof gameId !== 'string' || !LIVE_OPTIONS.has(key)) {
