@@ -48,9 +48,6 @@ export function missionQuestionText(
   if (mission.cipherPuzzle?.clue) {
     return `${mission.title}: ${mission.cipherPuzzle.clue}`;
   }
-  if (mission.gameKind === 'handoff') {
-    return `${mission.title}: Courier passes 2 of 3 cards; Receiver plays 1.`;
-  }
   if (mission.promptLabel) {
     const cleanPrompt = mission.promptLabel.replace(/:\s*$/, '');
     return `${mission.title} — ${cleanPrompt}`;

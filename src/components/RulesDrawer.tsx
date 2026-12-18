@@ -8,7 +8,6 @@ import { extraOptionOn, highTideOn, resultsAtDawnOn, discussionAidOn } from '../
 import {
   describeActiveGameSettings,
   getActiveRolesForGame,
-  injuredPenaltyText,
   squadFormatLabel,
 } from '../services/activeSettingsSummary';
 
@@ -54,7 +53,6 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   const playerCount = Object.keys(pub.players || {}).length;
   const activeRoles = getActiveRolesForGame(config, playerCount);
   const settingsSummary = describeActiveGameSettings(config, pub, copy);
-  const injuredPenalty = injuredPenaltyText(config, copy);
   const specialistsOn =
     Boolean(config.specialistsEnabled) && Number(config.scaling?.loyalSpecialists || 0) > 0;
   const resultsAtDawn = resultsAtDawnOn(config, playerCount);
@@ -244,10 +242,8 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </div>
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
           <p className="text-xs text-ink-muted">
-            <strong>Injured:</strong> a player who was attacked at night and survived. One more attack
-            takes them out; a clean mission on their team heals them
-            {resultsAtDawn ? ' (at the next dawn)' : ''}.
-            {injuredPenalty ? ` ${injuredPenalty}` : ''}
+            <strong>Injured:</strong> a player who was attacked at night and survived. Only they are
+            told. A second attack takes them out.
           </p>
         </section>
 

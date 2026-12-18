@@ -14,7 +14,7 @@ describe('Milestone 1: Rebalanced Scaling, Danger Cap, Dynamic Squad Floor & Nig
       assert.equal(s.hiddenCount, 1);
       assert.equal(s.targetDays, n === 4 ? 2 : 3);
       assert.equal(s.baseSquads, 1);
-      assert.equal(s.nightMode, 'private_mark');
+      assert.equal(s.nightMode, 'paced');
       assert.equal(s.failDangerDelta, 45);
       assert.equal(s.dailyMissionDangerCap, 45);
       assert.equal(s.passiveNightDanger, 10);
@@ -29,7 +29,7 @@ describe('Milestone 1: Rebalanced Scaling, Danger Cap, Dynamic Squad Floor & Nig
       assert.equal(s.hiddenCount, n === 6 ? 1 : 2);
       assert.equal(s.targetDays, 4);
       assert.equal(s.baseSquads, 2);
-      assert.equal(s.nightMode, 'private_mark');
+      assert.equal(s.nightMode, 'paced');
       assert.equal(s.failDangerDelta, 16);
       assert.equal(s.dailyMissionDangerCap, 30);
       assert.equal(s.passiveNightDanger, 5);
@@ -47,7 +47,7 @@ describe('Milestone 1: Rebalanced Scaling, Danger Cap, Dynamic Squad Floor & Nig
       assert.equal(s.hiddenCount, 2);
       assert.equal(s.targetDays, 5);
       assert.equal(s.baseSquads, 2);
-      assert.equal(s.nightMode, n <= 9 ? 'private_mark' : 'standard');
+      assert.equal(s.nightMode, n <= 9 ? 'paced' : 'standard');
       assert.equal(s.failDangerDelta, 12);
       assert.equal(s.dailyMissionDangerCap, 24);
       assert.equal(s.passiveNightDanger, 5);
@@ -120,8 +120,14 @@ describe('Milestone 1: Rebalanced Scaling, Danger Cap, Dynamic Squad Floor & Nig
     assert.deepEqual(getNightKillLimit('standard', 1, 3), { kills: 0, marks: 1 });
     assert.deepEqual(getNightKillLimit('escalating', 1, 4), { kills: 0, marks: 1 });
 
-    // private_mark stays 0 kills, 1 mark on Day 2+
+    // private_mark (older games) stays 0 kills, 1 mark on Day 2+
     assert.deepEqual(getNightKillLimit('private_mark', 3, 2), { kills: 0, marks: 1 });
+
+    // paced: odd nights mark, even nights kill
+    assert.deepEqual(getNightKillLimit('paced', 1, 1), { kills: 0, marks: 1 });
+    assert.deepEqual(getNightKillLimit('paced', 2, 1), { kills: 1, marks: 0 });
+    assert.deepEqual(getNightKillLimit('paced', 3, 1), { kills: 0, marks: 1 });
+    assert.deepEqual(getNightKillLimit('paced', 4, 2), { kills: 1, marks: 0 });
 
     // standard is 1 kill on Day 2+
     assert.deepEqual(getNightKillLimit('standard', 2, 3), { kills: 1, marks: 0 });

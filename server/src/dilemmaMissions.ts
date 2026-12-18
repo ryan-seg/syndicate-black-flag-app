@@ -1,5 +1,5 @@
 // Milestone 4: 8 Async Dilemma Missions, Economy Swap, and Private Blurry Intel.
-// Pure module (no Firebase dependency) shared by server/src/engine.ts and src/services/localDemoEngine.ts.
+// Pure module (no Firebase dependency) used by the server engine (which the offline demo also runs).
 
 import type { MissionRewardMode } from './setupRules.ts';
 

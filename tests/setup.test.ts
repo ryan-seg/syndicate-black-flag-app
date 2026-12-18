@@ -28,29 +28,22 @@ describe('Game setup recommendations', () => {
 
   it('first games (new) get only the core helpers: clues, last words, and Mission squad of 3 at 4–7p', () => {
     const r5 = recommendSetup(5, 'new');
-    assert.equal(r5.evidenceAids, true);
     assert.equal(r5.dyingDeclarationsEnabled, true);
     assert.equal(r5.missionSquad, true);
     assert.equal(r5.progressiveUnlocks, true);
     assert.equal(r5.specialistsEnabled, false);
-    assert.equal(r5.comebacks, false);
 
     const r8 = recommendSetup(8, 'new');
     assert.equal(r8.missionSquad, false, 'Mission squad of 3 is 4–7 players only');
-    assert.equal(r8.evidenceAids, true);
     assert.equal(r8.dyingDeclarationsEnabled, true);
     assert.equal(r8.progressiveUnlocks, true);
     for (const k of [...SETUP_GROUPS[1].keys, ...SETUP_GROUPS[2].keys]) assert.equal(r8[k], false, k);
     assert.deepEqual(setupWarnings(r8, 8, 'new'), []);
   });
 
-  it('settling in adds background drama & Tide, plus Specialists for 17+ players', () => {
+  it('settling in adds the prize pot, plus Specialists for 17+ players', () => {
     const r8 = recommendSetup(8, 'settling');
-    assert.equal(r8.comebacks, true);
     assert.equal(r8.prizePot, true);
-    assert.equal(r8.ghostHaunting, true);
-    assert.equal(r8.gossipEnabled, true);
-    assert.equal(r8.evidenceAids, true);
     assert.equal(r8.specialistsEnabled, false);
     assert.deepEqual(setupWarnings(r8, 8, 'settling'), []);
 
@@ -73,9 +66,6 @@ describe('Game setup recommendations', () => {
   it('experienced groups add everyday tactics & economy, not the veteran twists', () => {
     const r = recommendSetup(8, 'some');
     assert.equal(r.specialistsEnabled, true);
-    assert.equal(r.moleTasks, true);
-    assert.equal(r.handoff, true);
-    assert.equal(r.evidenceAids, false);
     assert.equal(r.nightChoice, false);
     assert.equal(r.blindEliminations, false);
     assert.deepEqual(setupWarnings(r, 8, 'some'), []);
@@ -109,8 +99,6 @@ describe('Game setup recommendations', () => {
 
   it('small groups skip whispers and secret tasks', () => {
     const r = recommendSetup(5, 'veteran');
-    assert.equal(r.gossipEnabled, false);
-    assert.equal(r.moleTasks, false);
   });
 
   it('resolves all 4 experience stages and defaults unknown to "some"', () => {
@@ -136,17 +124,15 @@ describe('Lobby warnings', () => {
   });
 
   it('lists extras that will switch off unless more people join', () => {
-    const s = { ...baseGameSetup(), gossipEnabled: true, neutralEnabled: true };
+    const s = { ...baseGameSetup(), nightChoice: true, neutralEnabled: true };
     const w = setupWarnings(s, 5, 'veteran');
-    assert.ok(w.some((x) => x.includes('Anonymous whispers (6+)') && x.includes('Wildcard player (10+)')));
+    assert.ok(w.some((x) => x.includes('Kill or recruit (6+)') && x.includes('Wildcard player (10+)')));
   });
 
   it('reads a saved game back, filling gaps with the server defaults', () => {
     const s = setupFromConfig({ preset: 'casual', theme: 'mafia', prizePot: false } as any);
     assert.equal(s.prizePot, false);
-    assert.equal(s.moleTasks, true);
     assert.equal(s.specialistsEnabled, false);
-    assert.equal(s.evidenceAids, false);
   });
 });
 
@@ -161,26 +147,24 @@ describe('Size limits when roles are dealt', () => {
   afterEach(() => engine.setEngineDatabase(null));
 
   it('only switches off extras below their minimum', () => {
-    assert.deepEqual(enforceSetupLimits({ gossipEnabled: true, nightChoice: false }, 5), {
-      gossipEnabled: false,
+    assert.deepEqual(enforceSetupLimits({ nightChoice: false }, 5), {
       blindEliminations: false,
       neutralEnabled: false,
     });
-    assert.deepEqual(enforceSetupLimits({ gossipEnabled: true }, 10), {});
+    assert.deepEqual(enforceSetupLimits({ nightChoice: true }, 10), {});
   });
 
-  it('switches off whispers and secret tasks in a 4-player game when roles are dealt', async () => {
+  it('switches off extras too big for a 4-player game when roles are dealt', async () => {
     const lobby = makeGame({ phase: 'LOBBY', day: 0, playerCount: 4 });
     delete lobby.secrets;
     lobby.config.scaling = undefined;
-    Object.assign(lobby.config, { gossipEnabled: true, moleTasks: true, specialistsEnabled: true });
+    Object.assign(lobby.config, { nightChoice: true, specialistsEnabled: true });
     await db.ref(`games/${GAME_ID}`).set(lobby);
 
     await engine.advanceGamePhaseServer(GAME_ID); // LOBBY -> DAY_0
     const game = (await db.ref(`games/${GAME_ID}`).get()).val();
     assert.equal(game.public.phase, 'DAY_0');
-    assert.equal(game.config.gossipEnabled, false);
-    assert.equal(game.config.moleTasks, false);
+    assert.equal(game.config.nightChoice, false);
     assert.equal(game.config.specialistsEnabled, true);
   });
 });

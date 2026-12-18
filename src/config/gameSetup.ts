@@ -14,7 +14,7 @@ import {
   type SetupKey,
 } from '../../server/src/setupRules.ts';
 import type { GameConfig, ThemeId } from '../types/game';
-import { HANDOFF_HELP, MISSION_SQUAD_HELP, TEMPTATION_HELP } from '../services/options.ts';
+import { MISSION_SQUAD_HELP } from '../services/options.ts';
 
 export {
   baseGameSetup,
@@ -97,24 +97,21 @@ export const SETUP_GROUPS: Array<{ id: string; title: string; hint: string; keys
     keys: [
       'missionSquad',
       'dyingDeclarationsEnabled',
-      'evidenceAids',
       'firePitFinale',
       'prizePot',
-      'comebacks',
-      'ghostHaunting',
     ],
   },
   {
     id: 'medium',
     title: 'More to play with',
     hint: 'Each adds one new thing to think about.',
-    keys: ['wildcardsEnabled', 'specialistsEnabled', 'signatureMechanicEnabled', 'gossipEnabled', 'moleTasks', 'handoff'],
+    keys: ['wildcardsEnabled', 'specialistsEnabled', 'signatureMechanicEnabled'],
   },
   {
     id: 'advanced',
     title: 'For experienced groups',
     hint: 'Bigger twists. Best once everyone knows the base game.',
-    keys: ['nightChoice', 'blindEliminations', 'neutralEnabled', 'temptation'],
+    keys: ['nightChoice', 'blindEliminations', 'neutralEnabled'],
   },
 ];
 
@@ -133,12 +130,6 @@ export function setupLabel(key: SetupKey, theme: ThemeId): string {
       return 'Fire-pit finale';
     case 'prizePot':
       return 'Prize pot';
-    case 'comebacks':
-      return 'Catch-up help (the Tide)';
-    case 'ghostHaunting':
-      return 'Ghost hauntings';
-    case 'evidenceAids':
-      return 'Evidence helpers';
     case 'wildcardsEnabled':
       return 'Daily wildcards';
     case 'specialistsEnabled':
@@ -149,20 +140,12 @@ export function setupLabel(key: SetupKey, theme: ThemeId): string {
         : theme === 'traitors'
         ? 'The Armoury (silent bid)'
         : 'The Envelope (silent bid)';
-    case 'gossipEnabled':
-      return 'Anonymous whispers';
-    case 'moleTasks':
-      return 'Secret tasks & call-outs';
     case 'nightChoice':
       return 'Kill or recruit';
     case 'blindEliminations':
       return 'Blind eliminations';
     case 'neutralEnabled':
       return 'Wildcard player (Neutral)';
-    case 'handoff':
-      return 'The handoff mission';
-    case 'temptation':
-      return 'Ally temptation (grab extra Gold)';
   }
 }
 
@@ -178,12 +161,6 @@ export function setupHelp(key: SetupKey, theme: ThemeId): string {
       return 'At the end, the last players vote to end the game or banish once more, until everyone agrees or two are left.';
     case 'prizePot':
       return 'Clean missions add to a shared pot, sabotage takes from it. The winners share it at the end. Nobody can spend it.';
-    case 'comebacks':
-      return 'Runs in the background: when one side falls behind, the tide turns in their favour for a day (up to twice each per game), so nobody gives up early.';
-    case 'ghostHaunting':
-      return 'Players who are out can send one anonymous message to the morning news, so they stay part of the game.';
-    case 'evidenceAids':
-      return 'Writes out each player’s squad results and past votes on the ballot. Easier for new players; less detective work.';
     case 'wildcardsEnabled':
       return 'A random twist each morning, such as anonymous ballots or double mission stakes.';
     case 'specialistsEnabled':
@@ -192,20 +169,12 @@ export function setupHelp(key: SetupKey, theme: ThemeId): string {
       return theme === 'pirates'
         ? 'Each morning a captain picks the squads and breaks tied votes.'
         : 'Earn Gold from clean missions and bid it in secret for one-use perks.';
-    case 'gossipEnabled':
-      return 'Anyone can post a short anonymous tip; a few appear in the next morning news.';
-    case 'moleTasks':
-      return 'The Traitors get a small daily dare to sneak into the group chat or real life. Everyone can call out someone acting strangely.';
     case 'nightChoice':
       return 'Once they have lost someone, the Traitors can recruit a player to their side instead of a night kill.';
     case 'blindEliminations':
       return 'Nobody learns which side a voted-out player was on until the end.';
     case 'neutralEnabled':
       return 'One player is on neither side and wins by getting voted out at the right time.';
-    case 'handoff':
-      return HANDOFF_HELP;
-    case 'temptation':
-      return TEMPTATION_HELP;
   }
 }
 
@@ -222,19 +191,12 @@ export function setupFromConfig(config: GameConfig): SetupState {
     dyingDeclarationsEnabled: config.preset !== 'casual',
     firePitFinale: config.theme === 'traitors',
     prizePot: true,
-    comebacks: true,
-    ghostHaunting: true,
-    evidenceAids: false,
     wildcardsEnabled: config.preset !== 'casual',
     specialistsEnabled: config.preset !== 'casual',
     signatureMechanicEnabled: config.preset !== 'casual',
-    gossipEnabled: config.preset !== 'casual',
-    moleTasks: true,
     nightChoice: true,
     blindEliminations: config.preset === 'hardcore',
     neutralEnabled: Boolean(config.neutralEnabled),
-    handoff: false,
-    temptation: false,
   };
   const out = {} as SetupState;
   for (const r of SETUP_RULES) {
@@ -269,14 +231,11 @@ export function setupWarnings(s: SetupState, players: number, experience: Experi
         : `That's ${learning} extras to learn. Consider "Ease in" or fewer extras.`
     );
   }
-  if (s.blindEliminations && !s.specialistsEnabled && !s.evidenceAids) {
+  if (s.blindEliminations && !s.specialistsEnabled) {
     out.push('Blind eliminations without specialist powers leaves the Allies very few clues.');
   }
   if (s.nightChoice && players >= 6 && players < 8) {
     out.push('Kill or recruit swings games under 8 players a lot.');
-  }
-  if (s.moleTasks && players >= 5 && players < 6) {
-    out.push('With one Traitor, a completed secret task can give them away. Best from 6 players.');
   }
   const off = SETUP_RULES.filter((r) => s[r.key] && players < r.minPlayers).map((r) => r.key);
   if (off.length) {

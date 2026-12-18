@@ -12,8 +12,9 @@ import type {
   NightChoice,
 } from '../types/game';
 import { auth, db, ensureAnonymousAuth, isFirebaseConfigured } from './firebase';
-import { localDemoEngine } from './localDemoEngine';
+import { localDemoEngine } from './demo/demoGame';
 import { normalizeSecret } from './normalize';
+import { emptyMySubmissions, normalizeConfig, normalizePublicState } from './bundleShape';
 import { getSavedProfileName, saveLocalProfileName } from './profileStore';
 import type { PlayerWinStats } from './statsStore';
 
@@ -151,15 +152,7 @@ export class GameService {
       invites: [],
       isOrganiser: false,
       debrief: null,
-      mySubmissions: {
-        missionSubmitted: false,
-        voteTargetUid: null,
-        voteChangesCount: 0,
-        nightSubmitted: false,
-        gossipSubmitted: false,
-        auctionBidAmount: 0,
-        auctionPerk: null,
-      },
+      mySubmissions: emptyMySubmissions(),
     };
 
     const emitIfReady = () => {
@@ -190,15 +183,7 @@ export class GameService {
       subscribedDay = day;
       daySubUnsubs.forEach((u) => u());
       daySubUnsubs = [];
-      state.mySubmissions = {
-        missionSubmitted: false,
-        voteTargetUid: null,
-        voteChangesCount: 0,
-        nightSubmitted: false,
-        gossipSubmitted: false,
-        auctionBidAmount: 0,
-        auctionPerk: null,
-      };
+      state.mySubmissions = emptyMySubmissions();
       daySubUnsubs.push(
         onValue(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), (snap) => {
           const val = snap.val() as { choice?: string; sabotage?: boolean; grab?: boolean } | null;
@@ -255,14 +240,7 @@ export class GameService {
         onValue(ref(db, `games/${gameId}/config`), (snap) => {
           const rawCfg = snap.val() as Partial<GameConfig> | null;
           if (!rawCfg) return;
-          state.config = {
-            ...(rawCfg as GameConfig),
-            customPrompts: Array.isArray(rawCfg.customPrompts) ? rawCfg.customPrompts : [],
-            day0Prompts: Array.isArray(rawCfg.day0Prompts) ? rawCfg.day0Prompts : [],
-            allowedMissionBuckets: Array.isArray(rawCfg.allowedMissionBuckets)
-              ? rawCfg.allowedMissionBuckets
-              : ['SOCIAL', 'PUZZLE', 'STRATEGY'],
-          };
+          state.config = normalizeConfig(rawCfg);
           emitIfReady();
         })
       );
@@ -270,28 +248,7 @@ export class GameService {
         onValue(ref(db, `games/${gameId}/public`), (snap) => {
           const raw = snap.val() as Partial<PublicGameState> | null;
           if (!raw) return;
-          const rawDays = raw.history?.days ?? {};
-          const normalizedDays: PublicGameState['history']['days'] = {};
-          for (const [k, d] of Object.entries(rawDays)) {
-            if (!d) continue;
-            normalizedDays[k] = {
-              ...d,
-              squadResults: d.squadResults ?? {},
-              voteRevealOrder: Array.isArray(d.voteRevealOrder)
-                ? d.voteRevealOrder
-                : d.voteRevealOrder && typeof d.voteRevealOrder === 'object'
-                ? Object.values(d.voteRevealOrder)
-                : [],
-            };
-          }
-          state.public = {
-            ...(raw as PublicGameState),
-            players: raw.players ?? {},
-            currentSquads: Array.isArray(raw.currentSquads) ? raw.currentSquads : [],
-            recentMissionIds: Array.isArray(raw.recentMissionIds) ? raw.recentMissionIds : [],
-            manifestRoleIds: Array.isArray(raw.manifestRoleIds) ? raw.manifestRoleIds : [],
-            history: { days: normalizedDays },
-          };
+          state.public = normalizePublicState(raw);
           syncDaySubscriptions(uid, state.public.day || 0);
           emitIfReady();
         })
@@ -373,7 +330,6 @@ export class GameService {
   public startBotSandbox(opts: {
     theme: ThemeId;
     playerCount: number;
-    simpleMode: boolean;
     forcedHumanFaction: 'RANDOM' | 'LOYAL' | 'HIDDEN';
     skipDay0?: boolean;
     organiserName?: string;
@@ -604,35 +560,13 @@ export class GameService {
     await callBackend('organiserRewindPhase', { gameId });
   }
 
-  /** Host option: written evidence on the ballot and the day-by-day case file. */
-  public async setEvidenceAids(gameId: string, on: boolean): Promise<void> {
-    return this.setGameOption(gameId, 'evidenceAids', on);
-  }
-
   /** Host options that can change mid-game. */
   public async setGameOption(
     gameId: string,
     key:
-      | 'evidenceAids'
-      | 'moleTasks'
       | 'prizePot'
-      | 'ghostHaunting'
-      | 'comebacks'
       | 'nightChoice'
       | 'earlyAutoAdvance'
-      | 'compromisedPenalty'
-      | 'nightKills'
-      | 'slowDanger'
-      | 'resultsAtDawn'
-      | 'highTide'
-      | 'suspicionBoard'
-      | 'missionChoices'
-      | 'simpleMode'
-      | 'temptation'
-      | 'handoff'
-      | 'threePhaseDay'
-      | 'missionStakes'
-      | 'smallTeams'
       | 'missionSquad',
     on: boolean
   ): Promise<void> {

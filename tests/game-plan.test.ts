@@ -39,10 +39,10 @@ describe('Game plan', () => {
     const labels = plan.days.map((d) => d.label);
     assert.deepEqual(labels, ['Day 0', 'Day 1', 'Day 2', 'Day 3', 'Final vote']);
     const text = (l: string) => plan.days.find((d) => d.label === l)!.notes.join(' ');
-    assert.match(text('Day 1'), /Warning vote/);
+    assert.match(text('Day 1'), /First vote: the top suspect is out/);
     assert.match(text('Day 1'), /only injures/);
     assert.match(text('Day 2'), /takes a player out/);
-    assert.match(text('Day 3'), /High Tide/);
+    assert.doesNotMatch(text('Day 3'), /High Tide/);
     assert.match(text('Day 3'), /After tonight: the final vote/);
     assert.equal(plan.days.find((d) => d.label === 'Day 2')!.status, 'today');
     assert.equal(plan.days.find((d) => d.label === 'Day 1')!.status, 'done');

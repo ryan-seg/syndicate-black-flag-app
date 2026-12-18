@@ -38,8 +38,6 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const day = Math.max(0, Number(pub.day || 0));
   const sch = (config.schedule || {}) as unknown as Record<string, unknown>;
   const t = (k: string, fb: string) => (typeof sch[k] === 'string' && sch[k] ? String(sch[k]) : fb);
-  const rulesV = Number(config.rulesVersion || 1);
-  const warningVote = rulesV >= 2 && total <= 6;
   const nightMode = config.scaling?.nightMode;
   const day1Mercy = Boolean(config.scaling?.day1Mercy);
   const dawn = resultsAtDawnOn(config, total);
@@ -123,6 +121,12 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   // Day by day
   const days: PlanDay[] = [];
   const nightNote = (d: number): string | null => {
+    if (nightMode === 'paced')
+      return d % 2 === 1
+        ? `${copy.nightPhase} ${d}: an attack only marks a player (only they are told).`
+        : `${copy.nightPhase} ${d}: an attack takes any player out. A marked player's Night Shield won't save them.`;
+    if (nightMode === 'private_mark')
+      return d === 1 ? `${copy.nightPhase}: an attack marks a player; a second attack on them takes them out.` : null;
     if (nightMode === 'COMPROMISE') return d === 1 ? `${copy.nightPhase}: an attack injures; a second attack takes a player out.` : null;
     if (nightMode === 'TWIN_HITS') return d === 1 ? `${copy.nightPhase}: up to two attacks a night while the ${copy.hiddenFaction} are at full strength.` : null;
     if (d === 1 && day1Mercy) return `${copy.nightPhase} 1: an attack only injures.`;
@@ -138,7 +142,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   });
   for (let d = 1; d <= targetDays; d++) {
     const notes: string[] = [];
-    if (d === 1) notes.push(warningVote ? 'Warning vote: the top suspect is put on notice, nobody leaves.' : 'First vote: the top suspect is out.');
+    if (d === 1) notes.push('First vote: the top suspect is out.');
     const unlocked = getActiveFeatures(config, d).newlyUnlockedToday;
     if (unlocked.length) notes.push(`New today: ${unlocked.join(', ')}.`);
     if (d === targetDays && highTide && d >= 2) notes.push('High Tide: missions count double.');

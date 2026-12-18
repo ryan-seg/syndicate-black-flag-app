@@ -10,6 +10,7 @@ export type ToneId = 'pg' | 'gritty';
 export type FactionId = 'LOYAL' | 'HIDDEN' | 'NEUTRAL';
 export type PlayerStatus = 'ACTIVE' | 'COMPROMISED' | 'ELIMINATED' | 'AFK_REMOVED';
 export type NightMode =
+  | 'paced'
   | 'private_mark'
   | 'standard'
   | 'escalating'

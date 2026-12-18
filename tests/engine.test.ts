@@ -59,7 +59,7 @@ describe('Server engine: phase locking & idempotency', () => {
 
     assert.equal(results.filter((r) => r.advanced).length, 1, JSON.stringify(results));
     const game = await readGame();
-    assert.equal(game.public.phase, 'MORNING');
+    assert.equal(game.public.phase, 'MIDDAY');
     assert.equal(game.public.day, 3, 'day must advance exactly once');
     assert.equal(game.public.players.u3.status, 'ELIMINATED');
     const eliminated = Object.values<any>(game.public.players).filter(
@@ -140,7 +140,7 @@ describe('Server engine: phase locking & idempotency', () => {
     const rewound = rew.status === 'fulfilled';
     assert.ok(advanced !== rewound, `advance=${advanced} rewind=${rewound}`);
     const phase = (await readGame()).public.phase;
-    assert.equal(phase, advanced ? 'REVEAL' : 'MIDDAY');
+    assert.equal(phase, advanced ? 'NIGHT' : 'MIDDAY');
   });
 });
 
@@ -268,7 +268,8 @@ describe('Server engine: eliminated players’ collective ballot', () => {
 
     const game = await readGame();
     assert.equal(game.public.history.days['2'].eliminatedUid ?? null, null, 'tie stands');
-    assert.equal(game.public.dangerMeter, 30, 'no-majority danger penalty applied');
+    // A tie adds a flat +5 at every size
+    assert.equal(game.public.dangerMeter, 25, 'no-majority danger penalty applied');
     assert.equal(game.eliminatedChat?.collectiveBallots ?? null, null);
   });
 
@@ -317,9 +318,9 @@ describe('Server engine: game start', () => {
     const hidden = Object.values<any>(game.secrets).filter((s) => s.faction === 'HIDDEN');
     assert.equal(hidden.length, expectedHidden);
 
-    await engine.advanceGamePhaseServer(GAME_ID); // DAY_0 -> MORNING (Day 1)
+    await engine.advanceGamePhaseServer(GAME_ID); // DAY_0 -> Day 1 mission (no Morning phase)
     game = await readGame();
-    assert.equal(game.public.phase, 'MORNING');
+    assert.equal(game.public.phase, 'MIDDAY');
     assert.equal(game.public.day, 1);
     const assigned = game.public.currentSquads.flatMap((s: any) => s.memberUids).sort();
     assert.deepEqual(assigned, [...UIDS].sort());

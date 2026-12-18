@@ -9,20 +9,13 @@ export type SetupKey =
   | 'missionSquad'
   | 'dyingDeclarationsEnabled'
   | 'firePitFinale'
-  | 'ghostHaunting'
   | 'prizePot'
-  | 'comebacks'
-  | 'evidenceAids'
   | 'wildcardsEnabled'
   | 'specialistsEnabled'
   | 'signatureMechanicEnabled'
-  | 'gossipEnabled'
-  | 'moleTasks'
   | 'nightChoice'
   | 'blindEliminations'
-  | 'neutralEnabled'
-  | 'handoff'
-  | 'temptation';
+  | 'neutralEnabled';
 
 export interface SetupRule {
   key: SetupKey;
@@ -47,12 +40,8 @@ export const SETUP_RULES: SetupRule[] = [
   { key: 'progressiveUnlocks', minPlayers: 4, level: 'new', recommendFrom: 4, upTo: 'some' },
   { key: 'missionSquad', minPlayers: 4, maxPlayers: 7, level: 'new', recommendFrom: 4, recommendMax: 7 },
   { key: 'dyingDeclarationsEnabled', minPlayers: 4, level: 'new', recommendFrom: 4 },
-  { key: 'evidenceAids', minPlayers: 4, level: 'new', recommendFrom: 4, upTo: 'settling' },
   { key: 'firePitFinale', minPlayers: 4, level: 'settling', recommendFrom: 4 },
   { key: 'prizePot', minPlayers: 4, level: 'settling', recommendFrom: 4 },
-  { key: 'comebacks', minPlayers: 4, level: 'settling', recommendFrom: 4 },
-  { key: 'ghostHaunting', minPlayers: 4, level: 'settling', recommendFrom: 6 },
-  { key: 'gossipEnabled', minPlayers: 6, level: 'settling', recommendFrom: 6 },
   {
     key: 'specialistsEnabled',
     minPlayers: 4,
@@ -63,12 +52,9 @@ export const SETUP_RULES: SetupRule[] = [
   },
   { key: 'wildcardsEnabled', minPlayers: 4, level: 'some', recommendFrom: 4 },
   { key: 'signatureMechanicEnabled', minPlayers: 4, level: 'some', recommendFrom: 6 },
-  { key: 'moleTasks', minPlayers: 5, level: 'some', recommendFrom: 6 },
-  { key: 'handoff', minPlayers: 4, level: 'some', recommendFrom: 5 },
   { key: 'nightChoice', minPlayers: 6, level: 'veteran', recommendFrom: 8 },
   { key: 'blindEliminations', minPlayers: 6, level: 'veteran', recommendFrom: 8 },
   { key: 'neutralEnabled', minPlayers: 10, level: 'veteran', recommendFrom: 10 },
-  { key: 'temptation', minPlayers: 5, level: 'veteran', recommendFrom: 6 },
 ];
 
 const RANK: Record<Experience, number> = { new: 0, settling: 1, some: 2, veteran: 3 };

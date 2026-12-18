@@ -1,0 +1,40 @@
+# Alibi: notes for AI assistants
+
+Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("Allies") and **Hidden** ("Traitors"). Read this first; open big files by searching, not whole.
+
+## Commands
+- Tests: `npm test` (needs `npm --prefix server install` once). One file: `node --experimental-strip-types --test tests/<name>.test.ts`
+- Typecheck: `npx tsc --noEmit` (app) and `cd server && npx tsc --noEmit` (server). The app tsconfig fails on unused imports/locals.
+- Engine files under `server/src/game/` import each other with `.ts` extensions (tests run them as ES modules); keep that, and import types with `type`.
+- Build (what Cloudflare runs): `npm run build`
+- After editing `src/config/missions.ts`: `npm run gen:missions` (regenerates `server/src/missionCatalog.ts`; never edit that file by hand).
+
+## Where things live
+| Need | File |
+|---|---|
+| Phase changes, dealing roles, mission results, votes, win checks | `server/src/engine.ts` (`advanceGamePhaseServer`; `runPhaseTransition` is one large function, search inside it) |
+| Night attacks, marks, shields | `server/src/game/night.ts` |
+| Mission answers, pay, pass/fail | `server/src/game/missions.ts` |
+| Deadlines and time zones | `server/src/game/schedule.ts` |
+| Rules version, notices, DB access, locks | `server/src/game/core.ts` |
+| Back button, debrief, mission swaps | `server/src/game/rewind.ts`, `endGame.ts`, `missionAdmin.ts` |
+| HTTP endpoints | `server/src/routes/<topic>.ts` (`lobby`, `host`, `endgame`, `player`, `seats`, `admin`); shared setup `server/src/http/common.ts`; search `'/api/<name>'` |
+| Scheduler loop | `server/src/phaseTick.ts` (decisions in `server/src/tick.ts`) |
+| Player-count table (Traitors, days, night mode, danger) | `server/src/scaling.ts`; client copy in `src/config/scaling.ts` must match |
+| Dilemma (team-choice) missions | `server/src/dilemmaMissions.ts`, UI `src/components/DilemmaMissionRunner.tsx` |
+| End screen, awards | `server/src/debrief.ts`, `src/components/DebriefView.tsx` |
+| Host setup recommendations | `server/src/setupRules.ts`, `src/config/gameSetup.ts` |
+| Client API (Firebase + REST + demo fallback) | `src/services/gameService.ts` |
+| Offline demo | `src/services/demo/demoGame.ts`: runs the real server engine in the browser on an in-memory DB (`demo/memoryDb.ts`), bots in `demo/bots.ts`. Rule changes need no demo edits; new endpoints that write data need a matching demo method |
+| Types for game state | `src/types/game.ts` |
+| Player-facing rule text | `src/services/gamePlan.ts`, `activeSettingsSummary.ts`, `playerNotices.ts`, `src/components/RulesDrawer.tsx` |
+| Theme wording (mafia / traitors / pirates) | `src/config/themes.ts` |
+| Database security | `database.rules.json` (deploy separately with firebase-tools) |
+| Test helpers | `tests/helpers/fakeRtdb.ts` (in-memory DB); engine tests call `engine.setEngineDatabase(() => db)`. Demo tests import `tests/helpers/browserStubs.ts`, then await `localDemoEngine.whenIdle()` after advancing |
+
+## Rules that bite
+- **Rules versions:** `CURRENT_RULES_VERSION` in `server/src/game/core.ts` is stamped on each game when roles are dealt, and each game keeps the `config.scaling` it was dealt. Balance changes must check `rulesVersionOf(config)` or read `config.scaling`, so games in progress never change rules.
+- **Secrets:** `secrets/{uid}` and `serverMeta` are private. Nothing shown to all players may depend on someone's side, or it gives them away.
+- **Retired features** (design review): ghost hauntings, catch-up help/High Tide, secret tasks, whispers, Simple mode, results at dawn, two small teams. Their helpers return false; don't revive them. Ally temptation and the handoff mission were deleted.
+- Player-facing wording: "Injured"/"Marked", never "Compromised"; "No vote", never "Abstain".
+- `ARCHITECTURE.md` has the longer design notes.

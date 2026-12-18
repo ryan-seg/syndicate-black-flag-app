@@ -6,8 +6,6 @@ import { buildClues, dailyQuestion, parseNight } from '../src/services/clues.ts'
 import { buildDispatchPayload } from '../src/services/dispatchPayload.ts';
 import { THEMES } from '../src/config/themes.ts';
 import { getActiveFeatures } from '../src/config/unlocks.ts';
-import { simpleModeUpdates as clientSimple } from '../src/services/simpleMode.ts';
-import { SIMPLE_OFF, SIMPLE_ON, simpleModeUpdates } from '../server/src/simpleMode.ts';
 
 const copy = THEMES.traitors.copy.pg;
 const player = (uid: string, name: string, extra: Record<string, any> = {}) => ({
@@ -109,45 +107,3 @@ describe('What we know', () => {
   });
 });
 
-describe('Simple mode', () => {
-  const apply = (cfg: Record<string, any>, up: Record<string, any>) => {
-    const out = { ...cfg };
-    for (const [path, v] of Object.entries(up)) {
-      const k = path.replace(/^config\//, '');
-      if (v === null) delete out[k];
-      else out[k] = v;
-    }
-    return out;
-  };
-
-  it('switches the extras off and the clue helpers on, then puts everything back', () => {
-    const before = { moleTasks: true, prizePot: false, evidenceAids: false, highTide: true, specialistsEnabled: true };
-    const on = apply(before, simpleModeUpdates(before, true));
-    for (const k of SIMPLE_OFF) assert.equal(on[k], false, k);
-    for (const k of SIMPLE_ON) assert.equal(on[k], true, k);
-    assert.equal(on.simpleMode, true);
-
-    const off = apply(on, simpleModeUpdates(on, false));
-    assert.deepEqual(off, { ...before, simpleMode: false }, 'unset values are unset again');
-  });
-
-  it('keeps the first saved copy if switched on twice', () => {
-    const before = { moleTasks: true };
-    const once = apply(before, simpleModeUpdates(before, true));
-    const twice = apply(once, simpleModeUpdates(once, true));
-    const off = apply(twice, simpleModeUpdates(twice, false));
-    assert.equal(off.moleTasks, true);
-  });
-
-  it('turns off powers, bids, wildcards and whispers in a running game', () => {
-    const cfg = apply({ scaling: { targetDays: 4 }, rulesVersion: 6 }, simpleModeUpdates({}, true));
-    const f = getActiveFeatures(cfg as any, 3);
-    assert.deepEqual([f.specialists, f.wildcards, f.signatureMechanic, f.gossip], [false, false, false, false]);
-  });
-
-  it('server and app copies match', () => {
-    const body = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8').split('\n').slice(3).join('\n');
-    assert.equal(body('../server/src/simpleMode.ts'), body('../src/services/simpleMode.ts'));
-    assert.deepEqual(clientSimple({ moleTasks: true }, true), simpleModeUpdates({ moleTasks: true }, true));
-  });
-});

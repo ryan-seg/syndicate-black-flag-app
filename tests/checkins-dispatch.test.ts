@@ -91,7 +91,8 @@ describe('Check-in progress', () => {
     await db.ref(`games/${GAME_ID}/public/nightAllIn`).set(true);
     await engine.advanceGamePhaseServer(GAME_ID, { force: true });
     g = (await db.ref(`games/${GAME_ID}`).get()).val();
-    assert.equal(g.public.phase, 'MORNING');
+    // Every day is three phases now: dawn opens straight onto the mission
+    assert.equal(g.public.phase, 'MIDDAY');
     assert.equal(g.public.nightAllIn, false);
     assert.equal(g.serverMeta?.nightCheckins ?? null, null);
   });

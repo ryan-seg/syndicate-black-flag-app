@@ -1,41 +1,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-const memStorage = new Map<string, string>();
-(globalThis as any).localStorage = {
-  getItem: (k: string) => memStorage.get(k) ?? null,
-  setItem: (k: string, v: string) => memStorage.set(k, String(v)),
-  removeItem: (k: string) => memStorage.delete(k),
-};
-(globalThis as any).document = {
-  createElement: () => ({
-    width: 0,
-    height: 0,
-    getContext: () => ({
-      fillStyle: '',
-      strokeStyle: '',
-      lineWidth: 0,
-      font: '',
-      textAlign: '',
-      textBaseline: '',
-      fillRect: () => {},
-      strokeRect: () => {},
-      beginPath: () => {},
-      arc: () => {},
-      fill: () => {},
-      stroke: () => {},
-      fillText: () => {},
-    }),
-    toDataURL: () => 'data:image/png;base64,',
-  }),
-};
+const { memStorage } = await import('./helpers/browserStubs.ts');
 
 const { getSavedProfileName, saveLocalProfileName } = await import('../src/services/profileStore.ts');
 const { recommendSetup } = await import('../src/config/gameSetup.ts');
-const { localDemoEngine } = await import('../src/services/localDemoEngine.ts');
+const { localDemoEngine } = await import('../src/services/demo/demoGame.ts');
 
 describe('UID-linked profile name & local demo migration', () => {
-  it('retains player name linked to uid and allows changing it', () => {
+  it('retains player name linked to uid and allows changing it', async () => {
     memStorage.clear();
     assert.equal(getSavedProfileName('uid_1'), null);
 
@@ -47,7 +20,7 @@ describe('UID-linked profile name & local demo migration', () => {
     assert.equal(getSavedProfileName('uid_1'), 'Ryan S');
   });
 
-  it('updates local demo display name and persists to profileStore', () => {
+  it('updates local demo display name and persists to profileStore', async () => {
     localDemoEngine.createNewGame({
       theme: 'traitors',
       preset: 'casual',
@@ -65,7 +38,7 @@ describe('UID-linked profile name & local demo migration', () => {
 });
 
 describe('recommended setup defaults across player counts and experience stages', () => {
-  it('changes recommended options when player count changes (5p -> 8p -> 17p)', () => {
+  it('changes recommended options when player count changes (5p -> 8p -> 17p)', async () => {
     const r5 = recommendSetup(5, 'new');
     const r8 = recommendSetup(8, 'new');
     const r17Settling = recommendSetup(17, 'settling');
@@ -75,7 +48,7 @@ describe('recommended setup defaults across player counts and experience stages'
     assert.equal(r17Settling.specialistsEnabled, true);
   });
 
-  it('changes recommended options when experience stage changes', () => {
+  it('changes recommended options when experience stage changes', async () => {
     const first = recommendSetup(8, 'new');
     const veteran = recommendSetup(8, 'veteran');
 

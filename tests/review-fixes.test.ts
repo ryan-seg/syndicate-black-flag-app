@@ -148,13 +148,11 @@ describe('Answer key privacy in public history', () => {
   });
 });
 
-describe('3-Phase Fast Day night-entry hooks (recruit & mole tasks)', () => {
-  it('settles mole tasks and opens nightChoice recruit when EVENING jumps straight to NIGHT', async () => {
+describe('3-Phase Fast Day night-entry hooks (recruit)', () => {
+  it('opens nightChoice recruit when EVENING jumps straight to NIGHT', async () => {
     const g = makeGame({ phase: 'EVENING', day: 2, playerCount: 8 });
     g.config.threePhaseDay = true;
     g.config.nightChoice = true;
-    g.config.moleTasks = true;
-    g.secrets.u1.moleTask = { day: 2, text: 'Say apples', status: 'DONE', settled: false };
     // Vote out u2 (the second Hidden player) so recruit opens for u1 tonight
     g.submissions = {
       day_2: {
@@ -176,9 +174,6 @@ describe('3-Phase Fast Day night-entry hooks (recruit & mole tasks)', () => {
     const cur = (await db.ref(`games/${GAME_ID}`).get()).val();
     assert.equal(cur.public.phase, 'NIGHT');
     assert.equal(cur.public.recruitOpen, true, 'nightChoice recruit must open on fastNight');
-    assert.equal(cur.secrets.u1.moleTask.settled, true, 'mole task must settle on fastNight');
-    assert.ok((cur.secrets.u1.bonusGold || 0) > 0, 'completed mole task must pay bonusGold on fastNight');
-    assert.equal(cur.public.history.days['2'].moleTaskReport?.done, 1);
   });
 });
 

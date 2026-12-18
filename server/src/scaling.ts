@@ -3,6 +3,7 @@
 // tests/scaling-parity.test.ts keeps the two in exact step.
 
 export type NightMode =
+  | 'paced'
   | 'private_mark'
   | 'standard'
   | 'escalating'
@@ -55,7 +56,7 @@ export function computeServerScaling(
       targetDays: n === 4 ? 2 : 3,
       dailySquads: 1,
       baseSquads: 1,
-      nightMode: 'private_mark',
+      nightMode: 'paced',
       failDangerDelta: 45,
       sabotageDelta: 45,
       dailyMissionDangerCap: 45,
@@ -79,7 +80,7 @@ export function computeServerScaling(
       targetDays: 4,
       dailySquads: squads,
       baseSquads: squads,
-      nightMode: 'private_mark',
+      nightMode: 'paced',
       failDangerDelta: failDelta,
       sabotageDelta: failDelta,
       dailyMissionDangerCap: 30,
@@ -101,7 +102,7 @@ export function computeServerScaling(
       targetDays: 5,
       dailySquads: 2,
       baseSquads: 2,
-      nightMode: n <= 9 ? 'private_mark' : 'standard',
+      nightMode: n <= 9 ? 'paced' : 'standard',
       failDangerDelta: 12,
       sabotageDelta: 12,
       dailyMissionDangerCap: 24,
@@ -197,7 +198,8 @@ export function computeActiveSquads(
 /**
  * Night strike limit by nightMode, day, and livingHidden count:
  * - Day 1: 0 lethal kills, 1 Private Mark across all brackets.
- * - private_mark (4–9p): 0 direct kills, 1 mark/strike (2nd strike eliminates).
+ * - paced (4–9p): odd nights 1 Mark (never lethal), even nights 1 kill on any living player.
+ * - private_mark (4–9p games dealt before rules v7): 1 mark/strike every night (2nd strike eliminates).
  * - standard (10–19p): 1 lethal kill/night from Day 2+.
  * - escalating (20–30p): 1 kill Days 2–4; 2 distinct kills Days 5+ only while livingHidden >= 3.
  */
@@ -207,6 +209,7 @@ export function getNightKillLimit(
   livingHidden: number
 ): { kills: number; marks: number } {
   if (day <= 1) return { kills: 0, marks: 1 };
+  if (nightMode === 'paced') return day % 2 === 1 ? { kills: 0, marks: 1 } : { kills: 1, marks: 0 };
   if (nightMode === 'private_mark' || nightMode === 'COMPROMISE') {
     return { kills: 0, marks: 1 };
   }

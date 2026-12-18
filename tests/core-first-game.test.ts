@@ -39,13 +39,13 @@ describe('3-Phase Fast Day & Real Mission Stakes', () => {
     assert.equal(cur.public.phase, 'EVENING');
 
     // EVENING -> NIGHT directly (skips 30m REVEAL, preserves voteRevealOrder & reason for instant Watch Reveal)
-    await db.ref(`games/${GAME_ID}/submissions/day_1/vote`).set({
-      u1: { targetUid: 'u2' },
-      u2: { targetUid: 'u3' },
-      u3: { targetUid: 'u2' },
-      u4: { targetUid: 'u2' },
-      u5: { targetUid: 'u2' },
-    });
+    // Day 1 banishment is live, so vote out a Loyal player (roles were dealt at random) and the
+    // game carries on into the night
+    const loyal = ['u1', 'u2', 'u3', 'u4', 'u5'].filter((u) => cur.secrets[u]?.faction !== 'HIDDEN');
+    const target = loyal[0];
+    const votes: Record<string, { targetUid: string }> = {};
+    for (const u of ['u1', 'u2', 'u3', 'u4', 'u5']) votes[u] = { targetUid: u === target ? loyal[1] : target };
+    await db.ref(`games/${GAME_ID}/submissions/day_1/vote`).set(votes);
     await engine.advanceGamePhaseServer(GAME_ID, { force: true });
     cur = (await db.ref(`games/${GAME_ID}`).get()).val();
     assert.equal(cur.public.phase, 'NIGHT');
@@ -93,11 +93,13 @@ describe('3-Phase Fast Day & Real Mission Stakes', () => {
     await engine.advanceGamePhaseServer(GAME_ID, { force: true });
     const cur = (await db.ref(`games/${GAME_ID}`).get()).val();
     const res = cur.public.history.days['2'].squadResults.sq_2_1;
+    // Every failure reads and costs the same, whether sabotage or an honest miss: a separate
+    // "missed goal" label or amount would tell everyone no Hidden player was involved
     assert.equal(res.outcome, 'SABOTAGED');
-    assert.equal(res.missedGoal, true);
-    assert.equal(res.dangerDelta, 15);
-    assert.equal(cur.public.dangerMeter, 35);
-    assert.ok(res.summary.includes('missed the mission goal'));
+    assert.equal(res.missedGoal, undefined);
+    assert.equal(res.dangerDelta, g.config.scaling.sabotageDelta);
+    assert.equal(cur.public.dangerMeter, 20 + g.config.scaling.sabotageDelta);
+    assert.ok(!/missed the mission goal|sabotag/i.test(res.summary), res.summary);
   });
 
   it('cools Danger by -10% and awards a secret Night Shield on a clean mission when Gold/Auction is off', async () => {

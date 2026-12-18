@@ -50,6 +50,21 @@ export function buildPlayerNotices(opts: {
     ];
     switch (n.type) {
       case 'injured':
+        if (p.privateMark) {
+          return {
+            id,
+            at,
+            title: 'You were marked overnight',
+            why: `During the night ${copy.hiddenFaction} attacked you, but you survived.`,
+            points: [
+              'Only you know. The morning news just says someone was marked.',
+              p.paced
+                ? "On a kill night (Night 2, 4…) a Night Shield won't save you."
+                : 'One more attack and you’re out of the game (a Night Shield can block it).',
+              'You can still vote and play as normal.',
+            ],
+          };
+        }
         return {
           id,
           at,
