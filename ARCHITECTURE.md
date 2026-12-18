@@ -44,8 +44,12 @@ Alibi is a hybrid social-deduction Progressive Web App (PWA) designed to run alo
 | `server/src/push.ts` | Server-sent Web Push: phase alerts after each phase change, one deadline reminder per phase from the scheduler tick; subscriptions in `pushSubscriptions/{gameId}/{uid}` (server-only) |
 | `src/config/themes.ts` | Theme copy & Day 0 prompt decks (`mafia` / The Syndicate, `traitors` / The Castle, `pirates` / Black Flag) |
 | `src/config/missions.ts` | 20+ missions per theme across `SOCIAL`, `PUZZLE`, and `STRATEGY` buckets |
-| `server/src/index.ts` | Express API endpoints, rate limiting, PIN hashing/reclaim, co-host & organiser controls, 60s phase tick |
-| `server/src/engine.ts` | Authoritative game engine: role dealing, host-timezone scheduling, mission resolution, voting, night resolution, debrief |
+| `server/src/index.ts` | Server entry point: loads the routes, error handler, start-up backfill |
+| `server/src/http/common.ts` | Express app, CORS, auth, rate limits, PIN and room-code helpers |
+| `server/src/routes/` | Endpoints by topic: `lobby`, `host` (host/co-host controls), `endgame` (play again, Hall of Fame), `player`, `seats` (seat transfer, PINs, reclaim), `admin` |
+| `server/src/phaseTick.ts` | The 60-second scheduler loop |
+| `server/src/engine.ts` | Engine entry points: dealing roles, `advanceGamePhaseServer` (one large `runPhaseTransition`), win checks. Re-exports `game/` |
+| `server/src/game/` | The rest of the rules: `core` (database access, locks, rules versions, notices), `schedule`, `missions`, `night`, `rewind`, `endGame`, `missionAdmin` |
 | `server/src/scaling.ts` | Dynamic scaling for 4–30 players (faction counts, specialist counts, squad sizes, target days) |
 | `server/src/missionCatalog.ts` | **Generated** from `src/config/missions.ts` by `npm run gen:missions`: mission pool, categories, payouts and puzzle answers for the server. A test fails if it is stale. |
 | `server/src/tick.ts` | Scheduler decisions; the tick reads the `activeGames` index and a few fields per game instead of the whole `games` tree |
@@ -57,12 +61,13 @@ Alibi is a hybrid social-deduction Progressive Web App (PWA) designed to run alo
 ## 3. Game Phase Lifecycle & Host-Timezone Scheduling
 
 ```
-LOBBY ──▶ DAY_0 ──▶ MORNING ──▶ MIDDAY ──▶ EVENING ──▶ REVEAL ──▶ NIGHT ──▶ (next MORNING or FINALE) ──▶ DEBRIEF
+LOBBY ──▶ DAY_0 ──▶ MIDDAY ──▶ EVENING ──▶ NIGHT ──▶ (next MIDDAY or FINALE) ──▶ DEBRIEF
+(Games dealt before the design review also have MORNING and REVEAL phases.)
 ```
 
 - **Host-Local Scheduling (`computeNextScheduledTimeMs`)**: When creating or updating a game in `LobbyView`, the client captures the host's IANA timezone (`Intl.DateTimeFormat().resolvedOptions().timeZone`) and UTC offset, along with configured `morning`, `midday`, `evening`, and `night` times.
 - The server (`server/src/engine.ts`) computes every phase's `phaseEndsAt` in the host's local timezone (DST-aware via `Intl.DateTimeFormat`), rather than using fixed hour offsets.
-- **Rules versions**: each game stores `config/rulesVersion` when roles are dealt (`CURRENT_RULES_VERSION` in `server/src/engine.ts`). Balance changes that would alter a game in progress check it, so deploying never changes the rules of a game people are already playing; games dealt earlier have no version and keep the old behaviour. Version 2 adds: pay only for submitted missions, specialist powers from night 1 and the auction/gossip on day 2 in short games, two squads at 4–5 players, and a Day-1 warning vote at 4–6 players (top-voted player stays in, marked `warnedDay`). Small-table fairness rules apply to every game: at 7 players or fewer, Compromised players keep their vote and inactivity removal takes 3 missed votes.
+- **Rules versions**: each game stores `config/rulesVersion` when roles are dealt (`CURRENT_RULES_VERSION` in `server/src/game/core.ts`) and keeps the `config.scaling` it was dealt. Balance changes check one of these, so deploying never changes the rules of a game people are already playing. The version history is in the comment above `CURRENT_RULES_VERSION`.
 - **Organiser Back button**: before every transition the engine pushes a snapshot of the state that transition can change (public state minus avatars, secrets, danger/sabotage bookkeeping, ghost ballots, the day's ballots) onto `serverMeta/rewindStack` (last 6). Back restores the latest snapshot exactly, keeping organiser-side changes (pause, co-hosts) and device fields (avatars, PINs). Roles become final when Day 1 starts (`serverMeta/rolesFinal`) and are never re-dealt. Back refuses if players changed seats since the snapshot.
 - **Day 0 Delay Protection**: `DAY_0` is excluded from `earlyAutoAdvance` so it never ends early when all players submit. Organisers can extend Day 0 to the next morning (`delayToTomorrowMorning`) and view which players have not yet submitted.
 
