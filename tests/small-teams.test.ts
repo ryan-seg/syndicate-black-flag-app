@@ -32,11 +32,11 @@ describe('Two small teams (4–5 players)', () => {
     assert.equal(squads[0].memberUids.length, 5);
   });
 
-  it('switched on mid-game, the next day has two teams of 2 and 3', async () => {
+  it('never makes a team smaller than 3, even with the old switch on', async () => {
+    // Squad floor: a team of 2 is instant binary blame, so 5 players always play one team
     const squads = await teamsOnDay2((g) => (g.config.smallTeams = true), null);
-    assert.equal(squads.length, 2);
-    assert.deepEqual(squads.map((s) => s.memberUids.length).sort(), [2, 3]);
-    assert.equal(new Set(squads.flatMap((s) => s.memberUids)).size, 5, 'everyone is on exactly one team');
+    assert.equal(squads.length, 1);
+    assert.equal(squads[0].memberUids.length, 5);
   });
 
   it('switched off, a newer game goes back to one team', async () => {

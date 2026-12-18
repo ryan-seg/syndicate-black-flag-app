@@ -130,15 +130,14 @@ describe('Engine: tasks and pot over a day', () => {
 
     // Give u1 (Hidden) a finished task, then run the vote and the reveal
     await db.ref(`games/${GAME_ID}/secrets/u1/moleTask`).set({ day: 2, id: 'gif', text: 't', status: 'DONE' });
-    await engine.advanceGamePhaseServer(GAME_ID, { force: true }); // EVENING -> REVEAL
-    await engine.advanceGamePhaseServer(GAME_ID, { force: true }); // REVEAL -> NIGHT
+    await engine.advanceGamePhaseServer(GAME_ID, { force: true }); // EVENING -> NIGHT (the reveal opens the night)
     g = await read();
     assert.equal(g.public.phase, 'NIGHT');
     assert.deepEqual(g.public.history.days['2'].moleTaskReport, { done: 1, foiled: 0 });
     assert.equal(g.secrets.u1.bonusGold, TASK_REWARD_GOLD);
     assert.notEqual(g.secrets.u1.activePerks?.extraBallot, true);
 
-    await engine.advanceGamePhaseServer(GAME_ID, { force: true }); // NIGHT -> MORNING day 3
+    await engine.advanceGamePhaseServer(GAME_ID, { force: true }); // NIGHT -> day 3 mission
     g = await read();
     assert.equal(g.public.day, 3);
     for (const uid of ['u1', 'u2']) {
@@ -163,7 +162,7 @@ describe('Engine: tasks and pot over a day', () => {
     await db.ref(`games/${GAME_ID}`).set(game);
     await engine.advanceGamePhaseServer(GAME_ID, { force: true });
     const g = await read();
-    assert.equal(g.public.phase, 'MORNING');
+    assert.equal(g.public.phase, 'MIDDAY');
     assert.equal(g.secrets.u1.moleTask ?? null, null);
   });
 });

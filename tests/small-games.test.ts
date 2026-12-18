@@ -35,8 +35,8 @@ const eveningVotes = (votes: Record<string, string>) => ({
   day_1: { vote: Object.fromEntries(Object.entries(votes).map(([u, t]) => [u, { targetUid: t, changesCount: 1 }])) },
 });
 
-describe('Day-1 warning vote (new games, 4–6 players)', () => {
-  it('keeps the top-voted player in and marks them, whichever side they are on', async () => {
+describe('Day-1 vote (new games, 4–6 players)', () => {
+  it('banishes on Day 1: the warning vote is retired', async () => {
     await seed(
       makeGame({
         phase: 'EVENING',
@@ -48,10 +48,9 @@ describe('Day-1 warning vote (new games, 4–6 players)', () => {
     );
     await advance();
     const g = await readGame();
-    assert.equal(g.public.players.u1.status, 'ACTIVE', 'the lone Hidden survives the warning vote');
-    assert.equal(g.public.players.u1.warnedDay, 1);
-    assert.equal(g.public.history.days['1'].eliminatedUid ?? null, null);
-    assert.match(g.public.history.days['1'].eliminatedReason, /warning vote/);
+    // A dead first 36–48 hours lost the group chat; someone now goes home on Day 1
+    assert.equal(g.public.players.u1.status, 'ELIMINATED');
+    assert.equal(g.public.history.days['1'].eliminatedUid, 'u1');
   });
 
   it('does not apply to games dealt before the update', async () => {
@@ -113,13 +112,13 @@ describe('Small-table fairness (all games, including ones already running)', () 
   });
 });
 
-describe('Small squads (new games, 4–5 players)', () => {
-  it('splits 5 players into two squads, but keeps one squad for older games', async () => {
-    for (const [rv, expected] of [[2, 2], [null, 1]] as const) {
+describe('Small squads (4–5 players)', () => {
+  it('plays one squad a day at 4–5 players: two squads of 2 gave the Hidden away', async () => {
+    for (const [rv, expected] of [[2, 1], [null, 1]] as const) {
       await seed(makeGame({ phase: 'NIGHT', day: 1, playerCount: 5, rulesVersion: rv, extra: (g) => smallScaling(g, 5) }));
       await advance();
       const g = await readGame();
-      assert.equal(g.public.phase, 'MORNING');
+      assert.equal(g.public.phase, 'MIDDAY');
       assert.equal(g.public.currentSquads.length, expected, `rules ${rv}`);
     }
   });
@@ -167,7 +166,8 @@ describe('Rules version keeps a running game unchanged', () => {
       phases.push((await readGame()).public.phase);
     }
     const g = await readGame();
-    assert.deepEqual(phases, ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT']);
+    // The three-phase day applies to every game, older ones included
+    assert.deepEqual(phases, ['MIDDAY', 'EVENING', 'NIGHT', 'MIDDAY', 'EVENING']);
     assert.equal(JSON.stringify(g.secrets, ['faction']), roles, 'roles are never re-dealt');
     assert.equal(g.config.rulesVersion, undefined, 'the running game keeps its rules');
     assert.match(g.secrets.u5.powerResults[0].summary, /marked Player 1/);

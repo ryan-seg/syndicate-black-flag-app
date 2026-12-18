@@ -93,7 +93,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     localDemoEngine.submitCounterIntel('delay_spike');
     assert.equal(localDemoEngine.getBundle().counterIntelUsed, true);
   });
-  it('runs a 4-player game (COMPROMISE mode, eliminated players still vote)', () => {
+  it('runs a 4-player game (private marks, no ghost votes)', () => {
     memStorage.clear();
     localDemoEngine.createNewGame({
       theme: 'mafia',
@@ -105,20 +105,20 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
 
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 4);
-    assert.equal(b.config.scaling.nightMode, 'STANDARD');
-    assert.equal(b.config.scaling.eliminatedCollectiveVoteWeight, 1);
+    assert.equal(b.config.scaling.nightMode, 'private_mark');
+    // Ghost votes are retired: eliminated players no longer swing living votes
+    assert.equal(b.config.scaling.eliminatedCollectiveVoteWeight, 0);
 
-    // LOBBY -> DAY_0 -> MORNING -> MIDDAY -> EVENING -> REVEAL -> NIGHT
+    // LOBBY -> DAY_0 -> MIDDAY -> EVENING -> NIGHT (three phases a day)
     localDemoEngine.advancePhase(); // DAY_0
     assert.equal(localDemoEngine.getBundle().public.phase, 'DAY_0');
     localDemoEngine.submitDay0('');
-    localDemoEngine.advancePhase(); // MORNING Day 1
+    localDemoEngine.advancePhase(); // MIDDAY Day 1
     b = localDemoEngine.getBundle();
-    assert.equal(b.public.phase, 'MORNING');
+    assert.equal(b.public.phase, 'MIDDAY');
     assert.equal(b.public.day, 1);
     assert.equal(b.public.currentSquads.length, 1);
 
-    localDemoEngine.advancePhase(); // MIDDAY
     localDemoEngine.submitMission('Deposit $100 (Clean)', false);
     localDemoEngine.advancePhase(); // EVENING (or DEBRIEF if danger hit 100)
     b = localDemoEngine.getBundle();
@@ -138,22 +138,19 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 10);
     assert.equal(b.config.scaling.hiddenCount, 2);
-    assert.equal(b.config.scaling.sabotageDelta, 14);
+    assert.equal(b.config.scaling.sabotageDelta, 12);
 
     localDemoEngine.advancePhase(); // DAY_0
-    localDemoEngine.advancePhase(); // MORNING Day 1
+    localDemoEngine.advancePhase(); // MIDDAY Day 1
     b = localDemoEngine.getBundle();
     assert.equal(b.public.currentSquads.length, 2);
 
     // Run through Day 1
-    localDemoEngine.advancePhase(); // MIDDAY
     localDemoEngine.submitMission('Deposit $100 (Clean)', false);
     localDemoEngine.advancePhase(); // EVENING
     if (localDemoEngine.getBundle().public.phase === 'EVENING') {
       localDemoEngine.submitVote(null);
-      localDemoEngine.advancePhase(); // REVEAL
-      assert.equal(localDemoEngine.getBundle().public.phase, 'REVEAL');
-      localDemoEngine.advancePhase(); // NIGHT or DEBRIEF
+      localDemoEngine.advancePhase(); // NIGHT (opens with the ballot reveal) or DEBRIEF
       b = localDemoEngine.getBundle();
       if (b.public.phase === 'NIGHT') {
         localDemoEngine.submitNightAction({
@@ -161,7 +158,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
           auctionAmount: 50,
           auctionPerk: 'alibi',
         });
-        localDemoEngine.advancePhase(); // MORNING Day 2 or DEBRIEF
+        localDemoEngine.advancePhase(); // MIDDAY Day 2 or DEBRIEF
       }
     }
     assert.ok(localDemoEngine.getBundle().public.day >= 1);
@@ -180,14 +177,14 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
 
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 26);
-    assert.equal(b.config.scaling.nightMode, 'STANDARD');
-    assert.equal(b.config.scaling.sabotageDelta, 16);
+    assert.equal(b.config.scaling.nightMode, 'escalating');
+    assert.equal(b.config.scaling.sabotageDelta, 4);
     assert.equal(THEMES.pirates.copy.pg.brandTitle, 'Black Flag');
 
     localDemoEngine.advancePhase(); // DAY_0
-    localDemoEngine.advancePhase(); // MORNING Day 1
+    localDemoEngine.advancePhase(); // MIDDAY Day 1
     b = localDemoEngine.getBundle();
-    assert.equal(b.public.phase, 'MORNING');
+    assert.equal(b.public.phase, 'MIDDAY');
     assert.ok(b.public.captainUid !== null, 'Captain must be assigned at Dawn when progressiveUnlocks is off');
     assert.equal(b.public.currentSquads.length, 5);
     assert.equal(getScalingProfile(26).dailySquads, 5);
@@ -243,9 +240,9 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
 
     localDemoEngine.advancePhase(); // DAY_0
     localDemoEngine.submitDay0('', { '0': 'I love bluffing' }, 'yes');
-    localDemoEngine.advancePhase(); // MORNING Day 1
+    localDemoEngine.advancePhase(); // MIDDAY Day 1
     const b = localDemoEngine.getBundle();
-    assert.equal(b.public.phase, 'MORNING');
+    assert.equal(b.public.phase, 'MIDDAY');
     assert.equal(b.public.day, 1);
   });
 
@@ -459,13 +456,12 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
       assert.equal(hiddenCount, expected.hiddenCount, `n=${n}: wrong hiddenCount`);
       assert.ok(hiddenCount < loyalCount, `n=${n}: game must never start at parity`);
       assert.equal(specialistCount, expected.loyalSpecialists, `n=${n}: wrong specialistCount`);
-      assert.equal(b.public.phase, 'MORNING', `n=${n}: should reach MORNING`);
+      assert.equal(b.public.phase, 'MIDDAY', `n=${n}: should reach the Day 1 mission`);
       assert.ok(b.public.currentSquads.length >= 1, `n=${n}: must have at least 1 squad`);
 
       // Verify busyToday resets on next Morning & sabotage never exceeds 45% in 1 day
       localDemoEngine.toggleBusyToday();
       assert.equal(localDemoEngine.getBundle().public.players['demo_p_1'].busyToday, true);
-      localDemoEngine.advancePhase(); // MIDDAY
       const dangerBefore = localDemoEngine.getBundle().public.dangerMeter;
       localDemoEngine.advancePhase(); // EVENING or DEBRIEF
       const dangerAfter = localDemoEngine.getBundle().public.dangerMeter;
@@ -512,7 +508,8 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
   it('recommends settings by player count and allows updating lobby settings without losing joined players', async () => {
     const { getRecommendedSettings } = await import('../src/config/scaling.ts');
     assert.equal(getRecommendedSettings(4).gossipEnabled, false);
-    assert.equal(getRecommendedSettings(8).gossipEnabled, true);
+    // Whispers are retired; blind eliminations come only with the Cutthroat preset
+    assert.equal(getRecommendedSettings(8).gossipEnabled, false);
     assert.equal(getRecommendedSettings(20).blindEliminations, true);
     assert.equal(getRecommendedSettings(20).progressiveUnlocks, false);
 

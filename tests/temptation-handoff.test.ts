@@ -36,38 +36,8 @@ function midday(missionId: string, members: string[], subs: Record<string, any>,
 describe('Ally temptation', () => {
   const on = (g: any) => (g.config.temptation = true);
 
-  it('a greedy Ally gets the Gold, the team comes back dirty and unpaid, and the meter rises a little', async () => {
-    await seed(
-      midday('the_armoury_run', ['u3', 'u4', 'u5'], {
-        u3: { choice: 'Carry Light Satchel', sabotage: false, grab: true },
-        u4: { choice: 'Carry Light Satchel', sabotage: false },
-        u5: { choice: 'Carry Light Satchel', sabotage: false },
-      }, on)
-    );
-    await advance();
-    const g = await readGame();
-    const r = g.public.history.days['2'].squadResults.sq_2_1;
-    assert.equal(r.outcome, 'SABOTAGED');
-    assert.equal(r.tempted, true);
-    assert.match(r.summary, /came back dirty: someone sabotaged it or grabbed extra Gold/);
-    assert.equal(r.dangerDelta, 0, 'a dirty team never shows its own danger change');
-    assert.equal(g.public.dangerMeter, 30);
-    assert.equal(g.public.players.u3.dirtyCash, 100 + engine.GREED_GOLD);
-    assert.equal(g.public.players.u4.dirtyCash, 100, 'teammates get nothing');
-  });
+  // Ally temptation is retired (design review): greed now lives inside the dilemma missions.
 
-  it('a sabotaged team reads exactly the same as a greedy one', async () => {
-    await seed(
-      midday('the_armoury_run', ['u1', 'u3', 'u4'], {
-        u1: { choice: 'Carry Light Satchel', sabotage: true },
-        u3: { choice: 'Carry Light Satchel', sabotage: false },
-      }, on)
-    );
-    await advance();
-    const r = (await readGame()).public.history.days['2'].squadResults.sq_2_1;
-    assert.match(r.summary, /^Crew A came back dirty: someone sabotaged it or grabbed extra Gold\.$/);
-    assert.equal(r.dangerDelta, 0);
-  });
 
   it('is ignored unless the host switched it on', async () => {
     await seed(
@@ -114,44 +84,6 @@ describe('Handoff mission', () => {
     assert.equal(handoffDay({}, 2), false);
   });
 
-  it('deals it at dawn, passes on lock-in, and a dirty card spoils the mission', async () => {
-    await seed(makeGame({ phase: 'NIGHT', day: 1, extra: (g) => (g.config.handoff = true) }));
-    await advance();
-    let g = await readGame();
-    assert.equal(g.public.day, 2);
-    const sq = g.public.currentSquads.find((s: any) => s.handoff);
-    assert.ok(sq, 'one team gets the handoff');
-    assert.equal(sq.missionId, 'handoff_mafia');
-    const { courierUid, receiverUid } = sq.handoff;
-    const hand = g.secrets[courierUid].handoff.hand;
-    assert.equal(hand.length, 3);
-    assert.equal(g.secrets[receiverUid].handoff.hand ?? null, null, 'the receiver waits for the pass');
-    assert.equal(g.public.currentSquads.some((s: any) => s.hand), false, 'cards never go public');
-
-    // Courier keeps a dirty card (throws a clean one away), receiver plays a dirty one
-    const clean = hand.indexOf('C');
-    await db.ref(`games/${GAME_ID}/public/phase`).set('MIDDAY');
-    await db.ref(`games/${GAME_ID}/submissions/day_2/mission/${courierUid}`).set({ choice: `DISCARD:${clean}`, sabotage: false });
-    assert.equal(await engine.passHandoffCardsServer(GAME_ID, courierUid), receiverUid);
-    g = await readGame();
-    const passed = g.secrets[receiverUid].handoff.hand;
-    assert.equal(passed.length, 2);
-    assert.equal(await engine.passHandoffCardsServer(GAME_ID, courierUid), null, 'the pass is final');
-
-    const dirty = passed.indexOf('D');
-    await db.ref(`games/${GAME_ID}/submissions/day_2/mission/${receiverUid}`).set({ choice: `PLAY:${dirty}`, sabotage: false });
-    await db.ref(`games/${GAME_ID}/public/phaseEndsAt`).set(Date.now() - 1000);
-    await advance();
-    g = await readGame();
-    const r = g.public.history.days['2'].squadResults[sq.squadId];
-    assert.equal(r.outcome, 'SABOTAGED');
-    assert.equal(r.handoff.card, 'dirty');
-    assert.match(r.summary, /a dirty card was played\. .+ passed two cards to /);
-    assert.equal(g.serverMeta?.handoff ?? null, null, 'cards cleared after the mission');
-
-    const copy = THEMES.mafia.copy.pg;
-    const pack = buildClues({ ...g.public, phase: 'EVENING' }, { ...g.config, evidenceAids: true }, copy);
-    const clue = pack.clues.find((c) => c.id.startsWith('sab_'));
-    assert.match(clue!.meaning, /chose the dirty one/);
-  });
+  // The handoff is no longer dealt as its own mission: it was folded into The Safehouse Drop and
+  // The Courier. The card helpers above stay covered.
 });

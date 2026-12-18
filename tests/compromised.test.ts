@@ -1,4 +1,5 @@
-// Being Compromised costs something (rules version 4+), and 4–5 player games kill from night 2.
+// Being Compromised costs something (rules version 4+); night hits are private marks and a
+// second strike eliminates (4–9 players).
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeRtdb } from './helpers/fakeRtdb.ts';
@@ -35,11 +36,12 @@ const cleanMission = (rulesVersion: number) =>
   });
 
 describe('Compromised penalty (new games)', () => {
-  it('pays no mission Gold, but a clean mission still clears the status', async () => {
+  it('pays no mission Gold, and a clean mission no longer heals', async () => {
     await seed(cleanMission(4));
     await advance();
     const g = await readGame();
-    assert.equal(g.public.players.u3.status, 'ACTIVE');
+    // Clean-mission healing is retired: it forced the Hidden to sabotage the victim's squad
+    assert.equal(g.public.players.u3.status, 'COMPROMISED');
     assert.equal(g.public.players.u3.dirtyCash, 100, 'no pay while Compromised');
     assert.ok(g.public.players.u4.dirtyCash > 100, 'squadmate is paid as normal');
   });
@@ -59,7 +61,7 @@ describe('Compromised penalty (new games)', () => {
     await advance();
     const g = await readGame();
     assert.equal(g.public.players.u3.dirtyCash, 100);
-    assert.equal(g.public.players.u3.status, 'ACTIVE');
+    assert.equal(g.public.players.u3.status, 'COMPROMISED');
   });
 
   it('can be switched off by the host in a new game', async () => {
@@ -143,16 +145,28 @@ describe('4–5 player nights (new size table)', () => {
       },
     });
 
-  it('only marks a player on night 1', async () => {
+  it('marks a player privately: nobody else can see who', async () => {
     await seed(fivePlayerNight(1));
     await advance();
-    assert.equal((await readGame()).public.players.u3.status, 'COMPROMISED');
+    const g = await readGame();
+    assert.equal(g.secrets.u3.marked, true);
+    assert.equal(g.public.players.u3.status, 'ACTIVE', 'the mark is not public');
+    assert.ok(!JSON.stringify(g.public).includes('marked'));
   });
 
-  it('takes a player out with one hit from night 2', async () => {
+  it('needs a second strike on a marked player to take them out', async () => {
     await seed(fivePlayerNight(2));
     await advance();
-    assert.equal((await readGame()).public.players.u3.status, 'ELIMINATED');
+    let g = await readGame();
+    assert.equal(g.public.players.u3.status, 'ACTIVE', 'first strike only marks');
+    assert.equal(g.secrets.u3.marked, true);
+
+    const again = fivePlayerNight(3);
+    again.secrets.u3 = { ...again.secrets.u3, marked: true };
+    await seed(again);
+    await advance();
+    g = await readGame();
+    assert.equal(g.public.players.u3.status, 'ELIMINATED');
   });
 });
 
@@ -160,7 +174,7 @@ describe('Pop-up notices for the player affected', () => {
   const noticeTypes = (g: any, uid: string) =>
     Object.values<any>(g.secrets?.[uid]?.notices || {}).map((n) => n.type);
 
-  it('tells an injured player, privately, and then that they are healed', async () => {
+  it('tells a marked player, privately', async () => {
     await seed(
       makeGame({
         phase: 'NIGHT',
@@ -175,16 +189,11 @@ describe('Pop-up notices for the player affected', () => {
       })
     );
     await advance();
-    let g = await readGame();
+    const g = await readGame();
     assert.deepEqual(noticeTypes(g, 'u3'), ['injured']);
     const n: any = Object.values(g.secrets.u3.notices)[0];
-    assert.equal(n.params.canVote, true);
+    assert.equal(n.params.privateMark, true);
     assert.ok(!JSON.stringify(g.public).includes('notices'), 'notices stay private');
-
-    await seed(cleanMission(4));
-    await advance();
-    g = await readGame();
-    assert.deepEqual(noticeTypes(g, 'u3').sort(), ['healed', 'no_pay_injured']);
   });
 
   it('tells a player they were voted out, and warns before inactivity removal', async () => {
@@ -212,7 +221,7 @@ describe('Pop-up notices for the player affected', () => {
   });
 });
 
-describe('Full Danger Meter: the evening vote is a last chance', () => {
+describe('Full Danger Meter: Red Alert evening vote', () => {
   const fullMeterVote = (target: string) =>
     makeGame({
       phase: 'EVENING',
@@ -237,7 +246,8 @@ describe('Full Danger Meter: the evening vote is a last chance', () => {
     await advance(); // reveal -> result
     const g = await readGame();
     assert.equal(g.public.winner, 'LOYAL');
-    assert.match(g.public.winReason, /last-chance vote/);
+    // Red Alert: catching the last Hidden player wins it for the Allies
+    assert.match(g.public.winReason, /Red Alert/);
   });
 
   it('the Hidden win if the vote misses', async () => {
@@ -246,7 +256,7 @@ describe('Full Danger Meter: the evening vote is a last chance', () => {
     await advance();
     const g = await readGame();
     assert.equal(g.public.winner, 'HIDDEN');
-    assert.match(g.public.winReason, /Danger Meter/);
+    assert.match(g.public.winReason, /Red Alert/);
   });
 });
 

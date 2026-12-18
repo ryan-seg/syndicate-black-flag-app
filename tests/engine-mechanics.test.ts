@@ -180,7 +180,7 @@ describe('Evening ballots', () => {
     await advance();
     const g = await readGame();
     assert.equal(g.public.history.days['2'].eliminatedUid ?? null, null, 'captain abstained: tie stands');
-    assert.equal(g.public.dangerMeter, 30);
+    assert.equal(g.public.dangerMeter, 25); // a tie adds a flat +5
   });
 
   it('penalises a day where no ballots count at all', async () => {
@@ -188,7 +188,7 @@ describe('Evening ballots', () => {
     await advance();
     const g = await readGame();
     assert.equal(g.public.history.days['2'].eliminatedUid ?? null, null);
-    assert.equal(g.public.dangerMeter, 30);
+    assert.equal(g.public.dangerMeter, 25); // a tie adds a flat +5
   });
 
   it('keeps voters anonymous in the public record on anonymous-ballot days', async () => {

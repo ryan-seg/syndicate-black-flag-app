@@ -51,13 +51,13 @@ describe('Ghost hauntings', () => {
     assert.deepEqual(publishHaunts(null, 3), {});
   });
 
-  it('appear in the next morning news, in a live v2 game too', async () => {
+  it('appear in the next day\'s news, in a live v2 game too', async () => {
     const g = makeGame({ phase: 'NIGHT', day: 2, statuses: { u5: 'ELIMINATED' } });
     g.serverMeta.pendingHaunts = { u5: 'It was never Player 3.' };
     await seed(g);
     await advance();
     const after = await read();
-    assert.equal(after.public.phase, 'MORNING');
+    assert.equal(after.public.phase, 'MIDDAY');
     assert.deepEqual(after.public.history.days['3'].haunts, ['It was never Player 3.']);
     assert.equal(after.serverMeta.pendingHaunts ?? null, null);
     assert.ok(!JSON.stringify(after.public.history.days['3'].haunts).includes('u5'));

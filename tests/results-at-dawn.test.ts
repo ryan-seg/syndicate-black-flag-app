@@ -72,11 +72,10 @@ describe('Results at dawn', () => {
   it('reveals everything at dawn', async () => {
     await seed(missionDay({ resultsAtDawn: true }));
     await advance(); // -> evening
-    await advance(); // -> reveal
-    await advance(); // -> night
-    await advance(); // -> morning
+    await advance(); // -> night (opens with the ballot reveal)
+    await advance(); // -> day 3 mission
     const g = await readGame();
-    assert.equal(g.public.phase, 'MORNING');
+    assert.equal(g.public.phase, 'MIDDAY');
     const results = Object.values<any>(g.public.history.days['2'].squadResults);
     assert.equal(results.find((r) => r.name === 'Team A').outcome, 'SABOTAGED');
     assert.equal(results.find((r) => r.name === 'Team B').outcome, 'CLEAN');
@@ -84,7 +83,7 @@ describe('Results at dawn', () => {
     assert.equal(g.public.history.days['2'].resultsPending ?? null, null);
     assert.ok(g.public.players.u4.dirtyCash > 100, 'clean team paid at dawn');
     assert.equal(g.public.players.u2.dirtyCash, 100, 'sabotaged team not paid');
-    assert.notEqual(g.public.players.u3.status, 'COMPROMISED', 'healed (or hit again) overnight');
+    assert.equal(g.public.players.u3.status, 'COMPROMISED', 'clean missions no longer heal');
     assert.ok(Object.values<any>(g.secrets.u4.powerResults).some((r) => /clean mission/.test(r.summary)));
     assert.equal(g.serverMeta.dawnResults ?? null, null);
   });
@@ -92,7 +91,6 @@ describe('Results at dawn', () => {
   it('still shows the results if the game ends at the evening vote', async () => {
     await seed(missionDay({ resultsAtDawn: true, votes: { u2: 'u1', u3: 'u1', u4: 'u1', u5: 'u1', u1: 'u2' } }));
     await advance(); // -> evening
-    await advance(); // -> reveal
     await advance(); // -> result
     const g = await readGame();
     assert.equal(g.public.phase, 'DEBRIEF');
@@ -115,7 +113,7 @@ describe('Results at dawn', () => {
     const g = await readGame();
     assert.equal(Object.keys(g.public.history.days['2'].squadResults).length, 2);
     assert.ok(g.public.players.u4.dirtyCash > 100);
-    assert.equal(g.public.players.u3.status, 'ACTIVE');
+    assert.equal(g.public.players.u3.status, 'COMPROMISED', 'clean missions no longer heal');
   });
 
   it('is on by default only for new 5-player games', () => {
