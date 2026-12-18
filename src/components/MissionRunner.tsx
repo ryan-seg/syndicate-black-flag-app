@@ -20,7 +20,6 @@ import { GameBundle, SquadAssignment } from '../types/game';
 import { DILEMMA_MISSIONS } from '../../server/src/dilemmaMissions.ts';
 import { DilemmaMissionRunner } from './DilemmaMissionRunner';
 import { PressHoldButton } from './PressHoldButton';
-import { HandoffMission } from './HandoffMission';
 import { InfoTip } from './InfoTip';
 
 interface MissionRunnerProps {
@@ -64,11 +63,8 @@ const KIND_BADGE: Record<MissionGameKind, { label: string; icon: React.ReactNode
   two_truths_lie: { label: '2 Truths 1 Lie', icon: <MessageSquareWarning className="w-3.5 h-3.5" /> },
   emoji_cryptogram: { label: 'Emoji Clue', icon: <Smile className="w-3.5 h-3.5" /> },
   estimation_blitz: { label: 'Estimation', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
-  handoff: { label: 'Handoff', icon: <SlidersHorizontal className="w-3.5 h-3.5" /> },
 };
 
-/** Gold for grabbing (matches GREED_GOLD in server/src/engine.ts) */
-const GREED_GOLD_SHOWN = 150;
 
 /** A stored mission answer in plain words (never mentions sabotage). */
 function readableChoice(
@@ -156,7 +152,6 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
     typeof initialDraft?.choice === 'string' ? initialDraft.choice : dynamicOptions[0] ?? 'Execute'
   );
   const [sabotage, setSabotage] = useState(false);
-  const [grab, setGrab] = useState(false);
   // Answers can be changed until the phase ends
   const [editing, setEditing] = useState(false);
   const submitted = mySubmissions.missionSubmitted && !editing;
@@ -253,10 +248,6 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
 
   const closesAt = new Date(pub.phaseEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-  // The handoff has its own screen (cards to pass or play, or a lookout's pick)
-  if (mission.gameKind === 'handoff') {
-    return <HandoffMission bundle={bundle} squad={squad} mission={mission} closesAt={closesAt} coverIdActive={coverIdActive} />;
-  }
 
   if (submitted) {
     const answer = readableChoice(mySubmissions.missionChoice, mission, pub.players);
@@ -284,7 +275,6 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
             else if (num?.[1] === 'EST') setEstValue(Number(num[2]));
             else if (prev && dynamicOptions.includes(prev)) setChoice(prev);
             setSabotage(Boolean(mySubmissions.missionSabotage));
-            setGrab(Boolean(mySubmissions.missionGrab));
             setEditing(true);
           }}
           className="w-full rounded-lg border border-border bg-bg py-2 text-xs font-semibold text-ink"
@@ -826,33 +816,12 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
         </div>
       )}
 
-      {config.temptation === true && !coverIdActive && (
-        // Shown to everyone, either side, so it gives nothing away
-        <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
-          <label className="flex items-center justify-between gap-3 cursor-pointer">
-            <span className="text-xs font-mono uppercase text-ink-muted font-semibold">
-              Optional: grab extra {copy.currencyName} (+{GREED_GOLD_SHOWN} for you)
-            </span>
-            <input
-              type="checkbox"
-              checked={grab}
-              onChange={(e) => setGrab(e.target.checked)}
-              className="w-4 h-4 shrink-0 accent-[var(--color-accent-2)]"
-            />
-          </label>
-          <p className="text-[11px] text-ink-muted">
-            Your team comes back dirty, just like a sabotage: nobody on it gets paid today and the{' '}
-            {copy.dangerMeterName} rises a little. Nobody is told who did it.
-          </p>
-        </div>
-      )}
-
       <PressHoldButton
         label={editing ? 'Save my new answer' : `Lock ${copy.middayPhase} Action`}
         variant="accent"
         onConfirm={() =>
           gameService
-            .submitMission(pub.gameId, pub.day, myUid, submissionChoice, sabotage, config.temptation === true && grab)
+            .submitMission(pub.gameId, pub.day, myUid, submissionChoice, sabotage)
             .then(() => setEditing(false))
         }
         className="w-full"

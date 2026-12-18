@@ -511,23 +511,5 @@ export const MISSION_CATALOG: Record<string, MissionCatalogEntry> = {
       "tolerance": 10,
       "unit": "ft"
     }
-  },
-  "handoff_traitors": {
-    "theme": "traitors",
-    "bucket": "STRATEGY",
-    "gameKind": "handoff",
-    "cleanRewardCash": 100
-  },
-  "handoff_mafia": {
-    "theme": "mafia",
-    "bucket": "STRATEGY",
-    "gameKind": "handoff",
-    "cleanRewardCash": 100
-  },
-  "handoff_pirates": {
-    "theme": "pirates",
-    "bucket": "STRATEGY",
-    "gameKind": "handoff",
-    "cleanRewardCash": 100
   }
 };

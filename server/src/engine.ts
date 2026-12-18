@@ -328,8 +328,7 @@ const MISSION_IDS: Record<ServerThemeId, string[]> = {
   pirates: [],
   traitors: [],
 };
-// The handoff mission is only ever dealt on its own days (see handoff.ts)
-for (const [id, m] of Object.entries(MISSION_CATALOG)) if (m.gameKind !== 'handoff') MISSION_IDS[m.theme].push(id);
+for (const [id, m] of Object.entries(MISSION_CATALOG)) MISSION_IDS[m.theme].push(id);
 
 function missionEntry(missionId: string): MissionCatalogEntry | undefined {
   return MISSION_CATALOG[missionId];
@@ -808,13 +807,6 @@ async function applyDawnResults(gameRef: admin.database.Reference, game: any): P
   }
   await gameRef.update(updates);
   return (await gameRef.get()).val();
-}
-
-/** Ally temptation: anyone on a mission can grab extra Gold, which leaves the team "dirty". */
-export const GREED_GOLD = 150;
-export const GREED_DANGER = 10;
-export function temptationOn(_config: any): boolean {
-  return false; // Retired by the design review
 }
 
 function dirtySummary(team: string, leakNote = ''): string {
@@ -1757,23 +1749,6 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         stakesOn
           ? evaluateMissionPerformance(sq, members, missionSubs, Number(pub.day || 1), missionAnswers[String(sq.squadId)])
           : undefined;
-      // Ally temptation (retired): anyone may have grabbed extra Gold
-      const tempted = temptationOn(config);
-      const grabbers = tempted ? members.filter((u) => missionSubs[u]?.grab === true) : [];
-      const payGrabbers = () => {
-        for (const uid of grabbers) {
-          const pl = pub.players?.[uid];
-          if (!pl) continue;
-          if (compromisedPenalty(config, pl.status)) {
-            addReceipt(uid, `${sq.name}: you grabbed extra Gold, but you get none while injured.`);
-          } else {
-            const key = `public/players/${uid}/dirtyCash`;
-            updates[key] = Number(updates[key] ?? pl.dirtyCash ?? 0) + GREED_GOLD;
-            addReceipt(uid, `${sq.name}: you grabbed +${GREED_GOLD} ${currencyWord(resolveTheme(config.theme))}. Your team came back dirty.`);
-          }
-        }
-      };
-
       // Optional Wildcard leak of 1 random player's mission choice
       leakNote = '';
       if (leakActive && !leakUsed) {
@@ -1788,7 +1763,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
 
       const failMult = doubleStakes ? 2 : 1;
 
-      if (hasSab || grabbers.length > 0 || (perf && !perf.passed)) {
+      if (hasSab || (perf && !perf.passed)) {
         sabCount++;
         const delta = claimMissionFailDanger(failMult);
 
@@ -1811,7 +1786,6 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           squadResults[sq.squadId] = clean.result;
         } else {
           danger = meterWasFull ? 100 : Math.min(100, danger + delta);
-          if (grabbers.length > 0) payGrabbers();
           for (const uid of members) {
             if (!receipts[uid]) {
               addReceipt(

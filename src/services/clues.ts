@@ -340,12 +340,6 @@ export function spotTips(copy: ThemeCopy, config?: GameConfig): string[] {
   if (config?.missionStakes) {
     tips.push(`Real mission stakes: a missed goal can be an honest mistake OR a ${copy.hiddenRank} quietly throwing their answer — check who picked what.`);
   }
-  if (config?.temptation) {
-    tips.push(`Ally temptation: a "dirty" team might be sabotage or greed. Watch who owns up and who hides behind it.`);
-  }
-  if (config?.handoff) {
-    tips.push('The Handoff: two Allies can always play clean, so a dirty card means either the Courier or the Receiver lied.');
-  }
   if (config?.blindEliminations) {
     tips.push('Blind eliminations: sides stay hidden when someone goes out — watch whether sabotage stops afterwards.');
   }

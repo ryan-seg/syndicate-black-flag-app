@@ -401,7 +401,7 @@ describe('Evidence mode includes active game-setting evidence', () => {
 
     const tipsOn = spotTips(traitorsCopy, cfg);
     assert.ok(tipsOn.some((t) => t.includes('Mission squad of 3')));
-    assert.ok(tipsOn.some((t) => t.includes('The Handoff')));
+    assert.ok(!tipsOn.some((t) => t.includes('The Handoff')));
     assert.ok(!tipsOn.some((t) => t.includes('Ally temptation')));
 
     const tipsPlain = spotTips(traitorsCopy, makeConfig({ missionSquad: false, missionStakes: false, handoff: false, temptation: false, blindEliminations: false }));
