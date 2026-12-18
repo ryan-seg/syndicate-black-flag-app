@@ -2,7 +2,7 @@ import { pickWildcardEvent } from '../config/events.ts';
 import { buildAwards, buildHiddenReveal } from '../../server/src/debrief.ts';
 import { getMissionBucket, pickDailyMission } from '../config/missions.ts';
 import { getThemeSpecialists, ROLES } from '../config/roles.ts';
-import { computeScalingProfile } from '../config/scaling.ts';
+import { computeActiveSquads, computeScalingProfile, getNightKillLimit } from '../config/scaling.ts';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes.ts';
 import { getActiveFeatures } from '../config/unlocks.ts';
 import type {
@@ -762,9 +762,10 @@ class LocalDemoEngine {
     const active = shuffle(
       Object.values(pub.players).filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
     );
-    const squadCount = Math.min(
-      s.bundle.config.scaling.dailySquads,
-      Math.max(1, Math.floor(active.length / 3))
+    const squadCount = computeActiveSquads(
+      s.bundle.config.scaling.baseSquads ?? s.bundle.config.scaling.dailySquads,
+      active.length,
+      Boolean(s.bundle.config.singleSquadWatchtower)
     );
     const baseDay0 =
       s.bundle.config.day0Prompts && s.bundle.config.day0Prompts.length > 0
@@ -1027,10 +1028,17 @@ class LocalDemoEngine {
         }
       }
 
-      if (sabotaged && totalSabotagesToday < s.bundle.config.scaling.sabotageCapPerDay) {
+      const uniformFailDelta = Number(
+        s.bundle.config.scaling.failDangerDelta ?? s.bundle.config.scaling.sabotageDelta ?? 20
+      );
+      const dailyMissionCap = Number(
+        s.bundle.config.scaling.dailyMissionDangerCap ?? MAX_DAILY_SABOTAGE_DANGER
+      );
+
+      if (sabotaged || grabbers.length > 0) {
         totalSabotagesToday++;
-        const rawDelta = s.bundle.config.scaling.sabotageDelta * (doubleStakes ? 2 : 1);
-        const remainingCap = Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded);
+        const rawDelta = Math.round(uniformFailDelta * (doubleStakes ? 2 : 1));
+        const remainingCap = Math.max(0, dailyMissionCap - dailySabotageDangerAdded);
         const delta = Math.min(rawDelta, remainingCap);
         dailySabotageDangerAdded += delta;
 
@@ -1043,7 +1051,7 @@ class LocalDemoEngine {
           });
         }
 
-        if (s.delaySabotageActive) {
+        if (sabotaged && s.delaySabotageActive) {
           s.delayedDangerPending += delta;
           s.delaySabotageActive = false;
           results[sq.squadId] = {
@@ -1052,40 +1060,28 @@ class LocalDemoEngine {
             missionId: sq.missionId,
             outcome: 'CLEAN',
             dangerDelta: 0,
-            summary: `${sq.name} reported clean (Counter-Intel delayed spike!).${leakNote}`,
+            summary: `${sq.name} reported clean (delayed spike!).${leakNote}`,
           };
         } else {
-          pub.dangerMeter = Math.min(100, pub.dangerMeter + delta + (grabbers.length ? 10 : 0));
-          payGrabbers();
+          pub.dangerMeter = meterWasFull ? 100 : Math.min(100, pub.dangerMeter + delta);
+          if (pub.dangerMeter >= 100) pub.redAlert = true;
+          if (grabbers.length > 0) payGrabbers();
           results[sq.squadId] = {
             squadId: sq.squadId,
             name: sq.name,
             missionId: sq.missionId,
             outcome: 'SABOTAGED',
-            dangerDelta: tempted ? 0 : delta,
-            summary: tempted ? `${dirtySummary}${leakNote}` : `${sq.name} was sabotaged (+${delta}% Danger).${leakNote}`,
-            ...(tempted ? { tempted: true } : {}),
+            dangerDelta: delta,
+            summary: `${sq.name} failed (+${delta}% Danger).${leakNote}`,
           };
         }
         s.timeline.push({
           day: pub.day,
           phase: 'MIDDAY',
           timestamp: Date.now(),
-          text: `${sq.name} was sabotaged (+${delta}%).`,
+          text: `${sq.name} failed (+${delta}%).`,
           category: 'sabotage',
         });
-      } else if (grabbers.length > 0) {
-        if (!meterWasFull) pub.dangerMeter = Math.min(100, pub.dangerMeter + 10);
-        payGrabbers();
-        results[sq.squadId] = {
-          squadId: sq.squadId,
-          name: sq.name,
-          missionId: sq.missionId,
-          outcome: 'SABOTAGED',
-          dangerDelta: 0,
-          summary: `${dirtySummary}${leakNote}`,
-          tempted: true,
-        };
       } else {
         let cool = -5 * (doubleStakes ? 2 : 1);
         let extraSummary = '';
@@ -1119,7 +1115,6 @@ class LocalDemoEngine {
               reward = 130;
             }
             pl.dirtyCash += reward;
-            if (pl.status === 'COMPROMISED') pl.status = 'ACTIVE';
           }
         });
         results[sq.squadId] = {
@@ -1303,20 +1298,34 @@ class LocalDemoEngine {
       }
     });
 
+    const isRedAlert = Boolean(pub.redAlert) || pub.dangerMeter >= 100;
+    const tieDelta = Number(s.bundle.config.scaling.tieVoteDangerDelta ?? 5);
     let eliminatedUid: string | null = null;
-    let reason = 'No majority reached — Hung Sit-Down (+10% Danger).';
+    let reason = `No majority reached (+${tieDelta}% Danger).`;
 
     if (leaders.length === 1 && maxVotes > 0) {
       eliminatedUid = leaders[0];
       reason = `${pub.players[eliminatedUid]?.displayName} received the most votes (${maxVotes}).`;
     } else if (leaders.length > 1) {
-      if (s.bundle.config.theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)) {
+      if (isRedAlert) {
+        // In local bot sandbox, resolve Red Alert tie by awarding Hidden win if deadlocked
+        pub.winner = 'HIDDEN';
+        pub.winReason = 'Red Alert vote deadlocked — Hidden operatives win!';
+        this.enterDebrief();
+        return;
+      } else if (s.bundle.config.theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)) {
         eliminatedUid =
           captainVoteTarget && leaders.includes(captainVoteTarget) ? captainVoteTarget : leaders[0];
         reason = `Tie broken by Captain ${pub.players[pub.captainUid]?.displayName}.`;
       } else {
-        pub.dangerMeter = Math.min(100, pub.dangerMeter + 10);
+        pub.dangerMeter = Math.min(100, pub.dangerMeter + tieDelta);
+        if (pub.dangerMeter >= 100) pub.redAlert = true;
       }
+    } else if (isRedAlert) {
+      pub.winner = 'HIDDEN';
+      pub.winReason = 'Red Alert vote deadlocked — Hidden operatives win!';
+      this.enterDebrief();
+      return;
     }
 
     if (eliminatedUid && pub.players[eliminatedUid]) {
@@ -1324,8 +1333,37 @@ class LocalDemoEngine {
       const targetSec = s.allSecrets[eliminatedUid];
       target.status = 'ELIMINATED';
       target.eliminatedDay = pub.day;
+      target.eliminatedBy = 'vote';
       if (!s.bundle.config.blindEliminations) {
         target.revealedFaction = targetSec?.faction ?? 'LOYAL';
+      }
+
+      if (isRedAlert) {
+        pub.redAlert = false;
+        pub.redAlertRunoffUids = null;
+        if (targetSec?.faction === 'HIDDEN') {
+          const remainingHidden = Object.values(pub.players).filter(
+            (p) =>
+              p.uid !== eliminatedUid &&
+              (p.status === 'ACTIVE' || p.status === 'COMPROMISED') &&
+              s.allSecrets[p.uid]?.faction === 'HIDDEN'
+          ).length;
+          if (remainingHidden === 0) {
+            pub.winner = 'LOYAL';
+            pub.winReason = `Red Alert banishment caught the last Hidden operative (${target.displayName})!`;
+            this.enterDebrief();
+            return;
+          } else {
+            const resetTo = Number(s.bundle.config.scaling.redAlertResetTo ?? 65);
+            pub.dangerMeter = resetTo;
+            reason = `Red Alert! ${target.displayName} was Hidden — Danger Meter resets to ${resetTo}%.`;
+          }
+        } else {
+          pub.winner = 'HIDDEN';
+          pub.winReason = `Red Alert banishment eliminated ${target.displayName} (Loyal) — Hidden operatives win!`;
+          this.enterDebrief();
+          return;
+        }
       }
 
       // Safety Net: 8–11 players if 1 Hidden exits Day 1 -> unlock 1x Flip
@@ -1633,12 +1671,9 @@ class LocalDemoEngine {
           });
         }
       } else {
-        const totalPlayers = Object.keys(pub.players).length;
-        const allowTwin =
-          scaling.nightMode === 'TWIN_HITS' &&
-          ((totalPlayers <= 23 && aliveHidden.length > 2) ||
-            (totalPlayers >= 24 && aliveHidden.length >= 4));
-        const maxHits = allowTwin ? 2 : 1;
+        const limit = getNightKillLimit(scaling.nightMode, pub.day, aliveHidden.length);
+        const isMarkStrike = limit.kills === 0 && limit.marks > 0;
+        const maxHits = isMarkStrike ? limit.marks : limit.kills;
 
         const chosenTargets: string[] = [];
         for (const h of aliveHidden) {
@@ -1646,45 +1681,72 @@ class LocalDemoEngine {
           if (sub?.targetUid && !chosenTargets.includes(sub.targetUid)) {
             chosenTargets.push(sub.targetUid);
           }
-          if (sub?.secondTargetUid && !chosenTargets.includes(sub.secondTargetUid)) {
+          if (maxHits >= 2 && sub?.secondTargetUid && !chosenTargets.includes(sub.secondTargetUid)) {
             chosenTargets.push(sub.secondTargetUid);
           }
         }
 
-        if (chosenTargets.length === 0) {
+        if (chosenTargets.length < maxHits) {
           const loyalTargets = shuffle(
             Object.values(pub.players).filter(
               (p) =>
                 (p.status === 'ACTIVE' || p.status === 'COMPROMISED') &&
-                s.allSecrets[p.uid]?.faction !== 'HIDDEN'
+                s.allSecrets[p.uid]?.faction !== 'HIDDEN' &&
+                !chosenTargets.includes(p.uid)
             )
           );
-          for (let i = 0; i < Math.min(maxHits, loyalTargets.length); i++) {
-            chosenTargets.push(loyalTargets[i].uid);
+          for (const lt of loyalTargets) {
+            if (chosenTargets.length >= maxHits) break;
+            chosenTargets.push(lt.uid);
           }
         }
 
         for (const targetUid of chosenTargets.slice(0, maxHits)) {
           const target = pub.players[targetUid];
           if (!target) continue;
-          const shielded = s.allSecrets[targetUid]?.activePerks?.alibi;
-          if (shielded) {
-            summaries.push(`${target.displayName} survived an ambush thanks to protection!`);
-            if (s.allSecrets[targetUid]?.activePerks) s.allSecrets[targetUid].activePerks!.alibi = false;
-          } else if ((pub.day === 1 && scaling.day1Mercy) || scaling.nightMode === 'COMPROMISE') {
-            if (target.status === 'COMPROMISED') {
-              target.status = 'ELIMINATED';
-              target.eliminatedDay = pub.day;
-              summaries.push(`${target.displayName} took a second hit and was eliminated!`);
+          const targetSec = s.allSecrets[targetUid];
+          const shielded = Boolean(targetSec?.activePerks?.alibi);
+          const alreadyMarked = Boolean(targetSec?.marked || target.status === 'COMPROMISED');
+
+          if (isMarkStrike) {
+            if (alreadyMarked) {
+              if (shielded) {
+                if (targetSec?.activePerks) targetSec.activePerks.alibi = false;
+                if (targetSec) targetSec.marked = true;
+                summaries.push('A Night Shield blocked an ambush in the dark.');
+              } else {
+                target.status = 'ELIMINATED';
+                target.eliminatedDay = pub.day;
+                target.eliminatedBy = 'night';
+                if (targetSec) targetSec.marked = false;
+                if (!s.bundle.config.blindEliminations) {
+                  target.revealedFaction = targetSec?.faction ?? 'LOYAL';
+                }
+                summaries.push(`${target.displayName} was eliminated in the night.`);
+              }
+            } else if (shielded) {
+              if (targetSec?.activePerks) targetSec.activePerks.alibi = false;
+              summaries.push('A Night Shield blocked an ambush in the dark.');
             } else {
-              target.status = 'COMPROMISED';
-              summaries.push(`${target.displayName} was injured overnight.`);
+              if (targetSec) {
+                targetSec.marked = true;
+                targetSec.powerResults.push({
+                  day: pub.day,
+                  summary: 'You were Marked in the night. One more night strike will eliminate you.',
+                });
+              }
+              summaries.push('Someone was Marked in the night.');
             }
+          } else if (shielded) {
+            if (targetSec?.activePerks) targetSec.activePerks.alibi = false;
+            summaries.push('A Night Shield blocked an ambush in the dark.');
           } else {
             target.status = 'ELIMINATED';
             target.eliminatedDay = pub.day;
+            target.eliminatedBy = 'night';
+            if (targetSec) targetSec.marked = false;
             if (!s.bundle.config.blindEliminations) {
-              target.revealedFaction = s.allSecrets[targetUid]?.faction ?? 'LOYAL';
+              target.revealedFaction = targetSec?.faction ?? 'LOYAL';
             }
             summaries.push(`${target.displayName} was eliminated in the night.`);
           }
@@ -1725,8 +1787,8 @@ class LocalDemoEngine {
     }
   }
 
-  // A full Danger Meter only ends the game after an evening vote (the last chance).
-  private checkWinConditions(isFinale = false, dangerCounts = true): boolean {
+  // Danger 100% triggers Red Alert on Evening rather than auto-ending outside of Evening.
+  private checkWinConditions(isFinale = false, _dangerCounts = true): boolean {
     const s = this.store!;
     const pub = s.bundle.public;
     if (pub.winner === 'NEUTRAL') return true;
@@ -1737,15 +1799,9 @@ class LocalDemoEngine {
     const hiddenAlive = alive.filter((p) => s.allSecrets[p.uid]?.faction === 'HIDDEN').length;
     const loyalAlive = alive.filter((p) => s.allSecrets[p.uid]?.faction === 'LOYAL').length;
 
-    // Catching the last Hidden wins even when the meter is full (the vote was the last chance)
     if (hiddenAlive === 0) {
       pub.winner = 'LOYAL';
       pub.winReason = 'All Hidden operatives were eliminated!';
-      return true;
-    }
-    if (dangerCounts && pub.dangerMeter >= 100) {
-      pub.winner = 'HIDDEN';
-      pub.winReason = 'Danger Meter reached 100%!';
       return true;
     }
     if (hiddenAlive >= loyalAlive) {

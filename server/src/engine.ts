@@ -1,5 +1,5 @@
 import * as admin from 'firebase-admin';
-import { computeServerScaling } from './scaling.ts';
+import { computeActiveSquads, computeServerScaling, getNightKillLimit } from './scaling.ts';
 import { MISSION_CATALOG, type MissionCatalogEntry } from './missionCatalog.ts';
 import {
   assignMoleTasks,
@@ -978,7 +978,7 @@ function evaluateWinConditions(
   isFinale = false,
   // A full Danger Meter only ends the game after an evening vote (the "last chance"): it is not
   // checked at dawn or when missions close.
-  dangerCounts = true
+  _dangerCounts = true
 ): { winner: string; reason: string } | null {
   if (pub.winner === 'NEUTRAL') {
     return { winner: 'NEUTRAL', reason: pub.winReason || 'Neutral Wildcard met win condition.' };
@@ -1000,12 +1000,9 @@ function evaluateWinConditions(
       reason: anyHiddenAfk
         ? 'No Hidden operatives remain in play (at least one was removed for inactivity).'
         : (pub.dangerMeter || 0) >= 100
-        ? 'The Danger Meter was full, but the last-chance vote caught the last Hidden operative!'
+        ? 'Red Alert triggered — and the vote caught the last Hidden operative!'
         : 'All Hidden operatives were eliminated!',
     };
-  }
-  if (dangerCounts && (pub.dangerMeter || 0) >= 100) {
-    return { winner: 'HIDDEN', reason: 'Danger Meter reached 100%!' };
   }
   if (hiddenAlive >= loyalAlive) {
     return { winner: 'HIDDEN', reason: 'Hidden operatives achieved numerical parity.' };
@@ -1023,7 +1020,9 @@ async function dealRolesServer(gameRef: admin.database.Reference, game: any): Pr
   const intakeSubs = game.submissions?.day_0?.intake || {};
 
   const allUids = shuffle(Object.keys(pub.players || {}));
-  const scaling = computeServerScaling(allUids.length);
+  const scaling = computeServerScaling(allUids.length, {
+    singleSquadWatchtower: Boolean(config.singleSquadWatchtower),
+  });
   const hiddenUids = pickWeightedHiddenUids(allUids, scaling.hiddenCount, intakeSubs);
   const hiddenSet = new Set(hiddenUids);
   const orderedUids = [...hiddenUids, ...shuffle(allUids.filter((u) => !hiddenSet.has(u)))];
@@ -1361,21 +1360,17 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         .map((p: any) => p.uid)
     );
 
-    // Squads normally need 3 people. Under missionStakes, 4–5 players play ONE unified table
-    // mission (no 2-person instant-expose squad!). Under legacy v2–v6 without missionStakes,
-    // 4–5 players split into two squads of 2–3.
-    // Mission squad of 3 (4–7 players): squads of 3, anyone left over watches as an Observer
+    // Dynamic squad floor: never create 2-player squads as players are eliminated.
     const squadPlan = missionSquadOn(latest.config) ? missionSquadPlan(activeUids.length) : null;
-    const smallTeams =
-      !squadPlan && smallTeamsOn(latest.config) && activeUids.length >= 4 && activeUids.length <= 5;
-    const minSquadSize = smallTeams ? 2 : 3;
+    const baseSquads = Number(
+      latest.config?.scaling?.baseSquads ?? latest.config?.scaling?.dailySquads ?? 1
+    );
     const squadCount = squadPlan
       ? squadPlan.squads
-      : smallTeams
-      ? 2
-      : Math.min(
-          latest.config?.scaling?.dailySquads || 1,
-          Math.max(1, Math.floor(activeUids.length / minSquadSize))
+      : computeActiveSquads(
+          baseSquads,
+          activeUids.length,
+          Boolean(latest.config?.singleSquadWatchtower)
         );
     const recentMissions: string[] = latest.public.recentMissionIds || [];
     const missionPool = MISSION_IDS[theme];
@@ -1808,10 +1803,6 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + reward;
           addReceipt(uid, `${sq.name}: clean mission, +${reward} ${currencyWord(resolveTheme(config.theme))}.`);
         }
-        if (pl.status === 'COMPROMISED') {
-          updates[`public/players/${uid}/status`] = 'ACTIVE';
-          addPlayerNotice(updates, uid, 'healed', Number(pub.day || 1), { team: sq.name });
-        }
       }
       return {
         cool,
@@ -1825,6 +1816,21 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
         },
       };
+    };
+
+    const uniformFailDelta = Number(
+      config.scaling?.failDangerDelta ?? config.scaling?.sabotageDelta ?? 20
+    );
+    const dailyMissionCap = Number(
+      config.scaling?.dailyMissionDangerCap ?? MAX_DAILY_SABOTAGE_DANGER
+    );
+
+    const claimMissionFailDanger = (mult = 1): number => {
+      const raw = Math.round(uniformFailDelta * mult);
+      const remaining = Math.max(0, dailyMissionCap - dailySabotageDangerAdded);
+      const applied = Math.min(raw, remaining);
+      dailySabotageDangerAdded += applied;
+      return applied;
     };
 
     for (const sq of pub.currentSquads || []) {
@@ -1859,7 +1865,6 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           }
         }
       };
-      const greedDelta = grabbers.length > 0 ? GREED_DANGER * (doubleStakes ? 2 : 1) : 0;
 
       // Optional Wildcard leak of 1 random player's mission choice
       leakNote = '';
@@ -1873,48 +1878,39 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         }
       }
 
-      if (hasSab && sabCount < (config.scaling?.sabotageCapPerDay || 2)) {
-        sabCount++;
-        const rawDelta = Math.round(
-          (config.scaling?.sabotageDelta || 20) *
-            (doubleStakes ? 2 : 1) *
-            (todayComeback?.lastStand ? Number(todayComeback.sabotageFactor || LAST_STAND_MULTIPLIER) : 1)
-        );
-        const remainingCap = Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded);
-        const delta = Math.min(rawDelta, remainingCap);
-        dailySabotageDangerAdded += delta;
+      const failMult =
+        (doubleStakes ? 2 : 1) *
+        (todayComeback?.lastStand ? Number(todayComeback.sabotageFactor || LAST_STAND_MULTIPLIER) : 1);
 
-        // Safe dilemma choices are guaranteed, even on a sabotaged squad
+      if (hasSab || grabbers.length > 0 || (perf && !perf.passed)) {
+        sabCount++;
+        const delta = claimMissionFailDanger(failMult);
+
+        // Safe dilemma choices are guaranteed, even on a failed squad
         if (isDilemma) {
           for (const uid of members) {
             const pl = pub.players?.[uid];
             const dilemma = missionEntry(sq.missionId)?.dilemma;
             if (pl && dilemma && isSafeDilemmaChoice(sq.missionId, missionSubs[uid]?.choice)) {
               updates[`public/players/${uid}/dirtyCash`] = (pl.dirtyCash || 0) + dilemma.safeCash;
-              addReceipt(uid, `${sq.name}: sabotaged, but your safe choice still paid +${dilemma.safeCash} ${currencyWord(resolveTheme(config.theme))}.`);
+              addReceipt(uid, `${sq.name}: mission failed, but your safe choice still paid +${dilemma.safeCash} ${currencyWord(resolveTheme(config.theme))}.`);
             }
           }
         }
 
-        if (delayActive) {
-          // Counter-Intel delay: the squad must look exactly like a clean one today (same cash,
-          // same cooling, same report), and the full swing lands at the next dawn instead.
+        if (hasSab && delayActive) {
           delayActive = false;
           const clean = resolveCleanSquad(sq, members, isThreshold, perf);
           delayedPending += delta - clean.cool;
           squadResults[sq.squadId] = clean.result;
         } else {
-          danger = Math.min(100, danger + delta + greedDelta);
-          payGrabbers();
+          danger = meterWasFull ? 100 : Math.min(100, danger + delta);
+          if (grabbers.length > 0) payGrabbers();
           for (const uid of members) {
             if (!receipts[uid]) {
               addReceipt(
                 uid,
-                tempted
-                  ? `${sq.name}: came back dirty, no pay today.`
-                  : stakesOn && !middayFeatures.signatureMechanic
-                  ? `${sq.name}: mission failed — no Shield awarded today.`
-                  : `${sq.name}: sabotaged, no pay today.`
+                `${sq.name}: mission failed (+${delta}% Danger).`
               );
             }
           }
@@ -1923,60 +1919,11 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
             name: sq.name,
             missionId: sq.missionId,
             outcome: 'SABOTAGED',
-            // With temptation on, a dirty team never says whether it was sabotage or greed
-            dangerDelta: tempted ? 0 : delta,
+            dangerDelta: delta,
             potDelta: potDeltaForSquad('SABOTAGED'),
-            summary: tempted ? dirtySummary(sq.name, leakNote) : `${sq.name} was sabotaged (+${delta}% Danger).${leakNote}`,
-            ...(tempted ? { tempted: true } : {}),
+            summary: `${sq.name} failed (+${delta}% Danger).${leakNote}`,
           };
         }
-      } else if (grabbers.length > 0) {
-        // Greed only: the team comes back dirty, like a sabotage but with a smaller danger rise
-        danger = meterWasFull ? 100 : Math.min(100, danger + greedDelta);
-        payGrabbers();
-        for (const uid of members) {
-          if (!receipts[uid]) addReceipt(uid, `${sq.name}: came back dirty, no pay today.`);
-        }
-        squadResults[sq.squadId] = {
-          squadId: sq.squadId,
-          name: sq.name,
-          missionId: sq.missionId,
-          outcome: 'SABOTAGED',
-          dangerDelta: 0,
-          potDelta: potDeltaForSquad('SABOTAGED'),
-          summary: dirtySummary(sq.name, leakNote),
-          tempted: true,
-        };
-      } else if (perf && !perf.passed) {
-        // Real mission stakes: the team missed the goal (honest mistake or quiet throw!)
-        // Games dealt before this setting existed keep the old +15 for an honest miss.
-        const missBase = Number(config.scaling?.missedGoalDanger ?? 15);
-        const missDelta = Math.min(
-          missBase * (doubleStakes ? 2 : 1),
-          Math.max(0, MAX_DAILY_SABOTAGE_DANGER - dailySabotageDangerAdded)
-        );
-        dailySabotageDangerAdded += missDelta;
-        danger = meterWasFull ? 100 : Math.min(100, danger + missDelta);
-        for (const uid of members) {
-          if (!receipts[uid]) {
-            addReceipt(
-              uid,
-              middayFeatures.signatureMechanic
-                ? `${sq.name}: missed the mission goal, no pay today.`
-                : `${sq.name}: missed the mission goal — no Shield today.`
-            );
-          }
-        }
-        squadResults[sq.squadId] = {
-          squadId: sq.squadId,
-          name: sq.name,
-          missionId: sq.missionId,
-          outcome: 'SABOTAGED',
-          missedGoal: true,
-          dangerDelta: missDelta,
-          potDelta: potDeltaForSquad('SABOTAGED'),
-          summary: `${sq.name} missed the mission goal (+${missDelta}% Danger).${perf.detail ? ` ${perf.detail}` : ''}${leakNote}`,
-        };
       } else {
         squadResults[sq.squadId] = resolveCleanSquad(sq, members, isThreshold, perf).result;
       }
@@ -2081,6 +2028,9 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     }
 
     updates['public/dangerMeter'] = danger;
+    if (danger >= 100) {
+      updates['public/redAlert'] = true;
+    }
     if (optionOn(config, 'prizePot')) {
       const potChange = Object.values(squadResults).reduce((t: number, r: any) => t + (r.potDelta || 0), 0);
       updates['public/prizePot'] = Math.max(0, Number(pub.prizePot || 0) + potChange);
@@ -2385,18 +2335,80 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       }
     });
 
-    let eliminatedUid: string | null = null;
-    let reason = 'No majority reached (+10% Danger).';
+    const isRedAlert = !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
+    const activeRedAlertRunoff: string[] =
+      isRedAlert && Array.isArray(pub.redAlertRunoffUids) ? pub.redAlertRunoffUids : [];
+    const inRedAlertRunoff = activeRedAlertRunoff.length > 1;
+    const tieDelta = Number(config.scaling?.tieVoteDangerDelta ?? 5);
 
-    if (leaders.length === 0) {
-      // Nobody cast a counting ballot: same outcome as a deadlock
-      updates['public/dangerMeter'] = Math.min(100, (pub.dangerMeter || 0) + 10);
+    // During a Red Alert runoff, only count votes cast for the runoff candidates
+    if (inRedAlertRunoff) {
+      maxVotes = 0;
+      leaders = [];
+      Object.entries(tallies).forEach(([uid, cnt]) => {
+        if (!activeRedAlertRunoff.includes(uid)) return;
+        if (cnt > maxVotes) {
+          maxVotes = cnt;
+          leaders = [uid];
+        } else if (cnt === maxVotes) {
+          leaders.push(uid);
+        }
+      });
+    }
+
+    let eliminatedUid: string | null = null;
+    let reason = `No majority reached (+${tieDelta}% Danger).`;
+
+    if (isRedAlert) {
+      if (leaders.length === 0 || maxVotes === 0) {
+        // Nobody cast a valid vote during Red Alert → Hidden wins
+        await enterDebriefServer(
+          gameRef,
+          game,
+          'HIDDEN',
+          'Red Alert vote deadlocked with no valid ballots — Hidden operatives win!'
+        );
+        return;
+      }
+      if (leaders.length > 1) {
+        if (!inRedAlertRunoff) {
+          // First Red Alert tie → immediate 1-hour Runoff between tied candidates
+          const runoffDeadline = now + 3600_000;
+          const runoffUpdates: Record<string, any> = {
+            [`submissions/day_${pub.day}/vote`]: null,
+            'public/redAlert': true,
+            'public/redAlertRunoffUids': leaders,
+            'public/phaseEndsAt': runoffDeadline,
+            'public/graceFor': null,
+            'serverMeta/earlyAdvanceAt': null,
+            'serverMeta/jitterScheduledForPhase': null,
+          };
+          Object.keys(pub.players || {}).forEach((u) => {
+            runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+          });
+          await gameRef.update(runoffUpdates);
+          return;
+        }
+        // Second tie in Red Alert runoff → Hidden wins immediately
+        await enterDebriefServer(
+          gameRef,
+          game,
+          'HIDDEN',
+          'Red Alert runoff ended in a second tie — Hidden operatives win!'
+        );
+        return;
+      }
+      eliminatedUid = leaders[0];
+      reason = `Red Alert banishment: ${pub.players[eliminatedUid]?.displayName} received ${maxVotes} vote${maxVotes === 1 ? '' : 's'}.`;
+    } else if (leaders.length === 0) {
+      // Nobody cast a counting ballot: same outcome as a tie (+5% Danger, exempt from daily mission cap)
+      const nextDanger = Math.min(100, (pub.dangerMeter || 0) + tieDelta);
+      updates['public/dangerMeter'] = nextDanger;
+      if (nextDanger >= 100) updates['public/redAlert'] = true;
     } else if (leaders.length === 1 && maxVotes > 0) {
       eliminatedUid = leaders[0];
       reason = `${pub.players[eliminatedUid]?.displayName} received the most votes (${maxVotes}).`;
     } else if (leaders.length > 1) {
-      // Black Flag: the Captain breaks a tie only by having voted for one of the tied players.
-      // Otherwise (or in other themes) a tie eliminates nobody and costs Danger.
       const capVote =
         theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)
           ? voteSubs[pub.captainUid]?.targetUid
@@ -2405,41 +2417,50 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         eliminatedUid = capVote;
         reason = `Tie broken by Captain ${pub.players[pub.captainUid]?.displayName}.`;
       } else {
-        updates['public/dangerMeter'] = Math.min(100, (pub.dangerMeter || 0) + 10);
-        reason = 'Tied vote — no one was eliminated (+10% Danger).';
+        const nextDanger = Math.min(100, (pub.dangerMeter || 0) + tieDelta);
+        updates['public/dangerMeter'] = nextDanger;
+        if (nextDanger >= 100) updates['public/redAlert'] = true;
+        reason = `Tied vote — no one was eliminated (+${tieDelta}% Danger).`;
       }
     }
 
-    // v2 Day-1 warning vote (4–6 players, one Hidden): the first vote is usually a guess, and
-    // it used to end most small games on day 1. The top-voted player stays in and is publicly
-    // marked; the same happens whichever side they are on, so it reveals nothing.
-    const warningVote =
-      !isFinale &&
-      pub.day === 1 &&
-      rulesVersionOf(config) >= 2 &&
-      Object.keys(pub.players || {}).length <= 6;
-    if (warningVote) {
-      if (eliminatedUid && pub.players[eliminatedUid]) {
-        updates[`public/players/${eliminatedUid}/warnedDay`] = pub.day;
-        updates[`public/history/days/${pub.day}/warnedUid`] = eliminatedUid;
-        addPlayerNotice(updates, eliminatedUid, 'warned', Number(pub.day || 1), { votes: maxVotes });
-        reason = `${pub.players[eliminatedUid].displayName} got the most votes (${maxVotes}). Day 1 is a warning vote in small games: they stay in, but are put on notice as the table's top suspect.`;
-      } else if (leaders.length !== 1) {
-        // No penalty for a tie or an empty ballot box on the warning day
-        updates['public/dangerMeter'] = pub.dangerMeter || 0;
-        reason = 'No clear suspect on the warning vote. Nobody is put on notice.';
-      }
-      eliminatedUid = null;
-    }
-
+    let redAlertOutcome: { winner: string; reason: string } | null = null;
     if (eliminatedUid && pub.players[eliminatedUid]) {
+      const elimFaction = secrets[eliminatedUid]?.faction || 'LOYAL';
       updates[`public/players/${eliminatedUid}/status`] = 'ELIMINATED';
       updates[`public/players/${eliminatedUid}/eliminatedDay`] = pub.day;
       updates[`public/players/${eliminatedUid}/eliminatedBy`] = 'vote';
       addPlayerNotice(updates, eliminatedUid, 'voted_out', Number(pub.day || 1), { votes: maxVotes });
       if (!config.blindEliminations) {
-        updates[`public/players/${eliminatedUid}/revealedFaction`] =
-          secrets[eliminatedUid]?.faction || 'LOYAL';
+        updates[`public/players/${eliminatedUid}/revealedFaction`] = elimFaction;
+      }
+
+      if (isRedAlert) {
+        updates['public/redAlert'] = false;
+        updates['public/redAlertRunoffUids'] = null;
+        if (elimFaction === 'HIDDEN') {
+          const remainingHidden = Object.values(pub.players || {}).filter(
+            (p: any) =>
+              p.uid !== eliminatedUid &&
+              (p.status === 'ACTIVE' || p.status === 'COMPROMISED') &&
+              secrets[p.uid]?.faction === 'HIDDEN'
+          ).length;
+          if (remainingHidden === 0) {
+            redAlertOutcome = {
+              winner: 'LOYAL',
+              reason: `Red Alert banishment caught the last Hidden operative (${pub.players[eliminatedUid].displayName})!`,
+            };
+          } else {
+            const resetTo = Number(config.scaling?.redAlertResetTo ?? 65);
+            updates['public/dangerMeter'] = resetTo;
+            reason = `Red Alert! ${pub.players[eliminatedUid].displayName} was Hidden — Danger Meter resets to ${resetTo}%.`;
+          }
+        } else {
+          redAlertOutcome = {
+            winner: 'HIDDEN',
+            reason: `Red Alert banishment eliminated ${pub.players[eliminatedUid].displayName} (Loyal) — Hidden operatives win!`,
+          };
+        }
       }
 
       const totalPlayers = Object.keys(pub.players || {}).length;
@@ -2447,13 +2468,13 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         pub.day === 1 &&
         totalPlayers >= 8 &&
         totalPlayers <= 11 &&
-        secrets[eliminatedUid]?.faction === 'HIDDEN' &&
+        elimFaction === 'HIDDEN' &&
         !serverMeta.flipUsed
       ) {
         updates['public/flipUnlocked'] = true;
       }
 
-      if (secrets[eliminatedUid]?.faction === 'NEUTRAL' && pub.day >= 2 && pub.day <= 4) {
+      if (elimFaction === 'NEUTRAL' && pub.day >= 2 && pub.day <= 4) {
         updates['public/neutralWinnerUid'] = eliminatedUid;
         updates['public/neutralWinnerReason'] = `${pub.players[eliminatedUid].displayName} completed their Neutral Wildcard objective on Day ${pub.day} and earned the Bonus Trophy!`;
       }
@@ -2493,6 +2514,12 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
     applyShortPhaseAutoPause(updates, nextPhaseName, config, nextDeadline, now, pub.players);
 
     await gameRef.update(updates);
+
+    if (redAlertOutcome) {
+      const refreshed = (await gameRef.get()).val();
+      await enterDebriefServer(gameRef, refreshed, redAlertOutcome.winner, redAlertOutcome.reason);
+      return;
+    }
 
     if (isFinale || fastNight) {
       const refreshed = (await gameRef.get()).val();
@@ -2625,10 +2652,14 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
   ) as Array<any>;
 
   if (aliveHidden.length > 0) {
-    updates['public/dangerMeter'] = Math.min(
+    const nextNightDanger = Math.min(
       100,
-      (pub.dangerMeter || 0) + (scaling.passiveNightDanger || 5)
+      (pub.dangerMeter || 0) + (scaling.passiveNightDanger ?? 5)
     );
+    updates['public/dangerMeter'] = nextNightDanger;
+    if (nextNightDanger >= 100) {
+      updates['public/redAlert'] = true;
+    }
   }
 
   // Blind auction (The Armoury / The Envelope / Smuggler's Cove) with fair random tie-breaking on equal bids
@@ -2803,16 +2834,9 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       addPlayerNotice(updates, flipTarget, 'recruited', Number(pub.day || 1));
       summaries.push('Whispers spread in the dark — no casualty reported.');
     } else {
-      const totalPlayers = Object.keys(pub.players || {}).length;
-      // Two hits a night only while the Hidden are still at (nearly) full strength; once the
-      // Loyal have caught one, it drops to one hit so big games don't end in a parity rush.
-      const allowTwin =
-        scaling.nightMode === 'TWIN_HITS' &&
-        (rulesVersionOf(config) >= 2
-          ? aliveHidden.length >= Math.max(4, scaling.hiddenCount || 4)
-          : (totalPlayers <= 23 && aliveHidden.length > 2) ||
-            (totalPlayers >= 24 && aliveHidden.length >= 4));
-      const maxHits = allowTwin ? 2 : 1;
+      const limit = getNightKillLimit(scaling.nightMode, Number(pub.day || 1), aliveHidden.length);
+      const isMarkStrike = limit.kills === 0 && limit.marks > 0;
+      const maxHits = isMarkStrike ? limit.marks : limit.kills;
 
       const targetVotes: Record<string, number> = {};
       const addValidVote = (candidateUid: unknown) => {
@@ -2826,7 +2850,7 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
       aliveHidden.forEach((h) => {
         const sub = nightSubs[h.uid];
         addValidVote(sub?.targetUid);
-        if (allowTwin) addValidVote(sub?.secondTargetUid);
+        if (maxHits >= 2) addValidVote(sub?.secondTargetUid);
       });
 
       const targets = shuffle(Object.entries(targetVotes))
@@ -2839,34 +2863,56 @@ async function resolveNightServer(gameRef: admin.database.Reference, game: any):
         const shielded = Boolean(
           secrets[targetUid]?.activePerks?.alibi || updates[`secrets/${targetUid}/activePerks/alibi`]
         );
-        if (shielded) {
-          updates[`secrets/${targetUid}/activePerks/alibi`] = false;
-          updates[`secrets/${targetUid}/activePerks/alibiExpiresDay`] = null;
-          summaries.push(`${target.displayName} survived an ambush thanks to protection!`);
-          addPlayerNotice(updates, targetUid, 'protected', Number(pub.day || 1));
-        } else if ((pub.day === 1 && scaling.day1Mercy) || scaling.nightMode === 'COMPROMISE') {
-          if (target.status === 'COMPROMISED') {
-            updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
-            updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
-            updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
-            if (!config.blindEliminations) {
-              updates[`public/players/${targetUid}/revealedFaction`] =
-                secrets[targetUid]?.faction || 'LOYAL';
+        const alreadyMarked = Boolean(secrets[targetUid]?.marked || target.status === 'COMPROMISED');
+
+        if (isMarkStrike) {
+          if (alreadyMarked) {
+            if (shielded) {
+              // Night Shield blocks the lethal second strike and leaves the player Marked
+              updates[`secrets/${targetUid}/activePerks/alibi`] = false;
+              updates[`secrets/${targetUid}/activePerks/alibiExpiresDay`] = null;
+              updates[`secrets/${targetUid}/marked`] = true;
+              summaries.push('A Night Shield blocked an ambush in the dark.');
+              addPlayerNotice(updates, targetUid, 'protected', Number(pub.day || 1));
+            } else {
+              updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
+              updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
+              updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
+              updates[`secrets/${targetUid}/marked`] = false;
+              if (!config.blindEliminations) {
+                updates[`public/players/${targetUid}/revealedFaction`] =
+                  secrets[targetUid]?.faction || 'LOYAL';
+              }
+              summaries.push(`${target.displayName} was eliminated in the night.`);
+              addPlayerNotice(updates, targetUid, 'killed', Number(pub.day || 1), { second: true });
             }
-            summaries.push(`${target.displayName} took a second hit and was eliminated!`);
-            addPlayerNotice(updates, targetUid, 'killed', Number(pub.day || 1), { second: true });
+          } else if (shielded) {
+            updates[`secrets/${targetUid}/activePerks/alibi`] = false;
+            updates[`secrets/${targetUid}/activePerks/alibiExpiresDay`] = null;
+            summaries.push('A Night Shield blocked an ambush in the dark.');
+            addPlayerNotice(updates, targetUid, 'protected', Number(pub.day || 1));
           } else {
-            updates[`public/players/${targetUid}/status`] = 'COMPROMISED';
-            summaries.push(`${target.displayName} was injured overnight.`);
+            // Private Mark: stored strictly in secrets/{uid}/marked — NEVER expose victim in public/
+            updates[`secrets/${targetUid}/marked`] = true;
+            summaries.push('Someone was Marked in the night.');
+            addLedger(
+              targetUid,
+              'You were Marked in the night. One more night strike will eliminate you (a Night Shield can block it).'
+            );
             addPlayerNotice(updates, targetUid, 'injured', Number(pub.day || 1), {
-              canVote: Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX,
-              heldBack: compromisedPenalty(config, 'COMPROMISED'),
+              privateMark: true,
             });
           }
+        } else if (shielded) {
+          updates[`secrets/${targetUid}/activePerks/alibi`] = false;
+          updates[`secrets/${targetUid}/activePerks/alibiExpiresDay`] = null;
+          summaries.push('A Night Shield blocked an ambush in the dark.');
+          addPlayerNotice(updates, targetUid, 'protected', Number(pub.day || 1));
         } else {
           updates[`public/players/${targetUid}/status`] = 'ELIMINATED';
           updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
           updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
+          updates[`secrets/${targetUid}/marked`] = false;
           if (!config.blindEliminations) {
             updates[`public/players/${targetUid}/revealedFaction`] =
               secrets[targetUid]?.faction || 'LOYAL';

@@ -3,80 +3,84 @@ import assert from 'node:assert/strict';
 import { getScalingProfile } from '../src/config/scaling.ts';
 
 describe('getScalingProfile (n = 4..30)', () => {
-  it('handles 4–5 players (night 1 marks, night kills from night 2, two small squads)', () => {
+  it('handles 4–5 players (private_mark nights, 1 Squad of 3, +45% fail / +10% passive)', () => {
     for (const n of [4, 5]) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 1);
-      assert.equal(p.loyalSpecialists, 1);
-      assert.equal(p.targetDays, 3);
-      assert.equal(p.dailySquads, 2);
-      assert.equal(p.nightMode, 'STANDARD');
-      assert.equal(p.sabotageDelta, n === 5 ? 35 : 25);
-      assert.equal(p.passiveNightDanger, 5);
-      assert.equal(p.sabotageCapPerDay, 2);
-      assert.equal(p.eliminatedCollectiveVoteWeight, 1);
-      assert.equal(p.day1Mercy, true);
+      assert.equal(p.targetDays, n === 4 ? 2 : 3);
+      assert.equal(p.dailySquads, 1);
+      assert.equal(p.nightMode, 'private_mark');
+      assert.equal(p.failDangerDelta, 45);
+      assert.equal(p.dailyMissionDangerCap, 45);
+      assert.equal(p.passiveNightDanger, 10);
+      assert.equal(p.eliminatedCollectiveVoteWeight, 0);
+      assert.equal(p.redAlertResetTo, 65);
     }
   });
 
-  it('handles 6–7 players (1 hidden at 6, 2 hidden at 7)', () => {
+  it('handles 6–7 players (1 hidden at 6, 2 hidden at 7, private_mark)', () => {
     const p6 = getScalingProfile(6);
     assert.equal(p6.hiddenCount, 1);
     assert.equal(p6.dailySquads, 2);
-    assert.equal(p6.sabotageDelta, 25);
-    assert.equal(p6.eliminatedCollectiveVoteWeight, 1);
+    assert.equal(p6.failDangerDelta, 16);
+    assert.equal(p6.dailyMissionDangerCap, 30);
+    assert.equal(p6.nightMode, 'private_mark');
+    assert.equal(p6.eliminatedCollectiveVoteWeight, 0);
 
     const p7 = getScalingProfile(7);
     assert.equal(p7.hiddenCount, 2);
     assert.equal(p7.dailySquads, 2);
-    assert.equal(p7.sabotageDelta, 12);
-    assert.equal(p7.nightMode, 'COMPROMISE');
-    assert.equal(p6.nightMode, 'COMPROMISE');
+    assert.equal(p7.failDangerDelta, 16);
+    assert.equal(p7.nightMode, 'private_mark');
   });
 
-  it('handles 8–11 players', () => {
+  it('handles 8–11 players (private_mark 8–9, standard 10–11)', () => {
     for (let n = 8; n <= 11; n++) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 2);
       assert.equal(p.targetDays, 5);
       assert.equal(p.dailySquads, 2);
-      assert.equal(p.sabotageDelta, n === 11 ? 15 : n === 10 ? 14 : n === 8 ? 8 : 12);
-      assert.equal(p.nightMode, n <= 9 ? 'COMPROMISE' : 'STANDARD');
+      assert.equal(p.failDangerDelta, 12);
+      assert.equal(p.dailyMissionDangerCap, 24);
+      assert.equal(p.nightMode, n <= 9 ? 'private_mark' : 'standard');
     }
   });
 
-  it('handles 12–16 players', () => {
+  it('handles 12–16 players (standard nights)', () => {
     for (let n = 12; n <= 16; n++) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 3);
       assert.equal(p.dailySquads, 3);
-      assert.equal(p.nightMode, n === 12 ? 'COMPROMISE' : 'STANDARD');
-      assert.equal(p.sabotageDelta, n >= 15 ? 12 : n === 14 ? 10 : 6);
-      assert.ok(p.targetDays >= 6 && p.targetDays <= 7);
+      assert.equal(p.nightMode, 'standard');
+      assert.equal(p.failDangerDelta, 9);
+      assert.equal(p.dailyMissionDangerCap, 18);
+      assert.equal(p.targetDays, n <= 13 ? 6 : 7);
     }
   });
 
-  it('handles 17–23 players (one night hit, collective vote weight 2)', () => {
+  it('handles 17–23 players (standard 17–19, escalating 20–23, Red Alert reset 70%)', () => {
     for (let n = 17; n <= 23; n++) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, n >= 20 ? 4 : 3);
       assert.equal(p.dailySquads, 4);
-      assert.equal(p.nightMode, 'STANDARD');
-      assert.equal(p.sabotageDelta, n >= 20 ? 12 : 20);
-      assert.equal(p.eliminatedCollectiveVoteWeight, 2);
-      assert.ok(p.targetDays >= 7 && p.targetDays <= 8);
+      assert.equal(p.nightMode, n >= 20 ? 'escalating' : 'standard');
+      assert.equal(p.failDangerDelta, 6);
+      assert.equal(p.dailyMissionDangerCap, 15);
+      assert.equal(p.eliminatedCollectiveVoteWeight, 0);
+      assert.equal(p.redAlertResetTo, 70);
     }
   });
 
-  it('handles 24–30 players', () => {
+  it('handles 24–30 players (escalating nights, Red Alert reset 70%)', () => {
     for (let n = 24; n <= 30; n++) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, n >= 28 ? 5 : 4);
-      assert.ok(p.dailySquads >= 5 && p.dailySquads <= 6);
-      assert.equal(p.nightMode, 'STANDARD');
-      assert.equal(p.sabotageDelta, 16);
-      assert.equal(p.eliminatedCollectiveVoteWeight, 2);
-      assert.ok(p.targetDays >= 8 && p.targetDays <= 10);
+      assert.equal(p.dailySquads, n >= 27 ? 6 : 5);
+      assert.equal(p.nightMode, 'escalating');
+      assert.equal(p.failDangerDelta, 4);
+      assert.equal(p.dailyMissionDangerCap, 12);
+      assert.equal(p.eliminatedCollectiveVoteWeight, 0);
+      assert.equal(p.redAlertResetTo, 70);
     }
   });
 });
