@@ -350,7 +350,7 @@ export class GameService {
 
   public createDemoGame(opts: {
     theme: ThemeId;
-    preset: 'casual' | 'standard' | 'hardcore';
+    preset: 'classic' | 'tactical' | 'cutthroat' | 'casual' | 'standard' | 'hardcore';
     tone: 'pg' | 'gritty';
     playerCount: number;
     title: string;
