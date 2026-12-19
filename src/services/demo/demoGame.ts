@@ -674,6 +674,33 @@ class DemoGame {
     });
   }
 
+  /** Observer: the Watchtower call, with an optional play-along answer. */
+  public submitWatch(call: 'CLEAN' | 'DIRTY', aside: string): void {
+    const text = aside.trim().slice(0, 100);
+    this.apply({
+      [`submissions/day_${this.day()}/mission/${this.myUid}`]: {
+        choice: `WATCH:${call}`,
+        sabotage: false,
+        ...(text ? { aside: text } : {}),
+        updatedAt: Date.now(),
+      },
+      [`public/players/${this.myUid}/hasSubmittedPhase`]: true,
+    });
+  }
+
+  public submitDraft(targetUid: string | null): void {
+    this.apply({
+      [`submissions/day_${this.day()}/draft/${this.myUid}`]: targetUid ? { targetUid, updatedAt: Date.now() } : null,
+    });
+  }
+
+  public readMyMidday(): { call: 'CLEAN' | 'DIRTY' | null; aside: string; draft: string | null } {
+    const subs = this.game().submissions?.[`day_${this.day()}`] || {};
+    const m = subs.mission?.[this.myUid];
+    const call = m?.choice === 'WATCH:CLEAN' ? 'CLEAN' : m?.choice === 'WATCH:DIRTY' ? 'DIRTY' : null;
+    return { call, aside: typeof m?.aside === 'string' ? m.aside : '', draft: subs.draft?.[this.myUid]?.targetUid ?? null };
+  }
+
   public submitVote(targetUid: string | null): void {
     const prev = this.game().submissions?.[`day_${this.day()}`]?.vote?.[this.myUid];
     this.apply({

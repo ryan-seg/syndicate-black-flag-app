@@ -2,6 +2,7 @@
 import { Request, Response, NextFunction } from 'express';
 import * as admin from 'firebase-admin';
 import { ACTIVE_GAMES_PATH } from './tick';
+import { FINISHED_GAMES_PATH } from './engine';
 import { initPush } from './push';
 import { allowedOrigin, app, ensureRoomCode } from './http/common';
 import './routes/lobby';
@@ -43,14 +44,24 @@ app.listen(port, '0.0.0.0', () => {
       if (!snap.exists()) return;
       const jobs: Promise<unknown>[] = [];
       const activeIndex: Record<string, true | null> = {};
+      const finishedIndex: Record<string, number> = {};
       snap.forEach((child) => {
         const g = child.val();
         if (g?.public?.phase && g.public.phase !== 'DEBRIEF') {
           jobs.push(ensureRoomCode(admin.database(), child.key!, g.public.roomCode));
           // One-off backfill of the scheduler's index for games created before it existed
           activeIndex[child.key!] = true;
+        } else if (g?.public?.phase === 'DEBRIEF' && !g.public.closedAt) {
+          // Games that ended before auto-closing existed close a few days from their end (or now)
+          finishedIndex[child.key!] = Number(g.public.endedAt || Date.now());
         }
       });
+      // Keep any clock already running, so a restart doesn't put closing off again
+      const listed = (await admin.database().ref(FINISHED_GAMES_PATH).get()).val() || {};
+      for (const id of Object.keys(listed)) delete finishedIndex[id];
+      if (Object.keys(finishedIndex).length > 0) {
+        jobs.push(admin.database().ref(FINISHED_GAMES_PATH).update(finishedIndex));
+      }
       if (Object.keys(activeIndex).length > 0) {
         jobs.push(admin.database().ref(ACTIVE_GAMES_PATH).update(activeIndex));
       }

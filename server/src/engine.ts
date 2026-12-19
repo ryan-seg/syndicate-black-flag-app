@@ -14,6 +14,7 @@ import { buildNightEntryExtras, ledgerList, resolveNightServer } from './game/ni
 import { REWIND_STACK_LIMIT, buildRewindSnapshot } from './game/rewind.ts';
 import { PHASE_TIMING, computeNextScheduledTimeMs, computePhaseDeadline } from './game/schedule.ts';
 export * from './game/core.ts';
+export * from './game/closeFinished.ts';
 export * from './game/schedule.ts';
 export * from './game/missions.ts';
 export * from './game/rewind.ts';

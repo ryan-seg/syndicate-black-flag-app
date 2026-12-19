@@ -1,6 +1,6 @@
 // The 60-second scheduler loop that moves games to their next phase.
 import * as admin from 'firebase-admin';
-import { advanceGamePhaseServer, computeEarlyAdvanceJitterMs } from './engine';
+import { advanceGamePhaseServer, closeFinishedGames, computeEarlyAdvanceJitterMs } from './engine';
 import { REMATCH_PENDING_PATH, startDueRematches } from './rematch';
 import { ACTIVE_GAMES_PATH, decideTick, GRACE_PHASES, graceExtension, loadPlayers, readTickView } from './tick';
 import { maybeSendNudges, sendToPlayers, notifyPhaseChange } from './push';
@@ -116,6 +116,13 @@ export async function runPhaseTickOnce(): Promise<void> {
     }
   } catch (err) {
     console.error('Play-again tick error:', err);
+  }
+
+  // Finished games close a few days after they end
+  try {
+    await closeFinishedGames(now);
+  } catch (err) {
+    console.error('Close finished games error:', err);
   }
 }
 

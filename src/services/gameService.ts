@@ -92,6 +92,11 @@ export interface HallEntry {
   postedAt: number;
 }
 
+/** Bot games and builds without Firebase run in the browser; nothing may reach the live database. */
+function isLocalGame(gameId?: string | null): boolean {
+  return !isFirebaseConfigured || !db || Boolean(gameId && gameId.startsWith('demo_'));
+}
+
 export class GameService {
   public isDemoMode(): boolean {
     return !isFirebaseConfigured;
@@ -140,7 +145,7 @@ export class GameService {
     gameId: string | null,
     onUpdate: (bundle: GameBundle) => void
   ): () => void {
-    if (!isFirebaseConfigured || !db || !gameId) {
+    if (!db || !gameId || isLocalGame(gameId)) {
       return localDemoEngine.subscribe(onUpdate);
     }
 
@@ -687,7 +692,7 @@ export class GameService {
     rolePreference: RolePreference = 'either',
     twoTruths?: { truths: [string, string]; lie: string }
   ): Promise<void> {
-    if (!isFirebaseConfigured || !db) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.submitDay0(avatarUrl, answers, rolePreference, twoTruths);
       return;
     }
@@ -756,7 +761,10 @@ export class GameService {
 
   /** Observer: the Watchtower call (and an optional play-along answer). Changeable until close. */
   public async submitWatch(gameId: string, day: number, uid: string, call: 'CLEAN' | 'DIRTY', aside: string): Promise<void> {
-    if (!isFirebaseConfigured || !db) return;
+    if (!db || isLocalGame(gameId)) {
+      if (gameId.startsWith('demo_')) localDemoEngine.submitWatch(call, aside);
+      return;
+    }
     const text = aside.trim().slice(0, 100);
     await set(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`), {
       choice: `WATCH:${call}`,
@@ -769,7 +777,10 @@ export class GameService {
 
   /** Anyone: the player you want tested on tomorrow's mission (null clears it). */
   public async submitDraft(gameId: string, day: number, uid: string, targetUid: string | null): Promise<void> {
-    if (!isFirebaseConfigured || !db) return;
+    if (!db || isLocalGame(gameId)) {
+      if (gameId.startsWith('demo_')) localDemoEngine.submitDraft(targetUid);
+      return;
+    }
     await set(
       ref(db, `games/${gameId}/submissions/day_${day}/draft/${uid}`),
       targetUid ? { targetUid, updatedAt: Date.now() } : null
@@ -778,7 +789,9 @@ export class GameService {
 
   /** Read back this player's own Watchtower call and draft (both private to them). */
   public async readMyMidday(gameId: string, day: number, uid: string): Promise<{ call: 'CLEAN' | 'DIRTY' | null; aside: string; draft: string | null }> {
-    if (!isFirebaseConfigured || !db) return { call: null, aside: '', draft: null };
+    if (!db || isLocalGame(gameId)) {
+      return gameId.startsWith('demo_') ? localDemoEngine.readMyMidday() : { call: null, aside: '', draft: null };
+    }
     const [m, d] = await Promise.all([
       get(ref(db, `games/${gameId}/submissions/day_${day}/mission/${uid}`)).then((x) => x.val()).catch(() => null),
       get(ref(db, `games/${gameId}/submissions/day_${day}/draft/${uid}`)).then((x) => x.val()).catch(() => null),
@@ -794,7 +807,7 @@ export class GameService {
     targetUid: string | null,
     changesCount: number
   ): Promise<void> {
-    if (!isFirebaseConfigured || !db) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.submitVote(targetUid);
       return;
     }
@@ -811,7 +824,7 @@ export class GameService {
     uid: string,
     targetUid: string | null
   ): Promise<void> {
-    if (!isFirebaseConfigured || !db) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.submitCollectiveVote(targetUid);
       return;
     }
@@ -823,7 +836,7 @@ export class GameService {
     mode: 'spoof' | 'delay_spike',
     targetUid?: string | null
   ): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.submitCounterIntel(mode, targetUid);
       return;
     }
@@ -848,10 +861,12 @@ export class GameService {
     subscription: PushSubscriptionJSON,
     preset: 'all_key' | 'deadlines_only'
   ): Promise<void> {
+    if (isLocalGame(gameId)) return;
     await callBackend('push/subscribe', { gameId, subscription, preset });
   }
 
   public async unregisterPush(gameId: string, endpoint: string): Promise<void> {
+    if (isLocalGame(gameId)) return;
     await callBackend('push/unsubscribe', { gameId, endpoint });
   }
 
@@ -880,7 +895,7 @@ export class GameService {
   }
 
   public async toggleBusyToday(gameId: string, _uid: string, current: boolean): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.toggleBusyToday();
       return;
     }
@@ -901,7 +916,7 @@ export class GameService {
       auctionPerk?: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
     }
   ): Promise<void> {
-    if (!isFirebaseConfigured || !db) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.submitNightAction(payload);
       return;
     }
@@ -920,7 +935,7 @@ export class GameService {
   }
 
   public async submitGossip(gameId: string, day: number, uid: string, text: string): Promise<void> {
-    if (!isFirebaseConfigured || !db) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.submitGossip(text);
       return;
     }
@@ -934,7 +949,7 @@ export class GameService {
     senderName: string,
     text: string
   ): Promise<void> {
-    if (!isFirebaseConfigured || !db) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.sendChat(channel, text);
       return;
     }
@@ -951,7 +966,7 @@ export class GameService {
   }
 
   public async assignSquads(gameId: string, squads: SquadAssignment[]): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.assignSquads(squads);
       return;
     }
@@ -959,7 +974,7 @@ export class GameService {
   }
 
   public async submitDyingDeclaration(gameId: string, _uid: string, text: string): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.submitDyingDeclaration(text);
       return;
     }
@@ -975,10 +990,8 @@ export class GameService {
     displayName: string,
     pin?: string
   ): Promise<{ ok: boolean; error?: string; uid?: string }> {
-    if (!isFirebaseConfigured || !gameId || gameId.startsWith('game_')) {
-      if (!isFirebaseConfigured) {
-        return localDemoEngine.joinOpenGame(displayName);
-      }
+    if (!db || isLocalGame(gameId)) {
+      return localDemoEngine.joinOpenGame(displayName);
     }
     try {
       await ensureAnonymousAuth();
@@ -1035,7 +1048,7 @@ export class GameService {
   }
 
   public async setJoinDeadline(gameId: string, joinClosesAt: number): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.setJoinDeadline(joinClosesAt);
       return;
     }
@@ -1225,12 +1238,12 @@ export class GameService {
   }
 
   public async dismissDeviceAlert(gameId: string): Promise<void> {
-    if (!isFirebaseConfigured) return;
+    if (!db || isLocalGame(gameId)) return;
     await callBackend('dismissDeviceAlert', { gameId });
   }
 
   public async submitGhostPrediction(gameId: string, targetUid: string): Promise<void> {
-    if (!isFirebaseConfigured) {
+    if (!db || isLocalGame(gameId)) {
       localDemoEngine.submitGhostPrediction(targetUid);
       return;
     }
