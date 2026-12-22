@@ -91,7 +91,7 @@ export const GameSetupCard: React.FC<Props> = ({
   const handleSelectPreset = (p: GamePreset) => {
     onPreset?.(p);
     onExperience(p === 'cutthroat' ? 'veteran' : p === 'tactical' ? 'some' : 'new');
-    onSetup(setupStateForPreset(p, n));
+    onSetup(setupStateForPreset(p, n, { singleSquadWatchtower }));
   };
 
   return (

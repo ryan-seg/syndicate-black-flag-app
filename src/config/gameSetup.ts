@@ -64,8 +64,12 @@ export const PRESET_CARDS: Array<{
   },
 ];
 
-export function setupStateForPreset(preset: GamePreset, players: number): SetupState {
-  const rules = resolveGameRules(preset, players);
+export function setupStateForPreset(
+  preset: GamePreset,
+  players: number,
+  opts?: { singleSquadWatchtower?: boolean }
+): SetupState {
+  const rules = resolveGameRules(preset, players, opts);
   const out = baseGameSetup();
   out.firePitFinale = true;
   out.dyingDeclarationsEnabled = true;

@@ -276,6 +276,7 @@ export async function handleMiddayResolution(
       livingUids: livingUidsList,
       safehouseLayout: serverMeta.safehouseLayouts?.[`day_${pub.day}`]?.[sq.squadId],
       spotlightPair: sq.dilemmaSpotlight ?? undefined,
+      nominees: sq.dilemmaNominees ?? null,
       yesterdayTopVoteUid,
       yesterdayVotersForTop,
       yesterdayWasAnonymousBallot,
@@ -301,6 +302,7 @@ export async function handleMiddayResolution(
         dailyMissionCap,
         livingUids: livingUidsList,
         hotSeatAuthorUid: serverMeta.hotSeatAuthor?.[`day_${pub.day}`] ?? null,
+        nominees: sq.dilemmaNominees ?? null,
         currentShortlistSize: Array.isArray(pub.shortlistUids) ? pub.shortlistUids.length : 3,
         buildBlurryIntel: () => {
           const clue = buildAlternatingBlurryIntel(
@@ -424,6 +426,7 @@ export async function handleMiddayResolution(
         livingUids: livingUidsList,
         safehouseLayout: serverMeta.safehouseLayouts?.[`day_${pub.day}`]?.[sq.squadId],
         spotlightPair: sq.dilemmaSpotlight ?? undefined,
+        nominees: sq.dilemmaNominees ?? null,
         yesterdayTopVoteUid,
         yesterdayVotersForTop,
         yesterdayWasAnonymousBallot,

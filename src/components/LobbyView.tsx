@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { computeScalingProfile } from '../config/scaling';
 import {
-  recommendSetup,
+  setupStateForPreset,
   resolveExperience,
   setupFromConfig,
   type Experience,
@@ -87,7 +87,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   );
   const [setup, setSetup] = useState<SetupState>(() =>
     isNewSetup
-      ? recommendSetup(Math.max(4, joinedCount), 'new')
+      ? setupStateForPreset('classic', Math.max(4, joinedCount))
       : setupFromConfig(config)
   );
   const [gamePreset, setGamePreset] = useState<'classic' | 'tactical' | 'cutthroat'>(
@@ -109,15 +109,16 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     };
   }, [myUid]);
 
-  // Whenever player count changes in the lobby, reset customisable options to the
-  // recommended defaults for the new player count & experience stage.
-  const prevJoinedCountRef = useRef<number>(joinedCount);
+  // When someone joins or leaves, or the Watchtower choice changes, re-fit the options to the new
+  // size while keeping the preset the host picked.
+  const prevSizeRef = useRef({ joinedCount, singleSquadWatchtower });
   useEffect(() => {
-    if (prevJoinedCountRef.current !== joinedCount) {
-      prevJoinedCountRef.current = joinedCount;
-      setSetup(recommendSetup(Math.max(4, joinedCount), experience));
+    const prev = prevSizeRef.current;
+    if (prev.joinedCount !== joinedCount || prev.singleSquadWatchtower !== singleSquadWatchtower) {
+      prevSizeRef.current = { joinedCount, singleSquadWatchtower };
+      setSetup(setupStateForPreset(gamePreset, Math.max(4, joinedCount), { singleSquadWatchtower }));
     }
-  }, [joinedCount, experience]);
+  }, [joinedCount, singleSquadWatchtower, gamePreset]);
 
   const handleSaveProfileName = async () => {
     const trimmed = organiserName.trim();
@@ -1149,10 +1150,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             singleSquadWatchtower={singleSquadWatchtower}
             onPreset={setGamePreset}
             onSingleSquadWatchtower={setSingleSquadWatchtower}
-            onExperience={(e) => {
-              setExperience(e);
-              setSetup(recommendSetup(Math.max(4, joinedCount), e));
-            }}
+            onExperience={setExperience}
             onSetup={setSetup}
           />
 

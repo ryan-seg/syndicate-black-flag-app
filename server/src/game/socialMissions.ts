@@ -1,6 +1,7 @@
 // Rules v8: Missions 9–14 (Squad Social, All-Against-All, Everyone vs. Traitors)
 // and the multi-day sequencing arc across 3–9 day matches. Pure module (no Firebase).
 import type { MissionRewardMode } from '../setupRules.ts';
+import { pickDecoyNominee } from './decoyNominee.ts';
 
 export type V8MissionId =
   | 'pecking_order'
@@ -157,6 +158,8 @@ export interface V8MissionInput {
   dailyMissionCap: number;
   livingUids: string[];
   hotSeatAuthorUid?: string | null;
+  /** Today's public nominees (Pecking Order), so a spoofed reveal only names someone pickable. */
+  nominees?: string[] | null;
   currentShortlistSize?: number;
   /** Optional random clue helper supplied by dilemmaMissions.ts */
   buildBlurryIntel: () => string;
@@ -251,17 +254,20 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     const needed = Math.ceil(squadUids.length / 2);
     const passed = topCount >= needed;
 
-    // Plausible runner-up display for spoilers in 3p squads (avoids unanimity paradox)
-    const otherOption =
-      Object.keys(mentions).find((k) => k !== consensus) ||
-      livingUids.find((u) => u !== consensus) ||
-      consensus;
-
     for (const u of squadUids) {
       const sub = submissions[u];
       const ch = sub?.choice || 'lock_group';
       if (ch === 'spoil_ballot' && isHidden(u)) {
-        const shown = squadUids.length <= 3 ? otherOption : consensus;
+        // Plausible runner-up display for spoilers in 3p squads (avoids unanimity paradox)
+        const shown = pickDecoyNominee({
+          uid: u,
+          consensusUid: consensus,
+          nominees: ctx.nominees,
+          mentionedUids: Object.keys(mentions),
+          squadUids,
+          livingUids,
+          preferRunnerUp: squadUids.length <= 3,
+        });
         publicReveals.push({ uid: u, name: nameOf(u), display: `${nameOf(shown)} (Group Pick)` });
       } else if (ch === 'side_bet') {
         publicReveals.push({
@@ -337,7 +343,12 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       const sub = submissions[u];
       const ch = sub?.choice || 'back_teammate';
       if (ch === 'rig_crate' && isHidden(u)) {
-        publicReveals.push({ uid: u, name: nameOf(u), display: `Backed ${nameOf(leader)}` });
+        // You can't back yourself, so a rigger who leads the vote is shown backing a teammate
+        const ownPick = String(sub?.targetUid || '');
+        const teammates = squadUids.filter((m) => m !== u);
+        const shown =
+          leader !== u ? leader : teammates.includes(ownPick) ? ownPick : teammates[0] ?? leader;
+        publicReveals.push({ uid: u, name: nameOf(u), display: `Backed ${nameOf(shown)}` });
       } else if (ch === 'skim_crate') {
         publicReveals.push({ uid: u, name: nameOf(u), display: 'Skim the Crate' });
       } else {
@@ -607,16 +618,24 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
   }
 
   const safeAllies: string[] = [];
+  const shelterByUid: Record<string, string> = {};
   const caughtAllies: string[] = [];
   for (const a of allies) {
     const picked = String(submissions[a]?.choice || houseIds[Math.floor(Math.random() * houseIds.length)]);
     if (raided.has(picked)) caughtAllies.push(a);
     else safeAllies.push(a);
-    publicReveals.push({ uid: a, name: nameOf(a), display: picked.replace('_', ' ').toUpperCase() });
+    shelterByUid[a] = picked;
   }
   for (const h of hiddens) {
-    const dummy = String(submissions[h]?.choice || houseIds[0]);
-    publicReveals.push({ uid: h, name: nameOf(h), display: dummy.replace('_', ' ').toUpperCase() });
+    shelterByUid[h] = String(submissions[h]?.choice || houseIds[Math.floor(Math.random() * houseIds.length)]);
+  }
+  // Listed in the lobby's player order: grouping by side would name every Traitor
+  for (const u of livingUids) {
+    publicReveals.push({
+      uid: u,
+      name: nameOf(u),
+      display: shelterByUid[u].replace('_', ' ').toUpperCase(),
+    });
   }
 
   const minSafe = Math.ceil(cfg.threshold * allies.length);

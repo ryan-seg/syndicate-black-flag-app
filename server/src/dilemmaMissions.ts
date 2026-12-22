@@ -1,6 +1,7 @@
 // Milestone 4: 8 Async Dilemma Missions, Economy Swap, and Private Blurry Intel.
 // Pure module (no Firebase dependency) used by the server engine (which the offline demo also runs).
 
+import { pickDecoyNominee } from './game/decoyNominee.ts';
 import type { MissionRewardMode } from './setupRules.ts';
 
 export type DilemmaMissionId =
@@ -181,6 +182,16 @@ export interface RewardGrant {
   requireAliveUid?: string;
 }
 
+/** The app sends 'take_cut' / 'back_squad' for The Courier; 'cut' / 'back' are the short forms. */
+function tookCut(choice: string | undefined): boolean {
+  return choice === 'take_cut' || choice === 'cut';
+}
+
+/** The app sends 'skim_protection' for The Scapegoat Pact; 'skim' is the short form. */
+function skimmedProtection(choice: string | undefined): boolean {
+  return choice === 'skim_protection' || choice === 'skim';
+}
+
 export interface DilemmaResolutionContext {
   missionId: DilemmaMissionId;
   squadUids: string[];
@@ -194,6 +205,8 @@ export interface DilemmaResolutionContext {
   /** Optional mission-specific context */
   safehouseLayout?: SafehouseLayout;
   spotlightPair?: [string, string];
+  /** Today's public nominees (Alibi Lineup), so a spoofed reveal only names someone pickable. */
+  nominees?: string[] | null;
   yesterdayTopVoteUid?: string | null;
   yesterdayVotersForTop?: string[];
   /** True when yesterday's Evening used an anonymous ballot event (skip vote-based Blurry Intel). */
@@ -359,17 +372,20 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       failureReason = `Failed: needed ${needed} matching Team Votes (highest was ${topCount}).`;
     }
 
-    const runnerUpNominee =
-      Object.keys(nomineeMentions).find((k) => k !== consensusNominee) ||
-      livingUids.find((u) => u !== consensusNominee) ||
-      consensusNominee;
-
     for (const uid of squadUids) {
       const sub = submissions[uid];
       const choice = sub?.choice || 'team_vote';
       if (choice === 'split_ballot' && isHidden(uid)) {
         // Hidden spoof: in 3p squads, display a runner-up nominee to avoid the unanimity paradox
-        const shownUid = squadSize <= 3 ? runnerUpNominee : consensusNominee;
+        const shownUid = pickDecoyNominee({
+          uid,
+          consensusUid: consensusNominee,
+          nominees: ctx.nominees,
+          mentionedUids: Object.keys(nomineeMentions),
+          squadUids,
+          livingUids,
+          preferRunnerUp: squadSize <= 3,
+        });
         publicReveals.push({
           uid,
           name: nameOf(uid),
@@ -573,15 +589,15 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     const courierUid = ranked[0]?.[0] || squadUids[0];
     const courierSub = submissions[courierUid];
     const courierSpoiled = Boolean(isHidden(courierUid) && courierSub?.spoilIfElected);
-    const courierCut = courierSub?.choice === 'cut';
+    const courierCut = tookCut(courierSub?.choice);
 
     const nonCouriers = squadUids.filter((u) => u !== courierUid);
-    const backCount = nonCouriers.filter((u) => (submissions[u]?.choice || 'back') === 'back').length;
+    const backCount = nonCouriers.filter((u) => !tookCut(submissions[u]?.choice)).length;
     const neededBack = Math.max(1, squadSize - 2);
 
     passed = !courierSpoiled && backCount >= neededBack;
     if (!passed) {
-      hiddenCausedFailure = courierSpoiled || nonCouriers.some((u) => isHidden(u) && submissions[u]?.choice === 'cut');
+      hiddenCausedFailure = courierSpoiled || nonCouriers.some((u) => isHidden(u) && tookCut(submissions[u]?.choice));
       failureReason = courierSpoiled
         ? 'Failed: the Courier delivery was spoiled.'
         : `Failed: not enough squadmates backed the Courier (${backCount}/${neededBack}).`;
@@ -592,7 +608,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         rewards.push(grantReward(courierUid, 'night_shield', rewardMode, 'Courier Cut'));
       }
       for (const uid of nonCouriers) {
-        if (submissions[uid]?.choice === 'cut') {
+        if (tookCut(submissions[uid]?.choice)) {
           rewards.push(grantReward(uid, 'private_clue', rewardMode, 'Courier Side Cut'));
           if (rewardMode === 'direct_perks') {
             addPrivateIntel(
@@ -620,7 +636,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
           display: `Courier (Sealed) · voted ${pick ? nameOf(pick) : '—'}`,
         });
       } else {
-        const stance = submissions[uid]?.choice === 'cut' ? 'Take a Cut' : 'Back the Squad';
+        const stance = tookCut(submissions[uid]?.choice) ? 'Take a Cut' : 'Back the Squad';
         publicReveals.push({
           uid,
           name: nameOf(uid),
@@ -730,7 +746,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
 
     for (const uid of squadUids) {
       const sub = submissions[uid];
-      const stance = sub?.choice === 'skim' ? 'skim' : 'clean';
+      const stance = skimmedProtection(sub?.choice) ? 'skim' : 'clean';
       const callOut = sub?.targetUid || '';
       if (stance === 'skim') {
         skimmers.push(uid);
