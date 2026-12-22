@@ -28,6 +28,12 @@ export function dossierArrestCount(hiddenCount: number, startingPlayers = 0): nu
   return n >= 3 || (n === 2 && startingPlayers >= 12) ? n + 1 : n;
 }
 
+/** Rules v10: living Traitors plus the size table's spare arrests, but never over half the room. */
+export function dossierArrestCountV10(hiddenCount: number, survivors: number, spare: number): number {
+  const n = Math.max(1, hiddenCount);
+  return Math.max(n, Math.min(n + spare, Math.floor(survivors / 2)));
+}
+
 export interface FinalDossierResult {
   arrestedUids: string[];
   arrestCount: number;
@@ -129,22 +135,33 @@ export function resolveFirePitStep2(opts: {
   voteSubs: Record<string, any>;
   playerNames: Record<string, string>;
   finalDayTraitorEdge?: boolean;
+  /**
+   * Rules v10: Step 1's result was kept secret. Trusting needs more than half of the votes cast
+   * (a missed vote no longer counts either way), and banishing an Ally when every Traitor is
+   * already gone loses the game.
+   */
+  secretStep1?: boolean;
 }): FirePitStep2Result {
-  const { livingUids, hiddenUids, voteSubs, playerNames, finalDayTraitorEdge } = opts;
+  const { livingUids, hiddenUids, voteSubs, playerNames, finalDayTraitorEdge, secretStep1 } = opts;
   const livingSet = new Set(livingUids);
   const hiddenSet = new Set(hiddenUids.filter((u) => livingSet.has(u)));
-  const neededTrust = Math.floor(livingUids.length / 2) + 1;
+  let neededTrust = Math.floor(livingUids.length / 2) + 1;
 
   let trustCount = 0;
   const tallies: Record<string, number> = {};
   for (const voter of livingUids) {
     const sub = voteSubs?.[voter];
     if (!sub) continue;
-    if (sub.trustTheRoom === true || !sub.targetUid) {
+    if (sub.trustTheRoom === true || (!secretStep1 && !sub.targetUid)) {
       trustCount++;
     } else if (typeof sub.targetUid === 'string' && sub.targetUid !== voter && livingSet.has(sub.targetUid)) {
       tallies[sub.targetUid] = (tallies[sub.targetUid] || 0) + 1;
     }
+  }
+
+  if (secretStep1) {
+    const cast = trustCount + Object.values(tallies).reduce((sum, c) => sum + c, 0);
+    neededTrust = Math.floor(cast / 2) + 1;
   }
 
   if (trustCount >= neededTrust) {
@@ -174,6 +191,17 @@ export function resolveFirePitStep2(opts: {
   const remainingHidden = [...hiddenSet].filter((u) => u !== eliminatedUid).length;
   const elimName = eliminatedUid ? playerNames[eliminatedUid] || eliminatedUid : 'nobody';
 
+  if (secretStep1 && eliminatedUid && hiddenSet.size === 0) {
+    return {
+      trustedRoom: false,
+      eliminatedUid,
+      winner: 'HIDDEN',
+      trustCount,
+      neededTrust,
+      reason: `Fire Pit Step 2: Every Hidden operative was already gone, but the room turned on ${elimName}, an innocent player!`,
+    };
+  }
+
   return {
     trustedRoom: false,
     eliminatedUid,
@@ -181,7 +209,9 @@ export function resolveFirePitStep2(opts: {
     trustCount,
     neededTrust,
     reason:
-      remainingHidden === 0
+      remainingHidden === 0 && !eliminatedUid
+        ? 'Fire Pit Step 2: Nobody was banished — every Hidden operative was already gone!'
+        : remainingHidden === 0
         ? `Fire Pit Step 2: Banished ${elimName} — the last Hidden operative was caught!`
         : `Fire Pit Step 2: Banished ${elimName} — a Hidden operative survived!`,
   };

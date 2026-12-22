@@ -404,11 +404,19 @@ export function evaluateMissionPerformance(
 }
 
 /** The "double stakes, no Bullets tonight" twist in each theme. */
-const DOUBLE_STAKES_EVENT: Record<ServerThemeId, string> = {
+export const DOUBLE_STAKES_EVENT: Record<ServerThemeId, string> = {
   mafia: 'truce_night',
   pirates: 'calm_seas',
   traitors: 'truce_at_the_turret',
 };
+
+/** The "no majority means a runoff" twist in each theme (rules v10; see rulesV10.ts). */
+export const RUNOFF_EVENT: Record<ServerThemeId, string> = {
+  mafia: 'grand_jury_subpoena',
+  pirates: 'broadside_runoff',
+  traitors: 'high_stakes_table',
+};
+export const RUNOFF_EVENTS = new Set<string>(Object.values(RUNOFF_EVENT));
 
 /**
  * Cutthroat's one-day twists (rules v9): an anonymous ballot halfway through, plus double stakes

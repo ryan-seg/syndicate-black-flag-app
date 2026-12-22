@@ -1,4 +1,15 @@
-# Alibi — Design Spec (Rules v8.1, updated for v9)
+# Alibi — Design Spec (Rules v8.1, updated for v9 and v10)
+
+**Rules v10 (22 December 2026)** changes these parts of the spec. Games already dealt keep their rules. Where v10 differs from anything below, v10 wins, including the size table in section 4.
+
+- **Secret Fire Pit:** the first banished player's side stays secret, and with 3+ left the second vote always happens. Trusting needs more than half of the votes cast; missed ballots don't count. If every Traitor is gone, trusting wins and banishing an Ally loses. If one is left, the room must catch them.
+- **No Specialists:** nobody is dealt a power. Tools are earned in missions.
+- **Clean day:** if every mission passes, Danger doesn't rise that night. A failed mission costs half if the team was one choice short, whoever caused it. Dragnet and Safe Harbour failures always cost the full amount.
+- **Dragnet reward:** one random player whose tag landed on a Traitor privately wins an Audit or Ledger.
+- **Twists (Cutthroat):** 6+ planned days draw a runoff (helps Allies) and an anonymous ballot (helps Traitors) on two random days. Games of 5 days or fewer draw one double-stakes day. Every size that allows Cutthroat now plans 6+ days, so new games always get the pair.
+- **Predictions:** players who are out call each day's mission results (1 point) and vote (2 points). Standings are visible only to players who are out, and the best score wins The Oracle.
+- **Final Dossier:** arrests the living Traitors plus the size's spare arrests, up to half the room.
+- **Size table:** `server/src/scaling.ts` is the source of truth. Tuned with `npm run sim`, whose bots follow clues but don't argue or bluff.
 
 **Rules v9 (22 December 2026)** changes these parts of the spec. Games dealt under v8 keep their rules.
 

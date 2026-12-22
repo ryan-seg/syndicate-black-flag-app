@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Coins, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
+import { isV10 } from '../config/unlocks';
 import { phaseEntrySeenKey } from '../../server/src/game/hybridEndgame.ts';
 import { GameBundle, GamePhase } from '../types/game';
 
@@ -200,8 +201,12 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
             } are arrested simultaneously.`
           : pub.endgameMode === 'fire_pit'
             ? Number(pub.firePitStep || 1) >= 2
-              ? 'Choose Trust the Room (>50% reveals immediately) or name 1 Final Suspect before roles reveal.'
-              : 'One final banishment vote (with tie runoff). If 3+ remain afterwards, you move to Trust the Room vs. 1 Final Suspect.'
+              ? isV10(config)
+                ? 'Trust the Room if you think they are all gone, or banish one more. Banishing an innocent player when they are all gone loses.'
+                : 'Choose Trust the Room (>50% reveals immediately) or name 1 Final Suspect before roles reveal.'
+              : isV10(config)
+                ? 'Banish one player. If 3+ remain, their side stays secret and you decide: trust the room, or banish again.'
+                : 'One final banishment vote (with tie runoff). If 3+ remain afterwards, you move to Trust the Room vs. 1 Final Suspect.'
             : config.firePitFinale
               ? 'Vote to banish another suspect or end the game if you think every traitor is gone.'
               : 'Cast your final vote to banish a suspect.',

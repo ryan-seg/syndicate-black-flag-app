@@ -1,6 +1,7 @@
 // Builds a single high-signal "What Just Happened" popup whenever a notable public event occurs
 // (banishment/elimination, overnight attack/injury, mission sabotage/clean sweep, Tide/Wildcard,
 // or entering the Finale) so players immediately see it on opening the app.
+import { isV10 } from '../config/unlocks.ts';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import { WILDCARD_EVENTS } from '../config/events.ts';
 import type { ThemeCopy } from '../config/themes';
@@ -43,7 +44,7 @@ export function buildNotableEvent(
   // 1. Entering the Finale (Fire Pit, Fire-Pit Revote Runoff, or Final Vote)
   if (pub.phase === 'FINALE') {
     const runoffUids =
-      config.firePitFinale && Array.isArray(pub.firePitRunoffUids) && pub.firePitRunoffUids.length > 1
+      (config.firePitFinale || pub.endgameMode === 'fire_pit') && Array.isArray(pub.firePitRunoffUids) && pub.firePitRunoffUids.length > 1
         ? pub.firePitRunoffUids
         : null;
     if (runoffUids) {
@@ -60,11 +61,28 @@ export function buildNotableEvent(
         canShareDispatch: false,
       };
     }
+    if (pub.endgameMode === 'fire_pit' && Number(pub.firePitStep || 1) >= 2 && isV10(config)) {
+      return {
+        id: `${pub.gameId}:finale-step2:d${pub.day}`,
+        tone: 'danger',
+        eyebrow: `DAY ${pub.day} • FINAL CHOICE`,
+        title: pub.firePitSecretUid ? `${nameOf(pub.firePitSecretUid)} is banished` : 'Nobody was banished',
+        lines: [
+          pub.firePitSecretUid ? 'Their side stays secret until the game ends.' : 'The first vote sent nobody out.',
+          `Trust the Room if you think every ${copy.hiddenRank} is gone, or banish one more. A wrong call loses the game.`,
+        ],
+        canShareDispatch: false,
+      };
+    }
     const lines: string[] = [];
     const overnight = today?.nightSummary ? modernNightText(today.nightSummary) : null;
     if (overnight) lines.push(overnight);
     lines.push(
-      config.firePitFinale
+      pub.endgameMode === 'fire_pit'
+        ? `${stillIn} players left. It's the Fire Pit: vote to banish someone.`
+        : pub.endgameMode === 'final_dossier'
+        ? `${stillIn} players left. It's the Final Dossier: name your suspects, and the most-named are all arrested at once.`
+        : config.firePitFinale
         ? `${stillIn} players left. Vote to Banish Again, or vote End Game if you believe every ${copy.hiddenRank} is gone.`
         : `${stillIn} players left. One final vote decides who wins.`
     );
@@ -73,7 +91,12 @@ export function buildNotableEvent(
       id: `${pub.gameId}:finale:d${pub.day}:${stillIn}`,
       tone: hasCasualty ? 'danger' : 'accent',
       eyebrow: `DAY ${pub.day} • FINALE`,
-      title: config.firePitFinale ? 'The Fire-Pit Finale is live!' : 'The Final Vote is open!',
+      title:
+        pub.endgameMode === 'final_dossier'
+          ? 'The Final Dossier is open!'
+          : config.firePitFinale || pub.endgameMode === 'fire_pit'
+            ? 'The Fire-Pit Finale is live!'
+            : 'The Final Vote is open!',
       lines,
       canShareDispatch: true,
     };

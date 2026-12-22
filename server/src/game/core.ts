@@ -150,8 +150,13 @@ export function shuffle<T>(arr: T[]): T[] {
  *     instead of one a day, and hides sides only on the final two days. Tactical and Cutthroat at
  *     8+ have a daily Mission Lead; the auction sells all four Tools, and mission Gold is worth
  *     bidding with
+ * 10: The Fire Pit's first result stays secret and always leads to the second vote; wrongly
+ *     banishing an Ally there loses the game. No Specialists (Tools are earned). 4 and 7 players
+ *     start with a Bullet. If every mission passes, Danger doesn't rise that night. A mission
+ *     missed by one choice adds half Danger. Cutthroat draws a balanced pair of twists (one
+ *     neutral twist in 5-day games). Players who are out predict each day's results
  */
-export const CURRENT_RULES_VERSION = 9;
+export const CURRENT_RULES_VERSION = 10;
 
 /**
  * Catch-up help is on: the host's "Catch-up help" switch, which from rules v6 (or once switched

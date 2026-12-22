@@ -18,29 +18,6 @@ export async function dealRolesServer(gameRef: admin.database.Reference, game: a
   const hiddenSet = new Set(hiddenUids);
   const orderedUids = [...hiddenUids, ...shuffle(allUids.filter((u) => !hiddenSet.has(u)))];
 
-  // Order: [Comparator, Inspector, Suppressor]
-  const specialistPool =
-    theme === 'mafia'
-      ? ['accountant', 'wiretap', 'consigliere']
-      : theme === 'pirates'
-      ? ['quartermaster', 'lookout', 'navigator']
-      : ['seer', 'eavesdropper', 'silencer'];
-
-  const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');
-  const activeSpecs: string[] = [];
-  if (specEnabled && scaling.loyalSpecialists > 0) {
-    if (scaling.loyalSpecialists === 4) {
-      // 17–23p: 1 of each + 1 extra Inspector
-      activeSpecs.push(...shuffle([...specialistPool, specialistPool[1]]));
-    } else if (scaling.loyalSpecialists >= 5) {
-      // 24–30p: 1 of each + 1 extra Inspector + 1 extra Comparator
-      activeSpecs.push(...shuffle([...specialistPool, specialistPool[1], specialistPool[0]]));
-    } else {
-      activeSpecs.push(...shuffle(specialistPool).slice(0, scaling.loyalSpecialists));
-    }
-    activeSpecs.length = scaling.loyalSpecialists;
-  }
-
   const hiddenBase = theme === 'mafia' ? 'undercover' : theme === 'pirates' ? 'mole' : 'traitor';
   const loyalBase = theme === 'mafia' ? 'soldier' : theme === 'pirates' ? 'corsair' : 'faithful';
   const neutralRole =
@@ -67,10 +44,9 @@ export async function dealRolesServer(gameRef: admin.database.Reference, game: a
         isRecruited: false,
       };
     } else {
-      const specIdx = idx - scaling.hiddenCount - (includeNeutral ? 1 : 0);
       dealtSecrets[uid] = {
         faction: 'LOYAL',
-        roleId: activeSpecs[specIdx] ?? loyalBase,
+        roleId: loyalBase,
         powerUsed: false,
         powerResults: [],
         isRecruited: false,
@@ -97,7 +73,9 @@ export async function dealRolesServer(gameRef: admin.database.Reference, game: a
     'public/shortlistUids': null,
     'public/piercingBulletReady': false,
     'public/finalDayTraitorEdge': false,
-    'public/manifestRoleIds': specEnabled ? specialistPool : [],
+    // Rules v10: nobody is dealt a Specialist power; Tools are earned in missions
+    'config/specialistsEnabled': false,
+    'public/manifestRoleIds': [],
     'public/flipUnlocked': orderedUids.length === 6,
   });
 }

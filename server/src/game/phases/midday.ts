@@ -30,6 +30,8 @@ import {
 import { ledgerList } from '../night.ts';
 import { computePhaseDeadline } from '../schedule.ts';
 import { applyDangerReload, isV8Rules } from '../shortlist.ts';
+import { scorePredictions } from '../predictions.ts';
+import { isV10Rules, missionFailDanger } from '../rulesV10.ts';
 import { V8_MISSION_META, resolveV8Mission, type V8MissionId } from '../socialMissions.ts';
 import {
   applyToolGrantToUpdates,
@@ -188,8 +190,8 @@ export async function handleMiddayResolution(
     config.scaling?.dailyMissionDangerCap ?? MAX_DAILY_SABOTAGE_DANGER
   );
 
-  const claimMissionFailDanger = (mult = 1): number => {
-    const raw = Math.round(uniformFailDelta * mult);
+  const claimMissionFailDanger = (mult = 1, nearMiss = false): number => {
+    const raw = missionFailDanger(Math.round(uniformFailDelta * mult), nearMiss, config);
     const remaining = Math.max(0, dailyMissionCap - dailySabotageDangerAdded);
     const applied = Math.min(raw, remaining);
     dailySabotageDangerAdded += applied;
@@ -295,6 +297,7 @@ export async function handleMiddayResolution(
   };
   const pendingNightRewards: any[] = [];
   const v9 = rulesVersionOf(config) >= 9;
+  const v10 = isV10Rules(config);
   // With one Traitor among 6, a Day 1 clue decides too many games
   const cluesHeld =
     v9 && Number(pub.day || 1) === 1 && Object.keys(pub.players || {}).length === 6;
@@ -316,6 +319,7 @@ export async function handleMiddayResolution(
         hotSeatAuthorUid: serverMeta.hotSeatAuthor?.[`day_${pub.day}`] ?? null,
         nominees: sq.dilemmaNominees ?? null,
         currentShortlistSize: Array.isArray(pub.shortlistUids) ? pub.shortlistUids.length : 3,
+        v10,
         buildBlurryIntel: () => {
           const clue = buildAlternatingBlurryIntel(
             members,
@@ -337,7 +341,10 @@ export async function handleMiddayResolution(
         sabCount++;
         const failMult = doubleStakes ? 2 : 1;
         const remaining = Math.max(0, dailyMissionCap - dailySabotageDangerAdded);
-        appliedDelta = Math.min(Math.round(res.dangerDelta * failMult), remaining);
+        appliedDelta = Math.min(
+          missionFailDanger(Math.round(res.dangerDelta * failMult), res.nearMiss, config),
+          remaining
+        );
         dailySabotageDangerAdded += appliedDelta;
         danger = isV8Rules(config)
           ? danger + appliedDelta
@@ -423,7 +430,7 @@ export async function handleMiddayResolution(
         potDelta: potDeltaForSquad(res.passed ? 'CLEAN' : 'SABOTAGED'),
         summary: res.passed
           ? `${sq.name}: ${res.publicSummary}`
-          : `${sq.name}: ${res.publicSummary} (+${appliedDelta}% Danger).`,
+          : `${sq.name}: ${res.publicSummary} (${v10 && res.nearMiss ? 'Near miss: ' : ''}+${appliedDelta}% Danger).`,
         dilemmaReveals: res.publicReveals,
         choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
       };
@@ -459,7 +466,7 @@ export async function handleMiddayResolution(
       if (!res.passed) {
         sabCount++;
         const failMult = doubleStakes ? 2 : 1;
-        appliedDelta = claimMissionFailDanger(failMult);
+        appliedDelta = claimMissionFailDanger(failMult, res.nearMiss);
         danger = isV8Rules(config)
           ? danger + appliedDelta
           : meterWasFull
@@ -546,7 +553,7 @@ export async function handleMiddayResolution(
         potDelta: potDeltaForSquad(res.passed ? 'CLEAN' : 'SABOTAGED'),
         summary: res.passed
           ? `${sq.name}: ${res.publicSummary}`
-          : `${sq.name}: ${res.publicSummary} (+${appliedDelta}% Danger).`,
+          : `${sq.name}: ${res.publicSummary} (${v10 && res.nearMiss ? 'Near miss: ' : ''}+${appliedDelta}% Danger).`,
         dilemmaReveals: res.publicReveals,
         choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
       };
@@ -638,6 +645,12 @@ export async function handleMiddayResolution(
         }));
       if (choices.length > 0) squadResults[sq.squadId].choices = choices;
     }
+  }
+  // Rules v10: a day with no failed mission holds Danger still overnight
+  if (v10) Object.assign(updates, scorePredictions(game, 'missions', sabCount === 0 ? 'CLEAN' : 'DIRTY'));
+  if (v10 && sabCount === 0 && Object.keys(squadResults).length > 0) {
+    updates[`serverMeta/freezeTonightDanger/day_${pub.day}`] = true;
+    updates[`public/history/days/${pub.day}/cleanDay`] = true;
   }
   if (stakesOn && !middayFeatures.signatureMechanic && !hasDilemmaSquad && shieldCandidates.length > 0) {
     const winner = shieldCandidates[Math.floor(Math.random() * shieldCandidates.length)];

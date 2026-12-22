@@ -21,8 +21,9 @@ import { resolveNightServer } from '../night.ts';
 import { PHASE_TIMING, computeNextScheduledTimeMs, computePhaseDeadline } from '../schedule.ts';
 import { evaluateWinConditions } from '../winConditions.ts';
 import { isV8Rules } from '../shortlist.ts';
+import { drawTwistPlan, isV10Rules } from '../rulesV10.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV8MissionForDay } from '../socialMissions.ts';
-import { dossierArrestCount, selectEndgameMode } from '../hybridEndgame.ts';
+import { dossierArrestCount, dossierArrestCountV10, selectEndgameMode } from '../hybridEndgame.ts';
 import { pickHotSeatCard, shouldEnableTwoTruths } from '../../day0Prompts.ts';
 
 export async function handleLobbyToDay0(
@@ -101,6 +102,7 @@ export async function handleDayStart(
         'public/phase': 'FINALE',
         'public/phaseEndsAt': finaleDeadline,
         'public/firePitRunoffUids': null,
+        'public/firePitSecretUid': null,
         ...(v8Finale
           ? {
               'public/endgameMode': endgameMode,
@@ -108,7 +110,13 @@ export async function handleDayStart(
               'public/dossierTargetCount': endgameMode === 'final_dossier' ? hiddenForFinale : null,
               'public/dossierArrestCount':
                 endgameMode === 'final_dossier'
-                  ? dossierArrestCount(
+                  ? isV10Rules(refreshed.config)
+                    ? dossierArrestCountV10(
+                        hiddenForFinale,
+                        aliveForFinale.length,
+                        Number(refreshed.config?.scaling?.dossierSpareArrests ?? 1)
+                      )
+                    : dossierArrestCount(
                       hiddenForFinale,
                       rulesVersionOf(refreshed.config) >= 9
                         ? Object.keys(refreshed.public.players || {}).length
@@ -299,7 +307,17 @@ export async function handleDayStart(
   const midGameDay = Math.max(2, Math.ceil(Number(latest.config?.scaling?.targetDays || 5) / 2));
   const anonymousAlreadyUsed = Boolean(latest.serverMeta?.anonymousBallotUsed);
   let activeEventId: string | null = null;
-  if (v9) {
+  let newTwistPlan: Record<string, string> | null = null;
+  if (isV10Rules(latest.config)) {
+    if (resolvedDayRules.midGameWildcardEvent) {
+      let plan = latest.serverMeta?.twistPlan as Record<string, string> | undefined;
+      if (!plan) {
+        plan = drawTwistPlan(theme, Number(latest.config?.scaling?.targetDays || 5));
+        newTwistPlan = plan;
+      }
+      activeEventId = plan[`day_${nextDay}`] ?? null;
+    }
+  } else if (v9) {
     activeEventId = resolvedDayRules.midGameWildcardEvent
       ? twistForDay(theme, nextDay, Number(latest.config?.scaling?.targetDays || 5))
       : null;
@@ -345,6 +363,7 @@ export async function handleDayStart(
           'serverMeta/anonymousBallotDay': nextDay,
         }
       : {}),
+    ...(newTwistPlan ? { 'serverMeta/twistPlan': newTwistPlan } : {}),
     'public/captainUid': captainUid,
     'public/lastCaptainUid': lastCaptainUid,
     'public/currentSquads': split.squads,
@@ -366,6 +385,7 @@ export async function handleDayStart(
     'serverMeta/handoff': null,
     ...dilemmaSecrets,
     'public/nightAllIn': false,
+    'public/eveningRunoffUids': null,
     [`public/history/days/${nextDay}`]: {
       day: nextDay,
       eventId: activeEventId,

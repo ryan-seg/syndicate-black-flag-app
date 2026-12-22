@@ -88,6 +88,8 @@ export interface ScalingProfile {
   /** Danger added on a tied Evening vote (+5%, exempt from dailyMissionDangerCap) */
   tieVoteDangerDelta?: number;
   /** Danger reset value when Red Alert banishes a Hidden player while >= 1 Hidden remains */
+  /** Rules v10: how many more people than living Traitors the Final Dossier may arrest */
+  dossierSpareArrests?: number;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
@@ -311,6 +313,8 @@ export interface DayHistory {
   missionLeadSwap?: [string, string] | null;
   day: number;
   eventId: string | null;
+  /** Rules v10: every mission passed, so Danger didn't rise that night */
+  cleanDay?: boolean;
   captainUid: string | null;
   squads: SquadAssignment[];
   squadResults: Record<string, SquadResult>;
@@ -377,6 +381,10 @@ export interface PublicGameState {
   endgameMode?: 'fire_pit' | 'final_dossier' | null;
   /** Rules v8 2-Step Fire Pit step (1 = standard banishment, 2 = Trust the Room vs. 1 Final Suspect) */
   firePitStep?: 1 | 2 | null;
+  /** Rules v10 Fire Pit: who the first vote banished; their side stays secret until the game ends */
+  firePitSecretUid?: string | null;
+  /** Rules v10 runoff twist: the players on tonight's second ballot */
+  eveningRunoffUids?: string[] | null;
   /** Rules v8 Final Dossier: exact number of suspects (N = living Traitors) each survivor names */
   dossierTargetCount?: number | null;
   /** How many of the most-named suspects the Final Dossier arrests (rules v9+) */
@@ -498,6 +506,12 @@ export interface PlayerSecret {
     text: string;
     coverText?: string;
   } | null;
+  /** Rules v10: a player who is out predicts each day's results (key `day_N`) */
+  predictions?: Record<
+    string,
+    { missions?: 'CLEAN' | 'DIRTY'; vote?: string; missionsRight?: boolean; voteRight?: boolean }
+  > | null;
+  predictionScore?: { points: number; right: number; calls: number } | null;
   /** Private Blurry Intel clues delivered strictly to passing squadmates (never in public/) */
   blurryIntel?: Array<{
     day: number;
@@ -577,6 +591,14 @@ export interface LocalSuspectNote {
   note: string;
 }
 
+export interface PredictionStanding {
+  uid: string;
+  name: string;
+  points: number;
+  right: number;
+  calls: number;
+}
+
 export interface GameBundle {
   config: GameConfig;
   public: PublicGameState;
@@ -587,6 +609,8 @@ export interface GameBundle {
   covertAmmo: { bullets: number; piercing: number } | null;
   counterIntelUsed: boolean;
   eliminatedMessages: ChatMessage[];
+  /** Rules v10: prediction game standings, for players who are out */
+  predictionStandings?: PredictionStanding[];
   collectiveBallotTarget: string | null;
   invites: InviteSeat[];
   isOrganiser: boolean;

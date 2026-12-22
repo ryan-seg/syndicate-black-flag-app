@@ -210,7 +210,8 @@ export function resolveGameRules(
       ...core,
       missionRewardMode: 'direct_perks',
       dailyMissionLead: n >= 8,
-      enabledRoles: ['comparator', 'inspector', 'suppressor'],
+      // Rules v10: nobody starts with a Specialist power; games dealt earlier keep theirs
+      enabledRoles: [],
       lastStandRecruit: false,
       blackMarketAuction: false,
       blindEliminationsLastTwoDays: false,
@@ -224,7 +225,8 @@ export function resolveGameRules(
     ...core,
     missionRewardMode: 'gold_for_auction',
     dailyMissionLead: true,
-    enabledRoles: ['comparator', 'inspector', 'suppressor'],
+    // Rules v10: nobody starts with a Specialist power; games dealt earlier keep theirs
+      enabledRoles: [],
     lastStandRecruit: false,
     blackMarketAuction: true,
     blindEliminationsLastTwoDays: true,

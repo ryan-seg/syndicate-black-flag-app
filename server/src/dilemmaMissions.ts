@@ -237,6 +237,8 @@ export interface DilemmaResolutionResult {
   privateIntelByUid: Record<string, string[]>;
   /** True if failure was caused by a Hidden decoy/sabotage */
   hiddenCausedFailure: boolean;
+  /** The team was one choice short of passing (rules v10: half Danger). Same whoever caused it. */
+  nearMiss?: boolean;
 }
 
 function grantReward(
@@ -338,6 +340,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
   let failureReason: string | null = null;
   let publicSummary = '';
   let hiddenCausedFailure = false;
+  let nearMiss = false;
   const publicReveals: Array<{ uid: string; name: string; display: string }> = [];
 
   if (missionId === 'alibi_lineup') {
@@ -375,6 +378,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     passed = topCount >= needed;
     if (!passed) {
       hiddenCausedFailure = splitters.length > 0;
+      nearMiss = topCount > 0 && needed - topCount === 1;
       failureReason = `Failed: needed ${needed} matching Team Votes (highest was ${topCount}).`;
     }
 
@@ -458,6 +462,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     passed = total >= quota;
     if (!passed) {
       hiddenCausedFailure = skimmers > 0;
+      nearMiss = quota - total === 1;
       failureReason = `Failed: total ${total} (needed ${quota}).`;
       publicSummary = failureReason;
     } else {
@@ -539,6 +544,8 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     passed = reasons.length === 0;
     if (!passed) {
       hiddenCausedFailure = ghostShifts > 0;
+      // One different shift would have covered everything
+      nearMiss = barricades <= 2 && (keepWatch < 1 ? 1 : 0) + (runSupplies < 1 ? 1 : 0) <= 1;
       failureReason = `Failed: ${reasons.join(', ')}.`;
       publicSummary = failureReason;
     } else {
@@ -574,6 +581,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     passed = trapHits === 0 && stashPickers.length <= 1;
     if (!passed) {
       hiddenCausedFailure = hiddenTrapOrStash;
+      nearMiss = trapHits + Math.max(0, stashPickers.length - 1) === 1;
       failureReason = 'Failed: Safehouse compromised.';
       publicSummary = failureReason;
     } else {
@@ -604,6 +612,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     passed = !courierSpoiled && backCount >= neededBack;
     if (!passed) {
       hiddenCausedFailure = courierSpoiled || nonCouriers.some((u) => isHidden(u) && tookCut(submissions[u]?.choice));
+      nearMiss = (courierSpoiled ? 1 : 0) + Math.max(0, neededBack - backCount) === 1;
       failureReason = courierSpoiled
         ? 'Failed: the Courier delivery was spoiled.'
         : `Failed: not enough squadmates backed the Courier (${backCount}/${neededBack}).`;
@@ -673,6 +682,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     passed = genuineSurrenders.length >= quota;
     if (!passed) {
       hiddenCausedFailure = phantoms > 0;
+      nearMiss = genuineSurrenders.length > 0 && quota - genuineSurrenders.length === 1;
       failureReason = `Failed: needed ${quota} genuine vote surrenders (got ${genuineSurrenders.length}).`;
       publicSummary = failureReason;
     } else {
@@ -718,6 +728,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     passed = exposeCount >= needed;
     if (!passed) {
       hiddenCausedFailure = shielders.some((s) => isHidden(s.uid));
+      nearMiss = exposeCount > 0 && needed - exposeCount === 1;
       failureReason = `Failed: needed ${needed} Expose Both (got ${exposeCount}).`;
       publicSummary = failureReason;
     } else {
@@ -771,6 +782,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     if (skimmers.length >= 2) {
       passed = false;
       hiddenCausedFailure = skimmers.some((u) => isHidden(u));
+      nearMiss = skimmers.length === 2;
       failureReason = `Failed: ${skimmers.length} players skimmed protection.`;
       publicSummary = failureReason;
     } else if (skimmers.length === 1) {
@@ -815,5 +827,6 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     surrenderedVoteUids,
     privateIntelByUid,
     hiddenCausedFailure,
+    nearMiss,
   };
 }

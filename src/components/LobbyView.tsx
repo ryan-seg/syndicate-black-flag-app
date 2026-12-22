@@ -167,14 +167,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [readyCheckScope, setReadyCheckScope] = useState<'actors' | 'living' | 'all'>(
     config.readyCheckScope ?? 'living'
   );
-  const [allowedMissionBuckets, setAllowedMissionBuckets] = useState<
-    Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>
-  >(
-    !isNewSetup && config.allowedMissionBuckets && config.allowedMissionBuckets.length > 0
-      ? config.allowedMissionBuckets
-      : ['SOCIAL', 'STRATEGY']
-  );
-
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [customPromptsText, setCustomPromptsText] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -267,7 +259,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           missionSquad,
         },
         day0Hours,
-        allowedMissionBuckets,
         readyCheckMinutes,
         readyCheckScope,
         schedule: {
@@ -327,7 +318,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           missionSquad,
         },
         day0Hours,
-        allowedMissionBuckets,
         readyCheckMinutes,
         readyCheckScope,
         schedule: {
@@ -1010,20 +1000,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             />
           </div>
           <div>
-            Specialists:{' '}
-            <span className="text-ink">
-              {specialistsEnabled ? liveScaling.loyalSpecialists : 0}
-            </span>
-            <InfoTip
-              title="Loyal Specialists"
-              text="Loyal players given a 1-use secret ability (compare two players, inspect a ballot/squad, shield a teammate, or void a vote)."
-            />
-          </div>
-          <div>
             Squads/Day: <span className="text-ink">{liveScaling.dailySquads}</span>
           </div>
           <div>
-            Sabotage: <span className="text-ink">+{liveScaling.sabotageDelta}%</span>
+            Failed mission: <span className="text-ink">+{liveScaling.sabotageDelta}%</span>
             <InfoTip
               title="Sabotage"
               text="During daily missions, Hidden players can secretly sabotage their squad to spike the Danger Meter without revealing who did it."
@@ -1409,46 +1389,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   />
                 </label>
 
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-border">
-                <div className="font-mono uppercase text-ink-muted">
-                  Mission Categories (Tailor to Your Group)
-                </div>
-                <p className="text-[11px] text-ink-muted">
-                  Day 1 always starts with a fun Social mission if enabled. Toggle which categories can appear on later days:
-                </p>
-                <div className="grid grid-cols-3 gap-1.5 text-[11px]">
-                  {(
-                    [
-                      { id: 'SOCIAL', label: 'Social & Quiz', hint: 'Quizzes, Two Truths, Consensus' },
-                      { id: 'PUZZLE', label: 'Word Puzzles', hint: 'Wordle, Connections, Ciphers' },
-                      { id: 'STRATEGY', label: 'Maths & Strategy', hint: 'Estimates, Sums, Dilemmas' },
-                    ] as const
-                  ).map((cat) => {
-                    const active = allowedMissionBuckets.includes(cat.id);
-                    return (
-                      <button
-                        key={cat.id}
-                        type="button"
-                        onClick={() => {
-                          const next = active
-                            ? allowedMissionBuckets.filter((b) => b !== cat.id)
-                            : [...allowedMissionBuckets, cat.id];
-                          if (next.length > 0) setAllowedMissionBuckets(next);
-                        }}
-                        className={`rounded-lg border p-2 text-left transition ${
-                          active
-                            ? 'border-accent-2 bg-surface-alt text-accent-2'
-                            : 'border-border bg-bg text-ink-muted opacity-65'
-                        }`}
-                      >
-                        <div className="font-mono font-bold">{cat.label}</div>
-                        <div className="text-[10px] opacity-80">{cat.hint}</div>
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
 
               <div>

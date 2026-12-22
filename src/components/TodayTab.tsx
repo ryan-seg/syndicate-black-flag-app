@@ -21,7 +21,7 @@ import {
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
-import { getActiveFeatures } from '../config/unlocks';
+import { getActiveFeatures, isV10 } from '../config/unlocks';
 import { buildClues } from '../services/clues';
 import { buildDispatchPayload } from '../services/dispatchPayload';
 import { gameService } from '../services/gameService';
@@ -72,18 +72,25 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
   const firePitRunoffUids =
     pub.phase === 'FINALE' &&
-    config.firePitFinale &&
+    (config.firePitFinale || pub.endgameMode === 'fire_pit') &&
     Array.isArray(pub.firePitRunoffUids) &&
     pub.firePitRunoffUids.length > 1
       ? pub.firePitRunoffUids
       : null;
-  const runoffKey = firePitRunoffUids ? firePitRunoffUids.join(',') : '';
+  const eveningRunoffUids =
+    pub.phase === 'EVENING' && Array.isArray(pub.eveningRunoffUids) && pub.eveningRunoffUids.length > 1
+      ? pub.eveningRunoffUids
+      : null;
+  /** Whichever second ballot is open: only these players can be picked */
+  const runoffUids = firePitRunoffUids ?? eveningRunoffUids;
+  const runoffKey = runoffUids ? runoffUids.join(',') : '';
 
   const isFinalDossier = pub.phase === 'FINALE' && pub.endgameMode === 'final_dossier';
   const dossierN = Math.max(1, Number(pub.dossierTargetCount || 2));
   const dossierArrests = Number(pub.dossierArrestCount || (dossierN >= 3 ? dossierN + 1 : dossierN));
   const isFirePitStep2 =
     pub.phase === 'FINALE' && pub.endgameMode === 'fire_pit' && Number(pub.firePitStep || 1) >= 2;
+  const secretFinale = pub.phase === 'FINALE' && isV10(config);
   const [selectedDossierUids, setSelectedDossierUids] = useState<string[]>([]);
 
   // undefined = nothing chosen yet (so nobody locks in a skip by accident); null = skipped (no vote)
@@ -566,7 +573,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-display text-lg font-bold">
-                {firePitRunoffUids
+                {eveningRunoffUids
+                  ? `${copy.eveningPhase} Runoff`
+                  : firePitRunoffUids
                   ? 'Fire-Pit Revote Runoff'
                   : isFinalDossier
                     ? 'The Final Dossier'
@@ -593,7 +602,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                       : isFinalDossier
                         ? `Every survivor secretly names ${dossierN} suspects. The Top ${dossierArrests} are arrested simultaneously — catch every hidden player to win!`
                         : isFirePitStep2
-                          ? 'Vote to Trust the Room (>50% reveals roles immediately) or name 1 Final Suspect to banish before roles reveal.'
+                          ? secretFinale
+                            ? 'You don’t know which side the first player banished was on. Trust the Room if you think every hidden player is gone. Banish if you think one is left. Banishing an innocent player when they are all gone loses the game.'
+                            : 'Vote to Trust the Room (>50% reveals roles immediately) or name 1 Final Suspect to banish before roles reveal.'
                           : pub.phase === 'FINALE' && config.firePitFinale
                             ? 'Vote to End Game if you believe all Hidden players are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any Hidden player remains, they win. Tied Banish votes trigger a revote runoff.'
                             : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.'
@@ -647,6 +658,28 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               </p>
             )}
 
+            {eveningRunoffUids && (
+              <p className="rounded-lg border border-danger bg-danger/10 px-2.5 py-2 text-[11px] text-danger font-medium">
+                <strong>Runoff:</strong> nobody had more than half the votes. Vote again between{' '}
+                {eveningRunoffUids.map((u) => pub.players[u]?.displayName || 'Player').join(', ')}. If it ties,
+                nobody goes.
+              </p>
+            )}
+
+            {isFirePitStep2 && secretFinale && (
+              <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-2 text-[11px] text-ink">
+                {pub.firePitSecretUid ? (
+                  <>
+                    <strong>{pub.players[pub.firePitSecretUid]?.displayName || 'A player'} is out, side unknown.</strong>{' '}
+                  </>
+                ) : (
+                  <strong>Nobody was banished. </strong>
+                )}
+                If every {copy.hiddenRank} is gone, trusting wins and banishing anyone loses. If one is left,
+                trusting loses: you must catch them now. {pub.firePitSecretUid ? 'Whoever is out must not say which side they were on.' : ''}
+              </p>
+            )}
+
             {(pub.dangerMeter || 0) >= 100 && (
               <p className="rounded-lg border border-danger bg-danger/10 px-2.5 py-2 text-[11px] text-danger font-medium">
                 <strong>Last chance:</strong> the {copy.dangerMeterName} is full. If this vote removes the
@@ -657,6 +690,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             {pub.phase === 'EVENING' &&
               pub.day === 1 &&
               (config.rulesVersion ?? 1) >= 2 &&
+              (config.rulesVersion ?? 1) < 8 &&
               Object.keys(pub.players).length <= 6 && (
                 <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-2 text-[11px] text-ink">
                   <strong>Warning vote:</strong> in small games nobody leaves on Day 1. The player
@@ -682,8 +716,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-2">
-                  {(firePitRunoffUids
-                    ? activeTargets.filter((p) => firePitRunoffUids.includes(p.uid))
+                  {(runoffUids
+                    ? activeTargets.filter((p) => runoffUids.includes(p.uid))
                     : activeTargets
                   ).map((p) => {
                     const evidence = playerEvidence(pub, p.uid);
@@ -1427,6 +1461,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         subtitle="Who picked what before Evening banishment voting begins"
       >
         <div className="space-y-3 text-xs text-ink">
+          {dayHist?.cleanDay && (
+            <p className="rounded-xl border border-success/50 bg-success/10 p-3">
+              <strong>Clean day:</strong> every mission passed, so the {copy.dangerMeterName} won&apos;t rise tonight.
+            </p>
+          )}
           {Object.values(dayHist?.squadResults || {}).map((r) => (
             <div
               key={r.squadId}

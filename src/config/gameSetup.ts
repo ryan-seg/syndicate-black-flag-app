@@ -58,7 +58,7 @@ export const PRESET_CARDS: Array<{
     minPlayers: 8,
     bullets: [
       'All 4 Tools via Bonus Gold & the overnight Black Market Auction.',
-      'Blind Eliminations on the final 2 days + 1–2 readable 1-day Twists.',
+      'Blind Eliminations on the final 2 days + a balanced set of 1-day Twists.',
       'Daily Mission Lead at 8+ players · Pure Alliances (no recruitment or wildcard).',
     ],
   },
@@ -166,7 +166,7 @@ export function setupHelp(key: SetupKey, theme: ThemeId): string {
     case 'prizePot':
       return 'Clean missions add to a shared pot, sabotage takes from it. The winners share it at the end. Nobody can spend it.';
     case 'wildcardsEnabled':
-      return 'One or two days have a twist: anonymous ballots, or double mission stakes with no Bullets.';
+      return 'Surprise days: a balanced pair in longer games (a runoff and an anonymous ballot), or one day of double mission stakes in 5-day games.';
     case 'specialistsEnabled':
       return 'A few Allies get a one-use power: check a player, shield someone, or cancel a vote.';
     case 'signatureMechanicEnabled':
@@ -234,9 +234,6 @@ export function setupWarnings(s: SetupState, players: number, experience: Experi
         ? `That's ${learning} extras to learn for new players. Two at most is a gentler first game.`
         : `That's ${learning} extras to learn. Consider "Ease in" or fewer extras.`
     );
-  }
-  if (s.blindEliminations && !s.specialistsEnabled) {
-    out.push('Blind eliminations without specialist powers leaves the Allies very few clues.');
   }
   if (s.nightChoice && players >= 6 && players < 8) {
     out.push('Kill or recruit swings games under 8 players a lot.');

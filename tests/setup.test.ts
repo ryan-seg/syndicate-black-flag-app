@@ -116,10 +116,9 @@ describe('Lobby warnings', () => {
     assert.ok(w.some((x) => x.includes('new players')));
   });
 
-  it('warns about blind eliminations with no clue sources, and kill-or-recruit under 8', () => {
+  it('warns about kill-or-recruit under 8', () => {
     const s = { ...baseGameSetup(), blindEliminations: true, nightChoice: true };
     const w = setupWarnings(s, 7, 'veteran');
-    assert.ok(w.some((x) => x.includes('very few clues')));
     assert.ok(w.some((x) => x.includes('under 8')));
   });
 
@@ -165,7 +164,7 @@ describe('Size limits when roles are dealt', () => {
     const game = (await db.ref(`games/${GAME_ID}`).get()).val();
     assert.equal(game.public.phase, 'DAY_0');
     assert.equal(game.config.nightChoice, false);
-    assert.equal(game.config.specialistsEnabled, true);
+    assert.equal(game.config.specialistsEnabled, false, 'rules v10 deals no Specialist powers');
   });
 });
 

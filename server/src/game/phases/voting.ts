@@ -10,7 +10,9 @@ import {
   threePhaseDayOn,
 } from '../core.ts';
 import { enterDebriefServer } from '../endGame.ts';
-import { ANONYMOUS_BALLOT_EVENTS } from '../missions.ts';
+import { ANONYMOUS_BALLOT_EVENTS, RUNOFF_EVENTS } from '../missions.ts';
+import { scorePredictions } from '../predictions.ts';
+import { isV10Rules, runoffCandidates } from '../rulesV10.ts';
 import { buildNightEntryExtras } from '../night.ts';
 import { computePhaseDeadline } from '../schedule.ts';
 import { applyDangerReload, isV8Rules } from '../shortlist.ts';
@@ -276,6 +278,35 @@ export async function handleEveningVote(
     if (topCol) tallies[topCol] = (tallies[topCol] || 0) + colWeight;
   }
 
+  // Runoff twist (rules v10): no outright majority sends the top suspects to a second ballot
+  const v10 = isV10Rules(config);
+  const eveningRunoff: string[] =
+    v10 && !isFinale && Array.isArray(pub.eveningRunoffUids) ? pub.eveningRunoffUids : [];
+  if (eveningRunoff.length > 1) {
+    for (const uid of Object.keys(tallies)) if (!eveningRunoff.includes(uid)) delete tallies[uid];
+    updates['public/eveningRunoffUids'] = null;
+  } else if (v10 && !isFinale && Number(pub.day || 1) > 1 && RUNOFF_EVENTS.has(String(pub.activeEventId))) {
+    const candidates = runoffCandidates(tallies);
+    if (candidates) {
+      // Nothing else from the first ballot is kept, so an Extra Ballot still counts in the runoff
+      const runoffDeadline = now + 3600_000;
+      const runoffUpdates: Record<string, any> = {
+        [`submissions/day_${pub.day}/vote`]: null,
+        'public/eveningRunoffUids': candidates,
+        'public/phaseEndsAt': runoffDeadline,
+        'public/graceFor': null,
+        'serverMeta/earlyAdvanceAt': null,
+        'serverMeta/jitterScheduledForPhase': null,
+      };
+      applyShortPhaseAutoPause(runoffUpdates, 'EVENING', config, runoffDeadline, now, pub.players);
+      Object.keys(pub.players || {}).forEach((u) => {
+        runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+      });
+      await gameRef.update(runoffUpdates);
+      return;
+    }
+  }
+
   let maxVotes = 0;
   let leaders: string[] = [];
   Object.entries(tallies).forEach(([uid, cnt]) => {
@@ -483,6 +514,7 @@ export async function handleEveningVote(
     : shuffledReveal;
   updates[`public/history/days/${pub.day}/eliminatedUid`] = eliminatedUid;
   updates[`public/history/days/${pub.day}/eliminatedReason`] = reason;
+  if (v10 && !isFinale) Object.assign(updates, scorePredictions(game, 'vote', eliminatedUid));
   const fastNight = threePhaseDayOn(config) && !isFinale;
   const nextPhaseName = fastNight ? 'NIGHT' : 'REVEAL';
   const nextDeadline = fastNight
@@ -613,6 +645,7 @@ export async function handleV8HybridFinale(
 
   // 2-Step Fire Pit
   const step = Number(pub.firePitStep || 1);
+  const v10 = isV10Rules(config);
   if (step >= 2) {
     const res = resolveFirePitStep2({
       livingUids,
@@ -620,6 +653,7 @@ export async function handleV8HybridFinale(
       voteSubs,
       playerNames,
       finalDayTraitorEdge: traitorEdge,
+      secretStep1: v10,
     });
     if (res.eliminatedUid && pub.players?.[res.eliminatedUid]) {
       const elimUpdates: Record<string, any> = {
@@ -693,9 +727,11 @@ export async function handleV8HybridFinale(
       [`public/players/${elimUid}/status`]: 'ELIMINATED',
       [`public/players/${elimUid}/eliminatedDay`]: pub.day,
       [`public/players/${elimUid}/eliminatedBy`]: 'vote',
-      [`public/players/${elimUid}/revealedFaction`]: secrets[elimUid]?.faction || 'LOYAL',
       'public/firePitRunoffUids': null,
     };
+    // Rules v10: their side stays secret until the end, so the second vote is a real decision
+    if (v10) step1Updates['public/firePitSecretUid'] = elimUid;
+    else step1Updates[`public/players/${elimUid}/revealedFaction`] = secrets[elimUid]?.faction || 'LOYAL';
     addPlayerNotice(step1Updates, elimUid, 'voted_out', Number(pub.day || 1), { finale: true });
     await gameRef.update(step1Updates);
   }
@@ -706,7 +742,8 @@ export async function handleV8HybridFinale(
   ) as Array<any>;
   const hiddenLeft = remaining.filter((p) => refreshed.secrets?.[p.uid]?.faction === 'HIDDEN').length;
 
-  if (hiddenLeft === 0 || remaining.length <= 2) {
+  // Rules v10: with 3+ left the second vote always happens. Ending early would give the result away.
+  if ((hiddenLeft === 0 && !v10) || remaining.length <= 2) {
     await enterDebriefServer(
       gameRef,
       refreshed,

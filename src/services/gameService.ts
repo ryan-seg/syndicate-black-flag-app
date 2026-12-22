@@ -16,6 +16,7 @@ import type {
 import { auth, db, ensureAnonymousAuth, isFirebaseConfigured } from './firebase';
 import { localDemoEngine } from './demo/demoGame';
 import { normalizeSecret } from './normalize';
+import { sortStandings } from './predictionStandings';
 import { emptyMySubmissions, normalizeConfig, normalizePublicState } from './bundleShape';
 import { getSavedProfileName, saveLocalProfileName } from './profileStore';
 import type { PlayerWinStats } from './statsStore';
@@ -175,6 +176,7 @@ export class GameService {
           covertAmmo: state.covertAmmo ?? null,
           counterIntelUsed: Boolean(state.counterIntelUsed),
           eliminatedMessages: state.eliminatedMessages ?? [],
+          predictionStandings: state.predictionStandings ?? [],
           collectiveBallotTarget: state.collectiveBallotTarget ?? null,
           invites: state.invites ?? [],
           isOrganiser: Boolean(state.isOrganiser),
@@ -317,6 +319,12 @@ export class GameService {
         onValue(ref(db, `games/${gameId}/eliminatedChat/messages`), (snap) => {
           const val = (snap.val() as Record<string, ChatMessage>) ?? {};
           state.eliminatedMessages = Object.values(val).sort((a, b) => a.timestamp - b.timestamp);
+          emitIfReady();
+        })
+      );
+      unsubs.push(
+        onValue(ref(db, `games/${gameId}/eliminatedChat/predictionScores`), (snap) => {
+          state.predictionStandings = sortStandings(snap.val());
           emitIfReady();
         })
       );
@@ -1286,6 +1294,18 @@ export class GameService {
   public async dismissDeviceAlert(gameId: string): Promise<void> {
     if (!db || isLocalGame(gameId)) return;
     await callBackend('dismissDeviceAlert', { gameId });
+  }
+
+  /** Players who are out: call today's mission results and vote before they come in. */
+  public async submitPrediction(
+    gameId: string,
+    call: { missions?: 'CLEAN' | 'DIRTY'; vote?: string }
+  ): Promise<void> {
+    if (!db || isLocalGame(gameId)) {
+      localDemoEngine.submitPrediction(call);
+      return;
+    }
+    await callBackend('submitPrediction', { gameId, ...call });
   }
 
   public async submitGhostPrediction(gameId: string, targetUid: string): Promise<void> {

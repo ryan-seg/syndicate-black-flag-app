@@ -150,6 +150,9 @@ export function phaseMessage(
           ? make('Red Alert runoff is open (1 hour) — cast your tie-breaker ballot.')
           : make('Red Alert runoff vote is underway.');
       }
+      if (Array.isArray(pub?.eveningRunoffUids) && pub.eveningRunoffUids.length > 1) {
+        return alive ? make('Runoff vote (1 hour): nobody had a majority. Vote again.') : null;
+      }
       if (pub?.redAlert) {
         return alive
           ? make('Red Alert vote is open — no abstentions. Cast your ballot.')

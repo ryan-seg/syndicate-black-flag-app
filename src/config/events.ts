@@ -20,7 +20,7 @@ export const WILDCARD_EVENTS: WildcardEvent[] = [
     id: 'grand_jury_subpoena',
     theme: 'mafia',
     title: 'Grand Jury Subpoena',
-    description: 'Tensions boil over — if no majority emerges, the top 2 suspects face an immediate runoff.',
+    description: 'Tensions boil over — if nobody has more than half the votes, the top 2 suspects face a runoff.',
     effectKey: 'top2_runoff',
   },
   {
@@ -54,6 +54,13 @@ export const WILDCARD_EVENTS: WildcardEvent[] = [
     effectKey: 'truce_double_stakes',
   },
   {
+    id: 'broadside_runoff',
+    theme: 'pirates',
+    title: 'Broadside',
+    description: 'No quarter tonight — if nobody has more than half the votes, the top 2 suspects face a runoff.',
+    effectKey: 'top2_runoff',
+  },
+  {
     id: 'storm_surge',
     theme: 'pirates',
     title: 'Storm Surge',
@@ -73,7 +80,7 @@ export const WILDCARD_EVENTS: WildcardEvent[] = [
     id: 'high_stakes_table',
     theme: 'traitors',
     title: 'High Stakes Table',
-    description: 'If no majority emerges at the Round Table, the top 2 suspects face a runoff.',
+    description: 'If nobody has more than half the votes at the Round Table, the top 2 suspects face a runoff.',
     effectKey: 'top2_runoff',
   },
   {

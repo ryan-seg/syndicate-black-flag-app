@@ -127,7 +127,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 10);
     assert.equal(b.config.scaling.hiddenCount, 2);
-    assert.equal(b.config.scaling.sabotageDelta, 14);
+    assert.equal(b.config.scaling.sabotageDelta, 18);
 
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // DAY_0
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // MIDDAY Day 1
@@ -167,7 +167,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 26);
     assert.equal(b.config.scaling.nightMode, 'escalating');
-    assert.equal(b.config.scaling.sabotageDelta, 6);
+    assert.equal(b.config.scaling.sabotageDelta, 10);
     assert.equal(THEMES.pirates.copy.pg.brandTitle, 'Black Flag');
 
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // DAY_0
@@ -192,7 +192,8 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     });
     // Games take the current rules version when roles are dealt
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle();
-    const cfg = localDemoEngine.getBundle().config;
+    const dealt = localDemoEngine.getBundle().config;
+    const cfg = { ...dealt, scaling: { ...dealt.scaling, targetDays: 5 } };
     const d1 = getActiveFeatures(cfg, 1);
     assert.equal(d1.specialists, false);
     assert.equal(d1.wildcards, false);
@@ -200,14 +201,14 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     assert.equal(d1.gossip, false);
 
     const d2 = getActiveFeatures(cfg, 2);
-    assert.equal(d2.specialists, true);
+    assert.equal(d2.specialists, false, 'rules v10 has no Specialist powers');
     assert.equal(d2.wildcards, true);
-    // 8 players plan a 5-day game, which usually ends around day 3: everything opens on day 2
+    // A 5-day game usually ends around day 3: everything opens on day 2
     assert.equal(d2.signatureMechanic, true);
     // Anonymous whispers are retired, so new games never switch them on
     assert.equal(d2.gossip, false);
 
-    // Longer games (12+ players) keep the slower ramp
+    // Longer games (8+ players) keep the slower ramp
     const longCfg = { ...cfg, scaling: { ...cfg.scaling, targetDays: 6 } };
     assert.equal(getActiveFeatures(longCfg, 2).signatureMechanic, false);
     assert.equal(getActiveFeatures(longCfg, 3).signatureMechanic, true);
