@@ -1,0 +1,338 @@
+// Day-start phase handlers: LOBBY -> DAY_0, DAY_0 / NIGHT -> Day Mission (or FINALE), and legacy MORNING -> MIDDAY.
+import type * as admin from 'firebase-admin';
+import { computeActiveSquads } from '../../scaling.ts';
+import { normalizePreset, resolveGameRules } from '../../setupRules.ts';
+import {
+  generateSafehouseCoverHint,
+  generateSafehouseHints,
+  generateSafehouseLayout,
+  pickDilemmaMissionId,
+  type DilemmaMissionId,
+} from '../../dilemmaMissions.ts';
+import { missionSquadOn, missionSquadPlan, pickOnMission, SQUAD_SIZE } from '../../missionSquad.ts';
+import {
+  applyDawnResults,
+  applyShortPhaseAutoPause,
+  getServerActiveFeatures,
+  resolveTheme,
+  shuffle,
+} from '../core.ts';
+import { dealRolesServer } from '../dealRoles.ts';
+import { enterDebriefServer } from '../endGame.ts';
+import { ANONYMOUS_BALLOT_EVENTS, WILDCARD_IDS, splitMissionAnswers } from '../missions.ts';
+import { resolveNightServer } from '../night.ts';
+import { PHASE_TIMING, computeNextScheduledTimeMs, computePhaseDeadline } from '../schedule.ts';
+import { evaluateWinConditions } from '../winConditions.ts';
+
+export async function handleLobbyToDay0(
+  gameRef: admin.database.Reference,
+  game: any,
+  config: any,
+  now: number
+): Promise<void> {
+  await dealRolesServer(gameRef, game);
+  const day0Hours = Math.max(1, Math.min(48, Number(config?.schedule?.day0Hours ?? 24)));
+  const phaseEndsAt =
+    day0Hours >= 12
+      ? computeNextScheduledTimeMs(
+          config?.schedule,
+          'morning',
+          now,
+          Math.max(4, day0Hours - 12) * 3600_000
+        )
+      : now + day0Hours * 3600_000;
+  await gameRef.update({
+    'public/phase': 'DAY_0',
+    'public/phaseEndsAt': phaseEndsAt,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  });
+  return;
+}
+
+export async function handleDayStart(
+  gameRef: admin.database.Reference,
+  game: any,
+  pub: any,
+  config: any,
+  theme: ReturnType<typeof resolveTheme>,
+  now: number
+): Promise<void> {
+  if (pub.phase === 'DAY_0') {
+    // Re-deal using Day-0 role preferences submitted during intake. Roles become final
+    // here and are never dealt again (e.g. after the organiser goes Back to Day 0).
+    if (!game.serverMeta?.rolesFinal) {
+      await dealRolesServer(gameRef, game);
+      await gameRef.update({
+        'serverMeta/rolesFinal': true,
+        // Anything said in the backroom under the provisional deal must not reach the
+        // final Hidden team.
+        'covert/messages': null,
+      });
+    }
+  } else {
+    await resolveNightServer(gameRef, await applyDawnResults(gameRef, game));
+    const refreshed = (await gameRef.get()).val();
+    const win = evaluateWinConditions(refreshed.public, refreshed.secrets, false, false);
+    if (win) {
+      await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
+      return;
+    }
+    if ((refreshed.public.day || 1) >= (refreshed.config?.scaling?.targetDays || 5)) {
+      const finaleDay = refreshed.public.day || 1;
+      const finaleDaySubs = refreshed.submissions?.[`day_${finaleDay}`] || {};
+      const finaleDeadline = computePhaseDeadline(config?.schedule, 'FINALE', now);
+      const finaleUpdates: Record<string, any> = {
+        'public/phase': 'FINALE',
+        'public/phaseEndsAt': finaleDeadline,
+        'public/firePitRunoffUids': null,
+        'serverMeta/earlyAdvanceAt': null,
+        'serverMeta/jitterScheduledForPhase': null,
+        // The finale keeps the same day number, so its ballots share submissions/day_N/vote
+        // with that day's evening vote. Archive the evening ballots and start the finale with
+        // an empty ballot box; otherwise stale evening votes would be counted at the finale.
+        [`submissions/day_${finaleDay}/vote`]: null,
+      };
+      applyShortPhaseAutoPause(finaleUpdates, 'FINALE', config, finaleDeadline, now, refreshed.public.players);
+      if (finaleDaySubs.vote && !finaleDaySubs.eveningVote) {
+        finaleUpdates[`submissions/day_${finaleDay}/eveningVote`] = finaleDaySubs.vote;
+      }
+      Object.keys(refreshed.public.players || {}).forEach((u) => {
+        finaleUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+      });
+      await gameRef.update(finaleUpdates);
+      return;
+    }
+  }
+
+  const latest = (await gameRef.get()).val();
+  const nextDay = latest.public.phase === 'DAY_0' ? 1 : (latest.public.day || 1) + 1;
+  const features = getServerActiveFeatures(latest.config || {}, nextDay);
+  let danger = latest.public.dangerMeter || 0;
+  const delayedPending = latest.serverMeta?.delayedDangerPending || 0;
+  if (delayedPending > 0) {
+    danger = Math.min(100, danger + delayedPending);
+  }
+
+  const activeUids = shuffle(
+    Object.values(latest.public.players || {})
+      .filter((p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
+      .map((p: any) => p.uid)
+  );
+
+  // Dynamic squad floor: never create 2-player squads as players are eliminated.
+  const squadPlan = missionSquadOn(latest.config) ? missionSquadPlan(activeUids.length) : null;
+  const baseSquads = Number(
+    latest.config?.scaling?.baseSquads ?? latest.config?.scaling?.dailySquads ?? 1
+  );
+  const resolvedDayRules = resolveGameRules(
+    normalizePreset(latest.config?.preset),
+    Object.keys(latest.public.players || {}).length,
+    { singleSquadWatchtower: latest.config?.singleSquadWatchtower }
+  );
+  const squadCount = squadPlan
+    ? squadPlan.squads
+    : computeActiveSquads(
+        baseSquads,
+        activeUids.length,
+        resolvedDayRules.singleSquadWatchtower
+      );
+  const recentMissions: string[] = latest.public.recentMissionIds || [];
+
+  // Milestone 4: Assign today's Async Dilemma Mission (Day 1 always draws alibi_lineup; 4p excludes blackmail_file)
+  const pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL';
+  const pickedDilemmaId: DilemmaMissionId = pickDilemmaMissionId(
+    nextDay,
+    recentMissions,
+    activeUids.length
+  );
+  recentMissions.push(pickedDilemmaId);
+
+  const squads = Array.from({ length: squadCount }, (_, i) => ({
+    squadId: `sq_${nextDay}_${i + 1}`,
+    name:
+      theme === 'mafia'
+        ? `Crew ${String.fromCharCode(65 + i)}`
+        : theme === 'pirates'
+        ? `Longboat ${i + 1}`
+        : `Team ${i + 1}`,
+    memberUids: [] as string[],
+    leadUid: null as string | null,
+    missionId: pickedDilemmaId as string,
+    triviaClue: null as Record<string, unknown> | null,
+    twoTruthsClue: null as Record<string, unknown> | null,
+    dilemmaNominees: null as string[] | null,
+    dilemmaSpotlight: null as [string, string] | null,
+  }));
+
+  let observers: string[] = [];
+  let onMissionUids = activeUids;
+  if (squadPlan) {
+    const draftSubs = latest.submissions?.[`day_${nextDay - 1}`]?.draft || {};
+    const drafts: Record<string, string> = {};
+    for (const [u, d] of Object.entries<any>(draftSubs)) if (d?.targetUid) drafts[u] = String(d.targetUid);
+    const pick = pickOnMission(activeUids, drafts, squadPlan.squads * SQUAD_SIZE);
+    onMissionUids = shuffle(pick.onMission);
+    observers = pick.observers;
+  }
+  onMissionUids.forEach((uid, idx) => {
+    const sq = squads[idx % squads.length];
+    sq.memberUids.push(uid);
+    if (!sq.leadUid) sq.leadUid = uid;
+  });
+
+  // Populate per-mission public targets (nominees / spotlight) and private Safehouse Drop hints
+  const safehouseLayouts: Record<string, any> = {};
+  const dilemmaSecrets: Record<string, any> = {};
+  const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
+  for (const [uid, sec] of Object.entries<any>(latest.secrets || {})) {
+    factionsMap[uid] = sec?.faction === 'HIDDEN' ? 'HIDDEN' : sec?.faction === 'NEUTRAL' ? 'NEUTRAL' : 'LOYAL';
+  }
+  // Clear stale Safehouse hints from previous days
+  for (const uid of Object.keys(latest.secrets || {})) {
+    dilemmaSecrets[`secrets/${uid}/safehouseHint`] = null;
+  }
+
+  for (const sq of squads) {
+    const outsiders = shuffle(activeUids.filter((u) => !sq.memberUids.includes(u)));
+    const nomineePool =
+      outsiders.length >= 4
+        ? outsiders
+        : [...outsiders, ...shuffle(sq.memberUids)];
+    if (sq.missionId === 'alibi_lineup') {
+      sq.dilemmaNominees = nomineePool.slice(0, Math.min(4, activeUids.length));
+    } else if (sq.missionId === 'blackmail_file') {
+      const spotlightPool = outsiders.length >= 2 ? outsiders : nomineePool;
+      if (spotlightPool.length >= 2) {
+        sq.dilemmaSpotlight = [spotlightPool[0], spotlightPool[1]];
+      }
+    } else if (sq.missionId === 'safehouse_drop') {
+      const layout = generateSafehouseLayout();
+      safehouseLayouts[sq.squadId] = layout;
+      const hints = generateSafehouseHints(sq.memberUids, factionsMap, layout);
+      const coverHint = generateSafehouseCoverHint(layout);
+      for (const [uid, text] of Object.entries(hints)) {
+        dilemmaSecrets[`secrets/${uid}/safehouseHint`] = {
+          day: nextDay,
+          text,
+          ...(factionsMap[uid] === 'HIDDEN' ? { coverText: coverHint } : {}),
+        };
+      }
+    }
+  }
+
+  // Anonymous ballot events (Blackout / Fog / Candlelit) are restricted strictly to the
+  // single Mid-Game Wildcard Event in Cutthroat.
+  const midGameDay = Math.max(2, Math.ceil(Number(latest.config?.scaling?.targetDays || 5) / 2));
+  const anonymousAlreadyUsed = Boolean(latest.serverMeta?.anonymousBallotUsed);
+  let activeEventId: string | null = null;
+  if (resolvedDayRules.midGameWildcardEvent && !anonymousAlreadyUsed && nextDay === midGameDay) {
+    const anonPool = WILDCARD_IDS[theme].filter((id) => ANONYMOUS_BALLOT_EVENTS.has(id));
+    activeEventId = anonPool[0] ?? WILDCARD_IDS[theme][0] ?? null;
+  } else if (features.wildcards) {
+    const nonAnonPool = WILDCARD_IDS[theme].filter((id) => !ANONYMOUS_BALLOT_EVENTS.has(id));
+    activeEventId =
+      nonAnonPool.length > 0
+        ? nonAnonPool[Math.floor(Math.random() * nonAnonPool.length)]
+        : null;
+  }
+  const isAnonToday = Boolean(activeEventId && ANONYMOUS_BALLOT_EVENTS.has(activeEventId));
+
+  let captainUid = latest.public.captainUid || null;
+  let lastCaptainUid = latest.public.lastCaptainUid || null;
+  if (theme === 'pirates' && features.signatureMechanic) {
+    const eligible = activeUids.filter((u) => u !== captainUid);
+    if (eligible.length > 0) {
+      lastCaptainUid = captainUid;
+      captainUid = eligible[Math.floor(Math.random() * eligible.length)];
+    }
+  } else {
+    captainUid = null;
+  }
+
+  const dawnPhase = 'MIDDAY';
+  const split = splitMissionAnswers(squads);
+  const dawnDeadline =
+    pub.phase === 'NIGHT'
+      ? computeNextScheduledTimeMs(latest.config?.schedule, 'evening', now, PHASE_TIMING.MIDDAY.minMs)
+      : computePhaseDeadline(latest.config?.schedule, dawnPhase, now);
+  const updates: Record<string, any> = {
+    'public/phase': dawnPhase,
+    'public/day': nextDay,
+    'public/phaseEndsAt': dawnDeadline,
+    'public/dangerMeter': danger,
+    'public/activeEventId': activeEventId,
+    ...(isAnonToday
+      ? {
+          'serverMeta/anonymousBallotUsed': true,
+          'serverMeta/anonymousBallotDay': nextDay,
+        }
+      : {}),
+    'public/captainUid': captainUid,
+    'public/lastCaptainUid': lastCaptainUid,
+    'public/currentSquads': split.squads,
+    'public/currentObservers': observers.length > 0 ? observers : null,
+    'serverMeta/missionAnswers': split.keys,
+    [`serverMeta/safehouseLayouts/day_${nextDay}`]:
+      Object.keys(safehouseLayouts).length > 0 ? safehouseLayouts : null,
+    'public/recentMissionIds': recentMissions,
+    'public/lastMissionBucket': pickedBucket,
+    'serverMeta/delayedDangerPending': 0,
+    'serverMeta/jitterScheduledForPhase': null,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/nightCheckins': null,
+    'serverMeta/handoff': null,
+    ...dilemmaSecrets,
+    'public/nightAllIn': false,
+    [`public/history/days/${nextDay}`]: {
+      day: nextDay,
+      eventId: activeEventId,
+      captainUid,
+      squads: split.squads,
+      observers: observers.length > 0 ? observers : null,
+      squadResults: {},
+      voteRevealOrder: [],
+      eliminatedUid: null,
+      eliminatedReason: null,
+      nightSummary: null,
+      gossipPrinted: [],
+      dispatchHeadline: `Day ${nextDay} Dawn Briefing`,
+    },
+  };
+
+  // Reset daily flags & Day-0 drop-off protection
+  Object.keys(latest.public.players || {}).forEach((u) => {
+    updates[`public/players/${u}/hasSubmittedPhase`] = false;
+    updates[`public/players/${u}/busyToday`] = false;
+    if (nextDay === 1 && !latest.public.players[u]?.day0Completed) {
+      updates[`public/players/${u}/day0Completed`] = true;
+    }
+  });
+
+  // A meter filled at dawn stays full (missions can't cool it) and the evening vote is the
+  // last chance.
+  applyShortPhaseAutoPause(updates, dawnPhase, latest.config, dawnDeadline, now, latest.public.players);
+  await gameRef.update(updates);
+  return;
+}
+
+export async function handleMorningToMidday(
+  gameRef: admin.database.Reference,
+  pub: any,
+  config: any,
+  now: number
+): Promise<void> {
+  const middayDeadline = computePhaseDeadline(config?.schedule, 'MIDDAY', now);
+  const updates: Record<string, any> = {
+    'public/phase': 'MIDDAY',
+    'public/phaseEndsAt': middayDeadline,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  };
+  applyShortPhaseAutoPause(updates, 'MIDDAY', config, middayDeadline, now, pub.players);
+  Object.keys(pub.players || {}).forEach((u) => {
+    updates[`public/players/${u}/hasSubmittedPhase`] = false;
+  });
+  await gameRef.update(updates);
+  return;
+}

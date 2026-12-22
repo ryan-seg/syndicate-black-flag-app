@@ -63,7 +63,7 @@ function passingChoice(sq: any, uid: string, day: number, game: any): string {
 function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: string[]): Record<string, unknown> | null {
   const members = [...(sq.memberUids || [])].sort();
   const idx = members.indexOf(uid);
-  const quota = members.length <= 3 ? 5 : members.length === 4 ? 6 : 8;
+  const quota = members.length <= 3 ? 4 : members.length === 4 ? 5 : 7;
   switch (sq.missionId) {
     case 'alibi_lineup':
       return sabotage ? { choice: 'split_ballot' } : { choice: 'team_vote', targetUid: [...livingUids].sort()[0] };
@@ -73,6 +73,15 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
       return sabotage ? { choice: 'skim' } : { choice: idx < quota - members.length ? 'carry' : 'steady' };
     case 'the_courier':
       return sabotage ? { choice: 'cut' } : { choice: 'back' };
+    case 'silent_veto': {
+      const needSurrender = members.length <= 3 ? 1 : 2;
+      if (sabotage) return { choice: 'phantom_martyr' };
+      return { choice: idx < needSurrender ? 'surrender' : 'keep' };
+    }
+    case 'blackmail_file':
+      return sabotage ? { choice: 'shield_a' } : { choice: 'expose_both' };
+    case 'scapegoat_pact':
+      return sabotage ? { choice: 'skim' } : { choice: 'clean' };
     case 'safehouse_drop':
       return {};
     default:

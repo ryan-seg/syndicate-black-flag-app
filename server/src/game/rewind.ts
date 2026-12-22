@@ -26,6 +26,12 @@ export const SNAPSHOT_META_KEYS = [
   'nightCheckins',
   'missionAnswers',
   'dawnResults',
+  'safehouseLayouts',
+  'surrenderedVotes',
+  'noProtection',
+  'anonymousBallotUsed',
+  'anonymousBallotDay',
+  'pendingNightRewards',
 ] as const;
 /** Per-player fields that belong to the device/player rather than to the game clock. */
 export const LIVE_PLAYER_FIELDS = ['avatarUrl', 'hasPin', 'newDeviceAlert', 'dyingDeclaration', 'ghostPredictionUid'];
@@ -93,9 +99,10 @@ export async function rewindGamePhaseUnlocked(gameId: string): Promise<{ phase: 
   }
 
   const now = Date.now();
-  const lastManualAdvanceAt = Number(game.serverMeta?.lastManualAdvanceAt || 0);
-  if (lastManualAdvanceAt > 0 && now - lastManualAdvanceAt > 5 * 60_000) {
-    throw new Error('Undo is only available within 5 minutes of a manual phase advance.');
+  const lastAdvanceAt =
+    Number(game.serverMeta?.lastManualAdvanceAt || 0) || Number(target.takenAt || 0);
+  if (lastAdvanceAt > 0 && now - lastAdvanceAt > 5 * 60_000) {
+    throw new Error('Undo is only available within 5 minutes of a phase advance.');
   }
   if (game.serverMeta?.privateResultsViewed === true) {
     throw new Error('Cannot undo after private Night or Reveal results have been viewed.');
