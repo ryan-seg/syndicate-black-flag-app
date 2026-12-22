@@ -21,6 +21,7 @@ import {
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
+import { ReadsCard } from './ReadsCard';
 import { getActiveFeatures, isV10 } from '../config/unlocks';
 import { buildClues } from '../services/clues';
 import { buildDispatchPayload } from '../services/dispatchPayload';
@@ -90,6 +91,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const dossierArrests = Number(pub.dossierArrestCount || (dossierN >= 3 ? dossierN + 1 : dossierN));
   const isFirePitStep2 =
     pub.phase === 'FINALE' && pub.endgameMode === 'fire_pit' && Number(pub.firePitStep || 1) >= 2;
+  const votelessToday = pub.phase === 'EVENING' && Boolean(me?.silenced) && me?.status === 'ACTIVE';
   const secretFinale = pub.phase === 'FINALE' && isV10(config);
   const [selectedDossierUids, setSelectedDossierUids] = useState<string[]>([]);
 
@@ -557,11 +559,25 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <ObserverCard bundle={bundle} coverIdActive={coverIdActive} />
         )}
 
+        {isV10(config) && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (
+          <ReadsCard key={`${pub.day}_${myUid}`} bundle={bundle} />
+        )}
+
+        {votelessToday && (
+          <div className="rounded-xl border border-danger bg-danger/10 p-4 space-y-1 text-sm">
+            <strong className="text-danger">You&apos;ve been silenced: no vote this evening.</strong>
+            <p className="text-xs text-ink">
+              You were hit last night. You can still argue your case in WhatsApp, and you can vote next time.
+            </p>
+          </div>
+        )}
+
         {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle) && (
           <DraftCard bundle={bundle} />
         )}
 
         {(pub.phase === 'EVENING' || pub.phase === 'FINALE') &&
+          !votelessToday &&
           (me?.status === 'ACTIVE' ||
             (me?.status === 'COMPROMISED' &&
               (pub.phase === 'FINALE' ||

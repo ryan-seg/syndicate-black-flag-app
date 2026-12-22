@@ -13,7 +13,7 @@ describe('Milestone 1 / Rules v8.1: Scaling, Danger Cap, Dynamic Squad Floor & N
       assert.equal(s.hiddenCount, 1);
       assert.equal(s.targetDays, n === 4 ? 3 : 4);
       assert.equal(s.baseSquads, 1);
-      assert.equal(s.startingBullets, 1);
+      assert.equal(s.startingBullets, n === 4 ? 1 : 2);
       assert.equal(s.failDangerDelta, n === 4 ? 35 : 38);
       assert.equal(s.dailyMissionDangerCap, n === 4 ? 35 : 38);
       assert.equal(s.passiveNightDanger, n === 4 ? 10 : 12);
@@ -25,9 +25,9 @@ describe('Milestone 1 / Rules v8.1: Scaling, Danger Cap, Dynamic Squad Floor & N
     for (const n of [6, 7]) {
       const s = computeServerScaling(n);
       assert.equal(s.hiddenCount, n === 6 ? 1 : 2);
-      assert.equal(s.targetDays, n === 6 ? 4 : 5);
+      assert.equal(s.targetDays, n === 6 ? 3 : 5);
       assert.equal(s.baseSquads, 2);
-      assert.equal(s.startingBullets, n === 6 ? 3 : 1);
+      assert.equal(s.startingBullets, n === 6 ? 2 : 1);
       assert.equal(s.failDangerDelta, n === 6 ? 22 : 20);
       assert.equal(s.dailyMissionDangerCap, n === 6 ? 38 : 34);
       assert.equal(s.passiveNightDanger, n === 6 ? 12 : 8);

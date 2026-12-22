@@ -28,7 +28,7 @@ export const ShortlistCard: React.FC<{ bundle: GameBundle; hiddenName: string }>
       </div>
       <p className="text-sm font-semibold text-ink">{names.join(', ')}</p>
       <p className="text-[11px] text-ink-muted">
-        Only these players can be shot tonight. {hiddenName} chose them, and one of the names may be one of their own.
+        Only these players can be {bundle.config.scaling?.silencing ? 'hit' : 'shot'} tonight. {hiddenName} chose them, and one of the names may be one of their own.
         {pub.piercingBulletReady ? ' A Shield-Piercing Bullet is loaded: a Night Shield won’t stop it.' : ''}
       </p>
     </div>
@@ -63,11 +63,14 @@ export const HiddenNightPlan: React.FC<{
   value: HiddenPlan;
   onChange: (v: HiddenPlan) => void;
 }> = ({ bundle, value, onChange }) => {
-  const { public: pub, covertAmmo, covertTeam, myUid } = bundle;
+  const { config, public: pub, covertAmmo, covertTeam, myUid } = bundle;
   const living = Object.values(pub.players).filter((p) => isLiving(p.status));
   const team = new Set([myUid, ...covertTeam]);
   const maxShots = shotsTonight(bundle);
-  const targets = livingShortlist(bundle).filter((u) => !team.has(u));
+  // Where a first hit only silences, a normal Bullet can go on one of your own as a bluff
+  const silencing = Boolean(config.scaling?.silencing);
+  const canBluff = silencing && (covertAmmo?.bullets ?? 0) > 0;
+  const targets = livingShortlist(bundle).filter((u) => !team.has(u) || (canBluff && !pub.players[u].hitDay));
   const size = living.length <= 5 ? 2 : 3;
   const mates = covertTeam.filter((u) => u !== myUid && isLiving(pub.players[u]?.status));
   const coverPicked = value.shortlist.some((u) => team.has(u));
@@ -120,7 +123,13 @@ export const HiddenNightPlan: React.FC<{
             <div className="grid grid-cols-2 gap-2">
               {targets.map((u) => (
                 <button key={u} type="button" onClick={() => toggleShot(u)} className={chip(value.shots.includes(u))}>
-                  Shoot {pub.players[u].displayName}
+                  {!silencing
+                    ? 'Shoot '
+                    : pub.players[u].hitDay || (!team.has(u) && (covertAmmo?.piercing ?? 0) > 0)
+                      ? 'Take out '
+                      : 'Silence '}
+                  {u === myUid ? 'yourself' : pub.players[u].displayName}
+                  {team.has(u) ? ' (bluff)' : ''}
                 </button>
               ))}
             </div>
@@ -131,6 +140,12 @@ export const HiddenNightPlan: React.FC<{
             >
               Hold fire (keep the Bullet)
             </button>
+            {silencing && (
+              <p className="text-[11px] text-ink-muted">
+                A first hit costs them tomorrow&apos;s vote. A second hit, or a piercing Bullet, takes them out.
+                {canBluff ? ' Silencing your own side makes you look like a victim.' : ''}
+              </p>
+            )}
             {maxShots > 1 && <p className="text-[11px] text-ink-muted">You can pick up to {maxShots} tonight.</p>}
           </>
         )}
@@ -148,7 +163,7 @@ export const HiddenNightPlan: React.FC<{
           {living.map((p) => {
             const on = value.shortlist.includes(p.uid);
             const mine = team.has(p.uid);
-            const blocked = !on && (value.shortlist.length >= size || (mine && coverPicked) || value.shots.includes(p.uid));
+            const blocked = !on && (value.shortlist.length >= size || (mine && coverPicked) || (value.shots.includes(p.uid) && !(silencing && !p.hitDay)));
             return (
               <button
                 key={p.uid}

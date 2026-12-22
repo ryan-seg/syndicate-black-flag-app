@@ -145,7 +145,7 @@ export function describeActiveGameSettings(
       {
         key: 'nightMode',
         label: 'Shortlist & Bullets',
-        detail: `Each night ${copy.hiddenFaction} name a public Shortlist for the next night, and can only shoot someone on it. They start with ${bullets} Bullet${bullets === 1 ? '' : 's'}. Night 1 only sets the Shortlist; from Night 2 they can fire ${twoShots ? `one a night, or two from Night ${config.scaling?.doubleBulletFromNight ?? 4}` : 'one a night'}. A Night Shield blocks a normal Bullet.`,
+        detail: `Each night ${copy.hiddenFaction} name a public Shortlist for the next night, and can only hit someone on it. They start with ${bullets} Bullet${bullets === 1 ? '' : 's'}. Night 1 only sets the Shortlist; from Night 2 they can fire ${twoShots ? `one a night, or two from Night ${config.scaling?.doubleBulletFromNight ?? 4}` : 'one a night'}. A Night Shield blocks a normal Bullet.${config.scaling?.silencing ? ` A first hit only silences: that player can't vote the next evening. A second hit takes them out. ${copy.hiddenFaction} can silence one of their own as a bluff, so it proves nothing.` : ''}`,
       },
       {
         key: 'danger',
@@ -278,6 +278,11 @@ export function describeActiveGameSettings(
       }
     );
     if (v10) {
+      activeRules.push({
+        key: 'reads',
+        label: 'Trust and suspect',
+        detail: 'Each day everyone names one player they trust and one they suspect. The picks appear together when the vote opens, and stay up beside how each person voted.',
+      });
       activeRules.push({
         key: 'predictions',
         label: 'Predictions',

@@ -90,6 +90,8 @@ export interface ScalingProfile {
   /** Danger reset value when Red Alert banishes a Hidden player while >= 1 Hidden remains */
   /** Rules v10: how many more people than living Traitors the Final Dossier may arrest */
   dossierSpareArrests?: number;
+  /** Rules v10, 4-11 players: a first normal hit silences; a second takes the player out */
+  silencing?: boolean;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
@@ -220,6 +222,10 @@ export interface PublicPlayer {
   revealedFaction: FactionId | null;
   hasSubmittedPhase: boolean;
   busyToday: boolean;
+  /** Rules v10: hit last night, so no vote this evening (everyone votes in the finale) */
+  silenced?: boolean;
+  /** Rules v10: the night this player was first hit; a second hit takes them out */
+  hitDay?: number | null;
   dirtyCash: number;
   afkMisses: number;
   day0Completed: boolean;
@@ -313,6 +319,8 @@ export interface DayHistory {
   missionLeadSwap?: [string, string] | null;
   day: number;
   eventId: string | null;
+  /** Rules v10: who each player said they trust and suspect, shown when the vote opened */
+  reads?: Record<string, { trust: string; suspect: string }>;
   /** Rules v10: every mission passed, so Danger didn't rise that night */
   cleanDay?: boolean;
   captainUid: string | null;
@@ -506,6 +514,8 @@ export interface PlayerSecret {
     text: string;
     coverText?: string;
   } | null;
+  /** Rules v10: my daily trust and suspect picks (key `day_N`) */
+  reads?: Record<string, { trust: string; suspect: string }> | null;
   /** Rules v10: a player who is out predicts each day's results (key `day_N`) */
   predictions?: Record<
     string,

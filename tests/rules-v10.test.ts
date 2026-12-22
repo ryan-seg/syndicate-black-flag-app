@@ -9,6 +9,10 @@ import { advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.
 import { ANONYMOUS_BALLOT_EVENTS, DOUBLE_STAKES_EVENT, RUNOFF_EVENT, RUNOFF_EVENTS } from '../server/src/game/missions.ts';
 import { drawTwistPlan, missionFailDanger, runoffCandidates } from '../server/src/game/rulesV10.ts';
 import { NOBODY, predictionUpdates, scorePredictions } from '../server/src/game/predictions.ts';
+import { publishReads, readUpdates } from '../server/src/game/reads.ts';
+import { resolveBulletShots } from '../server/src/game/shortlist.ts';
+import { checkInStatus } from '../src/services/checkIns.ts';
+import { expectedActors } from '../server/src/tick.ts';
 import { dossierArrestCountV10, resolveFirePitStep2 } from '../server/src/game/hybridEndgame.ts';
 import { computeServerScaling } from '../server/src/scaling.ts';
 import { botSubmissions } from '../src/services/demo/bots.ts';
@@ -304,5 +308,119 @@ describe('Rules v10 — size table', () => {
   it('starts 4 and 7 player games with a Bullet', () => {
     assert.equal(computeServerScaling(4).startingBullets, 1);
     assert.equal(computeServerScaling(7).startingBullets, 1);
+  });
+});
+
+describe('Rules v10 — silencing (4–11 players)', () => {
+  const shoot = (
+    target: string,
+    opts: { hit?: string[]; piercing?: number; bullets?: number; shield?: boolean; silencing?: boolean } = {}
+  ) =>
+    resolveBulletShots({
+      day: 2,
+      bullets: opts.bullets ?? 1,
+      piercingBullets: opts.piercing ?? 0,
+      maxShots: 1,
+      shortlistUids: ['a', 't'],
+      livingUids: ['a', 'b', 'c', 'd', 't'],
+      hiddenUids: ['t'],
+      shotVotes: [{ targetUid: target, fireBullet: true }],
+      isShielded: () => Boolean(opts.shield),
+      silencing: opts.silencing ?? true,
+      wasHit: (u) => (opts.hit ?? []).includes(u),
+    });
+  const result = (...a: Parameters<typeof shoot>) => shoot(...a).outcomes[0]?.result ?? null;
+
+  it('silences on the first hit and takes out on the second, or at once when piercing', () => {
+    assert.equal(result('a'), 'silenced');
+    assert.equal(result('a', { hit: ['a'] }), 'eliminated');
+    assert.equal(result('a', { piercing: 1 }), 'eliminated');
+    assert.equal(result('a', { shield: true }), 'blocked');
+    assert.equal(result('a', { silencing: false }), 'eliminated');
+  });
+
+  it('lets Traitors silence one of their own, once, and only with a normal Bullet', () => {
+    const bluff = shoot('t', { piercing: 1 });
+    assert.equal(bluff.outcomes[0].result, 'silenced');
+    assert.deepEqual([bluff.bulletsLeft, bluff.piercingLeft], [0, 1]);
+    assert.equal(result('t', { hit: ['t'] }), null);
+    assert.equal(result('t', { bullets: 0, piercing: 1 }), null);
+    assert.equal(result('t', { silencing: false }), null);
+  });
+
+  it('does not wait for a silenced player in the evening, but does in the finale', () => {
+    const players = { a: { status: 'ACTIVE', silenced: true }, b: { status: 'ACTIVE' } };
+    assert.deepEqual(expectedActors('EVENING', players).map(([u]) => u), ['b']);
+    assert.equal(expectedActors('FINALE', players).length, 2);
+    const shown = checkInStatus({ phase: 'EVENING', players } as any);
+    assert.equal(shown.kind === 'day' && shown.expected, 1);
+  });
+
+  it('takes away exactly one evening vote in real 5-player games, with no missed-vote strike', async () => {
+    let silencedEvenings = 0;
+    for (let i = 0; i < 25; i++) {
+      await playGame(5, 'classic', (g, before) => {
+        if (before.public.phase !== 'EVENING') return;
+        const day = before.public.day;
+        const voters = (g.public.history.days[day].voteRevealOrder || []).map((v: any) => v.voterUid);
+        for (const p of living(before)) {
+          const silenced = p.hitDay === day - 1;
+          assert.equal(Boolean(p.silenced), silenced);
+          assert.equal(voters.includes(p.uid), !silenced);
+          if (silenced) {
+            silencedEvenings++;
+            assert.equal(g.public.players[p.uid].afkMisses, p.afkMisses);
+          }
+        }
+      }, {
+        // A silenced player's stray ballot must be ignored
+        beforeStep: async (db, g) => {
+          if (g.public.phase !== 'EVENING') return;
+          for (const p of living(g).filter((x) => x.silenced)) {
+            const t = living(g).find((x) => x.uid !== p.uid)!;
+            await db.ref(`games/g/submissions/day_${g.public.day}/vote/${p.uid}`).set({ targetUid: t.uid });
+          }
+        },
+      });
+    }
+    assert.ok(silencedEvenings > 3, `${silencedEvenings}`);
+  });
+});
+
+describe('Rules v10 — daily reads', () => {
+  const game = () => ({
+    config: { rulesVersion: 10 },
+    public: {
+      phase: 'MIDDAY',
+      day: 2,
+      players: Object.fromEntries(
+        ['a', 'b', 'c', 'x'].map((u) => [u, { uid: u, status: u === 'x' ? 'ELIMINATED' : 'ACTIVE' }])
+      ) as any,
+    } as any,
+    secrets: {} as any,
+  });
+
+  it('needs two different living players, before the vote opens', () => {
+    const g = game();
+    assert.ok('updates' in readUpdates(g, 'a', { trust: 'b', suspect: 'c' }));
+    for (const bad of [{ trust: 'b', suspect: 'b' }, { trust: 'a', suspect: 'b' }, { trust: 'b', suspect: 'x' }, { trust: 'b' }])
+      assert.ok('error' in readUpdates(g, 'a', bad));
+    assert.ok('error' in readUpdates(g, 'x', { trust: 'a', suspect: 'b' }));
+    g.public.phase = 'EVENING';
+    assert.ok('error' in readUpdates(g, 'a', { trust: 'b', suspect: 'c' }));
+  });
+
+  it('stays private until the vote opens, then everyone’s appear together', async () => {
+    assert.deepEqual(publishReads(game()), {});
+    let shown = 0;
+    await playGame(5, 'classic', (g, before) => {
+      const reads = g.public.history?.days?.[g.public.day]?.reads;
+      if (g.public.phase === 'MIDDAY') assert.ok(!reads);
+      if (before.public.phase === 'MIDDAY' && g.public.phase === 'EVENING') {
+        assert.equal(Object.keys(reads).length, living(before).length);
+        shown++;
+      }
+    });
+    assert.ok(shown > 0);
   });
 });

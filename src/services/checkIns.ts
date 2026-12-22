@@ -33,7 +33,7 @@ export function checkInStatus(pub: PublicGameState): CheckInStatus {
     pub.phase === 'DAY_0'
       ? all.filter((p) => p.status !== 'AFK_REMOVED')
       : pub.phase === 'EVENING'
-      ? living.filter((p) => p.status === 'ACTIVE' || compromisedVote)
+      ? living.filter((p) => !p.silenced && (p.status === 'ACTIVE' || compromisedVote))
       : living;
   const isDone = (p: (typeof alive)[number]) =>
     pub.phase === 'DAY_0' ? Boolean(p.day0Completed || p.hasSubmittedPhase) : Boolean(p.hasSubmittedPhase);

@@ -197,7 +197,7 @@ export function deadlineNudge(
     return { title, body: 'Day 0 closes soon. Finish your dossier.', tag: 'alibi-nudge-DAY0', url };
   }
   if (!NUDGE_PHASES.has(pub?.phase) || msLeft > 60 * 60_000) return null;
-  if (player.hasSubmittedPhase || player.busyToday) return null;
+  if (player.hasSubmittedPhase || player.busyToday || (player.silenced && pub.phase === 'EVENING')) return null;
   return {
     title,
     body: `About ${mins} min left to lock in your move.`,

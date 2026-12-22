@@ -178,6 +178,7 @@ export function buildNotableEvent(
     const nightEvents = parseNight(yesterday?.nightSummary);
     const killed = nightEvents.filter((e) => e.kind === 'killed' && e.name);
     const injured = nightEvents.filter((e) => e.kind === 'injured' && e.name);
+    const silenced = nightEvents.filter((e) => e.kind === 'silenced' && e.name);
     const protectedEvt = nightEvents.filter((e) => e.kind === 'protected' && e.name);
 
     const dawnSab = yesterday?.resultsAtDawn
@@ -194,6 +195,7 @@ export function buildNotableEvent(
     if (
       killed.length === 0 &&
       injured.length === 0 &&
+      silenced.length === 0 &&
       protectedEvt.length === 0 &&
       dawnSab.length === 0 &&
       !hasTide &&
@@ -217,6 +219,10 @@ export function buildNotableEvent(
       const names = joinNames(injured.map((k) => k.name!));
       title = `${names} ${injured.length === 1 ? 'was' : 'were'} injured overnight!`;
       if (yesterday?.nightSummary) lines.push(modernNightText(yesterday.nightSummary));
+    } else if (silenced.length > 0) {
+      tone = 'danger';
+      title = `${joinNames(silenced.map((k) => k.name!))} ${silenced.length === 1 ? 'was' : 'were'} silenced overnight!`;
+      lines.push('Still in the game, but no vote this evening. A second hit takes a player out.');
     } else if (protectedEvt.length > 0) {
       tone = 'good';
       const names = joinNames(protectedEvt.map((k) => k.name!));

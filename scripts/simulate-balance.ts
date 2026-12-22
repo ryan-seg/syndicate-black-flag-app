@@ -141,7 +141,8 @@ function submissions(g: any, uids: string[]): Record<string, any> {
   }
   if (pub.phase === 'NIGHT' && hidden.length > 0) {
     // Remove the players nobody suspects; the shared plan stands in for the Traitor chat
-    const quiet = top(allies, (u) => -sus[u] + 0.8 * gauss());
+    // (someone hit once is worth finishing off where a first hit only silences)
+    const quiet = top(allies, (u) => -sus[u] + 0.8 * gauss() + (pub.players[u].hitDay ? 1 : 0));
     const listed = quiet.filter((u) => (pub.shortlistUids || []).includes(u));
     for (const u of hidden) {
       const sub = updates[key('night', u)];

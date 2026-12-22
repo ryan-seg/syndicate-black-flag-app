@@ -14,7 +14,7 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     ...computeServerScaling(5),
     minPlayers: 4,
     maxPlayers: 5,
-    safetyNetNote: 'Squad of 3 with Watchtower. Night 1 sets the Shortlist; Bullets fire N2+ (Danger 100% reloads a Piercing Bullet).',
+    safetyNetNote: 'Squad of 3 with Watchtower. Night 1 sets the Shortlist; from N2 a first hit silences and a second takes out.',
   },
   {
     ...computeServerScaling(6),

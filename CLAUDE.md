@@ -21,7 +21,7 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 | HTTP endpoints | `server/src/routes/<topic>.ts` (`lobby`, `host`, `endgame`, `player`, `seats`, `admin`); shared setup `server/src/http/common.ts`; search `'/api/<name>'` |
 | Scheduler loop | `server/src/phaseTick.ts` (decisions in `server/src/tick.ts`) |
 | Player-count table (Traitors, days, night mode, danger) | `server/src/scaling.ts`; client copy in `src/config/scaling.ts` must match |
-| Rules v10 helpers (near miss, twists, runoff), prediction game | `server/src/game/rulesV10.ts`, `predictions.ts` |
+| Rules v10 helpers (near miss, twists, runoff), prediction game | `server/src/game/rulesV10.ts`, `predictions.ts`; daily trust/suspect picks `reads.ts`; silencing in `shortlist.ts` |
 | Balance simulator (`npm run sim -- <sizes> <games> <preset>`) | `scripts/simulate-balance.ts` |
 | Dilemma (team-choice) missions | `server/src/dilemmaMissions.ts`, UI `src/components/DilemmaMissionRunner.tsx` |
 | End screen, awards | `server/src/debrief.ts`, `src/components/DebriefView.tsx` |

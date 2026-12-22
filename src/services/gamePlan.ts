@@ -124,7 +124,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const nightNote = (d: number): string | null => {
     if (v8) {
       if (d === 1) return `${copy.nightPhase} 1: no shots. ${copy.hiddenFaction} name the first public Shortlist.`;
-      if (d === 2) return `From ${copy.nightPhase} 2: they can spend a Bullet on someone on the Shortlist.`;
+      if (d === 2) return `From ${copy.nightPhase} 2: they can spend a Bullet on someone on the Shortlist.${config.scaling?.silencing ? ' A first hit costs a vote, a second takes the player out.' : ''}`;
       if (Number(config.scaling?.maxBulletsPerNight ?? 1) >= 2 && d === Number(config.scaling?.doubleBulletFromNight ?? 4))
         return `From ${copy.nightPhase} ${d}: up to two shots a night.`;
       return null;
@@ -191,6 +191,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     'Vote for a suspect, or skip.',
     'Check in each night and mark a top suspect (private).',
   ];
+  if (v10) everyone.push('Name one player you trust and one you suspect each day. Everyone’s picks are shown when the vote opens.');
   if (v10) everyone.push('Earn Tools in missions, such as a Night Shield or an Extra Ballot.');
   if ((config.maxBusyUses ?? 2) > 0) everyone.push(`Mark yourself away for a day (up to ${config.maxBusyUses ?? 2} times).`);
   if (features.signatureMechanic) {

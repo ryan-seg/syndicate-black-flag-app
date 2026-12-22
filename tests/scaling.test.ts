@@ -18,19 +18,19 @@ describe('getScalingProfile — Rules v10 calibrated table (n = 4..30)', () => {
     assert.equal(p5.hiddenCount, 1);
     assert.equal(p5.targetDays, 4);
     assert.equal(p5.dailySquads, 1);
-    assert.equal(p5.startingBullets, 1);
+    assert.equal(p5.startingBullets, 2);
     assert.equal(p5.failDangerDelta, 38);
     assert.equal(p5.dailyMissionDangerCap, 38);
     assert.equal(p5.passiveNightDanger, 12);
     assert.equal(p5.redAlertResetTo, 40);
   });
 
-  it('handles 6–7 players (6p: 1H/4d/3B; 7p: 2H/5d/1B; both 2 squads)', () => {
+  it('handles 6–7 players (6p: 1H/3d/2B; 7p: 2H/5d/1B; both 2 squads)', () => {
     const p6 = getScalingProfile(6);
     assert.equal(p6.hiddenCount, 1);
-    assert.equal(p6.targetDays, 4);
+    assert.equal(p6.targetDays, 3);
     assert.equal(p6.dailySquads, 2);
-    assert.equal(p6.startingBullets, 3);
+    assert.equal(p6.startingBullets, 2);
     assert.equal(p6.failDangerDelta, 22);
     assert.equal(p6.dailyMissionDangerCap, 38);
     assert.equal(p6.passiveNightDanger, 12);

@@ -30,7 +30,7 @@ export const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 
 const list = (names: string[]) =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-type NightEvent = { kind: 'injured' | 'killed' | 'protected' | 'quiet'; name?: string };
+type NightEvent = { kind: 'injured' | 'killed' | 'protected' | 'silenced' | 'quiet'; name?: string };
 
 /** Night news is stored as sentences; read them back (old wording included). */
 export function parseNight(summary: string | null | undefined): NightEvent[] {
@@ -43,6 +43,7 @@ export function parseNight(summary: string | null | undefined): NightEvent[] {
     else if ((m = s.match(/^(.+?) was eliminated in the night/i))) out.push({ kind: 'killed', name: m[1] });
     else if ((m = s.match(/^(.+?) was (?:injured|compromised|marked|pinched|marooned)\b/i)))
       out.push({ kind: 'injured', name: m[1] });
+    else if ((m = s.match(/^(.+?) was silenced in the night/i))) out.push({ kind: 'silenced', name: m[1] });
     else if ((m = s.match(/^(.+?) survived an ambush/i))) out.push({ kind: 'protected', name: m[1] });
     else if (/quiet|calm night|no casualt/i.test(s)) out.push({ kind: 'quiet' });
   }
@@ -60,6 +61,13 @@ function nightClues(h: DayHistory | undefined, pub: PublicGameState, copy: Theme
         tone: 'good',
         fact: `${e.name} was attacked last night but survived (injured).`,
         meaning: `Only the ${side(copy)} attack, so ${e.name} is very likely innocent.`,
+      };
+    if (e.kind === 'silenced')
+      return {
+        id,
+        tone: 'alert',
+        fact: `${e.name} was silenced last night: no vote on Day ${Number(h?.day || 0) + 1}.`,
+        meaning: `This doesn't clear ${e.name}. The ${side(copy)} can silence one of their own as a bluff.`,
       };
     if (e.kind === 'protected')
       return {

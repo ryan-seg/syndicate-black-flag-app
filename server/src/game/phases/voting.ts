@@ -213,6 +213,8 @@ export async function handleEveningVote(
   );
 
   for (const p of activePlayers) {
+    // Rules v10: silenced last night. No vote, no missed-vote strike, and an Extra Ballot is kept
+    if (p.silenced && !isFinale) continue;
     const sub = voteSubs[p.uid];
     const surrendered = surrenderedToday.has(p.uid);
     let targetUid: string | null = null;

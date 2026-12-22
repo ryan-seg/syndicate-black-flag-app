@@ -70,7 +70,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     localDemoEngine.submitCounterIntel('delay_spike');
     assert.equal(localDemoEngine.getBundle().counterIntelUsed, true);
 
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 30; i++) {
       const out = Object.values(localDemoEngine.getBundle().public.players).find((p) => p.status === 'ELIMINATED');
       if (out) {
         localDemoEngine.switchDemoPerspective(out.uid);

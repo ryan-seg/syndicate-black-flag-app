@@ -29,6 +29,7 @@ import {
 } from '../missions.ts';
 import { ledgerList } from '../night.ts';
 import { computePhaseDeadline } from '../schedule.ts';
+import { publishReads } from '../reads.ts';
 import { applyDangerReload, isV8Rules } from '../shortlist.ts';
 import { scorePredictions } from '../predictions.ts';
 import { isV10Rules, missionFailDanger } from '../rulesV10.ts';
@@ -827,6 +828,8 @@ export async function handleMiddayResolution(
   Object.keys(pub.players || {}).forEach((u) => {
     updates[`public/players/${u}/hasSubmittedPhase`] = false;
   });
+
+  if (isV10Rules(config)) Object.assign(updates, publishReads({ public: pub, secrets }));
 
   // A full meter no longer ends the game here: the evening vote is the last chance.
   const eveningDeadline = computePhaseDeadline(config?.schedule, 'EVENING', now);

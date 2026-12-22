@@ -60,7 +60,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
   const actionPhase =
     pub.phase === 'DAY_0' ||
     (pub.phase === 'MIDDAY' && alive && (inSquad || watching)) ||
-    ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && canVote && !me?.busyToday) ||
+    ((pub.phase === 'EVENING' || pub.phase === 'FINALE') && canVote && !me?.busyToday && !(pub.phase === 'EVENING' && me?.silenced)) ||
     (pub.phase === 'NIGHT' && alive);
   const needsAction = actionPhase && !hasDone && !pub.paused;
 
@@ -88,6 +88,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
   else if (pub.phase === 'MIDDAY' && watching) headline = "You're watching today: make your Watchtower call below.";
   else if (pub.phase === 'MIDDAY' && !inSquad) headline = `Resting today · Vote opens ${nextTime}.`;
   else if (pub.phase === 'MIDDAY') headline = 'Lock in your mission below.';
+  else if (pub.phase === 'EVENING' && me?.silenced) headline = 'You’re silenced: no vote this evening. Make your case in WhatsApp.';
   else if (pub.phase === 'EVENING' && (pub.eveningRunoffUids?.length ?? 0) > 1)
     headline = 'Runoff: nobody had a majority. Vote again below.';
   else if (pub.phase === 'EVENING') headline = 'Cast your secret vote below.';

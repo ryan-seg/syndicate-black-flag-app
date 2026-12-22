@@ -1296,6 +1296,15 @@ export class GameService {
     await callBackend('dismissDeviceAlert', { gameId });
   }
 
+  /** Who you trust and suspect today; shown to everyone when the vote opens. */
+  public async submitReads(gameId: string, read: { trust: string; suspect: string }): Promise<void> {
+    if (!db || isLocalGame(gameId)) {
+      localDemoEngine.submitReads(read);
+      return;
+    }
+    await callBackend('submitReads', { gameId, ...read });
+  }
+
   /** Players who are out: call today's mission results and vote before they come in. */
   public async submitPrediction(
     gameId: string,

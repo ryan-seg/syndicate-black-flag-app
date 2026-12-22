@@ -154,7 +154,9 @@ export function shuffle<T>(arr: T[]): T[] {
  *     banishing an Ally there loses the game. No Specialists (Tools are earned). 4 and 7 players
  *     start with a Bullet. If every mission passes, Danger doesn't rise that night. A mission
  *     missed by one choice adds half Danger. Cutthroat draws a balanced pair of twists (one
- *     neutral twist in 5-day games). Players who are out predict each day's results
+ *     neutral twist in 5-day games). Players who are out predict each day's results. At 4-11
+ *     players a first normal hit silences (no vote next evening) and a second eliminates.
+ *     Everyone names who they trust and suspect each day, revealed together before the vote
  */
 export const CURRENT_RULES_VERSION = 10;
 
@@ -258,7 +260,8 @@ export type PlayerNoticeType =
   | 'bid_ignored'
   | 'power_blocked'
   | 'mission_shield'
-  | 'squad_changed';
+  | 'squad_changed'
+  | 'silenced';
 export function addPlayerNotice(
   updates: Record<string, any>,
   uid: string,

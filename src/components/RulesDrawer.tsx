@@ -182,7 +182,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <p className="text-ink-muted">
             <strong className="text-ink">{copy.hiddenFaction}:</strong>{' '}
             {v8
-              ? `Match everyone else in number, or have at least one of you survive the finale. A full ${copy.dangerMeterName} doesn't win the game, but it earns a Bullet that beats Night Shields.`
+              ? `Match everyone else in number, or have at least one of you survive the finale. A full ${copy.dangerMeterName} doesn't win the game, but it earns a Bullet that beats Night Shields${config.scaling?.silencing ? ' and takes a player out at once' : ''}.`
               : `Fill ${copy.dangerMeterName} to 100% and survive that evening's vote, reach numerical parity, or survive the Final Tribunal.`}
           </p>
         </section>

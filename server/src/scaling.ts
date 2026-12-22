@@ -38,12 +38,14 @@ export interface ScalingProfile {
   missedGoalDanger: number;
   /** Rules v10: how many more people than living Traitors the Final Dossier may arrest */
   dossierSpareArrests?: number;
+  /** Rules v10, 4-11 players: a first normal hit silences (no vote next evening); a second takes out */
+  silencing?: boolean;
 }
 
 const V10_DANGER: Record<number, [number, number, number, number]> = {
   4: [1, 35, 35, 10],
-  5: [1, 38, 38, 12],
-  6: [3, 22, 38, 12],
+  5: [2, 38, 38, 12],
+  6: [2, 22, 38, 12],
   7: [1, 20, 34, 8],
   8: [1, 20, 36, 12],
   9: [1, 20, 36, 12],
@@ -96,6 +98,7 @@ export function computeServerScaling(
     loyalSpecialists: 0,
     /** Final Dossier: arrests beyond the number of Traitors left */
     dossierSpareArrests: n >= 12 && n <= 16 ? 3 : 2,
+    silencing: n <= 11,
   };
 
   // One row per size: [starting Bullets, Danger per clear failure, daily cap, Danger per night].
@@ -130,7 +133,7 @@ export function computeServerScaling(
       ...base,
       bracketLabel: '6–7 Players',
       hiddenCount: n === 6 ? 1 : 2,
-      targetDays: n === 6 ? 4 : 5,
+      targetDays: n === 6 ? 3 : 5,
       dailySquads: squads,
       baseSquads: squads,
       nightMode: 'paced',

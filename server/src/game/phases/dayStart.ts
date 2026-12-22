@@ -407,6 +407,9 @@ export async function handleDayStart(
   Object.keys(latest.public.players || {}).forEach((u) => {
     updates[`public/players/${u}/hasSubmittedPhase`] = false;
     updates[`public/players/${u}/busyToday`] = false;
+    // Rules v10: hit last night, so no vote this evening
+    const hitDay = Number(latest.public.players[u]?.hitDay || 0);
+    if (hitDay) updates[`public/players/${u}/silenced`] = hitDay === nextDay - 1;
     if (nextDay === 1 && !latest.public.players[u]?.day0Completed) {
       updates[`public/players/${u}/day0Completed`] = true;
     }
