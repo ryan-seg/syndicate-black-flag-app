@@ -84,6 +84,36 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
       return sabotage ? { choice: 'skim' } : { choice: 'clean' };
     case 'safehouse_drop':
       return {};
+    case 'pecking_order': {
+      const nom = (sq.dilemmaNominees || livingUids)[0];
+      return sabotage
+        ? { choice: 'spoil_ballot', targetUid: nom }
+        : { choice: 'lock_group', targetUid: nom };
+    }
+    case 'the_hand_off': {
+      const mate = members.find((m) => m !== uid) ?? members[0];
+      return sabotage
+        ? { choice: 'rig_crate', targetUid: mate }
+        : { choice: 'back_teammate', targetUid: mate };
+    }
+    case 'the_stash':
+      if (sabotage) return { choice: 'double_dip' };
+      return { choice: idx === 0 ? 'reach' : idx === 1 ? 'guard' : 'hold_back' };
+    case 'the_hot_seat': {
+      const nom = (sq.hotSeatCard?.nominees || sq.dilemmaNominees || livingUids)[0];
+      return sabotage ? { choice: 'muddy', targetUid: nom } : { choice: 'crowd', targetUid: nom };
+    }
+    case 'the_dragnet': {
+      const target = pick(livingUids.filter((u) => u !== uid)) ?? livingUids[0];
+      return { choice: 'tag', targetUid: target };
+    }
+    case 'the_safe_harbour': {
+      const hCount = livingUids.length <= 5 ? 3 : livingUids.length <= 11 ? 4 : 5;
+      const houseId = `house_${(idx % hCount) + 1}`;
+      return sabotage
+        ? { choice: houseId, targetUid: `house_${Math.floor(Math.random() * hCount) + 1}` }
+        : { choice: houseId };
+    }
     default:
       return null;
   }

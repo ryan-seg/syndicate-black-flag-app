@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, CalendarDays, Camera, CheckCircle2, Clock, Pencil, RefreshCw } from 'lucide-react';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
+import { pickDay0PromptPair, PROMPT_BY_ID, swapDay0Prompt, type ZeroRecallPrompt } from '../config/day0Prompts';
 import { useCountdown } from '../hooks/useCountdown';
 import { gameService } from '../services/gameService';
 import { GameBundle, RolePreference } from '../types/game';
@@ -49,6 +50,12 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const playersList = Object.values(pub.players);
   const submittedCount = playersList.filter((p) => p.day0Completed).length;
 
+  // Rules v8 uses 2 zero-recall prompts with stable promptIds and 1-tap "Swap question";
+  // pre-v8 games retain legacy 2–3 prompts + mandatory Two Truths & a Lie.
+  const isV8 = (config.rulesVersion ?? 0) >= 8;
+  const twoTruthsRequired = isV8 ? config.twoTruthsEnabled === true : true;
+  const [v8Prompts, setV8Prompts] = useState<ZeroRecallPrompt[]>(() => pickDay0PromptPair());
+
   // Keep Day 0 quick and light: 2 prompts for Simple Mode / short 3-day games, 3 for longer games
   const isLightDay0 = (config.scaling?.targetDays ?? 4) <= 3;
   const targetPromptCount = isLightDay0 ? 2 : 3;
@@ -58,7 +65,10 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       ? config.day0Prompts
       : themeDef.day0Prompts.slice(0, targetPromptCount);
   const rotatingCount = Math.max(0, targetPromptCount - customList.length);
-  const prompts = [...basePrompts.slice(0, rotatingCount), ...customList].slice(0, targetPromptCount);
+  const legacyPrompts = [...basePrompts.slice(0, rotatingCount), ...customList].slice(0, targetPromptCount);
+  const promptItems = isV8
+    ? v8Prompts.map((p) => ({ key: p.id, question: p.question }))
+    : legacyPrompts.map((q, idx) => ({ key: String(idx), question: q }));
 
   // Pre-load previously submitted Day 0 answers so players can edit them until Day 0 closes
   useEffect(() => {
@@ -67,7 +77,16 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       .getMyDay0Submission(pub.gameId, myUid)
       .then((existing) => {
         if (cancelled || !existing) return;
-        if (existing.answers) setAnswers(existing.answers);
+        if (existing.answers) {
+          setAnswers(existing.answers);
+          if (isV8) {
+            const matched = Object.keys(existing.answers)
+              .map((k) => PROMPT_BY_ID[k])
+              .filter(Boolean)
+              .slice(0, 2);
+            if (matched.length === 2) setV8Prompts(matched);
+          }
+        }
         if (existing.rolePreference) setRolePreference(existing.rolePreference);
         if (existing.avatarUrl) setAvatarPreview(existing.avatarUrl);
         if (existing.twoTruths) {
@@ -83,10 +102,25 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     return () => {
       cancelled = true;
     };
-  }, [pub.gameId, myUid]);
+  }, [pub.gameId, myUid, isV8]);
 
-  const answeredCount = prompts.filter((_, idx) => Boolean((answers[String(idx)] || '').trim())).length;
-  const allPromptsAnswered = answeredCount === prompts.length;
+  const handleSwapPrompt = (slotIdx: number) => {
+    const current = v8Prompts[slotIdx];
+    if (!current) return;
+    const otherIds = v8Prompts.filter((_, i) => i !== slotIdx).map((p) => p.id);
+    const next = swapDay0Prompt(current.id, otherIds);
+    setV8Prompts((prev) => prev.map((p, i) => (i === slotIdx ? next : p)));
+    setAnswers((prev) => {
+      const copy = { ...prev };
+      delete copy[current.id];
+      return copy;
+    });
+    setValidationError(null);
+    setSavedNotice(null);
+  };
+
+  const answeredCount = promptItems.filter((item) => Boolean((answers[item.key] || '').trim())).length;
+  const allPromptsAnswered = answeredCount === promptItems.length;
   const fastDay = config.threePhaseDay === true;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -101,17 +135,20 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     setSavedNotice(null);
     if (!allPromptsAnswered) {
       setValidationError(
-        `Please answer all ${prompts.length} questions (${answeredCount}/${prompts.length} completed).`
+        `Please answer all ${promptItems.length} questions (${answeredCount}/${promptItems.length} completed).`
       );
       return;
     }
-    if (!truth1.trim() || !truth2.trim() || !lie1.trim()) {
+    if (twoTruthsRequired && (!truth1.trim() || !truth2.trim() || !lie1.trim())) {
       setValidationError('Please fill in Two Truths & a Lie: two true facts about you and one believable lie.');
       return;
     }
     setSaving(true);
     try {
-      const twoTruths = { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() };
+      const twoTruths =
+        twoTruthsRequired || (truth1.trim() && truth2.trim() && lie1.trim())
+          ? { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() }
+          : undefined;
       await gameService.submitDay0(
         pub.gameId,
         myUid,
@@ -206,11 +243,11 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
                 allPromptsAnswered ? 'text-success font-bold' : 'text-accent-2'
               }`}
             >
-              {answeredCount}/{prompts.length} answered
+              {answeredCount}/{promptItems.length} answered
             </span>
           </div>
           <p className="text-xs text-ink-muted">
-            Add a photo, pick your preference, and answer {prompts.length} quick prompts (~1–2 mins). Daily check-ins after this take under a minute.
+            Add a photo, pick your preference, and answer {promptItems.length} quick prompts (~1–2 mins). Daily check-ins after this take under a minute.
           </p>
         </div>
 
@@ -279,14 +316,26 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         </div>
 
         <div className="space-y-3">
-          {prompts.map((q, idx) => {
-            const val = answers[String(idx)] ?? '';
+          {promptItems.map((item, idx) => {
+            const val = answers[item.key] ?? '';
             const missing = Boolean(validationError && !val.trim());
             return (
-              <div key={idx} className="space-y-1">
-                <label className="text-xs text-ink block">
-                  {idx + 1}. {q} <span className="text-danger">*</span>
-                </label>
+              <div key={item.key} className="space-y-1">
+                <div className="flex items-start justify-between gap-2">
+                  <label className="text-xs text-ink block">
+                    {idx + 1}. {item.question} <span className="text-danger">*</span>
+                  </label>
+                  {isV8 && !isClosed && (
+                    <button
+                      type="button"
+                      onClick={() => handleSwapPrompt(idx)}
+                      className="inline-flex items-center gap-1 shrink-0 rounded border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-ink-muted hover:text-ink hover:bg-surface-alt"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5" />
+                      Swap question
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
                   required
@@ -294,7 +343,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
                   disabled={isClosed}
                   value={val}
                   onChange={(e) => {
-                    setAnswers({ ...answers, [String(idx)]: e.target.value.slice(0, 120) });
+                    setAnswers({ ...answers, [item.key]: e.target.value.slice(0, 120) });
                     setValidationError(null);
                     setSavedNotice(null);
                   }}
@@ -311,9 +360,10 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           </p>
         </div>
 
-        {/* Two Truths & a Lie: everyone fills it in, so the mission always has facts to use */}
-        <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
-          <div className="text-xs font-mono text-ink">Two Truths &amp; a Lie</div>
+        {/* Two Truths & a Lie: mandatory in pre-v8; rotates in ~1 in 4 games in v8 */}
+        {twoTruthsRequired && (
+          <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
+            <div className="text-xs font-mono text-ink">Two Truths &amp; a Lie</div>
             <div className="space-y-2 pt-1">
               <p className="text-[11px] text-ink-muted">
                 Two true facts about you and one believable lie. Your team-mates may have to spot the lie in a mission.
@@ -346,7 +396,8 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
                 className="w-full rounded-lg border border-danger/50 bg-surface px-3 py-1.5 text-xs text-ink"
               />
             </div>
-        </div>
+          </div>
+        )}
 
         {validationError && <div className="text-xs text-danger font-medium">{validationError}</div>}
         {savedNotice && <div className="text-xs text-success font-medium">{savedNotice}</div>}

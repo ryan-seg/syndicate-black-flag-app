@@ -18,6 +18,7 @@ import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
 import { GameBundle, SquadAssignment } from '../types/game';
 import { DILEMMA_MISSIONS } from '../../server/src/dilemmaMissions.ts';
+import { V8_MISSION_META } from '../../server/src/game/socialMissions.ts';
 import { DilemmaMissionRunner } from './DilemmaMissionRunner';
 import { PressHoldButton } from './PressHoldButton';
 import { InfoTip } from './InfoTip';
@@ -88,7 +89,10 @@ export const MissionRunner: React.FC<MissionRunnerProps> = ({
   squad,
   coverIdActive,
 }) => {
-  if (DILEMMA_MISSIONS.some((m) => m.id === squad.missionId)) {
+  if (
+    DILEMMA_MISSIONS.some((m) => m.id === squad.missionId) ||
+    V8_MISSION_META.some((m) => m.id === squad.missionId)
+  ) {
     return (
       <DilemmaMissionRunner
         bundle={bundle}

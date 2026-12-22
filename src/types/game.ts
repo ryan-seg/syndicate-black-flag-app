@@ -170,6 +170,8 @@ export interface GameConfig {
   allowedMissionBuckets?: Array<'SOCIAL' | 'PUZZLE' | 'STRATEGY'>;
   customPrompts: string[];
   day0Prompts?: string[];
+  /** Rules v8: auto-rotates Two Truths & a Lie in roughly 1 in 4 games unless host overrides */
+  twoTruthsEnabled?: boolean;
   schedule: {
     morning: string;
     midday: string;
@@ -242,6 +244,13 @@ export interface SquadAssignment {
   dilemmaNominees?: string[] | null;
   /** The Blackmail File: 2 spotlighted outsider UIDs */
   dilemmaSpotlight?: [string, string] | null;
+  /** The Hot Seat (M12): public anonymous Day 0 Q+A card with 4 nominees (author stays in serverMeta) */
+  hotSeatCard?: {
+    promptId: string;
+    question: string;
+    answer: string;
+    nominees: string[];
+  } | null;
 }
 
 export interface SquadResult {
@@ -459,6 +468,8 @@ export interface PlayerSecret {
     alibi?: boolean;
     alibiExpiresDay?: number | null;
     extraBallot?: boolean;
+    audit?: boolean;
+    ledger?: boolean;
     spyglass?: boolean;
   };
   /** Private Day-open hint for The Safehouse Drop (never exposed in public/) */

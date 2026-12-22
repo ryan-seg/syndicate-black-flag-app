@@ -4,6 +4,13 @@ import {
   DILEMMA_MISSIONS,
   type DilemmaMissionId,
 } from '../../server/src/dilemmaMissions.ts';
+import {
+  V8_MISSION_META,
+  dragnetNetSize,
+  safeHarbourConfig,
+  stashConfig,
+  type V8MissionId,
+} from '../../server/src/game/socialMissions.ts';
 import { normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { gameService } from '../services/gameService';
 import type { GameBundle, SquadAssignment } from '../types/game';
@@ -27,8 +34,10 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   coverIdActive,
 }) => {
   const { public: pub, secret: mySecret, myUid, mySubmissions, config } = bundle;
-  const missionId = squad.missionId as DilemmaMissionId;
-  const meta = DILEMMA_MISSIONS.find((m) => m.id === missionId);
+  const missionId = squad.missionId as DilemmaMissionId | V8MissionId;
+  const meta =
+    DILEMMA_MISSIONS.find((m) => m.id === missionId) ??
+    V8_MISSION_META.find((m) => m.id === missionId);
   const isHidden = mySecret?.faction === 'HIDDEN';
   const showHiddenOptions = isHidden && !coverIdActive;
   const alreadySubmitted = mySubmissions.missionSubmitted;
@@ -41,6 +50,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     [config.preset, config.singleSquadWatchtower, pub.players]
   );
   const goldMode = rules.missionRewardMode === 'gold_for_auction';
+
+  const livingUids = useMemo(
+    () =>
+      Object.values(pub.players)
+        .filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
+        .map((p) => p.uid),
+    [pub.players]
+  );
 
   const squadMates = useMemo(
     () => squad.memberUids.filter((u) => u !== myUid),
@@ -78,10 +95,16 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   const canSubmit = useMemo(() => {
     if (!choice) return false;
     if (missionId === 'alibi_lineup' && !targetUid) return false;
+    if (missionId === 'pecking_order' && !targetUid) return false;
+    if (missionId === 'the_hand_off' && choice !== 'skim_crate' && squadMates.length > 0 && !targetUid)
+      return false;
+    if (missionId === 'the_hot_seat' && !targetUid) return false;
+    if (missionId === 'the_dragnet' && !targetUid) return false;
+    if (missionId === 'the_safe_harbour' && showHiddenOptions && !targetUid) return false;
     if (missionId === 'the_courier' && squadMates.length > 0 && !targetUid) return false;
     if (missionId === 'scapegoat_pact' && squadMates.length > 0 && !targetUid) return false;
     return true;
-  }, [choice, targetUid, missionId, squadMates.length]);
+  }, [choice, targetUid, missionId, squadMates.length, showHiddenOptions]);
 
   const handleSubmit = async () => {
     if (!canSubmit || submitting) return;
@@ -93,6 +116,10 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         choice === 'skim' ||
         choice === 'ghost_shift' ||
         choice === 'phantom_martyr' ||
+        choice === 'spoil_ballot' ||
+        choice === 'rig_crate' ||
+        choice === 'double_dip' ||
+        choice === 'muddy' ||
         spoilIfElected;
       await gameService.submitMission(
         pub.gameId,
@@ -119,7 +146,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     }
   };
 
-  const getPassRequirement = (id: DilemmaMissionId, size: number): string => {
+  const getPassRequirement = (id: DilemmaMissionId | V8MissionId, size: number): string => {
     switch (id) {
       case 'alibi_lineup':
         return `Need ${Math.ceil(size / 2)}+ matching Team Votes on one nominee to pass`;
@@ -139,6 +166,22 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         return `Need ${Math.max(1, size - 1)}+ Expose Both picks to pass`;
       case 'scapegoat_pact':
         return 'At most 1 player may Skim Protection to pass';
+      case 'pecking_order':
+        return `Need ${Math.ceil(size / 2)}+ matching Group Picks to pass`;
+      case 'the_hand_off':
+        return `Need ${Math.ceil(size / 2)}+ votes on one teammate to award the Crate Tool`;
+      case 'the_stash': {
+        const cfg = stashConfig(livingUids.length);
+        return `Keep total Greed ≤ ${cfg.baseLimit} (+1 per Guard) so ${cfg.toolCount} Reach player(s) win`;
+      }
+      case 'the_hot_seat':
+        return `Need ${Math.max(2, Math.ceil(0.4 * livingUids.length))}+ Crowd votes matching #1 pick to pass`;
+      case 'the_dragnet':
+        return `Trap ≥1 Hidden player inside the Top ${dragnetNetSize(livingUids.length)} tagged suspects`;
+      case 'the_safe_harbour': {
+        const cfg = safeHarbourConfig(livingUids.length);
+        return `Keep ≥${Math.round(cfg.threshold * 100)}% of Allies out of ${cfg.raids} Raided House(s)`;
+      }
     }
   };
 
@@ -691,6 +734,402 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           </div>
         </div>
       )}
+
+      {/* 9. The Pecking Order */}
+      {missionId === 'pecking_order' && (
+        <div className="space-y-3">
+          <div>
+            <div className="text-xs font-semibold text-slate-300 mb-1.5">
+              1. Pick 1 living outsider:
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {nominees.slice(0, 3).map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left ${
+                    targetUid === uid
+                      ? 'bg-amber-600/25 border-amber-500 text-amber-100'
+                      : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setChoice('lock_group')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'lock_group'
+                  ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Lock Group Pick</div>
+              <div className="text-[11px] text-slate-400">
+                Counts toward squad pass · Earns private Blurry Intel.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('side_bet')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'side_bet'
+                  ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Take a Side Bet</div>
+              <div className="text-[11px] text-slate-400">
+                Doesn’t count toward pass · If squad passes, enter draw for {rewardHint('The Audit', 1)}.
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('spoil_ballot')}
+                className={`w-full p-3 rounded-xl border text-left ${
+                  choice === 'spoil_ballot'
+                    ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                    : 'bg-slate-900/60 border-rose-900/60 text-rose-200'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Spoil Ballot (Hidden)</span>
+                </div>
+                <div className="text-[11px] text-rose-300/80">
+                  Applies −1 to the leading tally while displaying as a plausible Group Pick.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 10. The Hand-Off */}
+      {missionId === 'the_hand_off' && (
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setChoice('back_teammate')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'back_teammate'
+                  ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Back a Teammate</div>
+              <div className="text-[11px] text-slate-400">
+                Majority pick wins the Crate Tool ({rewardHint('Shield or Ledger', 2)}).
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('skim_crate')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'skim_crate'
+                  ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Skim the Crate</div>
+              <div className="text-[11px] text-slate-400">
+                Withholds your vote · If squad still passes, pocket {rewardHint('Extra Ballot', 2)}.
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('rig_crate')}
+                className={`w-full p-3 rounded-xl border text-left ${
+                  choice === 'rig_crate'
+                    ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                    : 'bg-slate-900/60 border-rose-900/60 text-rose-200'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Rig the Crate (Hidden)</span>
+                </div>
+                <div className="text-[11px] text-rose-300/80">
+                  Applies −1 to the leading recipient while displaying as a normal Back vote.
+                </div>
+              </button>
+            )}
+          </div>
+          {choice !== 'skim_crate' && (
+            <div>
+              <div className="text-xs font-semibold text-slate-300 mb-1.5">
+                Pick a teammate (cannot pick yourself):
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {squadMates.map((uid) => (
+                  <button
+                    key={uid}
+                    type="button"
+                    onClick={() => setTargetUid(uid)}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left ${
+                      targetUid === uid
+                        ? 'bg-amber-600/25 border-amber-500 text-amber-100'
+                        : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {playerName(uid)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 11. The Stash */}
+      {missionId === 'the_stash' && (
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() => setChoice('hold_back')}
+            className={`w-full p-3 rounded-xl border text-left ${
+              choice === 'hold_back'
+                ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                : 'bg-slate-900/60 border-slate-700 text-slate-200'
+            }`}
+          >
+            <div className="text-xs font-bold">Hold Back</div>
+            <div className="text-[11px] text-slate-400">
+              Safe play · Adds 0 to the room Greed Count.
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setChoice('reach')}
+            className={`w-full p-3 rounded-xl border text-left ${
+              choice === 'reach'
+                ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                : 'bg-slate-900/60 border-slate-700 text-slate-200'
+            }`}
+          >
+            <div className="text-xs font-bold">Reach for the Stash</div>
+            <div className="text-[11px] text-slate-400">
+              Adds +1 Greed · If room holds, winners draw {rewardHint('Stash Tools', 2)}.
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => setChoice('guard')}
+            className={`w-full p-3 rounded-xl border text-left ${
+              choice === 'guard'
+                ? 'bg-sky-950/40 border-sky-500 text-sky-100'
+                : 'bg-slate-900/60 border-slate-700 text-slate-200'
+            }`}
+          >
+            <div className="text-xs font-bold">Guard the Door</div>
+            <div className="text-[11px] text-slate-400">
+              Raises Greed Limit by +1 · 1 random Guard gets private Blurry Intel if room holds.
+            </div>
+          </button>
+          {showHiddenOptions && (
+            <button
+              type="button"
+              onClick={() => setChoice('double_dip')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'double_dip'
+                  ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                  : 'bg-slate-900/60 border-rose-900/60 text-rose-200'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold">
+                <ShieldAlert className="w-3.5 h-3.5" />
+                <span>Double-Dip (Hidden)</span>
+              </div>
+              <div className="text-[11px] text-rose-300/80">
+                Displays as Hold Back while secretly adding +1 to the Greed Count.
+              </div>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 12. The Hot Seat */}
+      {missionId === 'the_hot_seat' && (
+        <div className="space-y-3">
+          {squad.hotSeatCard && (
+            <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-600/40 space-y-1">
+              <div className="text-[11px] uppercase tracking-wider text-amber-300 font-semibold">
+                Anonymous Day 0 Answer
+              </div>
+              <div className="text-xs text-slate-300">{squad.hotSeatCard.question}</div>
+              <div className="text-sm font-bold text-amber-100">“{squad.hotSeatCard.answer}”</div>
+            </div>
+          )}
+          <div>
+            <div className="text-xs font-semibold text-slate-300 mb-1.5">1. Pick a nominee:</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(squad.hotSeatCard?.nominees ?? nominees).map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left ${
+                    targetUid === uid
+                      ? 'bg-amber-600/25 border-amber-500 text-amber-100'
+                      : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <button
+              type="button"
+              onClick={() => setChoice('crowd')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'crowd'
+                  ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Vote With the Crowd</div>
+              <div className="text-[11px] text-slate-400">
+                Counts toward the 40% Room Pass · No Snipers? 1 random Crowd voter wins {rewardHint('Extra Ballot', 2)}.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('snipe')}
+              className={`w-full p-3 rounded-xl border text-left ${
+                choice === 'snipe'
+                  ? 'bg-amber-950/40 border-amber-500 text-amber-100'
+                  : 'bg-slate-900/60 border-slate-700 text-slate-200'
+              }`}
+            >
+              <div className="text-xs font-bold">Snipe the Truth</div>
+              <div className="text-[11px] text-slate-400">
+                Bet on the true author for {rewardHint('Extra Ballot or Ledger', 2)} (1 random Sniper wins even on Fail).
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('muddy')}
+                className={`w-full p-3 rounded-xl border text-left ${
+                  choice === 'muddy'
+                    ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                    : 'bg-slate-900/60 border-rose-900/60 text-rose-200'
+                }`}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-bold">
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                  <span>Muddy the Waters (Hidden)</span>
+                </div>
+                <div className="text-[11px] text-rose-300/80">
+                  Displays as a Crowd vote while applying −1 (−2 at 14+p) room-wide.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 13. The Dragnet */}
+      {missionId === 'the_dragnet' && (
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-slate-300">
+            Tag 1 suspect for today’s Top {dragnetNetSize(livingUids.length)} Dragnet:
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {livingUids
+              .filter((u) => u !== myUid)
+              .map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => {
+                    setChoice('tag');
+                    setTargetUid(uid);
+                  }}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left ${
+                    targetUid === uid
+                      ? 'bg-amber-600/25 border-amber-500 text-amber-100'
+                      : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+          </div>
+          <p className="text-[11px] text-slate-400">
+            Hit reveals the Top {dragnetNetSize(livingUids.length)} names publicly &amp; freezes tonight’s Danger. Miss keeps tags completely sealed.
+          </p>
+        </div>
+      )}
+
+      {/* 14. The Safe Harbour */}
+      {missionId === 'the_safe_harbour' && (() => {
+        const cfg = safeHarbourConfig(livingUids.length);
+        const houses = Array.from({ length: cfg.houses }, (_, i) => ({
+          id: `house_${i + 1}`,
+          label: `House ${String.fromCharCode(65 + i)}`,
+        }));
+        return (
+          <div className="space-y-3">
+            <div>
+              <div className="text-xs font-semibold text-slate-300 mb-1.5">
+                {showHiddenOptions
+                  ? '1. Pick your public dummy shelter:'
+                  : `1. Pick a Safe House to shelter in (${cfg.raids} will be raided):`}
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {houses.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => setChoice(h.id)}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left ${
+                      choice === h.id
+                        ? 'bg-emerald-950/40 border-emerald-500 text-emerald-100'
+                        : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                    }`}
+                  >
+                    {h.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {showHiddenOptions && (
+              <div>
+                <div className="text-xs font-semibold text-rose-300 mb-1.5">
+                  2. Vote which Safe House to RAID (Hidden):
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {houses.map((h) => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => setTargetUid(h.id)}
+                      className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left ${
+                        targetUid === h.id
+                          ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                          : 'bg-slate-900/60 border-rose-900/60 text-rose-200'
+                      }`}
+                    >
+                      Raid {h.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {error && <p className="text-xs text-rose-400">{error}</p>}
 
