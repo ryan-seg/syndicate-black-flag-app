@@ -5,7 +5,8 @@ import { type AdvanceOptions, type AdvanceResult, getDb, resolveTheme, withPhase
 import { REWIND_STACK_LIMIT, buildRewindSnapshot } from './game/rewind.ts';
 import { handleDayStart, handleLobbyToDay0, handleMorningToMidday } from './game/phases/dayStart.ts';
 import { handleMiddayResolution } from './game/phases/midday.ts';
-import { handleEveningVote, handleFirePitFinale, handleRevealToNight } from './game/phases/voting.ts';
+import { handleEveningVote, handleFirePitFinale, handleRevealToNight, handleV8HybridFinale } from './game/phases/voting.ts';
+import { isV8Rules } from './game/shortlist.ts';
 
 export * from './game/core.ts';
 export * from './game/closeFinished.ts';
@@ -20,6 +21,7 @@ export * from './game/dealRoles.ts';
 export * from './game/shortlist.ts';
 export * from './game/tools.ts';
 export * from './game/socialMissions.ts';
+export * from './game/hybridEndgame.ts';
 export * from './day0Prompts.ts';
 
 export async function advanceGamePhaseServer(
@@ -85,6 +87,10 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
   }
   if (pub.phase === 'MIDDAY') {
     await handleMiddayResolution(gameRef, game, pub, config, secrets, serverMeta, now);
+    return;
+  }
+  if (pub.phase === 'FINALE' && isV8Rules(config)) {
+    await handleV8HybridFinale(gameRef, game, pub, config, secrets, now);
     return;
   }
   if (pub.phase === 'FINALE' && config.firePitFinale) {

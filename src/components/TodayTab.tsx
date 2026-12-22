@@ -77,6 +77,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       : null;
   const runoffKey = firePitRunoffUids ? firePitRunoffUids.join(',') : '';
 
+  const isFinalDossier = pub.phase === 'FINALE' && pub.endgameMode === 'final_dossier';
+  const dossierN = Math.max(1, Number(pub.dossierTargetCount || 2));
+  const dossierArrests = dossierN >= 3 ? dossierN + 1 : dossierN;
+  const isFirePitStep2 =
+    pub.phase === 'FINALE' && pub.endgameMode === 'fire_pit' && Number(pub.firePitStep || 1) >= 2;
+  const [selectedDossierUids, setSelectedDossierUids] = useState<string[]>([]);
+
   // undefined = nothing chosen yet (so nobody locks in a skip by accident); null = skipped (no vote)
   const [selectedVoteUid, setSelectedVoteUid] = useState<string | null | undefined>(
     pub.players[myUid]?.hasSubmittedPhase ? (mySubmissions.voteTargetUid ?? null) : undefined
@@ -544,23 +551,35 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <h2 className="font-display text-lg font-bold">
                 {firePitRunoffUids
                   ? 'Fire-Pit Revote Runoff'
-                  : pub.phase === 'FINALE' && config.firePitFinale
-                    ? 'Fire-Pit Finale'
-                    : `${copy.eveningPhase} Ballot`}
+                  : isFinalDossier
+                    ? 'The Final Dossier'
+                    : isFirePitStep2
+                      ? 'Fire Pit — Final Choice'
+                      : pub.phase === 'FINALE' && config.firePitFinale
+                        ? 'Fire-Pit Finale'
+                        : `${copy.eveningPhase} Ballot`}
                 <InfoTip
                   title={
                     firePitRunoffUids
                       ? 'Fire-Pit Revote Runoff'
-                      : pub.phase === 'FINALE' && config.firePitFinale
-                        ? 'Fire-Pit Finale'
-                        : copy.eveningPhase
+                      : isFinalDossier
+                        ? 'The Final Dossier'
+                        : isFirePitStep2
+                          ? 'Fire Pit — Step 2'
+                          : pub.phase === 'FINALE' && config.firePitFinale
+                            ? 'Fire-Pit Finale'
+                            : copy.eveningPhase
                   }
                   text={
                     firePitRunoffUids
                       ? 'The Fire-Pit banishment vote tied! Revote between the tied players only. If the revote ties again, a random draw breaks it.'
-                      : pub.phase === 'FINALE' && config.firePitFinale
-                        ? 'Vote to End Game if you believe all Hidden players are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any Hidden player remains, they win. Tied Banish votes trigger a revote runoff.'
-                        : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.'
+                      : isFinalDossier
+                        ? `Every survivor secretly names ${dossierN} suspects. The Top ${dossierArrests} are arrested simultaneously — catch every hidden player to win!`
+                        : isFirePitStep2
+                          ? 'Vote to Trust the Room (>50% reveals roles immediately) or name 1 Final Suspect to banish before roles reveal.'
+                          : pub.phase === 'FINALE' && config.firePitFinale
+                            ? 'Vote to End Game if you believe all Hidden players are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any Hidden player remains, they win. Tied Banish votes trigger a revote runoff.'
+                            : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.'
                   }
                 />
               </h2>
@@ -595,6 +614,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               })()}
             </div>
 
+            {isFinalDossier && (
+              <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-2 text-[11px] text-ink">
+                <strong>Pick {dossierN} suspects ({selectedDossierUids.length}/{dossierN}):</strong>{' '}
+                Top {dossierArrests} named players are arrested simultaneously. Catch every{' '}
+                {copy.hiddenRank} to win!
+              </p>
+            )}
+
             {firePitRunoffUids && (
               <p className="rounded-lg border border-danger bg-danger/10 px-2.5 py-2 text-[11px] text-danger font-medium">
                 <strong>Tied vote — Revote Runoff:</strong> pick between{' '}
@@ -625,11 +652,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 {me.hasSubmittedPhase && (
                   <p className="rounded-lg border border-success/50 bg-bg px-2.5 py-2 text-xs text-ink">
                     <strong className="text-success">Your vote is in:</strong>{' '}
-                    {mySubmissions.voteTargetUid
-                      ? pub.players[mySubmissions.voteTargetUid]?.displayName
-                      : pub.phase === 'FINALE' && config.firePitFinale
-                      ? 'End Game'
-                      : 'no one (skipped)'}
+                    {isFinalDossier
+                      ? `${selectedDossierUids.length || dossierN} suspect(s) sealed`
+                      : mySubmissions.voteTargetUid
+                        ? pub.players[mySubmissions.voteTargetUid]?.displayName
+                        : isFirePitStep2
+                          ? 'Trust the Room'
+                          : pub.phase === 'FINALE' && config.firePitFinale
+                            ? 'End Game'
+                            : 'no one (skipped)'}
                     . You can change it until the deadline.
                   </p>
                 )}
@@ -639,26 +670,43 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                     : activeTargets
                   ).map((p) => {
                     const evidence = playerEvidence(pub, p.uid);
+                    const picked = isFinalDossier
+                      ? selectedDossierUids.includes(p.uid)
+                      : selectedVoteUid === p.uid;
                     return (
                       <button
                         key={p.uid}
                         type="button"
-                        onClick={() => setSelectedVoteUid(p.uid)}
-                        aria-pressed={selectedVoteUid === p.uid}
+                        onClick={() => {
+                          if (isFinalDossier) {
+                            setSelectedDossierUids((prev) =>
+                              prev.includes(p.uid)
+                                ? prev.filter((u) => u !== p.uid)
+                                : prev.length < dossierN
+                                  ? [...prev, p.uid]
+                                  : prev
+                            );
+                          } else {
+                            setSelectedVoteUid(p.uid);
+                          }
+                        }}
+                        aria-pressed={picked}
                         className={`rounded-lg border p-2.5 text-left text-xs transition ${
-                          selectedVoteUid === p.uid
+                          picked
                             ? 'border-accent bg-surface-alt'
                             : 'border-border bg-bg'
                         }`}
                       >
                         <div
                           className={`text-sm ${
-                            selectedVoteUid === p.uid ? 'font-bold text-ink' : 'font-semibold text-ink'
+                            picked ? 'font-bold text-ink' : 'font-semibold text-ink'
                           }`}
                         >
-                          {pub.phase === 'FINALE' && config.firePitFinale
-                            ? `Banish: ${p.displayName}`
-                            : p.displayName}
+                          {isFinalDossier
+                            ? `${picked ? '✓ ' : ''}${p.displayName}`
+                            : pub.phase === 'FINALE' && config.firePitFinale
+                              ? `Banish: ${p.displayName}`
+                              : p.displayName}
                         </div>
                         {evidence.length > 0 ? (
                           <ul className="mt-1 space-y-0.5 text-[10.5px] leading-snug">
@@ -683,7 +731,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                       </button>
                     );
                   })}
-                  {!(firePitRunoffUids || (pub.phase === 'EVENING' && (pub.redAlert || pub.dangerMeter >= 100))) && (
+                  {!isFinalDossier &&
+                    !(firePitRunoffUids || (pub.phase === 'EVENING' && (pub.redAlert || pub.dangerMeter >= 100))) && (
                     <button
                       type="button"
                       onClick={() => setSelectedVoteUid(null)}
@@ -693,14 +742,43 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                           : 'border-border bg-bg text-ink-muted'
                       }`}
                     >
-                      {pub.phase === 'FINALE' && config.firePitFinale
-                        ? 'End Game (No Banish)'
-                        : 'Skip: vote for no one'}
+                      {isFirePitStep2
+                        ? 'Trust the Room (Reveal Now)'
+                        : pub.phase === 'FINALE' && config.firePitFinale
+                          ? 'End Game (No Banish)'
+                          : 'Skip: vote for no one'}
                     </button>
                   )}
                 </div>
 
                 {(() => {
+                  if (isFinalDossier) {
+                    const ready = selectedDossierUids.length === dossierN;
+                    return (
+                      <PressHoldButton
+                        disabled={!ready}
+                        label={
+                          ready
+                            ? `Seal Final Dossier (${selectedDossierUids.length}/${dossierN})`
+                            : `Select ${dossierN - selectedDossierUids.length} more suspect${
+                                dossierN - selectedDossierUids.length === 1 ? '' : 's'
+                              }`
+                        }
+                        onConfirm={() =>
+                          ready &&
+                          gameService.submitVote(
+                            pub.gameId,
+                            pub.day,
+                            myUid,
+                            selectedDossierUids[0] ?? null,
+                            mySubmissions.voteChangesCount,
+                            { targetUids: selectedDossierUids }
+                          )
+                        }
+                        className="w-full"
+                      />
+                    );
+                  }
                   const lockedTarget = mySubmissions.voteTargetUid ?? null;
                   const isSameAsLocked = me.hasSubmittedPhase && selectedVoteUid === lockedTarget;
                   const isFirePit = pub.phase === 'FINALE' && config.firePitFinale;
@@ -710,18 +788,24 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                       : isSameAsLocked
                         ? selectedVoteUid
                           ? `Vote locked: ${pub.players[selectedVoteUid]?.displayName} (tap another to change)`
-                          : isFirePit
-                            ? 'Vote locked: End Game (tap a name to change)'
-                            : 'Vote locked: No vote (tap a name to change)'
+                          : isFirePitStep2
+                            ? 'Vote locked: Trust the Room (tap a name to change)'
+                            : isFirePit
+                              ? 'Vote locked: End Game (tap a name to change)'
+                              : 'Vote locked: No vote (tap a name to change)'
                         : selectedVoteUid
                           ? `${me.hasSubmittedPhase ? 'Change vote to' : 'Lock vote:'} ${pub.players[selectedVoteUid]?.displayName}`
-                          : isFirePit
+                          : isFirePitStep2
                             ? me.hasSubmittedPhase
-                              ? 'Change vote to: End Game'
-                              : 'Lock Vote: End Game'
-                            : me.hasSubmittedPhase
-                              ? 'Change vote to: No vote'
-                              : 'Lock in: no vote';
+                              ? 'Change vote to: Trust the Room'
+                              : 'Lock Vote: Trust the Room'
+                            : isFirePit
+                              ? me.hasSubmittedPhase
+                                ? 'Change vote to: End Game'
+                                : 'Lock Vote: End Game'
+                              : me.hasSubmittedPhase
+                                ? 'Change vote to: No vote'
+                                : 'Lock in: no vote';
                   return (
                     <PressHoldButton
                       disabled={selectedVoteUid === undefined || isSameAsLocked}
@@ -734,7 +818,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                           pub.day,
                           myUid,
                           selectedVoteUid,
-                          mySubmissions.voteChangesCount
+                          mySubmissions.voteChangesCount,
+                          isFirePitStep2 ? { trustTheRoom: selectedVoteUid === null } : undefined
                         )
                       }
                       className="w-full"

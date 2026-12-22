@@ -28,7 +28,8 @@ describe('Milestone 3: Presets, Guardrails & Standardized Role Subtitles', () =>
     assert.equal(cut8.neutralWildcard, false);
 
     const cut10 = resolveGameRules('cutthroat', 10);
-    assert.equal(cut10.neutralWildcard, true);
+    assert.equal(cut10.neutralWildcard, false);
+    assert.equal(cut10.lastStandRecruit, false);
     assert.equal(cut10.ghostVotesEnabled, false);
     assert.equal(cut10.autoSuspectSolver, false);
   });

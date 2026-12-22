@@ -701,11 +701,16 @@ class DemoGame {
     return { call, aside: typeof m?.aside === 'string' ? m.aside : '', draft: subs.draft?.[this.myUid]?.targetUid ?? null };
   }
 
-  public submitVote(targetUid: string | null): void {
+  public submitVote(
+    targetUid: string | null,
+    extra?: { targetUids?: string[]; trustTheRoom?: boolean }
+  ): void {
     const prev = this.game().submissions?.[`day_${this.day()}`]?.vote?.[this.myUid];
     this.apply({
       [`submissions/day_${this.day()}/vote/${this.myUid}`]: {
         targetUid,
+        ...(extra?.targetUids ? { targetUids: extra.targetUids } : {}),
+        ...(typeof extra?.trustTheRoom === 'boolean' ? { trustTheRoom: extra.trustTheRoom } : {}),
         changesCount: Number(prev?.changesCount || 0) + 1,
         updatedAt: Date.now(),
       },
