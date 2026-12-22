@@ -2,7 +2,7 @@
 import { LIVE_OPTIONS } from '../newGame';
 import { Response } from 'express';
 import * as admin from 'firebase-admin';
-import { advanceGamePhaseServer, rewindGamePhaseServer, deadlineAfterResume, swapTodaysMissionServer, repickOwnTwoTruthsServer } from '../engine';
+import { advanceGamePhaseServer, rewindGamePhaseServer, deadlineAfterResume, repickOwnTwoTruthsServer } from '../engine';
 import { sendToPlayers, notifyPhaseChange } from '../push';
 import { clampReadyCheckMinutes, normalizeReadyCheckScope, startOrConfirmReadyCheck } from '../readyCheck.ts';
 import { AuthedRequest, app, isSafeKey, requireAuth } from '../http/common';
@@ -52,29 +52,11 @@ app.post('/api/organiserResetMissionEntries', requireAuth, async (req: AuthedReq
     res.status(403).json({ error: 'Organiser only' });
     return;
   }
-  const pubSnap = await db.ref(`games/${gameId}/public`).get();
-  const pub = pubSnap.val() || {};
-  if (pub.phase !== 'MIDDAY' && pub.phase !== 'MORNING') {
-    res.status(400).json({ error: 'Mission entries can only be reset during Morning or Midday' });
-    return;
-  }
-  const day = pub.day || 1;
-  const updates: Record<string, any> = {
-    [`submissions/day_${day}/mission`]: null,
-    'serverMeta/earlyAdvanceAt': null,
-    'serverMeta/jitterScheduledForPhase': null,
-  };
-  if (pub.phase === 'MIDDAY') {
-    Object.keys(pub.players || {}).forEach((pUid) => {
-      updates[`public/players/${pUid}/hasSubmittedPhase`] = false;
-    });
-  }
-  await db.ref(`games/${gameId}`).update(updates);
-  res.json({ ok: true });
+  res.status(403).json({ error: 'Mission reset is locked once Day 1 starts.' });
 });
 
 app.post('/api/organiserSwapMission', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const { gameId, bucket, allowedMissionBuckets } = req.body;
+  const { gameId } = req.body;
   const uid = req.uid!;
   if (!gameId || typeof gameId !== 'string') {
     res.status(400).json({ error: 'gameId is required' });
@@ -86,22 +68,7 @@ app.post('/api/organiserSwapMission', requireAuth, async (req: AuthedRequest, re
     res.status(403).json({ error: 'Organiser only' });
     return;
   }
-  const targetBucket =
-    bucket === 'PUZZLE' || bucket === 'STRATEGY' || bucket === 'SOCIAL' ? bucket : 'SOCIAL';
-  const validBuckets = new Set(['SOCIAL', 'PUZZLE', 'STRATEGY']);
-  const cleanAllowed = Array.isArray(allowedMissionBuckets)
-    ? allowedMissionBuckets.filter((b: any) => validBuckets.has(b))
-    : undefined;
-  try {
-    const result = await swapTodaysMissionServer(
-      db.ref(`games/${gameId}`),
-      targetBucket,
-      cleanAllowed && cleanAllowed.length > 0 ? cleanAllowed : undefined
-    );
-    res.json({ ok: true, ...result });
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Could not swap mission' });
-  }
+  res.status(403).json({ error: 'Mission swap is locked once Day 1 starts.' });
 });
 
 // Today's Two Truths gave a team one of its own members' facts: give them someone else's

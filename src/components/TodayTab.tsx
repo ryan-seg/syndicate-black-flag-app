@@ -1246,7 +1246,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <span className="min-w-0">
                 <span className="text-xs font-semibold text-accent-2">Host Controls</span>
                 <span className="block text-[10px] text-ink-muted truncate">
-                  Clock, Back / Advance, swap mission &amp; rules
+                  Clock, Pause, Undo (5m) &amp; Co-hosts
                 </span>
               </span>
             </span>

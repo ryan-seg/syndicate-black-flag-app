@@ -1,0 +1,511 @@
+// Voting & finale phase handlers: Fire Pit finale, EVENING/FINALE banishment votes, and legacy REVEAL -> NIGHT.
+import type * as admin from 'firebase-admin';
+import {
+  SMALL_TABLE_MAX,
+  addPlayerNotice,
+  applyShortPhaseAutoPause,
+  resolveTheme,
+  shuffle,
+  threePhaseDayOn,
+} from '../core.ts';
+import { enterDebriefServer } from '../endGame.ts';
+import { ANONYMOUS_BALLOT_EVENTS } from '../missions.ts';
+import { buildNightEntryExtras } from '../night.ts';
+import { computePhaseDeadline } from '../schedule.ts';
+import { evaluateWinConditions } from '../winConditions.ts';
+
+export async function handleFirePitFinale(
+  gameRef: admin.database.Reference,
+  game: any,
+  pub: any,
+  config: any,
+  secrets: Record<string, any>,
+  theme: ReturnType<typeof resolveTheme>,
+  now: number
+): Promise<void> {
+  const voteSubs = game.submissions?.[`day_${pub.day}`]?.vote || {};
+  const active = Object.values(pub.players || {}).filter(
+    (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+  ) as Array<any>;
+  const activeRunoff: string[] = Array.isArray(pub.firePitRunoffUids)
+    ? pub.firePitRunoffUids.filter((u: string) => active.some((a) => a.uid === u))
+    : [];
+  const inRunoff = activeRunoff.length > 1;
+
+  const tallies: Record<string, number> = {};
+  let banishCount = 0;
+  let endVotes = 0;
+  for (const p of active) {
+    const sub = voteSubs[p.uid];
+    if (!sub) continue;
+    const target = typeof sub.targetUid === 'string' ? sub.targetUid : null;
+    if (inRunoff) {
+      if (target && target !== p.uid && activeRunoff.includes(target)) {
+        banishCount++;
+        tallies[target] = (tallies[target] || 0) + 1;
+      }
+    } else if (target && target !== p.uid && active.some((a) => a.uid === target)) {
+      banishCount++;
+      tallies[target] = (tallies[target] || 0) + 1;
+    } else if (!target) {
+      endVotes++;
+    }
+  }
+
+  if (!inRunoff && banishCount === 0) {
+    // Every ballot said "End Game" — or nobody voted at all, which ends it the same way
+    // rather than looping the Fire Pit forever.
+    const hiddenAlive = active.filter((p) => secrets[p.uid]?.faction === 'HIDDEN').length;
+    const how = endVotes > 0 ? 'Unanimous vote to End Game at the Fire Pit' : 'No banishment votes at the Fire Pit';
+    await enterDebriefServer(
+      gameRef,
+      game,
+      hiddenAlive > 0 ? 'HIDDEN' : 'LOYAL',
+      hiddenAlive > 0
+        ? `${how} — a Hidden player remained!`
+        : `${how} — all Hidden players were eliminated!`
+    );
+    return;
+  }
+
+  const tiedTop =
+    inRunoff && banishCount === 0
+      ? activeRunoff
+      : (() => {
+          const maxFireVotes = Math.max(...Object.values(tallies));
+          return Object.entries(tallies)
+            .filter(([, cnt]) => cnt === maxFireVotes)
+            .map(([uid]) => uid);
+        })();
+
+  // First tie at the Fire Pit: open a revote runoff restricted to the tied players
+  // instead of immediately breaking the tie at random.
+  if (!inRunoff && tiedTop.length > 1) {
+    const runoffDeadline = now + 1800_000;
+    const runoffUpdates: Record<string, any> = {
+      [`submissions/day_${pub.day}/vote`]: null,
+      'public/firePitRunoffUids': tiedTop,
+      'public/phaseEndsAt': runoffDeadline,
+      'public/graceFor': null,
+      'serverMeta/earlyAdvanceAt': null,
+      'serverMeta/jitterScheduledForPhase': null,
+    };
+    applyShortPhaseAutoPause(runoffUpdates, 'FINALE', config, runoffDeadline, now, pub.players);
+    Object.keys(pub.players || {}).forEach((u) => {
+      runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+    });
+    await gameRef.update(runoffUpdates);
+    return;
+  }
+
+  let topUid = tiedTop[Math.floor(Math.random() * tiedTop.length)];
+  if (tiedTop.length > 1 && theme === 'pirates' && pub.captainUid && !tiedTop.includes(pub.captainUid)) {
+    const capPick = voteSubs[pub.captainUid]?.targetUid;
+    if (capPick && tiedTop.includes(capPick)) topUid = capPick;
+  }
+  if (topUid && pub.players?.[topUid]) {
+    const existingFinaleRounds = Array.isArray(game.serverMeta?.finaleBallots?.[`day_${pub.day}`])
+      ? [...game.serverMeta.finaleBallots[`day_${pub.day}`]]
+      : [];
+    const roundBallots = active
+      .map((p) => ({
+        voterUid: p.uid,
+        targetUid: typeof voteSubs[p.uid]?.targetUid === 'string' ? voteSubs[p.uid].targetUid : null,
+        weight: 1,
+      }))
+      .filter((b) => Boolean(b.targetUid));
+    existingFinaleRounds.push({ eliminatedUid: topUid, ballots: roundBallots });
+
+    const firePitUpdates: Record<string, any> = {
+      [`public/players/${topUid}/status`]: 'ELIMINATED',
+      [`public/players/${topUid}/eliminatedDay`]: pub.day,
+      [`public/players/${topUid}/eliminatedBy`]: 'vote',
+      [`public/players/${topUid}/revealedFaction`]: secrets[topUid]?.faction || 'LOYAL',
+      'public/firePitRunoffUids': null,
+      [`serverMeta/finaleBallots/day_${pub.day}`]: existingFinaleRounds,
+    };
+    addPlayerNotice(firePitUpdates, topUid, 'voted_out', Number(pub.day || 1), { finale: true });
+    await gameRef.update(firePitUpdates);
+  }
+
+  const refreshed = (await gameRef.get()).val();
+  const remaining = Object.values(refreshed.public.players || {}).filter(
+    (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+  ) as Array<any>;
+  const hiddenLeft = remaining.filter((p) => refreshed.secrets?.[p.uid]?.faction === 'HIDDEN').length;
+
+  if (hiddenLeft === 0 || remaining.length <= 2) {
+    await enterDebriefServer(
+      gameRef,
+      refreshed,
+      hiddenLeft > 0 ? 'HIDDEN' : 'LOYAL',
+      hiddenLeft > 0
+        ? 'Down to the final two — a Hidden player survived the Fire Pit!'
+        : 'Final Fire Pit banishment eliminated the last Hidden player!'
+    );
+  } else {
+    const nextRoundDeadline = now + 1800_000;
+    const resetUpdates: Record<string, any> = {
+      [`submissions/day_${pub.day}/vote`]: null,
+      'public/firePitRunoffUids': null,
+      'public/phaseEndsAt': nextRoundDeadline,
+      'public/graceFor': null,
+      'serverMeta/earlyAdvanceAt': null,
+      'serverMeta/jitterScheduledForPhase': null,
+    };
+    applyShortPhaseAutoPause(resetUpdates, 'FINALE', config, nextRoundDeadline, now, refreshed.public.players);
+    Object.keys(refreshed.public.players || {}).forEach((u) => {
+      resetUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+    });
+    await gameRef.update(resetUpdates);
+  }
+  return;
+}
+
+export async function handleEveningVote(
+  gameRef: admin.database.Reference,
+  game: any,
+  pub: any,
+  config: any,
+  secrets: Record<string, any>,
+  serverMeta: Record<string, any>,
+  theme: ReturnType<typeof resolveTheme>,
+  now: number
+): Promise<void> {
+  const isFinale = pub.phase === 'FINALE';
+  const voteSubs = game.submissions?.[`day_${pub.day}`]?.vote || {};
+  const suppressedUid = serverMeta.suppressedUid || null;
+  const aliveAll = Object.values(pub.players || {}).filter(
+    (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+  ) as Array<any>;
+  // Compromised players keep their vote at small tables (all games): losing one of 4–7
+  // votes skews the evening, and can leave the last Hidden impossible to vote out.
+  const allowCompromisedVote =
+    isFinale ||
+    aliveAll.length <= 3 ||
+    Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX;
+  const activePlayers = aliveAll.filter(
+    (p: any) => p.status === 'ACTIVE' || allowCompromisedVote
+  );
+
+  const tallies: Record<string, number> = {};
+  const revealOrder: any[] = [];
+  const updates: Record<string, any> = {
+    'serverMeta/suppressedUid': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  };
+
+  const isRedAlertEvening = !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
+  const surrenderedToday = new Set<string>(
+    !isRedAlertEvening && Array.isArray(serverMeta.surrenderedVotes?.[`day_${pub.day}`])
+      ? serverMeta.surrenderedVotes[`day_${pub.day}`]
+      : []
+  );
+
+  for (const p of activePlayers) {
+    const sub = voteSubs[p.uid];
+    const surrendered = surrenderedToday.has(p.uid);
+    let targetUid: string | null = null;
+    if (p.busyToday || surrendered) {
+      updates[`public/players/${p.uid}/afkMisses`] = 0;
+    } else if (sub) {
+      // Ignore ballots for players who are out, unknown, or the voter themselves
+      const t = typeof sub.targetUid === 'string' ? sub.targetUid : null;
+      targetUid = t && t !== p.uid && aliveAll.some((a: any) => a.uid === t) ? t : null;
+      updates[`public/players/${p.uid}/afkMisses`] = 0;
+    } else {
+      const misses = (p.afkMisses || 0) + 1;
+      updates[`public/players/${p.uid}/afkMisses`] = misses;
+      // One removal decides a small game, so small tables get one more missed vote
+      const allowedMisses =
+        Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX ? 3 : 2;
+      if (misses >= allowedMisses) {
+        updates[`public/players/${p.uid}/status`] = 'AFK_REMOVED';
+        addPlayerNotice(updates, p.uid, 'afk_removed', Number(pub.day || 1), { misses });
+      } else if (misses === allowedMisses - 1) {
+        addPlayerNotice(updates, p.uid, 'afk_warning', Number(pub.day || 1), { misses, allowed: allowedMisses });
+      }
+    }
+
+    const nullified = suppressedUid === p.uid || surrendered;
+    const extra = Boolean(secrets[p.uid]?.activePerks?.extraBallot);
+    if (extra) updates[`secrets/${p.uid}/activePerks/extraBallot`] = false;
+    const weight = nullified ? 0 : extra ? 2 : 1;
+
+    if (targetUid && weight > 0) {
+      tallies[targetUid] = (tallies[targetUid] || 0) + weight;
+    }
+
+    revealOrder.push({
+      voterUid: p.uid,
+      voterName: p.displayName,
+      targetUid,
+      targetName: targetUid ? pub.players[targetUid]?.displayName || 'Unknown' : 'No vote',
+      weight,
+      nullified,
+    });
+  }
+
+  // Ghost ballots only count for today: the voter must actually be eliminated and the target
+  // must still be in play. They are cleared after every tally so yesterday's pick never
+  // carries over into later days.
+  const colBallots = Object.entries(game.eliminatedChat?.collectiveBallots || {})
+    .filter(([voterUid, target]) => {
+      if (typeof target !== 'string' || !target) return false;
+      if (pub.players?.[voterUid]?.status !== 'ELIMINATED') return false;
+      const st = pub.players?.[target]?.status;
+      return st === 'ACTIVE' || st === 'COMPROMISED';
+    })
+    .map(([, target]) => target as string);
+  updates['eliminatedChat/collectiveBallots'] = null;
+  const colWeight = config.scaling?.eliminatedCollectiveVoteWeight || 0;
+  if (colBallots.length > 0 && colWeight > 0) {
+    const counts: Record<string, number> = {};
+    colBallots.forEach((t) => {
+      if (t) counts[t] = (counts[t] || 0) + 1;
+    });
+    const topCol = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (topCol) tallies[topCol] = (tallies[topCol] || 0) + colWeight;
+  }
+
+  let maxVotes = 0;
+  let leaders: string[] = [];
+  Object.entries(tallies).forEach(([uid, cnt]) => {
+    if (cnt > maxVotes) {
+      maxVotes = cnt;
+      leaders = [uid];
+    } else if (cnt === maxVotes) {
+      leaders.push(uid);
+    }
+  });
+
+  const isRedAlert = !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
+  const activeRedAlertRunoff: string[] =
+    isRedAlert && Array.isArray(pub.redAlertRunoffUids) ? pub.redAlertRunoffUids : [];
+  const inRedAlertRunoff = activeRedAlertRunoff.length > 1;
+  const tieDelta = Number(config.scaling?.tieVoteDangerDelta ?? 5);
+
+  // During a Red Alert runoff, only count votes cast for the runoff candidates
+  if (inRedAlertRunoff) {
+    maxVotes = 0;
+    leaders = [];
+    Object.entries(tallies).forEach(([uid, cnt]) => {
+      if (!activeRedAlertRunoff.includes(uid)) return;
+      if (cnt > maxVotes) {
+        maxVotes = cnt;
+        leaders = [uid];
+      } else if (cnt === maxVotes) {
+        leaders.push(uid);
+      }
+    });
+  }
+
+  let eliminatedUid: string | null = null;
+  let reason = `No majority reached (+${tieDelta}% Danger).`;
+
+  if (isRedAlert) {
+    if (leaders.length === 0 || maxVotes === 0) {
+      // Nobody cast a valid vote during Red Alert → Hidden wins
+      await enterDebriefServer(
+        gameRef,
+        game,
+        'HIDDEN',
+        'Red Alert vote deadlocked with no valid ballots — Hidden operatives win!'
+      );
+      return;
+    }
+    if (leaders.length > 1) {
+      if (!inRedAlertRunoff) {
+        // First Red Alert tie → immediate 1-hour Runoff between tied candidates
+        const runoffDeadline = now + 3600_000;
+        const runoffUpdates: Record<string, any> = {
+          [`submissions/day_${pub.day}/vote`]: null,
+          'public/redAlert': true,
+          'public/redAlertRunoffUids': leaders,
+          'public/phaseEndsAt': runoffDeadline,
+          'public/graceFor': null,
+          'serverMeta/earlyAdvanceAt': null,
+          'serverMeta/jitterScheduledForPhase': null,
+        };
+        Object.keys(pub.players || {}).forEach((u) => {
+          runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+        });
+        await gameRef.update(runoffUpdates);
+        return;
+      }
+      // Second tie in Red Alert runoff → Hidden wins immediately
+      await enterDebriefServer(
+        gameRef,
+        game,
+        'HIDDEN',
+        'Red Alert runoff ended in a second tie — Hidden operatives win!'
+      );
+      return;
+    }
+    eliminatedUid = leaders[0];
+    reason = `Red Alert banishment: ${pub.players[eliminatedUid]?.displayName} received ${maxVotes} vote${maxVotes === 1 ? '' : 's'}.`;
+  } else if (leaders.length === 0) {
+    // Nobody cast a counting ballot: same outcome as a tie (+5% Danger, exempt from daily mission cap)
+    const nextDanger = Math.min(100, (pub.dangerMeter || 0) + tieDelta);
+    updates['public/dangerMeter'] = nextDanger;
+    if (nextDanger >= 100) updates['public/redAlert'] = true;
+  } else if (leaders.length === 1 && maxVotes > 0) {
+    eliminatedUid = leaders[0];
+    reason = `${pub.players[eliminatedUid]?.displayName} received the most votes (${maxVotes}).`;
+  } else if (leaders.length > 1) {
+    const capVote =
+      theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)
+        ? voteSubs[pub.captainUid]?.targetUid
+        : null;
+    if (capVote && leaders.includes(capVote)) {
+      eliminatedUid = capVote;
+      reason = `Tie broken by Captain ${pub.players[pub.captainUid]?.displayName}.`;
+    } else {
+      const nextDanger = Math.min(100, (pub.dangerMeter || 0) + tieDelta);
+      updates['public/dangerMeter'] = nextDanger;
+      if (nextDanger >= 100) updates['public/redAlert'] = true;
+      reason = `Tied vote — no one was eliminated (+${tieDelta}% Danger).`;
+    }
+  }
+
+  let redAlertOutcome: { winner: string; reason: string } | null = null;
+  if (eliminatedUid && pub.players[eliminatedUid]) {
+    const elimFaction = secrets[eliminatedUid]?.faction || 'LOYAL';
+    updates[`public/players/${eliminatedUid}/status`] = 'ELIMINATED';
+    updates[`public/players/${eliminatedUid}/eliminatedDay`] = pub.day;
+    updates[`public/players/${eliminatedUid}/eliminatedBy`] = 'vote';
+    addPlayerNotice(updates, eliminatedUid, 'voted_out', Number(pub.day || 1), { votes: maxVotes });
+    if (!config.blindEliminations) {
+      updates[`public/players/${eliminatedUid}/revealedFaction`] = elimFaction;
+    }
+
+    if (isRedAlert) {
+      updates['public/redAlert'] = false;
+      updates['public/redAlertRunoffUids'] = null;
+      if (elimFaction === 'HIDDEN') {
+        const remainingHidden = Object.values(pub.players || {}).filter(
+          (p: any) =>
+            p.uid !== eliminatedUid &&
+            (p.status === 'ACTIVE' || p.status === 'COMPROMISED') &&
+            secrets[p.uid]?.faction === 'HIDDEN'
+        ).length;
+        if (remainingHidden === 0) {
+          redAlertOutcome = {
+            winner: 'LOYAL',
+            reason: `Red Alert banishment caught the last Hidden operative (${pub.players[eliminatedUid].displayName})!`,
+          };
+        } else {
+          const resetTo = Number(config.scaling?.redAlertResetTo ?? 65);
+          updates['public/dangerMeter'] = resetTo;
+          reason = `Red Alert! ${pub.players[eliminatedUid].displayName} was Hidden — Danger Meter resets to ${resetTo}%.`;
+        }
+      } else {
+        redAlertOutcome = {
+          winner: 'HIDDEN',
+          reason: `Red Alert banishment eliminated ${pub.players[eliminatedUid].displayName} (Loyal) — Hidden operatives win!`,
+        };
+      }
+    }
+
+    const totalPlayers = Object.keys(pub.players || {}).length;
+    if (
+      pub.day === 1 &&
+      totalPlayers >= 8 &&
+      totalPlayers <= 11 &&
+      elimFaction === 'HIDDEN' &&
+      !serverMeta.flipUsed
+    ) {
+      updates['public/flipUnlocked'] = true;
+    }
+
+    if (elimFaction === 'NEUTRAL' && pub.day >= 2 && pub.day <= 4) {
+      updates['public/neutralWinnerUid'] = eliminatedUid;
+      updates['public/neutralWinnerReason'] = `${pub.players[eliminatedUid].displayName} completed their Neutral Wildcard objective on Day ${pub.day} and earned the Bonus Trophy!`;
+    }
+  }
+
+  // On anonymous-ballot days (Blackout / Fog / Candlelit) the public record must not name
+  // voters: the UI hid them, but anyone could read them from the database. The real order is
+  // kept server-side for Ballot Inspect.
+  const shuffledReveal = shuffle(revealOrder);
+  const anonymousBallots = ANONYMOUS_BALLOT_EVENTS.has(pub.activeEventId);
+  updates[`serverMeta/ballots/day_${pub.day}`] = shuffledReveal;
+  updates[`public/history/days/${pub.day}/voteRevealOrder`] = anonymousBallots
+    ? shuffledReveal.map((b, i) => ({
+        ...b,
+        voterUid: `anon_${i + 1}`,
+        voterName: `Ballot #${i + 1}`,
+      }))
+    : shuffledReveal;
+  updates[`public/history/days/${pub.day}/eliminatedUid`] = eliminatedUid;
+  updates[`public/history/days/${pub.day}/eliminatedReason`] = reason;
+  const fastNight = threePhaseDayOn(config) && !isFinale;
+  const nextPhaseName = fastNight ? 'NIGHT' : 'REVEAL';
+  const nextDeadline = fastNight
+    ? computePhaseDeadline(config?.schedule, 'NIGHT', now)
+    : now + 1800_000;
+  updates['public/phase'] = nextPhaseName;
+  updates['public/phaseEndsAt'] = nextDeadline;
+  if (fastNight) {
+    updates['public/nightAllIn'] = false;
+    updates['serverMeta/nightCheckins'] = null;
+    Object.keys(pub.players || {}).forEach((u) => {
+      updates[`public/players/${u}/hasSubmittedPhase`] = false;
+    });
+  }
+  updates['serverMeta/earlyAdvanceAt'] = null;
+  updates['serverMeta/jitterScheduledForPhase'] = null;
+  applyShortPhaseAutoPause(updates, nextPhaseName, config, nextDeadline, now, pub.players);
+
+  await gameRef.update(updates);
+
+  if (redAlertOutcome) {
+    const refreshed = (await gameRef.get()).val();
+    await enterDebriefServer(gameRef, refreshed, redAlertOutcome.winner, redAlertOutcome.reason);
+    return;
+  }
+
+  if (isFinale || fastNight) {
+    const refreshed = (await gameRef.get()).val();
+    const win = evaluateWinConditions(refreshed.public, refreshed.secrets, isFinale);
+    if (win) {
+      await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
+    } else if (fastNight) {
+      const nightExtras = buildNightEntryExtras(refreshed, pub.day);
+      if (Object.keys(nightExtras).length > 0) {
+        await gameRef.update(nightExtras);
+      }
+    }
+  }
+  return;
+}
+
+export async function handleRevealToNight(
+  gameRef: admin.database.Reference,
+  game: any,
+  pub: any,
+  config: any,
+  secrets: Record<string, any>,
+  now: number
+): Promise<void> {
+  const win = evaluateWinConditions(pub, secrets);
+  if (win) {
+    await enterDebriefServer(gameRef, game, win.winner, win.reason);
+    return;
+  }
+  const nightDeadline = computePhaseDeadline(config?.schedule, 'NIGHT', now);
+  const updates: Record<string, any> = {
+    'public/phase': 'NIGHT',
+    'public/phaseEndsAt': nightDeadline,
+    'public/nightAllIn': false,
+    'serverMeta/nightCheckins': null,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  };
+  applyShortPhaseAutoPause(updates, 'NIGHT', config, nightDeadline, now, pub.players);
+  Object.keys(pub.players || {}).forEach((u) => {
+    updates[`public/players/${u}/hasSubmittedPhase`] = false;
+  });
+  Object.assign(updates, buildNightEntryExtras(game, pub.day));
+  await gameRef.update(updates);
+}
