@@ -92,6 +92,12 @@ export interface ScalingProfile {
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
   missedGoalDanger: number;
+  /** Rules v8 starting Bullet count for Traitors */
+  startingBullets?: number;
+  /** Rules v8 max Bullets fired per night */
+  maxBulletsPerNight?: number;
+  /** Rules v8 night number from which 2 Bullets/night unlock */
+  doubleBulletFromNight?: number;
   safetyNetNote: string;
 }
 
@@ -343,10 +349,16 @@ export interface PublicGameState {
   joinClosesAt?: number | null;
   paused: boolean;
   dangerMeter: number;
-  /** Red Alert: triggered whenever dangerMeter >= 100; disables No Vote and requires banishing a Hidden */
+  /** Red Alert: triggered whenever dangerMeter >= 100 (pre-v8 rules); disables No Vote and requires banishing a Hidden */
   redAlert?: boolean;
-  /** Red Alert 1-hour runoff candidates when a Red Alert vote ties */
+  /** Red Alert 1-hour runoff candidates when a Red Alert vote ties (pre-v8 rules) */
   redAlertRunoffUids?: string[] | null;
+  /** Rules v8 public Shortlist of players eligible to be targeted by Traitor Bullets */
+  shortlistUids?: string[] | null;
+  /** Rules v8 role-blind warning flag: true when Traitors hold >= 1 Shield-Piercing Bullet from Danger Reload */
+  piercingBulletReady?: boolean;
+  /** Rules v8: true when Danger hit 100% on the Final Day (no Nights left), granting Traitors the tiebreak edge */
+  finalDayTraitorEdge?: boolean;
   activeEventId: string | null;
   manifestRoleIds: RoleId[];
   captainUid: string | null;
