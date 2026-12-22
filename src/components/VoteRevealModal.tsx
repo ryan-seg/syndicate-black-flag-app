@@ -161,7 +161,7 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
               {elimPlayer ? copy.eliminatedStamp : 'NO ELIMINATION'}
             </div>
             <p className="text-sm font-semibold">{dayHistory.eliminatedReason}</p>
-            {elimPlayer && !config.blindEliminations && elimPlayer.revealedFaction && (
+            {elimPlayer && elimPlayer.revealedFaction && (
               <p className="text-xs font-mono text-accent-2">
                 True Allegiance: {elimPlayer.revealedFaction}
               </p>

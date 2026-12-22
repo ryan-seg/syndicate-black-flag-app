@@ -12,7 +12,7 @@ import { FakeRtdb } from './helpers/fakeRtdb.ts';
 import { advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.ts';
 
 describe('Polish pass: Mark payoff, balance scaling, Wildcard, dilemmas & tick.ts', () => {
-  it('applies 4p 3-day/40-danger scaling and 6p default 1-Squad Watchtower with host override', () => {
+  it('applies 4p 3-day/40-danger scaling and 6–7p default 2 squads with Watchtower override', () => {
     const p4 = computeServerScaling(4);
     assert.equal(p4.targetDays, 3);
     assert.equal(p4.failDangerDelta, 40);
@@ -20,15 +20,15 @@ describe('Polish pass: Mark payoff, balance scaling, Wildcard, dilemmas & tick.t
     assert.equal(p4.passiveNightDanger, 15);
 
     const p6Default = computeServerScaling(6);
-    assert.equal(p6Default.dailySquads, 1);
-    assert.equal(p6Default.baseSquads, 1);
-    assert.equal(p6Default.failDangerDelta, 35);
-    assert.equal(resolveGameRules('classic', 6).singleSquadWatchtower, true);
+    assert.equal(p6Default.dailySquads, 2);
+    assert.equal(p6Default.baseSquads, 2);
+    assert.equal(p6Default.failDangerDelta, 18);
+    assert.equal(resolveGameRules('classic', 6).singleSquadWatchtower, false);
 
-    const p6TwoSquad = computeServerScaling(6, { singleSquadWatchtower: false });
-    assert.equal(p6TwoSquad.dailySquads, 2);
-    assert.equal(p6TwoSquad.failDangerDelta, 18);
-    assert.equal(resolveGameRules('classic', 6, { singleSquadWatchtower: false }).singleSquadWatchtower, false);
+    const p6Override = computeServerScaling(6, { singleSquadWatchtower: true });
+    assert.equal(p6Override.dailySquads, 1);
+    assert.equal(p6Override.failDangerDelta, 35);
+    assert.equal(resolveGameRules('classic', 6, { singleSquadWatchtower: true }).singleSquadWatchtower, true);
 
     const p7Default = computeServerScaling(7);
     assert.equal(p7Default.dailySquads, 2);

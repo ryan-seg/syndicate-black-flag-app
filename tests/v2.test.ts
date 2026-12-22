@@ -263,7 +263,8 @@ describe('Alibi v2.0.0 Refinements & Acceptance Tests', () => {
     // Smart deadline nudge when <60 mins left and not submitted
     const nearDeadlineBundle = {
       ...b,
-      public: { ...b.public, phaseEndsAt: Date.now() + 30 * 60_000 },
+      // Unpaused: at some times of day the new game auto-pauses for a ready check
+      public: { ...b.public, paused: false, phaseEndsAt: Date.now() + 30 * 60_000 },
     };
     assert.ok(getSmartDeadlineNudge(nearDeadlineBundle, 'all_key'));
     assert.ok(getSmartDeadlineNudge(nearDeadlineBundle, 'deadlines_only'));

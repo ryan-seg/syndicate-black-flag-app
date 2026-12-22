@@ -28,9 +28,10 @@ describe('3-Phase Fast Day & Real Mission Stakes', () => {
     assert.equal(cur.public.phase, 'MIDDAY');
     assert.equal(cur.public.day, 1);
 
-    // 5 players under missionStakes = 1 unified 5-player squad (no 2-player instant-expose squad!)
+    // 5 players: one squad of 3 and two Observers (no 2-player instant-expose squad!)
     assert.equal(cur.public.currentSquads.length, 1);
-    assert.equal(cur.public.currentSquads[0].memberUids.length, 5);
+    assert.equal(cur.public.currentSquads[0].memberUids.length, 3);
+    assert.equal(cur.public.currentObservers.length, 2);
     assert.equal(engine.resultsAtDawn(cur.config, 5), false);
 
     // MIDDAY -> EVENING

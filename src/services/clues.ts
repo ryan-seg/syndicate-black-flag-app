@@ -341,7 +341,7 @@ export function spotTips(copy: ThemeCopy, config?: GameConfig): string[] {
     tips.push(`Real mission stakes: a missed goal can be an honest mistake OR a ${copy.hiddenRank} quietly throwing their answer — check who picked what.`);
   }
   if (config?.blindEliminations) {
-    tips.push('Blind eliminations: sides stay hidden when someone goes out — watch whether sabotage stops afterwards.');
+    tips.push('Blind eliminations: late in the game, sides stay hidden when someone goes out — watch whether sabotage stops afterwards.');
   }
   return tips;
 }

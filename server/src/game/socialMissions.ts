@@ -659,8 +659,8 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       failureReason: null,
       publicReveals,
       publicSummary: canShrink
-        ? `Passed! (${safeAllies.length}/${allies.length} safe). Tonight’s Shortlist shrinks by 1!`
-        : `Passed! (${safeAllies.length}/${allies.length} safe). Tonight’s passive Night Danger is frozen (+0%)!`,
+        ? 'Passed! Enough Allies dodged the raid. Tonight’s Shortlist shrinks by 1!'
+        : 'Passed! Enough Allies dodged the raid. Tonight’s passive Night Danger is frozen (+0%)!',
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: false,
@@ -672,9 +672,10 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
   return {
     passed: false,
     dangerDelta: dailyMissionCap,
-    failureReason: `Raid landed! Only ${safeAllies.length}/${allies.length} Allies stayed safe (needed ${minSafe}).`,
+    // Never give counts here: Allies left = players left minus Traitors left
+    failureReason: 'Raid landed! Too many Allies were caught.',
     publicReveals,
-    publicSummary: `Safe Harbour breached! ${safeAllies.length}/${allies.length} safe (needed ${minSafe}).`,
+    publicSummary: 'Safe Harbour breached! Too many Allies were caught in the raid.',
     rewards,
     privateIntelByUid,
     hiddenCausedFailure: true,

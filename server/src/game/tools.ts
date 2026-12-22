@@ -186,7 +186,9 @@ export function buildAlternatingBlurryIntel(
   livingUids: string[],
   factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>,
   playerNames: Record<string, string>,
-  lastPolarity: BlurryIntelPolarity | null | undefined
+  lastPolarity: BlurryIntelPolarity | null | undefined,
+  /** Rules v9: see buildDiscreetClue */
+  discreet = false
 ): { text: string; polarity: BlurryIntelPolarity } {
   const squadSet = new Set(squadUids);
   const outsiders = livingUids.filter((u) => !squadSet.has(u));
@@ -205,6 +207,11 @@ export function buildAlternatingBlurryIntel(
       };
     }
   }
+
+  const discreetClue = discreet
+    ? buildDiscreetClue(squadUids, livingUids, factions, playerNames)
+    : null;
+  if (discreetClue) return discreetClue;
 
   const groupSize = Math.min(pool.length, livingUids.length >= 15 ? 4 : 3);
   if (hiddenPool.length === 0 || pool.length < 2) {
@@ -227,4 +234,37 @@ export function buildAlternatingBlurryIntel(
     text: `Blurry Intel: At least one of [${names.join(', ')}] is Hidden.`,
     polarity: 'hidden_in_pool',
   };
+}
+
+/**
+ * Rules v9 clue wording for cases where naming outsiders says too much. Returns null when the
+ * normal "At least one of [3 outsiders] is Hidden" clue is fine.
+ * - One Hidden player left among 7 or fewer: with two squads of 3 the normal clue names the whole
+ *   other squad, and having no clue means the Hidden player is in yours. Instead name everyone
+ *   but one (5 names at most), drawn from all living players.
+ * - No Hidden outside the squad: use the usual "at least one is Loyal" pair rather than say so.
+ */
+export function buildDiscreetClue(
+  squadUids: string[],
+  livingUids: string[],
+  factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>,
+  playerNames: Record<string, string>
+): { text: string; polarity: BlurryIntelPolarity } | null {
+  const nameOf = (u: string) => playerNames[u] || u;
+  const hidden = livingUids.filter((u) => factions[u] === 'HIDDEN');
+  const others = shuffleLocal(livingUids.filter((u) => factions[u] !== 'HIDDEN'));
+  if (hidden.length === 1 && livingUids.length <= 7) {
+    const size = Math.max(2, Math.min(5, livingUids.length - 1));
+    const names = [...hidden, ...others.slice(0, size - 1)].map(nameOf).sort();
+    return {
+      text: `Blurry Intel: At least one of [${names.join(', ')}] is Hidden.`,
+      polarity: 'hidden_in_pool',
+    };
+  }
+  const outsiders = others.filter((u) => !squadUids.includes(u));
+  if (outsiders.length >= 3 && hidden.every((u) => squadUids.includes(u))) {
+    const [a, b] = outsiders.slice(0, 2).map(nameOf).sort();
+    return { text: `Blurry Intel: Between ${a} and ${b}, at least one is Loyal.`, polarity: 'loyal_in_pair' };
+  }
+  return null;
 }

@@ -7,12 +7,14 @@ import {
   deadlineAfterResume,
   rewindGamePhaseServer,
   setEngineDatabase,
+  missionLeadSwapServer,
   swapTodaysMissionServer,
 } from '../../../server/src/engine.ts';
 import { buildNewGameRecord, LIVE_OPTIONS } from '../../../server/src/newGame.ts';
 import { computeServerScaling } from '../../../server/src/scaling.ts';
 import { pickFreshDay0Prompts } from '../../config/themes.ts';
 import type {
+  AuctionPerk,
   ChatMessage,
   GameBundle,
   InviteSeat,
@@ -21,6 +23,7 @@ import type {
   RolePreference,
   SquadAssignment,
   ThemeId,
+  ToolAction,
 } from '../../types/game';
 import { generatePresetAvatar } from '../avatarFilter.ts';
 import { mySubmissionsFor, normalizeConfig, normalizePublicState } from '../bundleShape.ts';
@@ -181,6 +184,11 @@ class DemoGame {
       public: pub,
       secret,
       covertMessages: secret?.faction === 'HIDDEN' ? sortMsgs(g.covert?.messages) : [],
+      covertTeam: secret?.faction === 'HIDDEN' ? Object.keys(g.covert?.team || {}) : [],
+      covertAmmo:
+        secret?.faction === 'HIDDEN'
+          ? { bullets: Number(g.covert?.bullets || 0), piercing: Number(g.covert?.piercingBullets || 0) }
+          : null,
       counterIntelUsed: Boolean(g.covert?.counterIntelUsed),
       eliminatedMessages: me?.status === 'ELIMINATED' ? sortMsgs(g.eliminatedChat?.messages) : [],
       collectiveBallotTarget: g.eliminatedChat?.collectiveBallots?.[this.myUid] ?? null,
@@ -262,7 +270,12 @@ class DemoGame {
     if (!mine || mine.faction === this.forcedFaction) return;
     const other = Object.keys(secrets).find((u) => u !== this.myUid && secrets[u]?.faction === this.forcedFaction);
     if (!other) return;
-    this.apply({ [`secrets/${this.myUid}`]: secrets[other], [`secrets/${other}`]: mine });
+    this.apply({
+      [`secrets/${this.myUid}`]: secrets[other],
+      [`secrets/${other}`]: mine,
+      [`covert/team/${this.myUid}`]: secrets[other].faction === 'HIDDEN' || null,
+      [`covert/team/${other}`]: mine.faction === 'HIDDEN' || null,
+    });
   }
 
   private resetFlagsIfMidday(): void {
@@ -624,6 +637,18 @@ class DemoGame {
     this.resetFlagsIfMidday();
   }
 
+  /** Mission Lead swap. Resolves to an error message, or null when it worked. */
+  public async missionLeadSwap(uidA: string, uidB: string): Promise<string | null> {
+    let error: string | null = null;
+    this.run(async () => {
+      const r = await missionLeadSwapServer(this.gameId, this.myUid, uidA, uidB);
+      if (r.ok) this.fillBots();
+      else error = r.error;
+    });
+    await this.queue;
+    return error;
+  }
+
   public setCoHost(targetUid: string, isCoHost: boolean): void {
     this.apply({
       [`organisers/${targetUid}`]: isCoHost ? true : null,
@@ -751,7 +776,10 @@ class DemoGame {
     useFlip?: boolean;
     suspectPick?: string | null;
     auctionAmount?: number;
-    auctionPerk?: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
+    auctionPerk?: AuctionPerk | null;
+    fireBullet?: boolean;
+    shortlistUids?: string[];
+    toolAction?: ToolAction;
   }): void {
     const { auctionAmount, auctionPerk, ...night } = payload;
     const day = this.day();

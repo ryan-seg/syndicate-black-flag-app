@@ -402,7 +402,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               if (coverIdActive) {
                 return (
                   <p className="text-xs text-ink-muted">
-                    No active perks yet. Earn Night Shields, Extra Ballots, or Bonus Gold from daily missions.
+                    No active perks yet. Earn Tools or Bonus Gold from daily missions.
                   </p>
                 );
               }
@@ -418,6 +418,12 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               if (secret.activePerks?.extraBallot) {
                 perks.push({ label: 'Extra Ballot', detail: '2x weight on next evening vote' });
               }
+              if (secret.activePerks?.audit) {
+                perks.push({ label: 'The Audit', detail: 'Use it at night: are 2 players on the same side?' });
+              }
+              if (secret.activePerks?.ledger) {
+                perks.push({ label: 'The Ledger', detail: 'Use it at night: see a vote or count a squad' });
+              }
               if (typeof secret.bonusGold === 'number' && secret.bonusGold > 0) {
                 perks.push({
                   label: `+${secret.bonusGold} Bonus Gold`,
@@ -427,7 +433,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               if (perks.length === 0) {
                 return (
                   <p className="text-xs text-ink-muted">
-                    No active perks yet. Earn Night Shields, Extra Ballots, or Bonus Gold from daily missions.
+                    No active perks yet. Earn Tools or Bonus Gold from daily missions.
                   </p>
                 );
               }

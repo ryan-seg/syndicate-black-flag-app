@@ -18,10 +18,14 @@ export function selectEndgameMode(survivorsCount: number, hiddenCount: number): 
   return 'final_dossier';
 }
 
-/** Top N arrested when N === 2; Top N + 1 when N >= 3 so large Final Dossiers stay winnable. */
-export function dossierArrestCount(hiddenCount: number): number {
+/**
+ * Top N arrested when N === 2; Top N + 1 when N >= 3 so large Final Dossiers stay winnable. Games
+ * that started with 12+ players also get the spare arrest at N === 2 (rules v9): naming exactly
+ * the last two out of 6+ survivors almost never worked.
+ */
+export function dossierArrestCount(hiddenCount: number, startingPlayers = 0): number {
   const n = Math.max(1, hiddenCount);
-  return n >= 3 ? n + 1 : n;
+  return n >= 3 || (n === 2 && startingPlayers >= 12) ? n + 1 : n;
 }
 
 export interface FinalDossierResult {
@@ -41,12 +45,14 @@ export function resolveFinalDossier(opts: {
   voteSubs: Record<string, any>;
   playerNames: Record<string, string>;
   finalDayTraitorEdge?: boolean;
+  /** Set when the finale opened; worked out from the living Hidden if missing. */
+  arrestCount?: number | null;
 }): FinalDossierResult {
   const { livingUids, hiddenUids, voteSubs, playerNames, finalDayTraitorEdge } = opts;
   const livingSet = new Set(livingUids);
   const hiddenSet = new Set(hiddenUids.filter((u) => livingSet.has(u)));
   const n = Math.max(1, hiddenSet.size);
-  const arrestCount = Math.min(livingUids.length, dossierArrestCount(n));
+  const arrestCount = Math.min(livingUids.length, opts.arrestCount || dossierArrestCount(n));
 
   const tallies: Record<string, number> = {};
   for (const voter of livingUids) {

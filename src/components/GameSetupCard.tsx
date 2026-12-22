@@ -65,7 +65,9 @@ function dynamicPresetBullets(
     `All 4 Tools via Bonus Gold & Black Market Auction · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'}`
   );
   bullets.push('Blind Eliminations on final 2 days + 1–2 readable 1-day Twists');
-  bullets.push('Daily Mission Lead active · Pure Alliances (no recruitment or wildcard)');
+  bullets.push(
+    `Daily Mission Lead ${rules.dailyMissionLead ? 'active' : 'unlocks at 8+ players'} · Pure Alliances (no recruitment or wildcard)`
+  );
   return bullets;
 }
 
@@ -87,6 +89,8 @@ export const GameSetupCard: React.FC<Props> = ({
   const selectedPreset = inferPreset(setup, preset);
   const resolved = resolveGameRules(selectedPreset, n, { singleSquadWatchtower });
   const effectiveWatchtower = resolved.singleSquadWatchtower;
+  const twoSquads = computeScalingProfile(n, { singleSquadWatchtower: false });
+  const oneSquad = computeScalingProfile(n, { singleSquadWatchtower: true });
 
   const handleSelectPreset = (p: GamePreset) => {
     onPreset?.(p);
@@ -164,9 +168,9 @@ export const GameSetupCard: React.FC<Props> = ({
               }`}
             >
               <div className="text-xs font-bold">
-                2 Squads of 3{n === 7 ? ' (Default)' : ''}
+                2 Squads of 3{n === 7 ? ' + 1 Observer' : ''} (Default)
               </div>
-              <div className="text-[10px] opacity-80">+16% fail Δ (30% cap)</div>
+              <div className="text-[10px] opacity-80">+{twoSquads.failDangerDelta}% fail Δ ({twoSquads.dailyMissionDangerCap}% cap)</div>
             </button>
             <button
               type="button"
@@ -178,9 +182,9 @@ export const GameSetupCard: React.FC<Props> = ({
               }`}
             >
               <div className="text-xs font-bold">
-                1 Squad + Watchtower{n === 6 ? ' (Default)' : ''}
+                1 Squad + Watchtower
               </div>
-              <div className="text-[10px] opacity-80">+30% fail Δ (1 squad of 3)</div>
+              <div className="text-[10px] opacity-80">+{oneSquad.failDangerDelta}% fail Δ (1 squad of 3)</div>
             </button>
           </div>
         </div>

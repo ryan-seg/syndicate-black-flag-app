@@ -1,9 +1,9 @@
 // MIDDAY -> EVENING mission resolution handler (dilemma missions, legacy missions, Watchtower observers, dawn holdback).
 import type * as admin from 'firebase-admin';
 import { optionOn, potDeltaForSquad } from '../../moleTasks.ts';
-import { normalizePreset, resolveGameRules } from '../../setupRules.ts';
+import { missionGold, normalizePreset, resolveGameRules } from '../../setupRules.ts';
 import { DILEMMA_MISSIONS, resolveDilemmaMission, type DilemmaMissionId } from '../../dilemmaMissions.ts';
-import { parseWatchCall, WATCH_GOLD } from '../../missionSquad.ts';
+import { parseWatchCall, WATCH_BALLOT_CHANCE, WATCH_GOLD } from '../../missionSquad.ts';
 import { discussionAidOn } from '../../extras.ts';
 import {
   addPlayerNotice,
@@ -282,10 +282,22 @@ export async function handleMiddayResolution(
       yesterdayWasAnonymousBallot,
       neverFailedUids,
       keptVoteUidsAllSquads,
+      discreetClues: rulesVersionOf(config) >= 9,
     });
     if (!probe.passed && probe.hiddenCausedFailure) hiddenFailedSquadIds.add(String(sq.squadId));
   }
+  // Mission Gold is worked out in points; pay what they are worth in this game's rules
+  const payReward = <T extends { bonusGold?: number; note: string }>(r: T): T => {
+    const gold = missionGold(Number(r.bonusGold || 0), config);
+    return gold > 0
+      ? { ...r, bonusGold: gold, note: r.note.replace(`+${r.bonusGold} Bonus Gold`, `+${gold} Bonus Gold`) }
+      : r;
+  };
   const pendingNightRewards: any[] = [];
+  const v9 = rulesVersionOf(config) >= 9;
+  // With one Traitor among 6, a Day 1 clue decides too many games
+  const cluesHeld =
+    v9 && Number(pub.day || 1) === 1 && Object.keys(pub.players || {}).length === 6;
 
   for (const sq of pub.currentSquads || []) {
     const members: string[] = sq.memberUids || [];
@@ -310,8 +322,10 @@ export async function handleMiddayResolution(
             livingUidsList,
             factionsMap,
             playerNamesMap,
-            lastBlurryPolarity
+            lastBlurryPolarity,
+            v9
           );
+          if (cluesHeld) return clue.text;
           lastBlurryPolarity = clue.polarity;
           updates['serverMeta/lastBlurryIntelPolarity'] = clue.polarity;
           return clue.text;
@@ -332,7 +346,8 @@ export async function handleMiddayResolution(
             : Math.min(100, danger + appliedDelta);
       }
 
-      for (const r of res.rewards) {
+      for (const raw of res.rewards) {
+        const r = payReward(raw);
         if (r.perk) {
           applyToolGrantToUpdates(
             updates,
@@ -353,6 +368,10 @@ export async function handleMiddayResolution(
 
       for (const [uid, clues] of Object.entries(res.privateIntelByUid)) {
         if (!clues || clues.length === 0) continue;
+        if (cluesHeld) {
+          addReceipt(uid, `${sq.name}: clues start on Day 2 with 6 players.`);
+          continue;
+        }
         const prev = Array.isArray(secrets[uid]?.blurryIntel) ? secrets[uid].blurryIntel : [];
         updates[`secrets/${uid}/blurryIntel`] = [
           ...prev,
@@ -433,6 +452,7 @@ export async function handleMiddayResolution(
         neverFailedUids,
         otherSquadsHiddenFailed,
         keptVoteUidsAllSquads,
+        discreetClues: rulesVersionOf(config) >= 9,
       });
 
       let appliedDelta = 0;
@@ -448,7 +468,8 @@ export async function handleMiddayResolution(
       }
 
       // Apply Economy Swap rewards (direct perks vs Bonus Gold for Black Market); defer survival-gated perks until dawn
-      for (const r of res.rewards) {
+      for (const raw of res.rewards) {
+        const r = payReward(raw);
         if (r.deferredUntilDawn) {
           pendingNightRewards.push({
             uid: r.uid,
@@ -489,6 +510,10 @@ export async function handleMiddayResolution(
       // Write private Blurry Intel strictly to secrets/{uid}/blurryIntel
       for (const [uid, clues] of Object.entries(res.privateIntelByUid)) {
         if (!clues || clues.length === 0) continue;
+        if (cluesHeld) {
+          addReceipt(uid, `${sq.name}: clues start on Day 2 with 6 players.`);
+          continue;
+        }
         const prev = Array.isArray(secrets[uid]?.blurryIntel) ? secrets[uid].blurryIntel : [];
         const nextEntries = [
           ...prev,
@@ -653,6 +678,9 @@ export async function handleMiddayResolution(
   if (watchers.length > 0 && firstSquadId) {
     const anyDirty = Object.values(squadResults).some((r: any) => r?.outcome === 'SABOTAGED');
     const watch: Array<{ name: string; call: 'CLEAN' | 'DIRTY'; right: boolean }> = [];
+    // Rules v9: Gold buys nothing without an auction, so a right call can win an Extra Ballot
+    const ballotPrize = v9 && resolvedRules.missionRewardMode === 'direct_perks';
+    const rightCallers: string[] = [];
     const asides: Array<{ name: string; answer: string }> = [];
     for (const uid of watchers) {
       const pl = pub.players?.[uid];
@@ -665,12 +693,35 @@ export async function handleMiddayResolution(
       if (!call) continue;
       const right = (call === 'DIRTY') === anyDirty;
       watch.push({ name, call, right });
-      if (right && !compromisedPenalty(config, pl.status)) {
+      if (ballotPrize) {
+        if (right) rightCallers.push(uid);
+        else addReceipt(uid, 'Watchtower: your call was wrong this time.');
+      } else if (right && !compromisedPenalty(config, pl.status)) {
         const key = `public/players/${uid}/dirtyCash`;
         updates[key] = Number(updates[key] ?? pl.dirtyCash ?? 0) + WATCH_GOLD;
         addReceipt(uid, `Watchtower: you called it right, +${WATCH_GOLD} ${currencyWord(resolveTheme(config.theme))}.`);
       } else {
         addReceipt(uid, right ? 'Watchtower: you called it right, but no pay while injured.' : 'Watchtower: your call was wrong this time.');
+      }
+    }
+    const ballotWinner =
+      rightCallers.length > 0 && Math.random() < WATCH_BALLOT_CHANCE
+        ? rightCallers[Math.floor(Math.random() * rightCallers.length)]
+        : null;
+    for (const uid of rightCallers) {
+      if (uid === ballotWinner) {
+        applyToolGrantToUpdates(
+          updates,
+          uid,
+          'extra_ballot',
+          resolvedRules.preset,
+          resolvedRules.missionRewardMode,
+          secrets[uid],
+          Number(pub.day || 1)
+        );
+        addReceipt(uid, 'Watchtower: you called it right and won an Extra Ballot. Your next vote counts double.');
+      } else {
+        addReceipt(uid, 'Watchtower: you called it right, but no Extra Ballot this time.');
       }
     }
     if (watch.length > 0) squadResults[firstSquadId].watch = watch;

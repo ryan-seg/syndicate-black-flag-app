@@ -402,3 +402,23 @@ export function evaluateMissionPerformance(
       return { passed: true, qualifiedUids: submittedUids, detail: '' };
   }
 }
+
+/** The "double stakes, no Bullets tonight" twist in each theme. */
+const DOUBLE_STAKES_EVENT: Record<ServerThemeId, string> = {
+  mafia: 'truce_night',
+  pirates: 'calm_seas',
+  traitors: 'truce_at_the_turret',
+};
+
+/**
+ * Cutthroat's one-day twists (rules v9): an anonymous ballot halfway through, plus double stakes
+ * late in games of 6+ days. Double stakes lands on a squad mission day (5 or 7), because
+ * whole-lobby missions already cost the full daily cap and can't be doubled.
+ */
+export function twistForDay(theme: ServerThemeId, day: number, targetDays: number): string | null {
+  if (day === Math.max(2, Math.ceil(targetDays / 2))) {
+    return WILDCARD_IDS[theme].find((id) => ANONYMOUS_BALLOT_EVENTS.has(id)) ?? null;
+  }
+  const doubleStakesDay = targetDays >= 7 ? 7 : targetDays === 6 ? 5 : 0;
+  return day === doubleStakesDay ? DOUBLE_STAKES_EVENT[theme] : null;
+}

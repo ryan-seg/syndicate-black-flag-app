@@ -2,6 +2,7 @@
 // Pure module (no Firebase dependency) used by the server engine (which the offline demo also runs).
 
 import { pickDecoyNominee } from './game/decoyNominee.ts';
+import { buildDiscreetClue } from './game/tools.ts';
 import type { MissionRewardMode } from './setupRules.ts';
 
 export type DilemmaMissionId =
@@ -214,6 +215,8 @@ export interface DilemmaResolutionContext {
   neverFailedUids?: string[];
   otherSquadsHiddenFailed?: boolean;
   keptVoteUidsAllSquads?: string[];
+  /** Rules v9: clues that don't give away the last Hidden player's squad (see buildDiscreetClue). */
+  discreetClues?: boolean;
 }
 
 export interface DilemmaResolutionResult {
@@ -316,6 +319,9 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
   const squadSize = squadUids.length;
   const nameOf = (uid: string) => playerNames[uid] || uid;
   const isHidden = (uid: string) => factions[uid] === 'HIDDEN';
+  const fallbackClue = (): string =>
+    (ctx.discreetClues && buildDiscreetClue(squadUids, livingUids, factions, playerNames)?.text) ||
+    buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
 
   const rewards: RewardGrant[] = [];
   const noProtectionUids: string[] = [];
@@ -417,7 +423,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       const clue =
         top2.length === 2 && top2.some((u) => !isHidden(u))
           ? `Blurry Intel: Between ${nameOf(top2[0])} and ${nameOf(top2[1])}, at least one is Loyal.`
-          : buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+          : fallbackClue();
       deliverSquadIntel(clue);
       publicSummary = `Passed (${topCount}/${squadSize} matched on ${nameOf(consensusNominee)}).`;
     } else {
@@ -474,7 +480,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         nonVoters.length >= 2 &&
         nonVoters.some((u) => isHidden(u))
           ? `Blurry Intel: Among players who did NOT vote for ${nameOf(ctx.yesterdayTopVoteUid)}, at least one is Hidden.`
-          : buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+          : fallbackClue();
       deliverSquadIntel(clue);
     }
   } else if (missionId === 'watch_duty') {
@@ -540,7 +546,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       for (const uid of genuineBarricaders) {
         rewards.push(grantReward(uid, 'night_shield', rewardMode, 'Watch Duty Barricade'));
       }
-      deliverSquadIntel(buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames));
+      deliverSquadIntel(fallbackClue());
     }
   } else if (missionId === 'safehouse_drop') {
     const layout = ctx.safehouseLayout || generateSafehouseLayout();
@@ -575,7 +581,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       if (stashPickers.length === 1) {
         rewards.push(grantReward(stashPickers[0], 'extra_ballot', rewardMode, 'Safehouse Stash'));
       }
-      deliverSquadIntel(buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames));
+      deliverSquadIntel(fallbackClue());
     }
   } else if (missionId === 'the_courier') {
     const votes: Record<string, number> = {};
@@ -613,7 +619,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
           if (rewardMode === 'direct_perks') {
             addPrivateIntel(
               uid,
-              buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames)
+              fallbackClue()
             );
           }
         }
@@ -623,7 +629,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
           ? ctx.otherSquadsHiddenFailed
             ? 'Blurry Intel: Another squad today suffered a Hidden-caused failure.'
             : 'Blurry Intel: No other squad suffered a Hidden-caused failure today.'
-          : buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+          : fallbackClue();
       deliverSquadIntel(otherInfo);
     }
 
@@ -683,7 +689,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
           } Hidden.`
         );
       } else {
-        deliverSquadIntel(buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames));
+        deliverSquadIntel(fallbackClue());
       }
     }
   } else if (missionId === 'blackmail_file') {
@@ -736,7 +742,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
           }.`
         );
       } else {
-        deliverSquadIntel(buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames));
+        deliverSquadIntel(fallbackClue());
       }
     }
   } else {
@@ -778,7 +784,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
           if (rewardMode === 'direct_perks') {
             addPrivateIntel(
               c.uid,
-              buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames)
+              fallbackClue()
             );
           }
         }
@@ -793,7 +799,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       const clue =
         neverFailed.length >= 2 && neverFailed.some((u) => isHidden(u))
           ? 'Blurry Intel: Among living players who have NEVER been on a failed mission, at least one is Hidden.'
-          : buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+          : fallbackClue();
       deliverSquadIntel(clue);
     }
   }

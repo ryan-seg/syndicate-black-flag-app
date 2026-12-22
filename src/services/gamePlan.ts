@@ -1,6 +1,7 @@
 // The game plan: a timeline of the whole game for every player, updated as it goes. It only
 // uses public settings and public events, and describes both sides' options in general terms,
 // so it reads the same whoever you are.
+import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import type { ThemeCopy } from '../config/themes';
 import { getActiveFeatures } from '../config/unlocks.ts';
 import type { GameBundle } from '../types/game';
@@ -49,7 +50,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     (p) => p.status !== 'ACTIVE' && p.status !== 'COMPROMISED' && p.revealedFaction === 'HIDDEN'
   ).length;
   const stillHidden =
-    !config.blindEliminations && hiddenTotal > 0
+    !blindEliminationsOn(config, day) && hiddenTotal > 0
       ? ` · ${Math.max(0, hiddenTotal - caught)} of ${hiddenTotal} ${copy.hiddenFaction} still hidden`
       : '';
   const headline =

@@ -59,7 +59,7 @@ export const PRESET_CARDS: Array<{
     bullets: [
       'All 4 Tools via Bonus Gold & the overnight Black Market Auction.',
       'Blind Eliminations on the final 2 days + 1–2 readable 1-day Twists.',
-      'Includes Daily Mission Lead · Pure Alliances (no recruitment or wildcard).',
+      'Daily Mission Lead at 8+ players · Pure Alliances (no recruitment or wildcard).',
     ],
   },
 ];
@@ -73,7 +73,7 @@ export function setupStateForPreset(
   const out = baseGameSetup();
   out.firePitFinale = true;
   out.dyingDeclarationsEnabled = true;
-  out.missionSquad = players <= 5 || (players <= 7 && rules.singleSquadWatchtower);
+  out.missionSquad = players <= 7;
   out.specialistsEnabled = rules.enabledRoles.length > 0;
   out.nightChoice = rules.lastStandRecruit;
   out.signatureMechanicEnabled = rules.blackMarketAuction;
@@ -135,7 +135,7 @@ export function setupLabel(key: SetupKey, theme: ThemeId): string {
     case 'prizePot':
       return 'Prize pot';
     case 'wildcardsEnabled':
-      return 'Daily wildcards';
+      return 'One-day twists';
     case 'specialistsEnabled':
       return 'Specialist powers';
     case 'signatureMechanicEnabled':
@@ -166,7 +166,7 @@ export function setupHelp(key: SetupKey, theme: ThemeId): string {
     case 'prizePot':
       return 'Clean missions add to a shared pot, sabotage takes from it. The winners share it at the end. Nobody can spend it.';
     case 'wildcardsEnabled':
-      return 'A random twist each morning, such as anonymous ballots or double mission stakes.';
+      return 'One or two days have a twist: anonymous ballots, or double mission stakes with no Bullets.';
     case 'specialistsEnabled':
       return 'A few Allies get a one-use power: check a player, shield someone, or cancel a vote.';
     case 'signatureMechanicEnabled':
@@ -176,7 +176,7 @@ export function setupHelp(key: SetupKey, theme: ThemeId): string {
     case 'nightChoice':
       return 'Once they have lost someone, the Traitors can recruit a player to their side instead of a night kill.';
     case 'blindEliminations':
-      return 'Nobody learns which side a voted-out player was on until the end.';
+      return 'On the final two days, nobody learns which side a player who goes out was on until the end.';
     case 'neutralEnabled':
       return 'One player is on neither side and wins by getting voted out at the right time.';
   }

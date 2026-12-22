@@ -109,6 +109,11 @@ export function enforceSetupLimits(config: any, players: number): Record<string,
 
 export type GamePreset = 'classic' | 'tactical' | 'cutthroat';
 export type MissionRewardMode = 'direct_perks' | 'gold_for_auction';
+/** Rules v9: what one point of mission Gold is worth, against the 100 everyone starts with. */
+export const MISSION_GOLD_UNIT = 25;
+export function missionGold(points: number, config: { rulesVersion?: number } | null | undefined): number {
+  return Number(config?.rulesVersion || 1) >= 9 ? points * MISSION_GOLD_UNIT : points;
+}
 export type ActiveRoleArchetype = 'comparator' | 'inspector' | 'suppressor';
 
 export interface ResolvedGameRules {
@@ -169,9 +174,7 @@ export function resolveGameRules(
   }
 
   const singleSquadWatchtower =
-    n === 6
-      ? opts?.singleSquadWatchtower !== false
-      : n === 7 && Boolean(opts?.singleSquadWatchtower);
+    (n === 6 || n === 7) && Boolean(opts?.singleSquadWatchtower);
 
   const core = {
     requestedPreset: requested,
@@ -228,4 +231,17 @@ export function resolveGameRules(
     neutralWildcard: false,
     midGameWildcardEvent: true,
   };
+}
+
+/**
+ * Whether someone who goes out on this day keeps their side secret. From rules v9 that is only
+ * the final two days; games dealt earlier keep it for the whole game.
+ */
+export function blindEliminationsOn(
+  config: { blindEliminations?: boolean; rulesVersion?: number; scaling?: { targetDays?: number } } | null | undefined,
+  day: number
+): boolean {
+  if (!config?.blindEliminations) return false;
+  if (Number(config.rulesVersion || 1) < 9) return true;
+  return day >= Number(config.scaling?.targetDays || 5) - 1;
 }

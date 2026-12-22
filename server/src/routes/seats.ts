@@ -79,6 +79,14 @@ export function buildSeatMigrationUpdates(
     updates['public/lastCaptainUid'] = newUid;
   }
 
+  if (game.public?.missionLead?.uid === fromUid) {
+    updates['public/missionLead/uid'] = newUid;
+  }
+  if (game.covert?.team?.[fromUid]) {
+    updates[`covert/team/${newUid}`] = true;
+    updates[`covert/team/${fromUid}`] = null;
+  }
+
   // 5. Current squads (including handoff courier/receiver pointers)
   if (Array.isArray(game.public?.currentSquads)) {
     let squadChanged = false;

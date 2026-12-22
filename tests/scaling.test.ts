@@ -25,13 +25,13 @@ describe('getScalingProfile — Rules v8.1 calibrated table (n = 4..30)', () => 
     assert.equal(p5.redAlertResetTo, 40);
   });
 
-  it('handles 6–7 players (6p: 1H/4d/2B Watchtower default; 7p: 2H/5d/0B 2 squads default)', () => {
+  it('handles 6–7 players (6p: 1H/4d/3B; 7p: 2H/5d/0B; both 2 squads)', () => {
     const p6 = getScalingProfile(6);
     assert.equal(p6.hiddenCount, 1);
     assert.equal(p6.targetDays, 4);
-    assert.equal(p6.dailySquads, 1);
-    assert.equal(p6.startingBullets, 2);
-    assert.equal(p6.failDangerDelta, 35);
+    assert.equal(p6.dailySquads, 2);
+    assert.equal(p6.startingBullets, 3);
+    assert.equal(p6.failDangerDelta, 18);
     assert.equal(p6.dailyMissionDangerCap, 35);
     assert.equal(p6.passiveNightDanger, 10);
 
@@ -50,18 +50,18 @@ describe('getScalingProfile — Rules v8.1 calibrated table (n = 4..30)', () => 
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 2);
       assert.equal(p.targetDays, 5);
-      assert.equal(p.dailySquads, n === 11 ? 3 : 2);
+      assert.equal(p.dailySquads, 2);
       assert.equal(p.startingBullets, n <= 9 ? 1 : n === 10 ? 2 : 3);
       assert.equal(p.redAlertResetTo, 40);
       assert.equal(p.eliminatedCollectiveVoteWeight, 0);
     }
   });
 
-  it('handles 12–18 players (3 Hidden, 6 days, Bullets 1/2/3/4)', () => {
+  it('handles 12–18 players (3 Hidden, 7 days, Bullets 1/2/3/4)', () => {
     for (let n = 12; n <= 18; n++) {
       const p = getScalingProfile(n);
       assert.equal(p.hiddenCount, 3);
-      assert.equal(p.targetDays, 6);
+      assert.equal(p.targetDays, 7);
       assert.equal(p.dailySquads, n <= 16 ? 3 : 4);
       assert.equal(p.startingBullets, n === 12 ? 1 : n === 13 ? 2 : n <= 16 ? 3 : 4);
       assert.equal(p.maxBulletsPerNight, 1);

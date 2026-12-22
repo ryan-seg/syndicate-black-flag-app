@@ -156,6 +156,9 @@ export async function rewindGamePhaseUnlocked(gameId: string): Promise<{ phase: 
   SNAPSHOT_META_KEYS.forEach((k) => {
     updates[`serverMeta/${k}`] = target.meta?.[k] ?? null;
   });
+  // The copies of the ammo count that the Hidden team's screen reads
+  updates['covert/bullets'] = target.meta?.bullets ?? null;
+  updates['covert/piercingBullets'] = target.meta?.piercingBullets ?? null;
   // Final roles are never swapped back to the provisional Day-0 deal
   if (target.rolesFinal || !game.serverMeta?.rolesFinal) {
     updates.secrets = target.secrets ?? null;

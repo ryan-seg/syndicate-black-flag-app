@@ -156,7 +156,7 @@ export interface GameConfig {
   smallTeams?: boolean;
   /** 4–7 players: squads of 3, anyone left over watches as an Observer */
   missionSquad?: boolean;
-  /** 6–7 players: 1 Squad of 3 + Watchtower override (failDangerDelta = 30, dailyMissionDangerCap = 30, activeSquads = 1) */
+  /** 6–7 players: 1 Squad of 3 + Watchtower instead of 2 squads of 3 (danger numbers in scaling.ts) */
   singleSquadWatchtower?: boolean;
   /** Real mission stakes: choices decide pass/fail, unified 4-5p squad, and Shield draw when Gold is off. */
   missionStakes?: boolean;
@@ -306,6 +306,9 @@ export interface VoteRevealEntry {
 export interface DayHistory {
   /** Mission squad of 3: who watched that day's mission */
   observers?: string[] | null;
+  /** Mission Lead that day (rules v9), and the two players they swapped */
+  missionLeadUid?: string | null;
+  missionLeadSwap?: [string, string] | null;
   day: number;
   eventId: string | null;
   captainUid: string | null;
@@ -366,6 +369,8 @@ export interface PublicGameState {
   shortlistUids?: string[] | null;
   /** Rules v8 role-blind warning flag: true when Traitors hold >= 1 Shield-Piercing Bullet from Danger Reload */
   piercingBulletReady?: boolean;
+  /** Rules v9, Tactical/Cutthroat 8+: today's Mission Lead, and who they swapped */
+  missionLead?: { uid: string; day: number; cutoffMs?: number; swapped?: [string, string] | null } | null;
   /** Rules v8: true when Danger hit 100% on the Final Day (no Nights left), granting Traitors the tiebreak edge */
   finalDayTraitorEdge?: boolean;
   /** Rules v8 Hybrid Endgame mode selected on FINALE entry */
@@ -374,6 +379,8 @@ export interface PublicGameState {
   firePitStep?: 1 | 2 | null;
   /** Rules v8 Final Dossier: exact number of suspects (N = living Traitors) each survivor names */
   dossierTargetCount?: number | null;
+  /** How many of the most-named suspects the Final Dossier arrests (rules v9+) */
+  dossierArrestCount?: number | null;
   /** Rules v8 Final Dossier result summary */
   dossierResult?: {
     arrestedUids: string[];
@@ -575,6 +582,9 @@ export interface GameBundle {
   public: PublicGameState;
   secret: PlayerSecret | null;
   covertMessages: ChatMessage[];
+  /** Hidden only: everyone on your team, and the Bullets you share (null until loaded) */
+  covertTeam: string[];
+  covertAmmo: { bullets: number; piercing: number } | null;
   counterIntelUsed: boolean;
   eliminatedMessages: ChatMessage[];
   collectiveBallotTarget: string | null;
@@ -589,7 +599,7 @@ export interface GameBundle {
     nightSubmitted: boolean;
     gossipSubmitted: boolean;
     auctionBidAmount: number;
-    auctionPerk: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
+    auctionPerk: AuctionPerk | null;
     /** What this player locked in, so they can see it and change it until the phase ends */
     missionChoice?: string | null;
     missionSabotage?: boolean;
@@ -599,12 +609,27 @@ export interface GameBundle {
   };
 }
 
+export type AuctionPerk = 'alibi' | 'extra_ballot' | 'audit' | 'ledger' | 'leaked_tally';
+
+/** Using an Audit (two players) or a Ledger (one player's vote, or their squad) overnight. */
+export interface ToolAction {
+  tool: 'audit' | 'ledger';
+  targetUid: string;
+  secondTargetUid?: string;
+  ledgerMode?: 'squad' | 'ballot';
+}
+
 export interface NightChoice {
   targetUid: string | null;
   secondTargetUid?: string | null;
   inspectorMode?: 'squad' | 'ballot';
   useFlip?: boolean;
   suspectPick?: string | null;
+  /** Rules v8+, Hidden only: fire at targetUid (and secondTargetUid), or hold */
+  fireBullet?: boolean;
+  /** Rules v8+, Hidden only: names for the next public Shortlist */
+  shortlistUids?: string[];
+  toolAction?: ToolAction;
   auctionAmount?: number;
-  auctionPerk?: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
+  auctionPerk?: AuctionPerk | null;
 }

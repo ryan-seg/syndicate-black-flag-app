@@ -177,7 +177,7 @@ describe('Lobby presets survive players joining', () => {
     for (const on of [true, false]) {
       const opts = { singleSquadWatchtower: on };
       assert.equal(resolveGameRules('classic', 7, opts).singleSquadWatchtower, on);
-      assert.equal(setupStateForPreset('classic', 7, opts).missionSquad, on);
+      assert.equal(setupStateForPreset('classic', 7, opts).missionSquad, true);
     }
   });
 

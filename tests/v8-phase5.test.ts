@@ -26,6 +26,10 @@ describe('Rules v8.1 Phase 5 — Hybrid Endgame', () => {
     assert.equal(dossierArrestCount(2), 2);
     assert.equal(dossierArrestCount(3), 4);
     assert.equal(dossierArrestCount(4), 5);
+    // Games that started with 12+ players get the spare arrest with 2 left too
+    assert.equal(dossierArrestCount(2, 11), 2);
+    assert.equal(dossierArrestCount(2, 12), 3);
+    assert.equal(dossierArrestCount(1, 12), 1);
   });
 
   it('resolves Final Dossier cleanly (catch-all Loyal win vs miss-one Hidden win)', () => {

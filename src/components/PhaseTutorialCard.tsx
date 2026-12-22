@@ -193,9 +193,10 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
       summary:
         pub.endgameMode === 'final_dossier'
           ? `Name ${Math.max(1, Number(pub.dossierTargetCount || 2))} suspects — the Top ${
-              Math.max(1, Number(pub.dossierTargetCount || 2)) >= 3
+              pub.dossierArrestCount ||
+              (Math.max(1, Number(pub.dossierTargetCount || 2)) >= 3
                 ? Math.max(1, Number(pub.dossierTargetCount || 2)) + 1
-                : Math.max(1, Number(pub.dossierTargetCount || 2))
+                : Math.max(1, Number(pub.dossierTargetCount || 2)))
             } are arrested simultaneously.`
           : pub.endgameMode === 'fire_pit'
             ? Number(pub.firePitStep || 1) >= 2

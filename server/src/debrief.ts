@@ -1,5 +1,6 @@
 // End-of-game debrief: who the Hidden were, a chronological highlight reel with close calls,
 // and awards. Pure functions over the finished game, so they can be tested without a database.
+import { blindEliminationsOn } from './setupRules.ts';
 
 type Any = Record<string, any>;
 
@@ -224,7 +225,7 @@ export function buildHighlights(game: Any, winner: string, winReason: string, no
             phase: 'REVEAL',
             category: 'vote',
             text: `${name(t.eliminatedUid)} was voted out with ${plural(votes, 'vote')}${
-              game.config?.blindEliminations ? '' : ` (${theme.loyal})`
+              blindEliminationsOn(game.config, day) ? '' : ` (${theme.loyal})`
             }.`,
           });
         }

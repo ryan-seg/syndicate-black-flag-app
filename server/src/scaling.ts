@@ -50,11 +50,8 @@ export function computeServerScaling(
   opts?: { singleSquadWatchtower?: boolean }
 ): ScalingProfile {
   const n = Math.max(4, Math.min(30, playerCount));
-  // 6p defaults to 1-Squad Watchtower unless explicitly overridden to false; 7p defaults to 2 squads unless true.
-  const singleSquad =
-    n === 6
-      ? opts?.singleSquadWatchtower !== false
-      : Boolean(opts?.singleSquadWatchtower);
+  // 6–7p play 2 squads of 3 (plus 1 Observer at 7) unless the host picks 1 squad + Watchtower.
+  const singleSquad = Boolean(opts?.singleSquadWatchtower);
 
   const base = {
     eliminatedCollectiveVoteWeight: 0,
@@ -101,7 +98,7 @@ export function computeServerScaling(
       dailySquads: squads,
       baseSquads: squads,
       nightMode: 'paced',
-      startingBullets: isSix ? 2 : 0,
+      startingBullets: isSix ? 3 : 0,
       failDangerDelta: failDelta,
       sabotageDelta: failDelta,
       dailyMissionDangerCap: cap,
@@ -112,10 +109,10 @@ export function computeServerScaling(
   }
 
   if (n <= 11) {
-    const failDelta = n <= 9 ? 15 : n === 10 ? 14 : 12;
-    const cap = n <= 9 ? 30 : n === 10 ? 28 : 24;
+    const failDelta = n <= 9 ? 15 : 14;
+    const cap = n <= 9 ? 30 : 28;
     const night = n <= 9 ? 8 : n === 10 ? 7 : 6;
-    const squads = n === 11 ? 3 : 2;
+    const squads = 2;
     const startingBullets = n <= 9 ? 1 : n === 10 ? 2 : 3;
     return {
       ...base,
@@ -147,7 +144,7 @@ export function computeServerScaling(
       bracketLabel: '12–18 Players',
       hiddenCount: 3,
       loyalSpecialists: n >= 17 ? 4 : 3,
-      targetDays: 6,
+      targetDays: 7,
       dailySquads: squads,
       baseSquads: squads,
       nightMode: 'standard',

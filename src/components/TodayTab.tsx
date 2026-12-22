@@ -25,7 +25,7 @@ import { getActiveFeatures } from '../config/unlocks';
 import { buildClues } from '../services/clues';
 import { buildDispatchPayload } from '../services/dispatchPayload';
 import { gameService } from '../services/gameService';
-import { GameBundle } from '../types/game';
+import type { AuctionPerk, GameBundle, ToolAction } from '../types/game';
 import { DangerMeter } from './DangerMeter';
 import { DispatchModal } from './DispatchModal';
 import { CheckInProgress } from './CheckInProgress';
@@ -36,8 +36,10 @@ import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
+import { MissionLeadCard } from './MissionLeadCard';
 import { MissionRunner } from './MissionRunner';
 import { ModalSheet } from './ModalSheet';
+import { HiddenNightPlan, type HiddenPlan, readyToolAction, ShortlistCard, ToolPicker } from './NightActions';
 import { NotableEventModal } from './NotableEventModal';
 import { OrganiserPanel } from './OrganiserPanel';
 import { PressHoldButton } from './PressHoldButton';
@@ -79,7 +81,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
   const isFinalDossier = pub.phase === 'FINALE' && pub.endgameMode === 'final_dossier';
   const dossierN = Math.max(1, Number(pub.dossierTargetCount || 2));
-  const dossierArrests = dossierN >= 3 ? dossierN + 1 : dossierN;
+  const dossierArrests = Number(pub.dossierArrestCount || (dossierN >= 3 ? dossierN + 1 : dossierN));
   const isFirePitStep2 =
     pub.phase === 'FINALE' && pub.endgameMode === 'fire_pit' && Number(pub.firePitStep || 1) >= 2;
   const [selectedDossierUids, setSelectedDossierUids] = useState<string[]>([]);
@@ -105,7 +107,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [useFlip, setUseFlip] = useState(false);
   const [lieLow, setLieLow] = useState(false);
   const [suspectPick, setSuspectPick] = useState<string | null>(null);
-  const [auctionPerk, setAuctionPerk] = useState<'alibi' | 'extra_ballot' | 'leaked_tally' | null>(null);
+  const [auctionPerk, setAuctionPerk] = useState<AuctionPerk | null>(null);
+  const [hiddenPlan, setHiddenPlan] = useState<HiddenPlan>({ shots: [], shortlist: [] });
+  const [toolAction, setToolAction] = useState<ToolAction | null>(null);
+  const rulesV = Number(config.rulesVersion || 1);
   const [auctionBid, setAuctionBid] = useState<number>(50);
   const [showReveal, setShowReveal] = useState(false);
   const [showDispatch, setShowDispatch] = useState(false);
@@ -116,6 +121,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [editingNight, setEditingNight] = useState(false);
   useEffect(() => {
     setEditingNight(false);
+    // Last night's choices don't carry over: those players or Tools may be gone
+    setHiddenPlan({ shots: [], shortlist: [] });
+    setToolAction(null);
+    setAuctionPerk(null);
   }, [pub.day, pub.phase]);
 
   // Universal 3-phase transition modals (once per gameId + day + phase)
@@ -147,6 +156,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
   const isHiddenView = secret?.faction === 'HIDDEN' && !coverIdActive;
   // Your own Gold: public mission pay plus any private secret-task Gold
+  const holdsInvestigative =
+    !coverIdActive && Boolean(secret?.activePerks?.audit || secret?.activePerks?.ledger);
   const myGold = (pub.players[myUid]?.dirtyCash ?? 0) + Number(secret?.bonusGold || 0);
   const myRole = secret ? ROLES[secret.roleId] : null;
   const isAlive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
@@ -524,6 +535,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </div>
           </div>
         )}
+
+        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (
+          <ShortlistCard bundle={bundle} hiddenName={copy.hiddenFaction} />
+        )}
+
+        <MissionLeadCard bundle={bundle} />
 
         {pub.phase === 'MIDDAY' && isAlive && mySquad && (
           <MissionRunner bundle={bundle} squad={mySquad} coverIdActive={coverIdActive} />
@@ -963,6 +980,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                     setAuctionPerk(n?.auctionPerk ?? null);
                     setAuctionBid(n?.auctionAmount || 50);
                     setLieLow(isHiddenView && !n?.targetUid);
+                    setHiddenPlan({
+                      shots: [n?.targetUid, n?.secondTargetUid].filter((u): u is string => Boolean(u)),
+                      shortlist: Array.isArray(n?.shortlistUids) ? n.shortlistUids : [],
+                    });
+                    setToolAction(n?.toolAction ?? null);
                     setEditingNight(true);
                   }}
                   className="w-full rounded-lg border border-border bg-bg py-2 text-xs font-semibold text-ink"
@@ -972,7 +994,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               </div>
             ) : (
               <>
-                {isHiddenView ? (
+                {isHiddenView && rulesV >= 8 ? (
+                  <div className="space-y-4">
+                    <HiddenNightPlan bundle={bundle} value={hiddenPlan} onChange={setHiddenPlan} />
+                    {suspectSelect}
+                  </div>
+                ) : isHiddenView ? (
                   <div className="space-y-2.5">
                     <label className="text-xs font-mono uppercase text-ink block font-semibold">
                       {useFlip ? 'Who do you recruit tonight?' : 'Who is your target tonight?'}
@@ -1098,6 +1125,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   </div>
                 )}
 
+                {!coverIdActive && <ToolPicker bundle={bundle} value={toolAction} onChange={setToolAction} hiddenName={copy.hiddenFaction} />}
+
                 {/* Signature Currency Spend: The Armoury (Gold) / The Envelope (Dirty Cash) / Smuggler's Cove (Doubloons) */}
                 {features.signatureMechanic && (
                     <div className="rounded-lg border border-border bg-bg p-3 space-y-2">
@@ -1117,11 +1146,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                                 : 'The Envelope'
                             }
                             text={
-                              config.theme === 'traitors'
-                                ? 'Spend Gold earned from clean missions to bid blindly for a Shield, Dagger, or Whisper. Highest bidder per relic wins.'
-                                : config.theme === 'pirates'
-                                ? "Spend Doubloons at Smuggler's Cove on Extra Helm Votes, a Spyglass, or Safe Harbour. Highest bidder per item wins."
-                                : 'Spend Dirty Cash earned from unsabotaged (clean) missions to bid blindly on a one-use perk. Highest bidder per perk wins; losing bids are refunded.'
+                              `Bid ${copy.currencyName} in secret for a one-use Tool. The highest bid for each Tool wins; losing bids are refunded. You can hold one of The Audit and The Ledger at a time.`
                             }
                           />
                         </span>
@@ -1151,13 +1176,18 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                             ? 'Extra Helm Votes (+1 Vote Weight)'
                             : 'Extra Ballot (+1 Vote Weight)'}
                         </option>
-                        <option value="leaked_tally">
-                          {config.theme === 'traitors'
-                            ? 'Whisper (Count Traitors in a Random Squad)'
-                            : config.theme === 'pirates'
-                            ? 'Spyglass (Count Spies in a Random Squad)'
-                            : 'Leaked Squad Tally'}
-                        </option>
+                        {rulesV >= 9 ? (
+                          <>
+                            <option value="audit" disabled={holdsInvestigative}>
+                              The Audit (Are 2 Players on the Same Side?)
+                            </option>
+                            <option value="ledger" disabled={holdsInvestigative}>
+                              The Ledger (See a Vote or Count a Squad)
+                            </option>
+                          </>
+                        ) : (
+                          <option value="leaked_tally">Count Traitors in a Random Squad</option>
+                        )}
                       </select>
                       {auctionPerk && (
                         <input
@@ -1179,10 +1209,17 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   onConfirm={() =>
                     gameService
                       .submitNight(pub.gameId, pub.day, myUid, {
-                        targetUid: nightTargetUid,
-                        secondTargetUid: nightSecondUid,
-                        inspectorMode,
-                        useFlip,
+                        ...(isHiddenView && rulesV >= 8
+                          ? {
+                              targetUid: hiddenPlan.shots[0] ?? null,
+                              secondTargetUid: hiddenPlan.shots[1] ?? null,
+                              fireBullet: hiddenPlan.shots.length > 0,
+                              shortlistUids: hiddenPlan.shortlist,
+                            }
+                          : { targetUid: nightTargetUid, secondTargetUid: nightSecondUid, inspectorMode, useFlip }),
+                        ...(!coverIdActive && readyToolAction(toolAction)
+                          ? { toolAction: readyToolAction(toolAction)! }
+                          : {}),
                         suspectPick,
                         // The number box doesn't stop typing more than you have; the rules would reject it
                         auctionAmount: auctionPerk ? Math.max(0, Math.min(auctionBid, myGold)) : 0,

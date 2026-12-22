@@ -1,7 +1,7 @@
 // Player actions outside the RTDB submissions: push alerts, busy days, counter-intel, captain's squads.
 import { Request, Response } from 'express';
 import * as admin from 'firebase-admin';
-import { everyoneCheckedInTonight, SUBMISSION_TYPE_FOR_PHASE } from '../engine';
+import { everyoneCheckedInTonight, missionLeadSwapServer, SUBMISSION_TYPE_FOR_PHASE } from '../engine';
 import { getVapidPublicKey, parseSubscription, PUSH_SUBS_PATH, subscriptionId } from '../push';
 import { AuthedRequest, app, isSafeKey, requireAuth } from '../http/common';
 
@@ -256,6 +256,20 @@ app.post('/api/captainAssignSquads', requireAuth, async (req: AuthedRequest, res
     };
   });
   await admin.database().ref(`games/${gameId}/public/currentSquads`).set(sanitized);
+  res.json({ ok: true });
+});
+
+app.post('/api/missionLeadSwap', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, uidA, uidB } = req.body;
+  if (!isSafeKey(gameId) || !isSafeKey(uidA) || !isSafeKey(uidB)) {
+    res.status(400).json({ error: 'gameId and two players are required' });
+    return;
+  }
+  const result = await missionLeadSwapServer(gameId, req.uid!, uidA, uidB);
+  if (!result.ok) {
+    res.status(409).json({ error: result.error });
+    return;
+  }
   res.json({ ok: true });
 });
 

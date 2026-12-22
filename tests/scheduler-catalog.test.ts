@@ -73,7 +73,9 @@ describe('Scheduler tick decisions', () => {
 
 describe('Server mission catalog', () => {
   it('is up to date with src/config/missions.ts (run `npm run gen:missions` if this fails)', () => {
-    assert.equal(fs.readFileSync(CATALOG_PATH, 'utf8'), renderCatalog());
+    // Windows checkouts can have CRLF line endings; only the content matters
+    const lf = (s: string) => s.replace(/\r\n/g, '\n');
+    assert.equal(lf(fs.readFileSync(CATALOG_PATH, 'utf8')), lf(renderCatalog()));
   });
 
   it('puts every mission in the same category as the app', () => {

@@ -1,6 +1,7 @@
 // Builds a single high-signal "What Just Happened" popup whenever a notable public event occurs
 // (banishment/elimination, overnight attack/injury, mission sabotage/clean sweep, Tide/Wildcard,
 // or entering the Finale) so players immediately see it on opening the app.
+import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import { WILDCARD_EVENTS } from '../config/events.ts';
 import type { ThemeCopy } from '../config/themes';
 import { getActiveFeatures } from '../config/unlocks.ts';
@@ -93,7 +94,8 @@ export function buildNotableEvent(
     if (elimUid) {
       const elimName = nameOf(elimUid);
       const faction = pub.players?.[elimUid]?.revealedFaction;
-      if (!config.blindEliminations && faction) {
+      const blind = blindEliminationsOn(config, Number(pub.day || 1));
+      if (!blind && faction) {
         const factionName =
           faction === 'HIDDEN'
             ? copy.hiddenFaction
@@ -101,7 +103,7 @@ export function buildNotableEvent(
               ? copy.neutralFaction
               : copy.loyalFaction;
         lines.push(`${elimName} was one of ${factionName}.`);
-      } else if (config.blindEliminations) {
+      } else if (blind) {
         lines.push('Their true allegiance stays hidden until the end of the game.');
       }
       if (today.eliminatedReason) lines.push(today.eliminatedReason);

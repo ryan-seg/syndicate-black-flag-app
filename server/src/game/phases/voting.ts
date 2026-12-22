@@ -1,4 +1,5 @@
 // Voting & finale phase handlers: Fire Pit finale, EVENING/FINALE banishment votes, and legacy REVEAL -> NIGHT.
+import { blindEliminationsOn } from '../../setupRules.ts';
 import type * as admin from 'firebase-admin';
 import {
   SMALL_TABLE_MAX,
@@ -418,7 +419,7 @@ export async function handleEveningVote(
     updates[`public/players/${eliminatedUid}/eliminatedDay`] = pub.day;
     updates[`public/players/${eliminatedUid}/eliminatedBy`] = 'vote';
     addPlayerNotice(updates, eliminatedUid, 'voted_out', Number(pub.day || 1), { votes: maxVotes });
-    if (!config.blindEliminations) {
+    if (!blindEliminationsOn(config, Number(pub.day || 1))) {
       updates[`public/players/${eliminatedUid}/revealedFaction`] = elimFaction;
     }
 
@@ -587,6 +588,7 @@ export async function handleV8HybridFinale(
       voteSubs,
       playerNames,
       finalDayTraitorEdge: traitorEdge,
+      arrestCount: pub.dossierArrestCount,
     });
     const dossierUpdates: Record<string, any> = {
       'public/dossierResult': {

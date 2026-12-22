@@ -1,4 +1,18 @@
-# Alibi — Design Spec (Rules v8.1)
+# Alibi — Design Spec (Rules v8.1, updated for v9)
+
+**Rules v9 (22 December 2026)** changes these parts of the spec. Games dealt under v8 keep their rules.
+
+- **6–7 players:** 2 squads of 3 by default (1 Observer at 7). 1 squad + Watchtower is a host option.
+- **6 players:** 3 starting Bullets, and passing squads get no Blurry Intel on Day 1.
+- **Small-table clues:** with 1 Traitor left among 7 or fewer, clues name everyone but one player (5 at most) from the whole table, so they never reveal which squad the Traitor is in.
+- **Watchtower prize:** each day there is a 50% chance that one right caller wins an Extra Ballot (Gold only where there is an auction).
+- **11 players:** 2 squads, with 10-player danger numbers.
+- **12–18 players:** 7 days. At 12+, the Final Dossier arrests 3 when 2 Traitors are left.
+- **Cutthroat:** 1 twist in 5-day games and 2 in longer ones; blind eliminations on the final 2 days only.
+- **Night check-in:** Traitors choose to fire or hold, then name the next Shortlist. Everyone sees the Shortlist. Anyone holding an Audit or Ledger uses it here.
+- **Cutthroat auction:** sells all 4 Tools. A player can hold 1 investigative Tool at a time. Mission Gold is worth 25 per point.
+- **Mission Lead (Tactical and Cutthroat, 8+):** on squad-mission days a random living player who has not led yet can swap 2 players between squads, once. Swaps close 1 hour before the deadline, or halfway through a phase shorter than 2 hours. Both squads get a new setup and answer again.
+- **Safe Harbour:** results no longer give counts, because the counts revealed how many Allies were in play.
 
 Consolidated specification from Rounds 1–4, the 14-mission Squad / All-Against-All / Everyone-vs-Traitors pool, the calibrated 4–30p simulation sweep, and the 30-prompt zero-recall Day 0 bank.
 
@@ -11,7 +25,7 @@ Consolidated specification from Rounds 1–4, the 14-mission Squad / All-Against
 - **Host Setup (3 Decisions Only):** Retire Experience Stages, legacy preset names, and individual feature toggles. A host chooses:
   1. **Theme / Tone**
   2. **Preset** (with a dynamic player-count preview)
-  3. **3-Phase Clock** (plus the 6–7p Watchtower toggle)
+  3. **3-Phase Clock** (plus the 6–7p Watchtower toggle, off by default)
   All gameplay rules lock permanently when Day 1 begins (including Mission Swap/Reset and option toggles); only clock controls (Pause, Move on early, Busy Today, Co-hosts, PIN reset, and a 5-minute spoiler-safe accidental-advance undo covering **both** manual and scheduled advances) stay live mid-game.
 - **Host-Only Bot Sandbox:** Available strictly on the Game Setup / Host screen (never surfaced inside an active live match).
 
@@ -21,10 +35,10 @@ Consolidated specification from Rounds 1–4, the 14-mission Squad / All-Against
 |---|---|---|---|
 | Core Loop, Shortlist, Bullets & 14 Dilemmas | On | On | On |
 | Earned Tools (max 1 investigative tool held) | Shield, Extra Ballot | Shield, Extra Ballot, Audit, Ledger | All 4 via Gold & Black Market Auction |
-| Observers & Watchtower Stakes | 4–6p (+ 7p opt.) | 7p Watchtower opt. | — |
+| Observers & Watchtower Stakes | 4–5p, 7p (more with the 6–7p Watchtower opt.) | 7p | — |
 | Daily Mission Lead (swaps 2 players across squads) | Off | On (8p+) | On |
 | Blind Eliminations (final 2 days) | Off | Off | On |
-| 1-Day Readable Twists (e.g., Open Ballot, Double Stakes) | Off | Off | 1–2 per match |
+| 1-Day Readable Twists (e.g., Open Ballot, Double Stakes) | Off | Off | 1 per 5-day match, 2 in longer ones |
 | Mid-Game Recruitment / Third-Party Wildcard | Off | Off | Off (Pure Alliances) |
 
 ### 30-Second Day 0 (Zero-Recall Prompt Bank)
@@ -125,7 +139,7 @@ Mixing **Squad**, **All-Against-All**, and **Everyone vs. Traitors** formats bre
 
 | Arrangement | Who Plays | Primary Reward on Pass | Risk / Cost on Fail |
 |---|---|---|---|
-| **Squad** *(M1–M10)* | 3–5p squads *(+ Watchtower at 4–6p)* | Private Blurry Intel + targeted Tool draw | Per-squad Fail Δ *(narrows suspicion)* |
+| **Squad** *(M1–M10)* | 3–5p squads *(+ Watchtower at 4–5p and 7p)* | Private Blurry Intel + targeted Tool draw | Per-squad Fail Δ *(narrows suspicion)* |
 | **All-Against-All** *(M11–M12)* | Every living player for themselves | Individual Tools *(or Bonus Gold)* | Full Daily Danger Cap + public exposure of greedy picks |
 | **Everyone vs. Traitors** *(M13–M14)* | Whole room united | Macro room-wide edge *(Public Clue, Frozen Night Danger, or Shortlist −1)* | Full Daily Danger Cap + Traitor tactical edge |
 
@@ -157,7 +171,7 @@ Mixing **Squad**, **All-Against-All**, and **Everyone vs. Traitors** formats bre
 - **Day 7:** Late Tactical Squad (`M6`, `M7`, or `M8`)
 - **Days 8–9 (20–30p):** Unused **Everyone vs. Traitors** (`M13` / `M14`) → Finale
 
-*Short-game compression:* **3d (4p):** D1 Social → D2 Tactical → D3 All-Against-All + Fire Pit · **4d (5–6p):** D1–D4 above + Fire Pit · **5d (7–11p):** D1–D4 + D5 Late Tactical + Endgame · **6d (12–18p):** D1–D6 + Endgame.
+*Short-game compression:* **3d (4p):** D1 Social → D2 Tactical → D3 All-Against-All + Fire Pit · **4d (5–6p):** D1–D4 above + Fire Pit · **5d (7–11p):** D1–D4 + D5 Late Tactical + Endgame · **7d (12–18p):** D1–D7 + Endgame.
 
 ---
 
@@ -169,26 +183,26 @@ Using **Starting Bullets + Danger Reload** as the fractional dial between intege
 |---|---|---|---|---|---|---|---|---|---|
 | 4 | 1 | 3 | 1 (3 + 1 Obs) | 0 | 1 | +40% / 40% | +15% | 40.1% | 27% |
 | 5 | 1 | 4 *(3 opt.)* | 1 (3 + 2 Obs) | 1 | 1 | +35% / 35% | +10% | 40.1% | 16% |
-| 6 | 1 | 4 | 1 Watchtower *(opt. 2)* | 2 | 1 | +35% / 35% | +10% | 28.2%* | 21% |
-| 7 | 2 | 5 *(4 opt.)* | 2 *(opt. 1 Watchtower)* | 0 | 1 | +18% / 32% | +10% | 59.9% | 51% |
+| 6 | 1 | 4 | 2 *(opt. 1 Watchtower)* | 3 | 1 | +18% / 35% | +10% | v9: 33%* | — |
+| 7 | 2 | 5 *(4 opt.)* | 2 + 1 Obs *(opt. 1 Watchtower)* | 0 | 1 | +18% / 32% | +10% | 59.9% | 51% |
 | 8–9 | 2 | 5 | 2 | 1 | 1 | +15% / 30% | +8% | 42.1–56.4% | 34–37% |
 | 10 | 2 | 5 | 2 | 2 | 1 | +14% / 28% | +7% | 39.3% | 27% |
-| 11 | 2 | 5 | 3 | 3 | 1 | +12% / 24% | +6% | 31.2% | 16% |
-| 12 | 3 | 6 | 3 | 1 | 1 | +12% / 24% | +6% | 58.6% | 58% |
-| 13 | 3 | 6 | 3 | 2 | 1 | +11% / 22% | +6% | 58.4% | 48% |
-| 14–16 | 3 | 6 | 3 | 3 | 1 | +10% / 20% | +6% | 49.5–56.9% | 32–37% |
-| 17–18 | 3 | 6 | 4 | 4 | 1 | +9% / 20% | +5% | 35.4–41.8% | 19% |
+| 11 | 2 | 5 | 2 | 3 | 1 | +14% / 28% | +6% | v9: 42% | — |
+| 12 | 3 | 7 | 3 | 1 | 1 | +12% / 24% | +6% | v9: 46% | — |
+| 13 | 3 | 7 | 3 | 2 | 1 | +11% / 22% | +6% | v9: 49% | — |
+| 14–16 | 3 | 7 | 3 | 3 | 1 | +10% / 20% | +6% | v9: 41–58% | — |
+| 17–18 | 3 | 7 | 4 | 4 | 1 | +9% / 20% | +5% | v9: 42–51% | — |
 | 19–21 | 4 | 8 | 4 | 4 | 2 (from N4) | +7% / 18% | +5% | 54.9% | 59% |
 | 22–23 | 4 | 8 | 4 | 5 | 2 (from N4) | +7% / 18% | +5% | 51.1% | 54% |
 | 24–26 | 4 | 8 | 5 | 6 | 2 (from N4) | +6% / 18% | +4% | 40.6% | 35% |
 | 27–30 | 5 | 9 | 6 | 5–7 | 2 (from N4) | +5% / 18% | +4% | 41.6–47.2% | 46–51% |
 
-*\*6p playtest knob: if real human 6p games skew Ally-heavy, withhold passing-squad Blurry Intel on Day 1 at 6p.*
+*Figures marked v9 come from clue-following bots playing the real engine, so they aren't directly comparable with the older column. \*6p still leans to the Allies; Day 1 Blurry Intel is already withheld, so the next knob is starting Bullets or danger.*
 
 ### Hybrid Endgame (Final Day)
 
 - **≤5 Survivors (or 1 Traitor left) → 2-Step Fire Pit:** One standard Final Evening Banishment (with 1-hour tie runoff). If ≥3 players remain afterwards, one final vote lets survivors choose **Trust the Room** or name **1 Final Suspect** (>50% Trust reveals roles immediately; otherwise top suspect is banished and roles reveal).
-- **6+ Survivors (and 2+ Traitors left) → The Final Dossier:** One sealed Evening vote where every survivor names `N` suspects (`N` = living Traitors). Top `N` are arrested simultaneously when `N === 2`; **when `N ≥ 3`, arrest Top `N + 1`** so large finales stay winnable. Catch every Traitor for an Ally win; miss even one and Traitors win.
+- **6+ Survivors (and 2+ Traitors left) → The Final Dossier:** One sealed Evening vote where every survivor names `N` suspects (`N` = living Traitors). Top `N` are arrested simultaneously when `N === 2` (3 if the game started with 12+ players); **when `N ≥ 3`, arrest Top `N + 1`** so large finales stay winnable. Catch every Traitor for an Ally win; miss even one and Traitors win.
 
 ---
 

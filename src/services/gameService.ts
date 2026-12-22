@@ -1,5 +1,6 @@
 import { equalTo, get, onValue, orderByChild, push, query, ref, set } from 'firebase/database';
 import type {
+  AuctionPerk,
   ChatMessage,
   DebriefData,
   GameBundle,
@@ -9,6 +10,7 @@ import type {
   RolePreference,
   SquadAssignment,
   ThemeId,
+  ToolAction,
   NightChoice,
 } from '../types/game';
 import { auth, db, ensureAnonymousAuth, isFirebaseConfigured } from './firebase';
@@ -152,6 +154,8 @@ export class GameService {
     let currentUid = '';
     const state: Partial<GameBundle> = {
       covertMessages: [],
+      covertTeam: [],
+      covertAmmo: null,
       counterIntelUsed: false,
       eliminatedMessages: [],
       invites: [],
@@ -167,6 +171,8 @@ export class GameService {
           public: state.public,
           secret: state.secret ?? null,
           covertMessages: state.covertMessages ?? [],
+          covertTeam: state.covertTeam ?? [],
+          covertAmmo: state.covertAmmo ?? null,
           counterIntelUsed: Boolean(state.counterIntelUsed),
           eliminatedMessages: state.eliminatedMessages ?? [],
           collectiveBallotTarget: state.collectiveBallotTarget ?? null,
@@ -237,6 +243,42 @@ export class GameService {
       );
     };
 
+    // The covert channel is only readable by the Hidden. A refused listener never comes back, so
+    // start these when this player's side is known, and again if it changes (roles are dealt
+    // twice: when the game starts and again on Day 1).
+    let covertUnsubs: Array<() => void> = [];
+    let watchingCovert = false;
+    const watchCovert = (on: boolean) => {
+      if (on === watchingCovert || !db) return;
+      watchingCovert = on;
+      covertUnsubs.forEach((u) => u());
+      covertUnsubs = [];
+      state.covertMessages = [];
+      state.covertTeam = [];
+      state.covertAmmo = null;
+      state.counterIntelUsed = false;
+      if (!on) return;
+      const listen = (key: string, apply: (val: unknown) => void) =>
+        covertUnsubs.push(
+          onValue(ref(db!, `games/${gameId}/covert/${key}`), (snap) => {
+            apply(snap.val());
+            emitIfReady();
+          })
+        );
+      listen('messages', (val) => {
+        state.covertMessages = Object.values((val as Record<string, ChatMessage>) ?? {}).sort(
+          (a, b) => a.timestamp - b.timestamp
+        );
+      });
+      listen('counterIntelUsed', (val) => (state.counterIntelUsed = Boolean(val)));
+      listen('team', (val) => (state.covertTeam = Object.keys((val as Record<string, boolean>) ?? {})));
+      const ammo = (part: { bullets?: number; piercing?: number }) =>
+        (state.covertAmmo = { bullets: 0, piercing: 0, ...state.covertAmmo, ...part });
+      listen('bullets', (val) => ammo({ bullets: Number(val || 0) }));
+      listen('piercingBullets', (val) => ammo({ piercing: Number(val || 0) }));
+    };
+    unsubs.push(() => covertUnsubs.forEach((u) => u()));
+
     ensureAnonymousAuth().then((uid) => {
       if (!uid || !db) return;
       currentUid = uid;
@@ -261,25 +303,13 @@ export class GameService {
       unsubs.push(
         onValue(ref(db, `games/${gameId}/secrets/${uid}`), (snap) => {
           state.secret = normalizeSecret(snap.val());
+          watchCovert(state.secret?.faction === 'HIDDEN');
           emitIfReady();
         })
       );
       unsubs.push(
         onValue(ref(db, `games/${gameId}/organisers/${uid}`), (snap) => {
           state.isOrganiser = Boolean(snap.val());
-          emitIfReady();
-        })
-      );
-      unsubs.push(
-        onValue(ref(db, `games/${gameId}/covert/messages`), (snap) => {
-          const val = (snap.val() as Record<string, ChatMessage>) ?? {};
-          state.covertMessages = Object.values(val).sort((a, b) => a.timestamp - b.timestamp);
-          emitIfReady();
-        })
-      );
-      unsubs.push(
-        onValue(ref(db, `games/${gameId}/covert/counterIntelUsed`), (snap) => {
-          state.counterIntelUsed = Boolean(snap.val());
           emitIfReady();
         })
       );
@@ -916,7 +946,10 @@ export class GameService {
       useFlip?: boolean;
       suspectPick?: string | null;
       auctionAmount?: number;
-      auctionPerk?: 'alibi' | 'extra_ballot' | 'leaked_tally' | null;
+      auctionPerk?: AuctionPerk | null;
+      fireBullet?: boolean;
+      shortlistUids?: string[];
+      toolAction?: ToolAction;
     }
   ): Promise<void> {
     if (!db || isLocalGame(gameId)) {
@@ -974,6 +1007,16 @@ export class GameService {
       return;
     }
     await callBackend('captainAssignSquads', { gameId, squads });
+  }
+
+  /** Mission Lead: swap two players between squads, once a day. */
+  public async missionLeadSwap(gameId: string, uidA: string, uidB: string): Promise<void> {
+    if (!db || isLocalGame(gameId)) {
+      const error = await localDemoEngine.missionLeadSwap(uidA, uidB);
+      if (error) throw new Error(error);
+      return;
+    }
+    await callBackend('missionLeadSwap', { gameId, uidA, uidB });
   }
 
   public async submitDyingDeclaration(gameId: string, _uid: string, text: string): Promise<void> {

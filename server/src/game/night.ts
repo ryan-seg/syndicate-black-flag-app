@@ -1,7 +1,7 @@
 // Night: check-ins, attacks, marks, shields and the night summary.
 import type * as admin from 'firebase-admin';
 import { getNightKillLimit } from '../scaling.ts';
-import { normalizePreset, resolveGameRules } from '../setupRules.ts';
+import { blindEliminationsOn, normalizePreset, resolveGameRules } from '../setupRules.ts';
 import { newGameOptionOn, recruitCap, recruitOpen, spotlightUid, discussionAidOn, tallySuspicion } from '../extras.ts';
 import { addPlayerNotice, compromisedPenalty, getServerActiveFeatures, rulesVersionOf, shuffle } from './core.ts';
 import {
@@ -12,7 +12,7 @@ import {
   resolveShortlistRefresh,
   shortlistSizeFor,
 } from './shortlist.ts';
-import { resolveOvernightToolAction } from './tools.ts';
+import { isInvestigativeTool, resolveOvernightToolAction } from './tools.ts';
 
 const SPECIALIST_ROLE_IDS = new Set([
   'accountant', 'wiretap', 'consigliere', 'enforcer',
@@ -122,6 +122,10 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     // Track balances across perks so one player can't spend the same Gold on two wins.
     const cashLeft: Record<string, number> = {};
     const bonusLeft: Record<string, number> = {};
+    const isLivingBidder = (uid: string) => {
+      const st = pub.players?.[uid]?.status;
+      return st === 'ACTIVE' || st === 'COMPROMISED';
+    };
     const spendable = (uid: string) =>
       (cashLeft[uid] ?? (pub.players?.[uid]?.dirtyCash || 0)) +
       (bonusLeft[uid] ?? Number(secrets[uid]?.bonusGold || 0));
@@ -131,12 +135,26 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
         addPlayerNotice(updates, uid, 'bid_ignored', Number(pub.day || 1));
       }
     }
-    for (const perk of ['alibi', 'extra_ballot', 'leaked_tally'] as const) {
+    // Rules v9 sells the four Tools; the old random squad count is what The Ledger does better
+    const lots: ReadonlyArray<'alibi' | 'extra_ballot' | 'audit' | 'ledger' | 'leaked_tally'> =
+      rulesVersionOf(config) >= 9
+        ? ['alibi', 'extra_ballot', 'audit', 'ledger']
+        : ['alibi', 'extra_ballot', 'leaked_tally'];
+    const holdsInvestigative = (uid: string) =>
+      Boolean(secrets[uid]?.activePerks?.audit || secrets[uid]?.activePerks?.ledger);
+    for (const [uid, b] of Object.entries<any>(auctionSubs)) {
+      if (b?.amount > 0 && isInvestigativeTool(b.perk) && holdsInvestigative(uid)) {
+        addLedger(uid, "Your bid didn't count: you can only hold one of The Audit and The Ledger. No Gold was spent.");
+      }
+    }
+    for (const perk of lots) {
       const bids = shuffle(
         Object.entries(auctionSubs).filter(
           ([uid, b]: [string, any]) =>
             b.perk === perk &&
             b.amount > 0 &&
+            isLivingBidder(uid) &&
+            !(isInvestigativeTool(perk) && holdsInvestigative(uid)) &&
             spendable(uid) >= b.amount &&
             !compromisedPenalty(config, pub.players?.[uid]?.status)
         )
@@ -159,6 +177,13 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
         updates[`secrets/${winUid}/activePerks/alibiExpiresDay`] = null;
       }
       if (perk === 'extra_ballot') updates[`secrets/${winUid}/activePerks/extraBallot`] = true;
+      if (perk === 'audit' || perk === 'ledger') {
+        updates[`secrets/${winUid}/activePerks/${perk}`] = true;
+      }
+      if (rulesVersionOf(config) >= 9) {
+        const won = { alibi: 'a Night Shield', extra_ballot: 'an Extra Ballot', audit: 'The Audit', ledger: 'The Ledger', leaked_tally: '' }[perk];
+        addLedger(winUid, `Auction: you won ${won} for ${winBid.amount}.`);
+      }
       if (perk === 'leaked_tally' && pub.currentSquads?.length > 0) {
         const sq = pub.currentSquads[Math.floor(Math.random() * pub.currentSquads.length)];
         const cnt = (sq.memberUids || []).filter((m: string) => secrets[m]?.faction === 'HIDDEN')
@@ -302,7 +327,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
         updates[`public/players/${outcome.targetUid}/eliminatedDay`] = dayNum;
         updates[`public/players/${outcome.targetUid}/eliminatedBy`] = 'night';
         updates[`secrets/${outcome.targetUid}/marked`] = false;
-        if (!config.blindEliminations) {
+        if (!blindEliminationsOn(config, Number(pub.day || 1))) {
           updates[`public/players/${outcome.targetUid}/revealedFaction`] =
             secrets[outcome.targetUid]?.faction || 'LOYAL';
         }
@@ -480,7 +505,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
               updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
               updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
               updates[`secrets/${targetUid}/marked`] = false;
-              if (!config.blindEliminations) {
+              if (!blindEliminationsOn(config, Number(pub.day || 1))) {
                 updates[`public/players/${targetUid}/revealedFaction`] =
                   secrets[targetUid]?.faction || 'LOYAL';
               }
@@ -518,7 +543,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
           updates[`public/players/${targetUid}/eliminatedDay`] = pub.day;
           updates[`public/players/${targetUid}/eliminatedBy`] = 'night';
           updates[`secrets/${targetUid}/marked`] = false;
-          if (!config.blindEliminations) {
+          if (!blindEliminationsOn(config, Number(pub.day || 1))) {
             updates[`public/players/${targetUid}/revealedFaction`] =
               secrets[targetUid]?.faction || 'LOYAL';
           }

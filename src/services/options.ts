@@ -27,7 +27,7 @@ export function resultsAtDawnOn(_config: GameConfig, _playerCount: number): bool
 }
 
 export const MISSION_SQUAD_HELP =
-  "4–7 players: each mission is played by squads of 3. With 4–5 players one squad goes and the rest watch as Observers; with 6 it's two squads of 3; with 7, two squads and one Observer. A sabotage narrows it to 3 and clears everyone else. Observers call clean or sabotaged for Gold, can play along with the prompt, and everyone picks one player they want tested on tomorrow's mission.";
+  "4–7 players: each mission is played by squads of 3. With 4–5 players one squad goes and the rest watch as Observers; with 6 it's two squads of 3; with 7, two squads and one Observer (or one squad plus Observers if the host picks Watchtower). A sabotage narrows it to 3 and clears everyone else. Observers call clean or sabotaged for a chance at an Extra Ballot, can play along with the prompt, and everyone picks one player they want tested on tomorrow's mission.";
 
 /** High Tide on the planned last day (host switch; default on from rules v6). */
 export function highTideOn(_config: GameConfig): boolean {

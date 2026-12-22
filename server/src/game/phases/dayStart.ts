@@ -2,30 +2,27 @@
 import type * as admin from 'firebase-admin';
 import { computeActiveSquads } from '../../scaling.ts';
 import { normalizePreset, resolveGameRules } from '../../setupRules.ts';
-import {
-  generateSafehouseCoverHint,
-  generateSafehouseHints,
-  generateSafehouseLayout,
-  pickDilemmaMissionId,
-  type DilemmaMissionId,
-} from '../../dilemmaMissions.ts';
+import { pickDilemmaMissionId, type DilemmaMissionId } from '../../dilemmaMissions.ts';
+import { leadSwapCutoffMs, pastMissionLeads, pickMissionLead } from '../missionLead.ts';
+import { buildSquadTargets } from '../squadTargets.ts';
 import { missionSquadOn, missionSquadPlan, pickOnMission, SQUAD_SIZE } from '../../missionSquad.ts';
 import {
   applyDawnResults,
   applyShortPhaseAutoPause,
   getServerActiveFeatures,
   resolveTheme,
+  rulesVersionOf,
   shuffle,
 } from '../core.ts';
 import { dealRolesServer } from '../dealRoles.ts';
 import { enterDebriefServer } from '../endGame.ts';
-import { ANONYMOUS_BALLOT_EVENTS, WILDCARD_IDS, splitMissionAnswers } from '../missions.ts';
+import { ANONYMOUS_BALLOT_EVENTS, WILDCARD_IDS, splitMissionAnswers, twistForDay } from '../missions.ts';
 import { resolveNightServer } from '../night.ts';
 import { PHASE_TIMING, computeNextScheduledTimeMs, computePhaseDeadline } from '../schedule.ts';
 import { evaluateWinConditions } from '../winConditions.ts';
 import { isV8Rules } from '../shortlist.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV8MissionForDay } from '../socialMissions.ts';
-import { selectEndgameMode } from '../hybridEndgame.ts';
+import { dossierArrestCount, selectEndgameMode } from '../hybridEndgame.ts';
 import { pickHotSeatCard, shouldEnableTwoTruths } from '../../day0Prompts.ts';
 
 export async function handleLobbyToDay0(
@@ -109,6 +106,15 @@ export async function handleDayStart(
               'public/endgameMode': endgameMode,
               'public/firePitStep': endgameMode === 'fire_pit' ? 1 : null,
               'public/dossierTargetCount': endgameMode === 'final_dossier' ? hiddenForFinale : null,
+              'public/dossierArrestCount':
+                endgameMode === 'final_dossier'
+                  ? dossierArrestCount(
+                      hiddenForFinale,
+                      rulesVersionOf(refreshed.config) >= 9
+                        ? Object.keys(refreshed.public.players || {}).length
+                        : 0
+                    )
+                  : null,
             }
           : {}),
         'serverMeta/earlyAdvanceAt': null,
@@ -146,7 +152,7 @@ export async function handleDayStart(
   );
 
   // Dynamic squad floor: never create 2-player squads as players are eliminated.
-  const squadPlan = missionSquadOn(latest.config) ? missionSquadPlan(activeUids.length) : null;
+  const v9 = rulesVersionOf(latest.config) >= 9;
   const baseSquads = Number(
     latest.config?.scaling?.baseSquads ?? latest.config?.scaling?.dailySquads ?? 1
   );
@@ -155,6 +161,14 @@ export async function handleDayStart(
     Object.keys(latest.public.players || {}).length,
     { singleSquadWatchtower: latest.config?.singleSquadWatchtower }
   );
+  const startingPlayers = Object.keys(latest.public.players || {}).length;
+  // Rules v9: every 4–7 player game uses squads of 3, however the lobby switches were saved
+  const squadPlan =
+    v9 && startingPlayers <= 7
+      ? missionSquadPlan(activeUids.length, resolvedDayRules.singleSquadWatchtower)
+      : missionSquadOn(latest.config)
+        ? missionSquadPlan(activeUids.length)
+        : null;
   const recentMissions: string[] = Array.isArray(latest.public.recentMissionIds)
     ? [...latest.public.recentMissionIds]
     : [];
@@ -242,17 +256,7 @@ export async function handleDayStart(
   }
 
   for (const sq of squads) {
-    const outsiders = shuffle(activeUids.filter((u) => !sq.memberUids.includes(u)));
-    const nomineePool =
-      outsiders.length >= 4
-        ? outsiders
-        : [...outsiders, ...shuffle(sq.memberUids)];
-    if (sq.missionId === 'alibi_lineup') {
-      sq.dilemmaNominees = nomineePool.slice(0, Math.min(4, activeUids.length));
-    } else if (sq.missionId === 'pecking_order') {
-      const pool3 = outsiders.length >= 3 ? outsiders : nomineePool;
-      sq.dilemmaNominees = pool3.slice(0, Math.min(3, activeUids.length));
-    } else if (sq.missionId === 'the_hot_seat') {
+    if (sq.missionId === 'the_hot_seat') {
       const card = pickHotSeatCard(latest.submissions?.day_0?.intake, activeUids);
       if (card) {
         hotSeatAuthorUid = card.authorUid;
@@ -267,32 +271,39 @@ export async function handleDayStart(
       } else {
         sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
       }
-    } else if (sq.missionId === 'blackmail_file') {
-      const spotlightPool = outsiders.length >= 2 ? outsiders : nomineePool;
-      if (spotlightPool.length >= 2) {
-        sq.dilemmaSpotlight = [spotlightPool[0], spotlightPool[1]];
-      }
-    } else if (sq.missionId === 'safehouse_drop') {
-      const layout = generateSafehouseLayout();
-      safehouseLayouts[sq.squadId] = layout;
-      const hints = generateSafehouseHints(sq.memberUids, factionsMap, layout);
-      const coverHint = generateSafehouseCoverHint(layout);
-      for (const [uid, text] of Object.entries(hints)) {
-        dilemmaSecrets[`secrets/${uid}/safehouseHint`] = {
-          day: nextDay,
-          text,
-          ...(factionsMap[uid] === 'HIDDEN' ? { coverText: coverHint } : {}),
-        };
+    } else {
+      const t = buildSquadTargets(sq.missionId, sq.memberUids, activeUids, factionsMap, nextDay);
+      sq.dilemmaNominees = t.dilemmaNominees;
+      sq.dilemmaSpotlight = t.dilemmaSpotlight;
+      if (t.safehouseLayout) safehouseLayouts[sq.squadId] = t.safehouseLayout;
+      for (const [uid, hint] of Object.entries(t.safehouseHints)) {
+        dilemmaSecrets[`secrets/${uid}/safehouseHint`] = hint;
       }
     }
   }
+
+  // Tactical and Cutthroat at 8+: one player a day may swap two people between squads (rules v9)
+  const missionLeadUid =
+    v9 && resolvedDayRules.dailyMissionLead && !isWholeLobby && squads.length > 1
+      ? pickMissionLead(activeUids, pastMissionLeads(latest.public))
+      : null;
+  // Who is on the Hidden team, for that team only (also covers seats that changed sides)
+  const covertTeam = Object.fromEntries(
+    Object.keys(latest.secrets || {})
+      .filter((u) => factionsMap[u] === 'HIDDEN')
+      .map((u) => [u, true])
+  );
 
   // Anonymous ballot events (Blackout / Fog / Candlelit) are restricted strictly to the
   // single Mid-Game Wildcard Event in Cutthroat.
   const midGameDay = Math.max(2, Math.ceil(Number(latest.config?.scaling?.targetDays || 5) / 2));
   const anonymousAlreadyUsed = Boolean(latest.serverMeta?.anonymousBallotUsed);
   let activeEventId: string | null = null;
-  if (resolvedDayRules.midGameWildcardEvent && !anonymousAlreadyUsed && nextDay === midGameDay) {
+  if (v9) {
+    activeEventId = resolvedDayRules.midGameWildcardEvent
+      ? twistForDay(theme, nextDay, Number(latest.config?.scaling?.targetDays || 5))
+      : null;
+  } else if (resolvedDayRules.midGameWildcardEvent && !anonymousAlreadyUsed && nextDay === midGameDay) {
     const anonPool = WILDCARD_IDS[theme].filter((id) => ANONYMOUS_BALLOT_EVENTS.has(id));
     activeEventId = anonPool[0] ?? WILDCARD_IDS[theme][0] ?? null;
   } else if (features.wildcards) {
@@ -338,6 +349,10 @@ export async function handleDayStart(
     'public/lastCaptainUid': lastCaptainUid,
     'public/currentSquads': split.squads,
     'public/currentObservers': observers.length > 0 ? observers : null,
+    'public/missionLead': missionLeadUid
+      ? { uid: missionLeadUid, day: nextDay, cutoffMs: leadSwapCutoffMs(dawnDeadline - now) }
+      : null,
+    'covert/team': covertTeam,
     'serverMeta/missionAnswers': split.keys,
     [`serverMeta/safehouseLayouts/day_${nextDay}`]:
       Object.keys(safehouseLayouts).length > 0 ? safehouseLayouts : null,
@@ -357,6 +372,7 @@ export async function handleDayStart(
       captainUid,
       squads: split.squads,
       observers: observers.length > 0 ? observers : null,
+      missionLeadUid,
       squadResults: {},
       voteRevealOrder: [],
       eliminatedUid: null,

@@ -11,7 +11,7 @@ import {
   stashConfig,
   type V8MissionId,
 } from '../../server/src/game/socialMissions.ts';
-import { normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
+import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { gameService } from '../services/gameService';
 import type { GameBundle, SquadAssignment } from '../types/game';
 
@@ -220,7 +220,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   }
 
   const rewardHint = (directLabel: string, goldAmt: number) =>
-    goldMode ? `+${goldAmt} Bonus Gold for Black Market` : directLabel;
+    goldMode ? `+${missionGold(goldAmt, config)} Bonus Gold for Black Market` : directLabel;
 
   const passRequirement = getPassRequirement(missionId, squad.memberUids.length);
 
@@ -236,6 +236,11 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         <div className="text-xs font-semibold text-amber-300 bg-amber-950/40 border border-amber-700/40 rounded-lg px-2.5 py-1.5">
           Pass goal: {passRequirement}
         </div>
+        {pub.day === 1 && Object.keys(pub.players).length === 6 && Number(config.rulesVersion || 1) >= 9 && (
+          <p className="text-[11px] text-slate-400">
+            With 6 players, squads start earning Blurry Intel on Day 2. Tools and danger work as normal today.
+          </p>
+        )}
         <p className="text-xs text-slate-300">{meta?.summary}</p>
         <p className="text-[11px] text-slate-400">
           Squad ({squad.memberUids.length}): {squad.memberUids.map(playerName).join(', ')}

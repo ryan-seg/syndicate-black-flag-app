@@ -142,8 +142,16 @@ export function shuffle<T>(arr: T[]): T[] {
  *     player's Night Shield doesn't save them on a kill night
  *  8: Rules v8 — calibrated 4–30p scaling, Shortlist & Bullet economy, Danger=100% Reload (+1
  *     Shield-Piercing Bullet, reset to 40%), Day 1 strict >50% majority, 3-miss AFK forgiveness
+ *  9: 6–7 players play two squads of 3 (one Observer at 7), or one squad plus Observers if the
+ *     host picks Watchtower; 6 players get a third Bullet and no clues on Day 1; a right
+ *     Watchtower call can win an Extra Ballot. Small-table clues no longer give away which squad
+ *     the last Traitor is in. 11 players run two squads. 12–18 players run 7 days, and at 12+ the
+ *     Final Dossier arrests 3 when 2 Traitors are left. Cutthroat has 1–2 one-day twists per game
+ *     instead of one a day, and hides sides only on the final two days. Tactical and Cutthroat at
+ *     8+ have a daily Mission Lead; the auction sells all four Tools, and mission Gold is worth
+ *     bidding with
  */
-export const CURRENT_RULES_VERSION = 8;
+export const CURRENT_RULES_VERSION = 9;
 
 /**
  * Catch-up help is on: the host's "Catch-up help" switch, which from rules v6 (or once switched
@@ -244,7 +252,8 @@ export type PlayerNoticeType =
   | 'no_pay_injured'
   | 'bid_ignored'
   | 'power_blocked'
-  | 'mission_shield';
+  | 'mission_shield'
+  | 'squad_changed';
 export function addPlayerNotice(
   updates: Record<string, any>,
   uid: string,

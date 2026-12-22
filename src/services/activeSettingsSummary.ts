@@ -1,7 +1,7 @@
 // Dynamic, settings-aware explanations for the Field Manual, Day 0 onboarding,
 // Phase Guide, and Ledger. Always reflects ONLY what is active in this game.
 import { ROLES, type RoleDefinition } from '../config/roles.ts';
-import { ruleFor, setupFromConfig } from '../config/gameSetup.ts';
+import { resolveGameRules, ruleFor, setupFromConfig } from '../config/gameSetup.ts';
 import type { ThemeCopy } from '../config/themes';
 import type { GameConfig, PublicGameState } from '../types/game';
 import {
@@ -195,12 +195,17 @@ export function describeActiveGameSettings(
   const meetsMin = (k: Parameters<typeof ruleFor>[0]) => playerCount >= ruleFor(k).minPlayers;
 
   if (config.missionSquad && playerCount >= 4 && playerCount <= 7) {
-    const hasObservers = playerCount !== 6;
+    const oneSquad =
+      playerCount <= 5 ||
+      (Number(config.rulesVersion ?? 9) >= 9 &&
+        resolveGameRules('classic', playerCount, { singleSquadWatchtower: config.singleSquadWatchtower })
+          .singleSquadWatchtower);
+    const hasObservers = oneSquad || playerCount !== 6;
     activeRules.push({
       key: 'missionSquad',
       label: 'Mission squad of 3',
       detail: hasObservers
-        ? `Each day ${playerCount <= 5 ? 'one squad of 3 plays' : 'two squads of 3 play'} the mission while the rest watch as Observers. Sabotage narrows suspects to 3 and clears Observers. Observers call clean or sabotaged in the Watchtower${config.signatureMechanicEnabled ? ` for ${copy.currencyName}` : ''}, can play along, and everyone votes in the Daily Draft for tomorrow’s squad.`
+        ? `Each day ${oneSquad ? 'one squad of 3 plays' : 'two squads of 3 play'} the mission while the rest watch as Observers. Sabotage narrows suspects to 3 and clears Observers. Observers call clean or sabotaged in the Watchtower${config.signatureMechanicEnabled ? ` for ${copy.currencyName}` : Number(config.rulesVersion ?? 9) >= 9 ? ' for a chance at an Extra Ballot' : ''}, can play along, and everyone votes in the Daily Draft for tomorrow’s squad.`
         : 'Each day two squads of 3 play the mission, so any sabotage narrows suspects down to 3.',
     });
   }
@@ -259,8 +264,8 @@ export function describeActiveGameSettings(
   if (setup.wildcardsEnabled && meetsMin('wildcardsEnabled')) {
     activeRules.push({
       key: 'wildcardsEnabled',
-      label: 'Daily wildcards',
-      detail: 'A random morning twist such as anonymous ballots, double mission stakes, or a leaked answer.',
+      label: 'One-day twists',
+      detail: 'One or two days have a twist: anonymous ballots halfway through, and in longer games a day of double mission stakes with no Bullets.',
     });
   }
 
@@ -296,7 +301,7 @@ export function describeActiveGameSettings(
     activeRules.push({
       key: 'blindEliminations',
       label: 'Blind eliminations',
-      detail: 'Voted-out players’ sides stay secret until the game ends.',
+      detail: 'On the final two days, the sides of players who go out stay secret until the game ends.',
     });
   }
 

@@ -20,19 +20,19 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     ...computeServerScaling(6),
     minPlayers: 6,
     maxPlayers: 7,
-    safetyNetNote: '6p defaults to 1 Squad + Watchtower (7p defaults to 2 squads of 3; host toggle overrides). Shortlist N1, Bullets N2+.',
+    safetyNetNote: '2 squads of 3 (1 Observer at 7p), or 1 squad + Watchtower if the host picks it. Shortlist N1, Bullets N2+.',
   },
   {
     ...computeServerScaling(8),
     minPlayers: 8,
     maxPlayers: 11,
-    safetyNetNote: '2–3 squads. Starting Bullets scale 1–3; Danger 100% reloads +1 Shield-Piercing Bullet and resets to 40%.',
+    safetyNetNote: '2 squads. Starting Bullets scale 1–3; Danger 100% reloads +1 Shield-Piercing Bullet and resets to 40%.',
   },
   {
     ...computeServerScaling(12),
     minPlayers: 12,
     maxPlayers: 18,
-    safetyNetNote: '3–4 squads, 6-day pace. Starting Bullets scale 1–4 with Danger Reload at 100%.',
+    safetyNetNote: '3–4 squads, 7-day pace. Starting Bullets scale 1–4 with Danger Reload at 100%.',
   },
   {
     ...computeServerScaling(19),

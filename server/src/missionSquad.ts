@@ -1,19 +1,29 @@
 // "Mission squad of 3" for small games. 4–5 players: one squad of 3, the rest watch as
-// Observers. 6 players: two squads of 3. 7 players: two squads of 3 and one Observer. A
+// Observers. 6 players: two squads of 3. 7 players: two squads of 3 and one Observer. At 6–7 the
+// host can pick one squad plus Observers (Watchtower) instead. A
 // sabotage then narrows the suspects to 3 and clears everyone else, without exposing anyone.
 // Observers make a Watchtower call (clean or sabotaged?), can play along with the prompt, and
 // everyone drafts one player they want tested on tomorrow's mission.
 
 export const SQUAD_SIZE = 3;
-/** Paid to an Observer whose Watchtower call was right */
+/** Paid to an Observer whose Watchtower call was right (games before rules v9, or with an auction) */
 export const WATCH_GOLD = 50;
+/** Rules v9: chance that one of the day's right callers wins an Extra Ballot. */
+export const WATCH_BALLOT_CHANCE = 0.5;
 
 export function missionSquadOn(config: any): boolean {
   return config?.missionSquad === true;
 }
 
-/** How many squads of 3 to run for this many players; null outside 4–7. */
-export function missionSquadPlan(players: number): { squads: number; observers: number } | null {
+/**
+ * How many squads of 3 to run for this many players; null outside 4–7.
+ * `singleSquad` is the 6–7 player Watchtower format: one squad, everyone else observes.
+ */
+export function missionSquadPlan(
+  players: number,
+  singleSquad = false
+): { squads: number; observers: number } | null {
+  if (singleSquad && players >= 4 && players <= 7) return { squads: 1, observers: players - SQUAD_SIZE };
   if (players >= 4 && players <= 5) return { squads: 1, observers: players - SQUAD_SIZE };
   if (players >= 6 && players <= 7) return { squads: 2, observers: players - 2 * SQUAD_SIZE };
   return null;

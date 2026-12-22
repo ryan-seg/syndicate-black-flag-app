@@ -190,6 +190,17 @@ export function buildPlayerNotices(opts: {
             'Keep it to yourself — or bluff about it in the group chat!',
           ],
         };
+      case 'squad_changed':
+        return {
+          id,
+          at,
+          title: 'Your squad changed',
+          why: `${p.lead || 'The Mission Lead'} swapped ${p.first || 'someone'} and ${p.second || 'someone'} between squads.`,
+          points: [
+            'Your squad has a fresh mission setup, so anything you locked in was cleared.',
+            'Open today’s mission and answer again before it closes.',
+          ],
+        };
       default:
         return null;
     }
