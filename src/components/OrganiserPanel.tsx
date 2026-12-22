@@ -6,9 +6,7 @@ import {
   Lock,
   Pause,
   Play,
-  RefreshCw,
   Rewind,
-  RotateCcw,
   ShieldAlert,
 } from 'lucide-react';
 import { gameService } from '../services/gameService';
@@ -58,7 +56,7 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
           </button>
           <InfoTip
             title="Blind Operational Controls"
-            text="Run the clock, undo an accidental advance within 5 minutes, swap today's mission before lock, manage co-hosts, or reset a forgotten PIN — without ever seeing secret roles or votes."
+            text="Run the clock, undo an accidental advance within 5 minutes, manage co-hosts, or reset a forgotten PIN — without ever seeing secret roles or votes. Gameplay rules and missions lock once Day 1 starts."
           />
         </div>
       )}
@@ -198,49 +196,6 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
               </select>
             </div>
           </div>
-
-          {(pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && (
-            <div className="pt-2 border-t border-border space-y-2">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={swapping}
-                  onClick={async () => {
-                    setSwapping(true);
-                    setNotice(null);
-                    try {
-                      await gameService.swapTodaysMission(pub.gameId, 'SOCIAL', ['SOCIAL']);
-                      setNotice("Swapped today's mission & reset mission entries.");
-                    } finally {
-                      setSwapping(false);
-                    }
-                  }}
-                  className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-accent-2/60 bg-bg py-2 px-3 text-xs font-semibold text-accent-2 hover:bg-surface-alt disabled:opacity-50"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  {swapping ? 'Swapping...' : "Swap Today's Mission"}
-                </button>
-                <button
-                  type="button"
-                  disabled={swapping}
-                  onClick={async () => {
-                    setSwapping(true);
-                    setNotice(null);
-                    try {
-                      await gameService.resetMissionEntries(pub.gameId);
-                      setNotice("Reset today's mission entries so players can re-submit.");
-                    } finally {
-                      setSwapping(false);
-                    }
-                  }}
-                  className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink hover:bg-surface-alt disabled:opacity-50"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset Mission Entries
-                </button>
-              </div>
-            </div>
-          )}
 
           {notice && <div className="text-[11px] text-success font-medium">{notice}</div>}
 
