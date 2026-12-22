@@ -41,47 +41,37 @@ function dynamicPresetBullets(
   const bullets: string[] = [];
 
   if (presetId === 'classic') {
-    bullets.push('Direct mission perks (Night Shield, Extra Ballot, Spyglass) + Blurry Intel');
+    bullets.push('Earned Tools: Night Shield & Extra Ballot + private Blurry Intel');
     bullets.push(
-      `${scaling.dailySquads === 1 ? '1 Squad + Watchtower' : `${scaling.dailySquads} daily squads`} · ${scaling.targetDays}-day pace · +${scaling.failDangerDelta}% fail Danger`
+      `${scaling.dailySquads === 1 ? '1 Squad + Watchtower' : `${scaling.dailySquads} squads`} · ${scaling.targetDays}-day pace · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'} · +${scaling.failDangerDelta}% fail Δ`
     );
-    bullets.push('No Specialist roles, no Black Market Auction, no Neutral Wildcard');
+    bullets.push('No Auction, no Blind Eliminations, no Twists · Pure Alliances');
     return bullets;
   }
 
   if (presetId === 'tactical') {
-    const specCount = scaling.loyalSpecialists;
-    bullets.push(
-      specCount > 0
-        ? `${specCount} Loyal Specialist${specCount === 1 ? '' : 's'} (Comparator, Inspector, Suppressor) + Mark Role Recon`
-        : 'Unlocks Loyal Specialists & Mark Role Recon at 7+ players'
-    );
+    bullets.push('Full 4-Tool Kit: Night Shield, Extra Ballot, The Audit & The Ledger');
     bullets.push(
       rules.dailyMissionLead
-        ? 'Daily Mission Lead + Last-Stand Recruit active (8+ players)'
-        : 'No Daily Mission Lead or Last-Stand Recruit at 7p (unlocks at 8+ players)'
+        ? `Daily Mission Lead active (8+p) · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'} · ${scaling.targetDays}-day pace`
+        : `Daily Mission Lead unlocks at 8+ players · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'}`
     );
-    bullets.push('Direct mission perks (no Black Market Auction)');
+    bullets.push('Direct earned Tools (max 1 investigative tool held) · Pure Alliances');
     return bullets;
   }
 
   // cutthroat
-  const specCount = scaling.loyalSpecialists;
   bullets.push(
-    `Black Market Auction (Gold economy) + ${specCount} Loyal Specialists + Mark Role Recon`
+    `All 4 Tools via Bonus Gold & Black Market Auction · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'}`
   );
-  bullets.push('Blind Eliminations on final 2 days + 1 Mid-Game Anonymous Ballot Wildcard');
-  bullets.push(
-    rules.neutralWildcard
-      ? 'Neutral Wildcard active (Days 2–4 Solo Bonus Trophy, 10+ players)'
-      : 'Neutral Wildcard unlocks at 10+ players (inactive at 8–9p)'
-  );
+  bullets.push('Blind Eliminations on final 2 days + 1–2 readable 1-day Twists');
+  bullets.push('Daily Mission Lead active · Pure Alliances (no recruitment or wildcard)');
   return bullets;
 }
 
 /**
- * Simplified 3-Preset Host Setup Card (Classic / Tactical / Cutthroat)
- * with automatic player-count guardrails and 6–7p Squad Format toggle.
+ * Simplified 3-Decision Host Setup Card (Rules v8.1):
+ * Theme/Tone · Preset (Classic / Tactical / Cutthroat) · 3-Phase Clock (+ 6–7p Watchtower toggle).
  */
 export const GameSetupCard: React.FC<Props> = ({
   players,
@@ -108,10 +98,10 @@ export const GameSetupCard: React.FC<Props> = ({
     <div className="rounded-lg border border-border bg-bg p-3 space-y-3 text-xs">
       <div className="space-y-1.5">
         <div className="font-mono uppercase text-ink-muted">
-          Game Preset ({n} players)
+          2. Choose Preset ({n} players)
           <InfoTip
-            title="3 Game Presets"
-            text="All games share the universal 3-phase loop, 8 dilemma missions, Case File log, Cover ID, and Fire-Pit Finale. Pick a preset to add Specialist roles or the Cutthroat Black Market economy."
+            title="3 Decisions Only"
+            text="Pick Theme/Tone, Preset, and your 3-Phase Clock. All games share the Shortlist, Bullet Economy, 14 Dilemma Missions, Cover ID, and Hybrid Endgame. Rules lock permanently when Day 1 begins."
           />
         </div>
         <div className="space-y-2">

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Coins, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
+import { phaseEntrySeenKey } from '../../server/src/game/hybridEndgame.ts';
 import { GameBundle, GamePhase } from '../types/game';
 
 interface PhaseTutorialCardProps {
@@ -55,21 +56,36 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
 
   if (phase === 'LOBBY') return null;
   if (phase === 'DAY_0' && !forceOpen) return null;
-  const phaseKey = `${myUid}:${phase}`;
-  const autoShow = !state.dismissedAll && !state.dismissedPhases[phaseKey];
+  const isV8 = (config.rulesVersion ?? 0) >= 8;
+  const hasShortlist = isV8 && Array.isArray(pub.shortlistUids) && pub.shortlistUids.length > 0;
+  const hasReloadWarning = isV8 && Boolean(pub.piercingBulletReady);
+  // Rules v8 persists seen flags per ${gameId}:d${day}:${phase}
+  const phaseKey = isV8
+    ? phaseEntrySeenKey(pub.gameId, Number(pub.day || 0), phase)
+    : `${myUid}:${phase}`;
+  const isFirstVisitForPhase = isV8
+    ? !state.dismissedPhases[phaseKey] &&
+      (!state.dismissedPhases[`${myUid}:${phase}`] ||
+        (phase === 'MIDDAY' && pub.day === 2 && hasShortlist) ||
+        hasReloadWarning ||
+        phase === 'FINALE')
+    : !state.dismissedPhases[phaseKey];
+  const autoShow = !state.dismissedAll && isFirstVisitForPhase;
   if (!forceOpen && !autoShow) return null;
 
   const usesGoldBid = Boolean(config.signatureMechanicEnabled) && config.theme !== 'pirates';
   const usesHelm = Boolean(config.signatureMechanicEnabled) && config.theme === 'pirates';
-  const usesShieldDraw = !usesGoldBid && Boolean(config.missionStakes);
+  const usesShieldDraw = !isV8 && !usesGoldBid && Boolean(config.missionStakes);
   const hasMissionSquad = Boolean(config.missionSquad);
   const rewardLabel = usesGoldBid
     ? copy.currencyName
     : usesHelm
       ? copy.signatureMechanicName
-      : usesShieldDraw
-        ? 'Shield & Danger'
-        : copy.dangerMeterName;
+      : isV8
+        ? 'Tools & Danger'
+        : usesShieldDraw
+          ? 'Shield & Danger'
+          : copy.dangerMeterName;
 
   const content: Record<
     Exclude<GamePhase, 'LOBBY'>,
@@ -77,13 +93,15 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
   > = {
     DAY_0: {
       title: 'Day 0 • Quick Setup',
-      summary: 'Upload a selfie and answer a few fun prompts about yourself.',
-      purpose: 'Your answers become anonymous clues in missions once Day 1 starts.',
-      economyNote: usesGoldBid
-        ? `Clean missions earn ${copy.currencyName} to bid on perks in ${copy.signatureMechanicName}.`
-        : usesShieldDraw
-          ? `Winning missions cools ${copy.dangerMeterName} and draws 1 secret Night Shield per night.`
-          : `Winning missions cleanly cools ${copy.dangerMeterName} and keeps ${copy.hiddenFaction} from hitting 100%.`,
+      summary: 'Upload a selfie and answer 2 quick zero-recall prompts.',
+      purpose: 'Your answers become anonymous Question + Answer cards in early missions.',
+      economyNote: isV8
+        ? 'Earned Tools (Shield, Extra Ballot, Audit, Ledger) come from mission choices or the Auction.'
+        : usesGoldBid
+          ? `Clean missions earn ${copy.currencyName} to bid on perks in ${copy.signatureMechanicName}.`
+          : usesShieldDraw
+            ? `Winning missions cools ${copy.dangerMeterName} and draws 1 secret Night Shield per night.`
+            : `Winning missions cleanly cools ${copy.dangerMeterName} and keeps ${copy.hiddenFaction} from hitting 100%.`,
     },
     MORNING: {
       title: `${copy.morningPhase} • Briefing`,
@@ -93,34 +111,51 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
         ? `Earn ${copy.currencyName} from clean missions for tonight’s ${copy.signatureMechanicName}.`
         : usesHelm
           ? 'The rotating Captain sets today’s squads and breaks tied votes.'
-          : usesShieldDraw
-            ? `Winning today’s mission cools ${copy.dangerMeterName} and enters your squad into tonight’s Shield draw.`
-            : `Clean missions cool ${copy.dangerMeterName}; sabotaged missions push it up.`,
+          : isV8
+            ? `Failed missions push ${copy.dangerMeterName} up toward a Shield-Piercing Bullet Reload at 100%.`
+            : usesShieldDraw
+              ? `Winning today’s mission cools ${copy.dangerMeterName} and enters your squad into tonight’s Shield draw.`
+              : `Clean missions cool ${copy.dangerMeterName}; sabotaged missions push it up.`,
     },
     MIDDAY: {
-      title: `${copy.middayPhase} • Team Mission`,
-      summary: hasMissionSquad
-        ? `Squad members answer today’s challenge (${copy.hiddenFaction} can quietly sabotage). Any Observers watch from the Watchtower, can play along, and vote in tomorrow’s Draft.`
-        : `Answer today’s challenge. ${copy.loyalFaction} try to hit the goal; ${copy.hiddenFaction} can quietly throw or sabotage it.`,
-      purpose:
-        config.missionChoices !== false
+      title:
+        hasReloadWarning
+          ? 'Danger Reload • Shield-Piercing Bullet'
+          : isV8 && pub.day === 2 && hasShortlist
+            ? 'The Shortlist Is Live'
+            : `${copy.middayPhase} • Team Mission`,
+      summary: hasReloadWarning
+        ? `${copy.dangerMeterName} hit 100% and reset to 40%, unlocking a Shield-Piercing Bullet. Standard Night Shields cannot stop it tonight.`
+        : isV8 && pub.day === 2 && hasShortlist
+          ? `Only players on today’s public Shortlist can be targeted by ${copy.hiddenFaction} overnight. Watch who they listed — up to 1 ${copy.hiddenRank} may sit on it as cover.`
+          : hasMissionSquad
+            ? `Squad members answer today’s challenge (${copy.hiddenFaction} can quietly sabotage). Any Observers watch from the Watchtower, can play along, and vote in tomorrow’s Draft.`
+            : `Answer today’s challenge. ${copy.loyalFaction} try to hit the goal; ${copy.hiddenFaction} can quietly throw or sabotage it.`,
+      purpose: isV8
+        ? 'Every mission choice button shows the exact pass requirement and consequence.'
+        : config.missionChoices !== false
           ? 'Mission answers are shown afterwards — great ammo for WhatsApp!'
           : 'Squad results narrow down who could have sabotaged.',
-      economyNote: usesGoldBid
-        ? `Clean wins pay ${copy.currencyName} for tonight’s ${copy.signatureMechanicName}.`
-        : usesShieldDraw
-          ? `Clean wins cool ${copy.dangerMeterName} and secretly draw 1 Night Shield per night.`
-          : `Clean wins cool ${copy.dangerMeterName}; sabotage pushes it toward 100%.`,
+      economyNote: isV8
+        ? `${copy.dangerMeterName} only moves up — clean wins grant private Blurry Intel and earned Tools (or Bonus Gold in Cutthroat).`
+        : usesGoldBid
+          ? `Clean wins pay ${copy.currencyName} for tonight’s ${copy.signatureMechanicName}.`
+          : usesShieldDraw
+            ? `Clean wins cool ${copy.dangerMeterName} and secretly draw 1 Night Shield per night.`
+            : `Clean wins cool ${copy.dangerMeterName}; sabotage pushes it toward 100%.`,
     },
     EVENING: {
       title: `${copy.eveningPhase} • Blind Vote`,
-      summary: 'Debate in WhatsApp, then cast your secret vote.',
-      purpose: `Eliminate ${copy.hiddenFaction} before they outnumber you or fill ${copy.dangerMeterName}.`,
+      summary:
+        isV8 && pub.day === 1
+          ? 'Day 1 requires a strict >50% majority of living players to banish someone. If nobody hits majority, no one leaves and 0% Danger is added — every ballot is revealed afterwards.'
+          : 'Debate in WhatsApp, then cast your secret vote.',
+      purpose: `Eliminate ${copy.hiddenFaction} before they outnumber you or reach the Finale.`,
       economyNote: usesGoldBid
         ? `Any extra-vote perk won with ${copy.currencyName} applies automatically.`
         : config.evidenceAids
           ? 'Evidence mode is ON: check each player’s track record on the ballot and the Case File in Records.'
-          : 'Check the Clues & News popups before locking in your vote.',
+          : 'Check Who Picked What and your private Blurry Intel before locking in your vote.',
     },
     REVEAL: {
       title: 'Vote Reveal',
@@ -132,23 +167,45 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
       title: `${copy.nightPhase} • Private Check-In`,
       summary: 'Everyone checks in at once and marks their top suspect privately.',
       purpose: 'Everyone taps at night so nobody can spot secret night roles.',
-      economyNote: usesGoldBid
-        ? `Bid ${copy.currencyName} in ${copy.signatureMechanicName} for a Shield, Extra Vote, or Peek.`
-        : usesShieldDraw
-          ? 'If you won tonight’s Night Shield from a clean mission, it blocks any attack automatically.'
-          : config.specialistsEnabled
-            ? 'Specialists can also use their one-off power during check-in.'
-            : config.suspicionBoard !== false
-              ? 'Everyone’s private suspect picks feed tomorrow’s anonymous Suspicion Board.'
-              : 'Your private suspect pick is saved to your personal Ledger.',
+      economyNote: isV8
+        ? pub.day <= 1
+          ? 'Night 1 has no Bullets — only the opening Shortlist is nominated.'
+          : 'Use any earned Audit or Ledger tool (or place Black Market bids) before morning.'
+        : usesGoldBid
+          ? `Bid ${copy.currencyName} in ${copy.signatureMechanicName} for a Shield, Extra Vote, or Peek.`
+          : usesShieldDraw
+            ? 'If you won tonight’s Night Shield from a clean mission, it blocks any attack automatically.'
+            : config.specialistsEnabled
+              ? 'Specialists can also use their one-off power during check-in.'
+              : config.suspicionBoard !== false
+                ? 'Everyone’s private suspect picks feed tomorrow’s anonymous Suspicion Board.'
+                : 'Your private suspect pick is saved to your personal Ledger.',
     },
     FINALE: {
-      title: 'The Finale',
-      summary: config.firePitFinale
-        ? 'Vote to banish another suspect or end the game if you think every traitor is gone.'
-        : 'Cast your final vote to banish a suspect.',
-      purpose: `If any ${copy.hiddenFaction} remain at the end, they win.`,
-      economyNote: 'All roles and awards unlock right after this vote.',
+      title:
+        pub.endgameMode === 'final_dossier'
+          ? 'Finale • The Final Dossier'
+          : pub.endgameMode === 'fire_pit'
+            ? Number(pub.firePitStep || 1) >= 2
+              ? 'Finale • Trust the Room or Banish'
+              : 'Finale • 2-Step Fire Pit'
+            : 'The Finale',
+      summary:
+        pub.endgameMode === 'final_dossier'
+          ? `Name ${Math.max(1, Number(pub.dossierTargetCount || 2))} suspects — the Top ${
+              Math.max(1, Number(pub.dossierTargetCount || 2)) >= 3
+                ? Math.max(1, Number(pub.dossierTargetCount || 2)) + 1
+                : Math.max(1, Number(pub.dossierTargetCount || 2))
+            } are arrested simultaneously.`
+          : pub.endgameMode === 'fire_pit'
+            ? Number(pub.firePitStep || 1) >= 2
+              ? 'Choose Trust the Room (>50% reveals immediately) or name 1 Final Suspect before roles reveal.'
+              : 'One final banishment vote (with tie runoff). If 3+ remain afterwards, you move to Trust the Room vs. 1 Final Suspect.'
+            : config.firePitFinale
+              ? 'Vote to banish another suspect or end the game if you think every traitor is gone.'
+              : 'Cast your final vote to banish a suspect.',
+      purpose: `Catch every remaining ${copy.hiddenRank} to win — miss even one and ${copy.hiddenFaction} take it.`,
+      economyNote: 'All roles and Debrief awards unlock right after this vote.',
     },
     DEBRIEF: {
       title: 'Game Over • Debrief',

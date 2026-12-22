@@ -805,14 +805,17 @@ export class GameService {
     day: number,
     uid: string,
     targetUid: string | null,
-    changesCount: number
+    changesCount: number,
+    extra?: { targetUids?: string[]; trustTheRoom?: boolean }
   ): Promise<void> {
     if (!db || isLocalGame(gameId)) {
-      localDemoEngine.submitVote(targetUid);
+      localDemoEngine.submitVote(targetUid, extra);
       return;
     }
     await set(ref(db, `games/${gameId}/submissions/day_${day}/vote/${uid}`), {
       targetUid,
+      ...(extra?.targetUids ? { targetUids: extra.targetUids } : {}),
+      ...(typeof extra?.trustTheRoom === 'boolean' ? { trustTheRoom: extra.trustTheRoom } : {}),
       changesCount: changesCount + 1,
       updatedAt: Date.now(),
     });

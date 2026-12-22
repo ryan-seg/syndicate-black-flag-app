@@ -25,6 +25,7 @@ import { PHASE_TIMING, computeNextScheduledTimeMs, computePhaseDeadline } from '
 import { evaluateWinConditions } from '../winConditions.ts';
 import { isV8Rules } from '../shortlist.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV8MissionForDay } from '../socialMissions.ts';
+import { selectEndgameMode } from '../hybridEndgame.ts';
 import { pickHotSeatCard, shouldEnableTwoTruths } from '../../day0Prompts.ts';
 
 export async function handleLobbyToDay0(
@@ -89,10 +90,27 @@ export async function handleDayStart(
       const finaleDay = refreshed.public.day || 1;
       const finaleDaySubs = refreshed.submissions?.[`day_${finaleDay}`] || {};
       const finaleDeadline = computePhaseDeadline(config?.schedule, 'FINALE', now);
+      const aliveForFinale = Object.values(refreshed.public.players || {}).filter(
+        (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+      ) as Array<any>;
+      const hiddenForFinale = aliveForFinale.filter(
+        (p) => refreshed.secrets?.[p.uid]?.faction === 'HIDDEN'
+      ).length;
+      const v8Finale = isV8Rules(refreshed.config);
+      const endgameMode = v8Finale
+        ? selectEndgameMode(aliveForFinale.length, hiddenForFinale)
+        : null;
       const finaleUpdates: Record<string, any> = {
         'public/phase': 'FINALE',
         'public/phaseEndsAt': finaleDeadline,
         'public/firePitRunoffUids': null,
+        ...(v8Finale
+          ? {
+              'public/endgameMode': endgameMode,
+              'public/firePitStep': endgameMode === 'fire_pit' ? 1 : null,
+              'public/dossierTargetCount': endgameMode === 'final_dossier' ? hiddenForFinale : null,
+            }
+          : {}),
         'serverMeta/earlyAdvanceAt': null,
         'serverMeta/jitterScheduledForPhase': null,
         // The finale keeps the same day number, so its ballots share submissions/day_N/vote

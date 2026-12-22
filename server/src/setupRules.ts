@@ -136,6 +136,11 @@ export interface ResolvedGameRules {
   midGameWildcardEvent: boolean;
 }
 
+/**
+ * Maps stored preset names to the 3 v8 presets.
+ * Legacy `'standard'` / `'hardcore'` aliases remain solely for reading pre-v8 database records;
+ * new games always persist `'classic' | 'tactical' | 'cutthroat'`.
+ */
 export function normalizePreset(raw: unknown): GamePreset {
   if (raw === 'tactical' || raw === 'cutthroat' || raw === 'classic') return raw;
   if (raw === 'hardcore') return 'cutthroat';
@@ -203,7 +208,7 @@ export function resolveGameRules(
       missionRewardMode: 'direct_perks',
       dailyMissionLead: n >= 8,
       enabledRoles: ['comparator', 'inspector', 'suppressor'],
-      lastStandRecruit: n >= 8,
+      lastStandRecruit: false,
       blackMarketAuction: false,
       blindEliminationsLastTwoDays: false,
       neutralWildcard: false,
@@ -211,16 +216,16 @@ export function resolveGameRules(
     };
   }
 
-  // cutthroat (8–30p)
+  // cutthroat (8–30p) — Rules v8.1 Pure Alliances (no recruitment or third-party wildcard)
   return {
     ...core,
     missionRewardMode: 'gold_for_auction',
     dailyMissionLead: true,
     enabledRoles: ['comparator', 'inspector', 'suppressor'],
-    lastStandRecruit: true,
+    lastStandRecruit: false,
     blackMarketAuction: true,
     blindEliminationsLastTwoDays: true,
-    neutralWildcard: n >= 10,
+    neutralWildcard: false,
     midGameWildcardEvent: true,
   };
 }

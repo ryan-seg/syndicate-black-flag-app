@@ -37,9 +37,9 @@ export const PRESET_CARDS: Array<{
     label: 'Classic',
     minPlayers: 4,
     bullets: [
-      'Pure social deduction — 8 dilemma missions, votes, and Private Mark / Standard nights.',
-      'Greedy mission choices earn direct perks (Night Shield, Extra Ballot, Spyglass).',
-      'No specialist powers, no auction, no blind eliminations. Great for any group size.',
+      'Core Loop, public Shortlist, Bullet Economy & 14 Dilemma Missions.',
+      'Earned Tools: Night Shield & Extra Ballot (from greedy choices or Watchtower).',
+      'Pure deduction — no Auction, no Blind Eliminations, no Twists.',
     ],
   },
   {
@@ -47,9 +47,9 @@ export const PRESET_CARDS: Array<{
     label: 'Tactical',
     minPlayers: 7,
     bullets: [
-      'Adds 3 Specialist roles: Comparator, Inspector, and Suppressor.',
-      'At 8+ players: Daily Mission Lead swaps 2 players across squads before Day locks.',
-      'At 8+ players: 1× Last-Stand Recruit option if Hidden drops to 1 alive.',
+      'Adds full 4-Tool Kit: Night Shield, Extra Ballot, The Audit & The Ledger.',
+      'At 8+ players: Daily Mission Lead swaps 2 players across squads.',
+      'Direct earned Tools (max 1 investigative tool held; Pure Alliances).',
     ],
   },
   {
@@ -57,9 +57,9 @@ export const PRESET_CARDS: Array<{
     label: 'Cutthroat',
     minPlayers: 8,
     bullets: [
-      'Economy Swap: mission perks convert to Bonus Gold for the Black Market Auction.',
-      'Blind eliminations during the final 2 days + 1 mid-game Wildcard event.',
-      'Includes Tactical roles & Mission Lead, plus Neutral Wildcard at 10+ players.',
+      'All 4 Tools via Bonus Gold & the overnight Black Market Auction.',
+      'Blind Eliminations on the final 2 days + 1–2 readable 1-day Twists.',
+      'Includes Daily Mission Lead · Pure Alliances (no recruitment or wildcard).',
     ],
   },
 ];

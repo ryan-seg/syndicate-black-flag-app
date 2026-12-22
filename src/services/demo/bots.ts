@@ -177,14 +177,39 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
   }
 
   if (types.includes('vote')) {
+    const isFinalDossier = phase === 'FINALE' && pub.endgameMode === 'final_dossier';
+    const isFirePitStep2 =
+      phase === 'FINALE' && pub.endgameMode === 'fire_pit' && Number(pub.firePitStep || 1) >= 2;
+    const dossierN = Math.max(
+      1,
+      Number(pub.dossierTargetCount || livingUids.filter((u) => isHidden(u)).length || 2)
+    );
     for (const uid of bots) {
       if (daySubs.vote?.[uid]) continue;
       const pool = isHidden(uid) ? loyalUids.filter((u) => u !== uid) : livingUids.filter((u) => u !== uid);
-      updates[`submissions/day_${day}/vote/${uid}`] = {
-        targetUid: pick(pool) ?? null,
-        changesCount: 1,
-        updatedAt: Date.now(),
-      };
+      if (isFinalDossier) {
+        const picks = [...pool].sort(() => Math.random() - 0.5).slice(0, dossierN);
+        updates[`submissions/day_${day}/vote/${uid}`] = {
+          targetUid: picks[0] ?? null,
+          targetUids: picks,
+          changesCount: 1,
+          updatedAt: Date.now(),
+        };
+      } else if (isFirePitStep2) {
+        const trust = Math.random() < 0.35;
+        updates[`submissions/day_${day}/vote/${uid}`] = {
+          targetUid: trust ? null : pick(pool) ?? null,
+          trustTheRoom: trust,
+          changesCount: 1,
+          updatedAt: Date.now(),
+        };
+      } else {
+        updates[`submissions/day_${day}/vote/${uid}`] = {
+          targetUid: pick(pool) ?? null,
+          changesCount: 1,
+          updatedAt: Date.now(),
+        };
+      }
       updates[`public/players/${uid}/hasSubmittedPhase`] = true;
     }
   }

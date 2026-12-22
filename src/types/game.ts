@@ -368,6 +368,19 @@ export interface PublicGameState {
   piercingBulletReady?: boolean;
   /** Rules v8: true when Danger hit 100% on the Final Day (no Nights left), granting Traitors the tiebreak edge */
   finalDayTraitorEdge?: boolean;
+  /** Rules v8 Hybrid Endgame mode selected on FINALE entry */
+  endgameMode?: 'fire_pit' | 'final_dossier' | null;
+  /** Rules v8 2-Step Fire Pit step (1 = standard banishment, 2 = Trust the Room vs. 1 Final Suspect) */
+  firePitStep?: 1 | 2 | null;
+  /** Rules v8 Final Dossier: exact number of suspects (N = living Traitors) each survivor names */
+  dossierTargetCount?: number | null;
+  /** Rules v8 Final Dossier result summary */
+  dossierResult?: {
+    arrestedUids: string[];
+    arrestCount: number;
+    requiredHiddenCount: number;
+    tallies: Record<string, number>;
+  } | null;
   activeEventId: string | null;
   manifestRoleIds: RoleId[];
   captainUid: string | null;

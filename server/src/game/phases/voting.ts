@@ -13,6 +13,11 @@ import { ANONYMOUS_BALLOT_EVENTS } from '../missions.ts';
 import { buildNightEntryExtras } from '../night.ts';
 import { computePhaseDeadline } from '../schedule.ts';
 import { applyDangerReload, isV8Rules } from '../shortlist.ts';
+import {
+  resolveFinalDossier,
+  resolveFirePitStep2,
+  selectEndgameMode,
+} from '../hybridEndgame.ts';
 import { evaluateWinConditions } from '../winConditions.ts';
 
 export async function handleFirePitFinale(
@@ -546,4 +551,184 @@ export async function handleRevealToNight(
   });
   Object.assign(updates, buildNightEntryExtras(game, pub.day));
   await gameRef.update(updates);
+}
+
+/**
+ * Rules v8.1 Hybrid Endgame handler:
+ * - `final_dossier`: 1 sealed vote naming N suspects; Top N (or N+1 when N >= 3) arrested simultaneously.
+ * - `fire_pit` Step 1: 1 standard Final Evening Banishment (with 1-hour tie runoff). If >=3 remain afterwards, advance to Step 2.
+ * - `fire_pit` Step 2: Trust the Room (>50% reveals immediately) vs. 1 Final Suspect (banish & reveal).
+ */
+export async function handleV8HybridFinale(
+  gameRef: admin.database.Reference,
+  game: any,
+  pub: any,
+  config: any,
+  secrets: Record<string, any>,
+  now: number
+): Promise<void> {
+  const voteSubs = game.submissions?.[`day_${pub.day}`]?.vote || {};
+  const alive = Object.values(pub.players || {}).filter(
+    (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+  ) as Array<any>;
+  const livingUids = alive.map((p) => p.uid as string);
+  const hiddenUids = livingUids.filter((u) => secrets[u]?.faction === 'HIDDEN');
+  const playerNames: Record<string, string> = {};
+  for (const [uid, pl] of Object.entries<any>(pub.players || {})) {
+    playerNames[uid] = String(pl?.displayName || uid);
+  }
+  const mode = pub.endgameMode || selectEndgameMode(livingUids.length, hiddenUids.length);
+  const traitorEdge = Boolean(pub.finalDayTraitorEdge);
+
+  if (mode === 'final_dossier') {
+    const res = resolveFinalDossier({
+      livingUids,
+      hiddenUids,
+      voteSubs,
+      playerNames,
+      finalDayTraitorEdge: traitorEdge,
+    });
+    const dossierUpdates: Record<string, any> = {
+      'public/dossierResult': {
+        arrestedUids: res.arrestedUids,
+        arrestCount: res.arrestCount,
+        requiredHiddenCount: res.requiredHiddenCount,
+        tallies: res.tallies,
+      },
+    };
+    for (const uid of res.arrestedUids) {
+      dossierUpdates[`public/players/${uid}/status`] = 'ELIMINATED';
+      dossierUpdates[`public/players/${uid}/eliminatedDay`] = pub.day;
+      dossierUpdates[`public/players/${uid}/eliminatedBy`] = 'vote';
+      dossierUpdates[`public/players/${uid}/revealedFaction`] = secrets[uid]?.faction || 'LOYAL';
+      addPlayerNotice(dossierUpdates, uid, 'voted_out', Number(pub.day || 1), { finale: true });
+    }
+    await gameRef.update(dossierUpdates);
+    const refreshed = (await gameRef.get()).val();
+    await enterDebriefServer(gameRef, refreshed, res.winner, res.reason);
+    return;
+  }
+
+  // 2-Step Fire Pit
+  const step = Number(pub.firePitStep || 1);
+  if (step >= 2) {
+    const res = resolveFirePitStep2({
+      livingUids,
+      hiddenUids,
+      voteSubs,
+      playerNames,
+      finalDayTraitorEdge: traitorEdge,
+    });
+    if (res.eliminatedUid && pub.players?.[res.eliminatedUid]) {
+      const elimUpdates: Record<string, any> = {
+        [`public/players/${res.eliminatedUid}/status`]: 'ELIMINATED',
+        [`public/players/${res.eliminatedUid}/eliminatedDay`]: pub.day,
+        [`public/players/${res.eliminatedUid}/eliminatedBy`]: 'vote',
+        [`public/players/${res.eliminatedUid}/revealedFaction`]:
+          secrets[res.eliminatedUid]?.faction || 'LOYAL',
+      };
+      addPlayerNotice(elimUpdates, res.eliminatedUid, 'voted_out', Number(pub.day || 1), { finale: true });
+      await gameRef.update(elimUpdates);
+    }
+    const refreshed = (await gameRef.get()).val();
+    await enterDebriefServer(gameRef, refreshed, res.winner, res.reason);
+    return;
+  }
+
+  // Step 1: Standard Final Evening Banishment (with 1-hour tie runoff)
+  const runoff: string[] = Array.isArray(pub.firePitRunoffUids)
+    ? pub.firePitRunoffUids.filter((u: string) => livingUids.includes(u))
+    : [];
+  const inRunoff = runoff.length > 1;
+  const tallies: Record<string, number> = {};
+  for (const uid of livingUids) {
+    const sub = voteSubs[uid];
+    if (!sub) continue;
+    const t = typeof sub.targetUid === 'string' ? sub.targetUid : null;
+    if (!t || t === uid || !livingUids.includes(t)) continue;
+    if (inRunoff && !runoff.includes(t)) continue;
+    const extra = Boolean(secrets[uid]?.activePerks?.extraBallot);
+    tallies[t] = (tallies[t] || 0) + (extra ? 2 : 1);
+  }
+  const maxVotes = Object.values(tallies).length > 0 ? Math.max(...Object.values(tallies)) : 0;
+  const tiedTop =
+    maxVotes > 0
+      ? Object.entries(tallies)
+          .filter(([, c]) => c === maxVotes)
+          .map(([u]) => u)
+      : [];
+
+  if (!inRunoff && tiedTop.length > 1) {
+    const runoffDeadline = now + 3600_000;
+    const runoffUpdates: Record<string, any> = {
+      [`submissions/day_${pub.day}/vote`]: null,
+      'public/firePitRunoffUids': tiedTop,
+      'public/phaseEndsAt': runoffDeadline,
+      'serverMeta/earlyAdvanceAt': null,
+      'serverMeta/jitterScheduledForPhase': null,
+    };
+    applyShortPhaseAutoPause(runoffUpdates, 'FINALE', config, runoffDeadline, now, pub.players);
+    Object.keys(pub.players || {}).forEach((u) => {
+      runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+    });
+    await gameRef.update(runoffUpdates);
+    return;
+  }
+
+  let elimUid: string | null = null;
+  if (tiedTop.length === 1) {
+    elimUid = tiedTop[0];
+  } else if (tiedTop.length > 1) {
+    if (traitorEdge) {
+      elimUid = tiedTop.find((u) => secrets[u]?.faction !== 'HIDDEN') ?? tiedTop[0];
+    } else {
+      elimUid = shuffle(tiedTop)[0];
+    }
+  }
+
+  if (elimUid && pub.players?.[elimUid]) {
+    const step1Updates: Record<string, any> = {
+      [`public/players/${elimUid}/status`]: 'ELIMINATED',
+      [`public/players/${elimUid}/eliminatedDay`]: pub.day,
+      [`public/players/${elimUid}/eliminatedBy`]: 'vote',
+      [`public/players/${elimUid}/revealedFaction`]: secrets[elimUid]?.faction || 'LOYAL',
+      'public/firePitRunoffUids': null,
+    };
+    addPlayerNotice(step1Updates, elimUid, 'voted_out', Number(pub.day || 1), { finale: true });
+    await gameRef.update(step1Updates);
+  }
+
+  const refreshed = (await gameRef.get()).val();
+  const remaining = Object.values(refreshed.public.players || {}).filter(
+    (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
+  ) as Array<any>;
+  const hiddenLeft = remaining.filter((p) => refreshed.secrets?.[p.uid]?.faction === 'HIDDEN').length;
+
+  if (hiddenLeft === 0 || remaining.length <= 2) {
+    await enterDebriefServer(
+      gameRef,
+      refreshed,
+      hiddenLeft > 0 ? 'HIDDEN' : 'LOYAL',
+      hiddenLeft > 0
+        ? 'Final Fire Pit banishment left a Hidden operative standing!'
+        : 'Final Fire Pit banishment caught the last Hidden operative!'
+    );
+    return;
+  }
+
+  // >= 3 remain: move to Fire Pit Step 2 (Trust the Room vs. 1 Final Suspect)
+  const step2Deadline = now + 1800_000;
+  const step2Updates: Record<string, any> = {
+    [`submissions/day_${pub.day}/vote`]: null,
+    'public/firePitRunoffUids': null,
+    'public/firePitStep': 2,
+    'public/phaseEndsAt': step2Deadline,
+    'serverMeta/earlyAdvanceAt': null,
+    'serverMeta/jitterScheduledForPhase': null,
+  };
+  applyShortPhaseAutoPause(step2Updates, 'FINALE', config, step2Deadline, now, refreshed.public.players);
+  Object.keys(refreshed.public.players || {}).forEach((u) => {
+    step2Updates[`public/players/${u}/hasSubmittedPhase`] = false;
+  });
+  await gameRef.update(step2Updates);
 }
