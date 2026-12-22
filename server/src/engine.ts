@@ -686,10 +686,60 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       }
     }
 
+    const hasDilemmaSquad = (pub.currentSquads || []).some((s: any) =>
+      dilemmaIds.has(String(s.missionId))
+    );
+    const failedHistoryUids = new Set<string>();
+    for (const dh of Object.values<any>(pub.history?.days || {})) {
+      const sqs: any[] = Array.isArray(dh?.squads) ? dh.squads : [];
+      for (const res of Object.values<any>(dh?.squadResults || {})) {
+        if (res?.outcome === 'SABOTAGED') {
+          const matchedSq = sqs.find((s) => s?.squadId === res.squadId);
+          for (const m of matchedSq?.memberUids || []) failedHistoryUids.add(String(m));
+        }
+      }
+    }
+    const neverFailedUids = livingUidsList.filter((u) => !failedHistoryUids.has(u));
+    const keptVoteUidsAllSquads: string[] = [];
+    for (const sq of pub.currentSquads || []) {
+      if (String(sq.missionId) !== 'silent_veto') continue;
+      for (const uid of sq.memberUids || []) {
+        const ch = missionSubs[uid]?.choice || 'keep';
+        if (ch !== 'surrender' && ch !== 'surrender_vote') keptVoteUidsAllSquads.push(uid);
+      }
+    }
+    // Pre-detect which dilemma squads suffered a Hidden-caused failure so The Courier can report on other squads
+    const hiddenFailedSquadIds = new Set<string>();
+    for (const sq of pub.currentSquads || []) {
+      if (!dilemmaIds.has(String(sq.missionId))) continue;
+      const probe = resolveDilemmaMission({
+        missionId: sq.missionId as DilemmaMissionId,
+        squadUids: sq.memberUids || [],
+        submissions: missionSubs,
+        factions: factionsMap,
+        playerNames: playerNamesMap,
+        rewardMode: resolvedRules.missionRewardMode,
+        failDangerDelta: uniformFailDelta,
+        livingUids: livingUidsList,
+        safehouseLayout: serverMeta.safehouseLayouts?.[`day_${pub.day}`]?.[sq.squadId],
+        spotlightPair: sq.dilemmaSpotlight ?? undefined,
+        yesterdayTopVoteUid,
+        yesterdayVotersForTop,
+        yesterdayWasAnonymousBallot,
+        neverFailedUids,
+        keptVoteUidsAllSquads,
+      });
+      if (!probe.passed && probe.hiddenCausedFailure) hiddenFailedSquadIds.add(String(sq.squadId));
+    }
+    const pendingNightRewards: any[] = [];
+
     for (const sq of pub.currentSquads || []) {
       const members: string[] = sq.memberUids || [];
 
       if (dilemmaIds.has(String(sq.missionId))) {
+        const otherSquadsHiddenFailed = Array.from(hiddenFailedSquadIds).some(
+          (id) => id !== String(sq.squadId)
+        );
         const res = resolveDilemmaMission({
           missionId: sq.missionId as DilemmaMissionId,
           squadUids: members,
@@ -704,6 +754,9 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           yesterdayTopVoteUid,
           yesterdayVotersForTop,
           yesterdayWasAnonymousBallot,
+          neverFailedUids,
+          otherSquadsHiddenFailed,
+          keptVoteUidsAllSquads,
         });
 
         let appliedDelta = 0;
@@ -714,15 +767,24 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
           danger = meterWasFull ? 100 : Math.min(100, danger + appliedDelta);
         }
 
-        // Apply Economy Swap rewards (direct perks vs Bonus Gold for Black Market)
+        // Apply Economy Swap rewards (direct perks vs Bonus Gold for Black Market); defer survival-gated perks until dawn
         for (const r of res.rewards) {
+          if (r.deferredUntilDawn) {
+            pendingNightRewards.push({
+              uid: r.uid,
+              perk: r.perk ?? null,
+              bonusGold: r.bonusGold ?? 0,
+              note: r.note,
+              requireAliveUid: r.requireAliveUid ?? null,
+            });
+            addReceipt(r.uid, `${sq.name}: ${r.note} (awarded at dawn if condition holds).`);
+            continue;
+          }
           if (r.perk === 'night_shield') {
             updates[`secrets/${r.uid}/activePerks/alibi`] = true;
             updates[`secrets/${r.uid}/activePerks/alibiExpiresDay`] = Number(pub.day || 1);
           } else if (r.perk === 'extra_ballot') {
             updates[`secrets/${r.uid}/activePerks/extraBallot`] = true;
-          } else if (r.perk === 'spyglass') {
-            updates[`secrets/${r.uid}/activePerks/spyglass`] = true;
           }
           if (r.bonusGold && r.bonusGold > 0) {
             const cur = Number(updates[`secrets/${r.uid}/bonusGold`] ?? secrets[r.uid]?.bonusGold ?? 0);
@@ -855,7 +917,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         if (choices.length > 0) squadResults[sq.squadId].choices = choices;
       }
     }
-    if (stakesOn && !middayFeatures.signatureMechanic && shieldCandidates.length > 0) {
+    if (stakesOn && !middayFeatures.signatureMechanic && !hasDilemmaSquad && shieldCandidates.length > 0) {
       const winner = shieldCandidates[Math.floor(Math.random() * shieldCandidates.length)];
       const alreadyHasPermanentShield =
         Boolean(secrets[winner.uid]?.activePerks?.alibi) &&
@@ -882,6 +944,8 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
         winRes.summary = `${winRes.summary} One teammate secretly won tonight's Shield!`;
       }
     }
+    updates[`serverMeta/pendingNightRewards/day_${pub.day}`] =
+      pendingNightRewards.length > 0 ? pendingNightRewards : null;
     updates['serverMeta/missionAnswers'] = null;
     updates['serverMeta/handoff'] = null;
 
@@ -1220,10 +1284,7 @@ async function runPhaseTransition(gameRef: admin.database.Reference, game: any):
       })
       .map(([, target]) => target as string);
     updates['eliminatedChat/collectiveBallots'] = null;
-    const colWeight =
-      pub.activeEventId === 'mutinous_whispers'
-        ? (config.scaling?.eliminatedCollectiveVoteWeight || 0) * 2
-        : config.scaling?.eliminatedCollectiveVoteWeight || 0;
+    const colWeight = config.scaling?.eliminatedCollectiveVoteWeight || 0;
     if (colBallots.length > 0 && colWeight > 0) {
       const counts: Record<string, number> = {};
       colBallots.forEach((t) => {

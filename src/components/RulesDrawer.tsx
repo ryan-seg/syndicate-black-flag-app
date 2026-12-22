@@ -4,7 +4,7 @@ import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
-import { extraOptionOn, highTideOn, resultsAtDawnOn, discussionAidOn } from '../services/options';
+import { resultsAtDawnOn, discussionAidOn } from '../services/options';
 import {
   describeActiveGameSettings,
   getActiveRolesForGame,
@@ -203,23 +203,6 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           )}
         </section>
 
-        {config.moleTasks !== false && playerCount >= 5 && (
-          <section className="space-y-2 text-sm">
-            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-              Secret Tasks & Call-Outs (optional)
-            </h3>
-            <p className="text-ink-muted">
-              Each day the {copy.hiddenFaction} get a small secret task, like a dare, to sneak into real
-              life or the group chat. It has nothing to do with the mission.
-            </p>
-            <p className="text-ink-muted">
-              If someone seems to be steering things strangely, anyone can use a call-out (two per game,
-              one a day). A correct call-out makes their task fail. Nobody is told who called whom or
-              whether it worked. Ignoring call-outs completely is fine.
-            </p>
-          </section>
-        )}
-
         <section className="space-y-2 text-sm">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Cover ID</h3>
           <p className="text-ink-muted">
@@ -232,46 +215,31 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
 
         <section className="space-y-2.5">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-            Active Bracket ({config.scaling.bracketLabel})
+            Game Format ({config.scaling.bracketLabel})
           </h3>
           <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-surface p-3 rounded-lg border border-border">
             <div>Hidden: {config.scaling.hiddenCount}</div>
             <div>Squads: {squadFormatLabel(config, playerCount)}</div>
-            <div>Target Days: {config.scaling.targetDays}</div>
-            <div>Sabotage: +{config.scaling.sabotageDelta}%</div>
-            <div>Night: {config.scaling.nightMode}</div>
-            <div>Day-1 Mercy: {config.scaling.day1Mercy ? 'ON' : 'OFF'}</div>
+            <div>Planned Days: {config.scaling.targetDays}</div>
+            <div>Failed Mission: +{config.scaling.sabotageDelta}% {copy.dangerMeterName}</div>
+            <div>
+              Nights:{' '}
+              {config.scaling.nightMode === 'paced'
+                ? 'Odd nights mark, even nights eliminate'
+                : config.scaling.nightMode === 'escalating'
+                ? '1/night (2/night late)'
+                : config.scaling.nightMode === 'private_mark'
+                ? 'Private marks (2nd eliminates)'
+                : '1 elimination/night (N2+)'}
+            </div>
+            <div>Night 1: {config.scaling.day1Mercy ? 'Mark only (no elimination)' : 'Normal'}</div>
             {specialistsOn && <div>Specialists: {config.scaling.loyalSpecialists}</div>}
           </div>
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
           <p className="text-xs text-ink-muted">
-            <strong>Injured:</strong> a player who was attacked at night and survived. Only they are
-            told. A second attack takes them out.
+            <strong>Marked:</strong> a player attacked at night who survived. Only they are told.
           </p>
         </section>
-
-        {(highTideOn(config) || extraOptionOn(config, pub.phase, 'comebacks')) && (
-          <section className="space-y-2">
-            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">The Tide</h3>
-            {extraOptionOn(config, pub.phase, 'comebacks') && (
-              <p className="text-xs text-ink-muted">
-                When one side falls behind, the tide turns for them for a day, announced to everyone each
-                morning. For the {copy.loyalFaction}: at 60% {copy.dangerMeterName.toLowerCase()} or more,
-                clean missions cool it twice as much (three times from 80%); and if one more loss would leave
-                them level with the {copy.hiddenFaction}, that night is calm, with no strike or recruit. For
-                the {copy.hiddenFaction} (half caught, or a cold meter from Day 3): fog, so that day&apos;s
-                mission results stay hidden until dawn, and sabotage counts a quarter more (half as much
-                again when both). Up to twice per game for each side.
-              </p>
-            )}
-            {highTideOn(config) && (
-              <p className="text-xs text-ink-muted">
-                <strong className="text-ink">High Tide:</strong> on the last day before the final vote,
-                missions count double in both directions.
-              </p>
-            )}
-          </section>
-        )}
 
         {(discussionAidOn(config, 'suspicionBoard') || discussionAidOn(config, 'missionChoices')) && (
           <section className="space-y-2">

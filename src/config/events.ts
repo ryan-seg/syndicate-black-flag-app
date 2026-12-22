@@ -54,13 +54,6 @@ export const WILDCARD_EVENTS: WildcardEvent[] = [
     effectKey: 'truce_double_stakes',
   },
   {
-    id: 'mutinous_whispers',
-    theme: 'pirates',
-    title: 'Mutinous Whispers',
-    description: "Davy Jones's Locker casts double collective vote weight at tonight’s Parley.",
-    effectKey: 'double_locker_vote',
-  },
-  {
     id: 'storm_surge',
     theme: 'pirates',
     title: 'Storm Surge',

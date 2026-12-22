@@ -7,6 +7,7 @@ const { resolveGameRules } = await import('../server/src/setupRules.ts');
 const { getThemeSpecialists } = await import('../src/config/roles.ts');
 const {
   DILEMMA_MISSIONS,
+  buildFallbackBlurryIntel,
   generateSafehouseHints,
   pickDilemmaMissionId,
   resolveDilemmaMission,
@@ -190,7 +191,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     );
     assert.ok(hints.p1.includes('TRAP'));
     assert.ok(hints.p2.includes('STASH'));
-    assert.ok(hints.p3.includes('TRAP') && hints.p3.includes('STASH'));
+    assert.ok(hints.p3.includes('STASH') && !hints.p3.includes('TRAP'));
   });
 });
 
@@ -257,6 +258,66 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
     const pubJson = JSON.stringify(evening.public);
     assert.equal(pubJson.includes('blurryIntel'), false);
     assert.equal(pubJson.includes('safehouseHint'), false);
+  });
+
+  it('Phase 1 regressions: swaps spyglass to extra_ballot, defers blackmail_file payout, and shuffles fallback Blurry Intel', async () => {
+    const base = {
+      squadUids: ['p1', 'p2', 'p3', 'p4'],
+      livingUids: ['p1', 'p2', 'p3', 'p4', 'o1', 'o2', 'o3'],
+      factions: {
+        p1: 'LOYAL' as const,
+        p2: 'LOYAL' as const,
+        p3: 'LOYAL' as const,
+        p4: 'LOYAL' as const,
+        o1: 'LOYAL' as const,
+        o2: 'HIDDEN' as const,
+        o3: 'LOYAL' as const,
+      },
+      playerNames: { p1: 'P1', p2: 'P2', p3: 'P3', p4: 'P4', o1: 'O1', o2: 'O2', o3: 'O3' },
+      rewardMode: 'direct_perks' as const,
+      failDangerDelta: 12,
+    };
+    const alibiRes = resolveDilemmaMission({
+      ...base,
+      missionId: 'alibi_lineup',
+      submissions: {
+        p1: { choice: 'team_vote', targetUid: 'o2' },
+        p2: { choice: 'team_vote', targetUid: 'o2' },
+        p3: { choice: 'team_vote', targetUid: 'o2' },
+        p4: { choice: 'dark_horse', targetUid: 'o3' },
+      },
+    });
+    assert.equal(alibiRes.passed, true);
+    assert.equal(alibiRes.rewards.length, 1);
+    assert.equal(alibiRes.rewards[0].perk, 'extra_ballot');
+
+    const bmRes = resolveDilemmaMission({
+      ...base,
+      missionId: 'blackmail_file',
+      spotlightPair: ['o1', 'o2'],
+      submissions: {
+        p1: { choice: 'expose_both' },
+        p2: { choice: 'expose_both' },
+        p3: { choice: 'expose_both' },
+        p4: { choice: 'shield_a' },
+      },
+    });
+    assert.equal(bmRes.passed, true);
+    assert.equal(bmRes.rewards.length, 1);
+    assert.equal(bmRes.rewards[0].deferredUntilDawn, true);
+    assert.equal(bmRes.rewards[0].requireAliveUid, 'o1');
+
+    // Shuffled fallback Blurry Intel should not return the exact same 3 names every call
+    const living = ['s1', 's2', 's3', 'o1', 'o2', 'o3', 'o4', 'o5', 'o6'];
+    const factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = Object.fromEntries(
+      living.map((u) => [u, u === 'o4' || u === 'o6' ? 'HIDDEN' : 'LOYAL'])
+    );
+    const names = Object.fromEntries(living.map((u) => [u, u]));
+    const seen = new Set<string>();
+    for (let i = 0; i < 40; i++) {
+      seen.add(buildFallbackBlurryIntel(['s1', 's2', 's3'], living, factions, names));
+    }
+    assert.ok(seen.size > 1, 'fallback Blurry Intel must shuffle candidate pools');
   });
 });
 

@@ -60,7 +60,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
           )}
         </div>
         {coverIdActive ? (
-          <p className="text-xs text-ink-muted">Hidden while Cover ID is on.</p>
+          <p className="text-xs text-ink-muted">{ledgerEmptyHint(config, copy)}</p>
         ) : powerResults.length === 0 ? (
           <p className="text-xs text-ink-muted">
             {nightSubmitted

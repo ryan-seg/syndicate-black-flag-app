@@ -4,7 +4,7 @@
 import type { ThemeCopy } from '../config/themes';
 import { getActiveFeatures } from '../config/unlocks.ts';
 import type { GameBundle } from '../types/game';
-import { extraOptionOn, highTideOn, resultsAtDawnOn } from './options.ts';
+import { extraOptionOn, resultsAtDawnOn } from './options.ts';
 
 export type PlanDayStatus = 'done' | 'today' | 'upcoming';
 
@@ -41,8 +41,6 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const nightMode = config.scaling?.nightMode;
   const day1Mercy = Boolean(config.scaling?.day1Mercy);
   const dawn = resultsAtDawnOn(config, total);
-  const highTide = highTideOn(config);
-  const tide = extraOptionOn(config, pub.phase, 'comebacks');
   const finaleName = config.firePitFinale ? 'the Fire Pit finale' : 'the final vote';
 
   // Headline: where we are, publicly
@@ -145,11 +143,9 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     if (d === 1) notes.push('First vote: the top suspect is out.');
     const unlocked = getActiveFeatures(config, d).newlyUnlockedToday;
     if (unlocked.length) notes.push(`New today: ${unlocked.join(', ')}.`);
-    if (d === targetDays && highTide && d >= 2) notes.push('High Tide: missions count double.');
     const nn = nightNote(d);
     if (nn) notes.push(nn);
     if (d === targetDays) notes.push(`After tonight: ${finaleName}.`);
-    if (d >= 2 && d < targetDays && tide && notes.length === 0) notes.push('The Tide may turn for whichever side is behind.');
     days.push({
       day: d,
       label: `Day ${d}`,
@@ -178,11 +174,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     'Vote for a suspect, or skip.',
     'Check in each night and mark a top suspect (private).',
   ];
-  if (config.missionStakes && !config.signatureMechanicEnabled) {
-    everyone.push('Clean missions draw up to 1 secret Night Shield per night.');
-  }
   if ((config.maxBusyUses ?? 2) > 0) everyone.push(`Mark yourself away for a day (up to ${config.maxBusyUses ?? 2} times).`);
-  if (config.moleTasks !== false && total >= 5) everyone.push('Call out someone you think is pulling off a secret dare (2 per game).');
   if (features.signatureMechanic) {
     everyone.push(
       config.theme === 'pirates'
@@ -199,20 +191,11 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     'Can secretly sabotage their team’s mission, or play it clean to look innocent.',
     'Choose a target each night, or lie low.',
   ];
-  if (config.moleTasks !== false && total >= 5) hidden.push('Get a small secret dare most days.');
   if (extraOptionOn(config, pub.phase, 'nightChoice') && total >= 6) {
     hidden.push('Later in the game, may recruit someone instead of attacking.');
   }
-  const hasCollectiveVote = Number(config.scaling?.eliminatedCollectiveVoteWeight || 0) > 0;
-  const hasHaunt = extraOptionOn(config, pub.phase, 'ghostHaunting') && total >= 6;
   const out = [
-    hasCollectiveVote && hasHaunt
-      ? 'Players who are out still vote as a group, can play shadow challenges, and can haunt the morning news once.'
-      : hasCollectiveVote
-        ? 'Players who are out still vote as a group and can play shadow challenges.'
-        : hasHaunt
-          ? 'Players who are out can lock a Ghost Detective pick, play shadow challenges, and haunt the morning news once.'
-          : 'Players who are out can lock a Ghost Detective pick and play shadow challenges.',
+    'Players who are out can lock a daily Ghost Detective suspect pick and chat in the eliminated channel.',
   ];
 
   return {
