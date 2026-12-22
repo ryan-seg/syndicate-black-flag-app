@@ -23,6 +23,9 @@ import { ANONYMOUS_BALLOT_EVENTS, WILDCARD_IDS, splitMissionAnswers } from '../m
 import { resolveNightServer } from '../night.ts';
 import { PHASE_TIMING, computeNextScheduledTimeMs, computePhaseDeadline } from '../schedule.ts';
 import { evaluateWinConditions } from '../winConditions.ts';
+import { isV8Rules } from '../shortlist.ts';
+import { WHOLE_LOBBY_MISSIONS, pickV8MissionForDay } from '../socialMissions.ts';
+import { pickHotSeatCard, shouldEnableTwoTruths } from '../../day0Prompts.ts';
 
 export async function handleLobbyToDay0(
   gameRef: admin.database.Reference,
@@ -41,12 +44,16 @@ export async function handleLobbyToDay0(
           Math.max(4, day0Hours - 12) * 3600_000
         )
       : now + day0Hours * 3600_000;
-  await gameRef.update({
+  const day0Updates: Record<string, any> = {
     'public/phase': 'DAY_0',
     'public/phaseEndsAt': phaseEndsAt,
     'serverMeta/earlyAdvanceAt': null,
     'serverMeta/jitterScheduledForPhase': null,
-  });
+  };
+  if (typeof config?.twoTruthsEnabled !== 'boolean') {
+    day0Updates['config/twoTruthsEnabled'] = shouldEnableTwoTruths();
+  }
+  await gameRef.update(day0Updates);
   return;
 }
 
@@ -130,44 +137,66 @@ export async function handleDayStart(
     Object.keys(latest.public.players || {}).length,
     { singleSquadWatchtower: latest.config?.singleSquadWatchtower }
   );
-  const squadCount = squadPlan
-    ? squadPlan.squads
-    : computeActiveSquads(
-        baseSquads,
-        activeUids.length,
-        resolvedDayRules.singleSquadWatchtower
-      );
-  const recentMissions: string[] = latest.public.recentMissionIds || [];
+  const recentMissions: string[] = Array.isArray(latest.public.recentMissionIds)
+    ? [...latest.public.recentMissionIds]
+    : [];
+  const v8 = isV8Rules(latest.config);
 
-  // Milestone 4: Assign today's Async Dilemma Mission (Day 1 always draws alibi_lineup; 4p excludes blackmail_file)
+  // Pick today's mission (Rules v8 uses the 14-mission multi-day cadence; pre-v8 stays on M1–M8)
   const pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL';
-  const pickedDilemmaId: DilemmaMissionId = pickDilemmaMissionId(
-    nextDay,
-    recentMissions,
-    activeUids.length
-  );
+  let pickedDilemmaId: string = v8
+    ? pickV8MissionForDay(
+        nextDay,
+        Number(latest.config?.scaling?.targetDays || 5),
+        activeUids.length,
+        recentMissions
+      )
+    : (pickDilemmaMissionId(nextDay, recentMissions, activeUids.length) as DilemmaMissionId);
+
+  const isWholeLobby = v8 && WHOLE_LOBBY_MISSIONS.has(pickedDilemmaId);
+  const rawSquadCount = isWholeLobby
+    ? 1
+    : squadPlan
+      ? squadPlan.squads
+      : computeActiveSquads(
+          baseSquads,
+          activeUids.length,
+          resolvedDayRules.singleSquadWatchtower
+        );
+  // Guardrail: The Hand-Off requires squads of 4+ players
+  if (pickedDilemmaId === 'the_hand_off' && Math.floor(activeUids.length / Math.max(1, rawSquadCount)) < 4) {
+    pickedDilemmaId = recentMissions.includes('the_courier') ? 'safehouse_drop' : 'the_courier';
+  }
+  const squadCount = rawSquadCount;
   recentMissions.push(pickedDilemmaId);
 
   const squads = Array.from({ length: squadCount }, (_, i) => ({
     squadId: `sq_${nextDay}_${i + 1}`,
-    name:
-      theme === 'mafia'
+    name: isWholeLobby
+      ? 'Whole Lobby'
+      : theme === 'mafia'
         ? `Crew ${String.fromCharCode(65 + i)}`
         : theme === 'pirates'
         ? `Longboat ${i + 1}`
         : `Team ${i + 1}`,
     memberUids: [] as string[],
     leadUid: null as string | null,
-    missionId: pickedDilemmaId as string,
+    missionId: pickedDilemmaId,
     triviaClue: null as Record<string, unknown> | null,
     twoTruthsClue: null as Record<string, unknown> | null,
     dilemmaNominees: null as string[] | null,
     dilemmaSpotlight: null as [string, string] | null,
+    hotSeatCard: null as {
+      promptId: string;
+      question: string;
+      answer: string;
+      nominees: string[];
+    } | null,
   }));
 
   let observers: string[] = [];
   let onMissionUids = activeUids;
-  if (squadPlan) {
+  if (squadPlan && !isWholeLobby) {
     const draftSubs = latest.submissions?.[`day_${nextDay - 1}`]?.draft || {};
     const drafts: Record<string, string> = {};
     for (const [u, d] of Object.entries<any>(draftSubs)) if (d?.targetUid) drafts[u] = String(d.targetUid);
@@ -181,9 +210,10 @@ export async function handleDayStart(
     if (!sq.leadUid) sq.leadUid = uid;
   });
 
-  // Populate per-mission public targets (nominees / spotlight) and private Safehouse Drop hints
+  // Populate per-mission public targets (nominees / spotlight / hot seat) and private Safehouse Drop hints
   const safehouseLayouts: Record<string, any> = {};
   const dilemmaSecrets: Record<string, any> = {};
+  let hotSeatAuthorUid: string | null = null;
   const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
   for (const [uid, sec] of Object.entries<any>(latest.secrets || {})) {
     factionsMap[uid] = sec?.faction === 'HIDDEN' ? 'HIDDEN' : sec?.faction === 'NEUTRAL' ? 'NEUTRAL' : 'LOYAL';
@@ -201,6 +231,24 @@ export async function handleDayStart(
         : [...outsiders, ...shuffle(sq.memberUids)];
     if (sq.missionId === 'alibi_lineup') {
       sq.dilemmaNominees = nomineePool.slice(0, Math.min(4, activeUids.length));
+    } else if (sq.missionId === 'pecking_order') {
+      const pool3 = outsiders.length >= 3 ? outsiders : nomineePool;
+      sq.dilemmaNominees = pool3.slice(0, Math.min(3, activeUids.length));
+    } else if (sq.missionId === 'the_hot_seat') {
+      const card = pickHotSeatCard(latest.submissions?.day_0?.intake, activeUids);
+      if (card) {
+        hotSeatAuthorUid = card.authorUid;
+        const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
+        sq.hotSeatCard = {
+          promptId: card.promptId,
+          question: card.question,
+          answer: card.answer,
+          nominees: shuffle([card.authorUid, ...decoys]),
+        };
+        sq.dilemmaNominees = sq.hotSeatCard.nominees;
+      } else {
+        sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
+      }
     } else if (sq.missionId === 'blackmail_file') {
       const spotlightPool = outsiders.length >= 2 ? outsiders : nomineePool;
       if (spotlightPool.length >= 2) {
@@ -275,6 +323,7 @@ export async function handleDayStart(
     'serverMeta/missionAnswers': split.keys,
     [`serverMeta/safehouseLayouts/day_${nextDay}`]:
       Object.keys(safehouseLayouts).length > 0 ? safehouseLayouts : null,
+    [`serverMeta/hotSeatAuthor/day_${nextDay}`]: hotSeatAuthorUid,
     'public/recentMissionIds': recentMissions,
     'public/lastMissionBucket': pickedBucket,
     'serverMeta/delayedDangerPending': 0,

@@ -10,7 +10,9 @@ import {
   maxShotsTonightFor,
   resolveBulletShots,
   resolveShortlistRefresh,
+  shortlistSizeFor,
 } from './shortlist.ts';
+import { resolveOvernightToolAction } from './tools.ts';
 
 const SPECIALIST_ROLE_IDS = new Set([
   'accountant', 'wiretap', 'consigliere', 'enforcer',
@@ -93,8 +95,12 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
   ) as Array<any>;
 
   const v8 = isV8Rules(config);
+  const dangerFrozenTonight = Boolean(game.serverMeta?.freezeTonightDanger?.[`day_${pub.day}`]);
+  if (dangerFrozenTonight) {
+    updates[`serverMeta/freezeTonightDanger/day_${pub.day}`] = null;
+  }
   let passivePiercingEarned = 0;
-  if (aliveHidden.length > 0) {
+  if (aliveHidden.length > 0 && !dangerFrozenTonight) {
     if (v8) {
       const rel = applyDangerReload(Number(pub.dangerMeter || 0), Number(scaling.passiveNightDanger ?? 5), false);
       updates['public/dangerMeter'] = rel.danger;
@@ -225,6 +231,26 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     });
   }
 
+  if (v8) {
+    Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
+      if (!sub?.toolAction || !isInPlay(uid)) return;
+      const toolRes = resolveOvernightToolAction({
+        uid,
+        secret: secrets[uid],
+        toolAction: sub.toolAction,
+        secrets,
+        players: pub.players || {},
+        currentSquads: pub.currentSquads || [],
+        privateBallots,
+        spoofedUid,
+      });
+      if (toolRes.consumed && toolRes.perkKey) {
+        updates[`secrets/${uid}/activePerks/${toolRes.perkKey}`] = false;
+        if (toolRes.ledgerLine) addLedger(uid, toolRes.ledgerLine);
+      }
+    });
+  }
+
   // Night hits / Recruit-Flip
   const isTruce =
     pub.activeEventId === 'truce_night' ||
@@ -292,10 +318,17 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     const livingAfterNight = livingUidsNow.filter(
       (u) => (updates[`public/players/${u}/status`] ?? pub.players?.[u]?.status) !== 'ELIMINATED'
     );
+    const shouldShrink = Boolean(game.serverMeta?.shrinkNextShortlist);
+    if (shouldShrink) {
+      updates['serverMeta/shrinkNextShortlist'] = null;
+    }
+    const baseSlSize = shortlistSizeFor(livingAfterNight.length);
+    const desiredSlSize = shouldShrink ? Math.max(2, baseSlSize - 1) : baseSlSize;
     const nextShortlist = resolveShortlistRefresh({
       livingUids: livingAfterNight,
       hiddenUids: hiddenUidsNow.filter((u) => livingAfterNight.includes(u)),
       submittedLists: aliveHidden.map((h) => nightSubs[h.uid]?.shortlistUids),
+      desiredSize: desiredSlSize,
     });
 
     updates['public/shortlistUids'] = nextShortlist.length > 0 ? nextShortlist : null;

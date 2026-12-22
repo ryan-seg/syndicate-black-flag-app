@@ -1,0 +1,664 @@
+// Rules v8: Missions 9–14 (Squad Social, All-Against-All, Everyone vs. Traitors)
+// and the multi-day sequencing arc across 3–9 day matches. Pure module (no Firebase).
+import type { MissionRewardMode } from '../setupRules.ts';
+
+export type V8MissionId =
+  | 'pecking_order'
+  | 'the_hand_off'
+  | 'the_stash'
+  | 'the_hot_seat'
+  | 'the_dragnet'
+  | 'the_safe_harbour';
+
+export type MissionArrangement = 'squad' | 'all_against_all' | 'everyone_vs_traitors';
+
+export const WHOLE_LOBBY_MISSIONS = new Set<string>([
+  'the_stash',
+  'the_hot_seat',
+  'the_dragnet',
+  'the_safe_harbour',
+]);
+
+export const V8_MISSION_META: Array<{
+  id: V8MissionId;
+  title: string;
+  stage: 'day1' | 'early_mid' | 'mid' | 'mid_late' | 'late';
+  arrangement: MissionArrangement;
+  summary: string;
+}> = [
+  {
+    id: 'pecking_order',
+    title: 'The Pecking Order',
+    stage: 'day1',
+    arrangement: 'squad',
+    summary: 'Agree on a superlative pick (or Two Truths lie) — or take a Side Bet for a Tool draw.',
+  },
+  {
+    id: 'the_hand_off',
+    title: 'The Hand-Off',
+    stage: 'mid',
+    arrangement: 'squad',
+    summary: 'Vote which teammate wins a Crate Tool — or Skim the Crate for an Extra Ballot (4p+ squads).',
+  },
+  {
+    id: 'the_stash',
+    title: 'The Stash',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Whole-room greed chicken: hold under the Greed Limit so Reach players win the Stash.',
+  },
+  {
+    id: 'the_hot_seat',
+    title: 'The Hot Seat',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Match the room on 1 anonymous Day 0 Q+A — or Snipe the true author for a Tool.',
+  },
+  {
+    id: 'the_dragnet',
+    title: 'The Dragnet',
+    stage: 'mid_late',
+    arrangement: 'everyone_vs_traitors',
+    summary: 'Whole room tags suspects to trap a Traitor in the Top K and freeze tonight’s Danger.',
+  },
+  {
+    id: 'the_safe_harbour',
+    title: 'The Safe Harbour',
+    stage: 'mid_late',
+    arrangement: 'everyone_vs_traitors',
+    summary: 'Spread across Safe Houses to dodge the Traitor Raid and shrink tonight’s Shortlist.',
+  },
+];
+
+export function dragnetNetSize(livingCount: number): number {
+  if (livingCount <= 4) return 1;
+  if (livingCount <= 11) return 2;
+  if (livingCount <= 19) return 3;
+  return 4;
+}
+
+export function safeHarbourConfig(livingCount: number): {
+  houses: number;
+  raids: number;
+  threshold: number;
+} {
+  if (livingCount <= 5) return { houses: 3, raids: 1, threshold: 0.6 };
+  if (livingCount <= 7) return { houses: 4, raids: 1, threshold: 0.6 };
+  if (livingCount <= 11) return { houses: 4, raids: 1, threshold: 0.65 };
+  return { houses: 5, raids: 2, threshold: 0.55 };
+}
+
+export function stashConfig(livingCount: number): { toolCount: number; baseLimit: number } {
+  const toolCount = livingCount <= 6 ? 1 : livingCount >= 15 ? 3 : 2;
+  const baseLimit =
+    livingCount >= 7 && livingCount <= 9 ? 2 : Math.max(1, Math.floor(0.22 * livingCount));
+  return { toolCount, baseLimit };
+}
+
+function shuffle<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * Picks today's mission following the Rules v8 multi-day cadence (with 3–6 day compression):
+ * - Day 1: Squad Social (alibi_lineup or pecking_order)
+ * - Day 2: Tactical Squad (short_straw, watch_duty, or the_courier at 8+p)
+ * - Day 3: All-Against-All (the_stash or the_hot_seat)
+ * - Day 4: Everyone vs. Traitors (the_dragnet or the_safe_harbour)
+ * - Day 5: Tactical Squad / Hand-Off (the_courier, safehouse_drop, or the_hand_off at 8+p)
+ * - Day 6: Unused All-Against-All
+ * - Day 7: Late Tactical Squad (silent_veto, blackmail_file, scapegoat_pact)
+ * - Day 8+: Unused Everyone vs. Traitors
+ */
+export function pickV8MissionForDay(
+  day: number,
+  targetDays: number,
+  livingCount: number,
+  recentIds: string[] = []
+): string {
+  const pickFresh = (pool: string[]) => {
+    const fresh = pool.filter((id) => !recentIds.includes(id));
+    const src = fresh.length > 0 ? fresh : pool;
+    return src[Math.floor(Math.random() * src.length)];
+  };
+
+  if (day <= 1) return pickFresh(['alibi_lineup', 'pecking_order']);
+  if (day === 2) {
+    return pickFresh(livingCount >= 8 ? ['short_straw', 'watch_duty', 'the_courier'] : ['short_straw', 'watch_duty']);
+  }
+  if (day === 3) return pickFresh(['the_stash', 'the_hot_seat']);
+  if (day === 4) return pickFresh(['the_dragnet', 'the_safe_harbour']);
+  if (day === 5) {
+    if (targetDays <= 5) return pickFresh(['silent_veto', 'scapegoat_pact', 'blackmail_file']);
+    return pickFresh(
+      livingCount >= 8
+        ? ['the_hand_off', 'the_courier', 'safehouse_drop']
+        : ['the_courier', 'safehouse_drop']
+    );
+  }
+  if (day === 6) return pickFresh(['the_stash', 'the_hot_seat']);
+  if (day === 7) return pickFresh(['silent_veto', 'blackmail_file', 'scapegoat_pact']);
+  return pickFresh(['the_dragnet', 'the_safe_harbour']);
+}
+
+export interface V8MissionInput {
+  missionId: V8MissionId;
+  squadUids: string[];
+  submissions: Record<string, any>;
+  factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>;
+  playerNames: Record<string, string>;
+  rewardMode: MissionRewardMode;
+  failDangerDelta: number;
+  dailyMissionCap: number;
+  livingUids: string[];
+  hotSeatAuthorUid?: string | null;
+  currentShortlistSize?: number;
+  /** Optional random clue helper supplied by dilemmaMissions.ts */
+  buildBlurryIntel: () => string;
+}
+
+export interface V8Reward {
+  uid: string;
+  perk?: 'night_shield' | 'extra_ballot' | 'audit' | 'ledger';
+  bonusGold?: number;
+  note: string;
+}
+
+export interface V8MissionOutput {
+  passed: boolean;
+  dangerDelta: number;
+  failureReason: string | null;
+  publicReveals: Array<{ uid: string; name: string; display: string }>;
+  publicSummary: string;
+  rewards: V8Reward[];
+  privateIntelByUid: Record<string, string[]>;
+  hiddenCausedFailure: boolean;
+  freezeTonightDanger?: boolean;
+  shrinkNextShortlist?: boolean;
+  publicRoomClue?: string;
+  caughtUids?: string[];
+}
+
+function makeReward(
+  uid: string,
+  perk: 'night_shield' | 'extra_ballot' | 'audit' | 'ledger',
+  rewardMode: MissionRewardMode,
+  label: string
+): V8Reward {
+  if (rewardMode === 'gold_for_auction') {
+    const gold = perk === 'night_shield' || perk === 'extra_ballot' ? 2 : 1;
+    return { uid, bonusGold: gold, note: `${label}: +${gold} Bonus Gold.` };
+  }
+  return { uid, perk, note: `${label}: earned ${perk.replace('_', ' ')}.` };
+}
+
+export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
+  const {
+    missionId,
+    squadUids,
+    submissions,
+    factions,
+    playerNames,
+    rewardMode,
+    failDangerDelta,
+    dailyMissionCap,
+    livingUids,
+  } = ctx;
+
+  const isHidden = (u: string) => factions[u] === 'HIDDEN';
+  const nameOf = (u: string) => playerNames[u] || u;
+  const rewards: V8Reward[] = [];
+  const privateIntelByUid: Record<string, string[]> = {};
+  const addIntel = (u: string, text: string) => {
+    (privateIntelByUid[u] ||= []).push(text);
+  };
+  const deliverSquadIntel = (text: string) => {
+    for (const u of squadUids) addIntel(u, text);
+  };
+  const publicReveals: Array<{ uid: string; name: string; display: string }> = [];
+
+  if (missionId === 'pecking_order') {
+    const counts: Record<string, number> = {};
+    const sideBetters: Array<{ uid: string; pick: string }> = [];
+    const spoilers: string[] = [];
+    const mentions: Record<string, number> = {};
+
+    for (const u of squadUids) {
+      const sub = submissions[u];
+      const ch = sub?.choice || 'lock_group';
+      const pick = String(sub?.targetUid || '');
+      if (pick) mentions[pick] = (mentions[pick] || 0) + 1;
+      if (ch === 'spoil_ballot' && isHidden(u)) {
+        spoilers.push(u);
+      } else if (ch === 'side_bet') {
+        sideBetters.push({ uid: u, pick });
+      } else if (pick) {
+        counts[pick] = (counts[pick] || 0) + 1;
+      }
+    }
+
+    const preRanked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const consensus = preRanked[0]?.[0] || Object.keys(mentions)[0] || '';
+    if (consensus && spoilers.length > 0) {
+      counts[consensus] = Math.max(0, (counts[consensus] || 0) - spoilers.length);
+    }
+    const topCount = consensus ? counts[consensus] || 0 : 0;
+    const needed = Math.ceil(squadUids.length / 2);
+    const passed = topCount >= needed;
+
+    // Plausible runner-up display for spoilers in 3p squads (avoids unanimity paradox)
+    const otherOption =
+      Object.keys(mentions).find((k) => k !== consensus) ||
+      livingUids.find((u) => u !== consensus) ||
+      consensus;
+
+    for (const u of squadUids) {
+      const sub = submissions[u];
+      const ch = sub?.choice || 'lock_group';
+      if (ch === 'spoil_ballot' && isHidden(u)) {
+        const shown = squadUids.length <= 3 ? otherOption : consensus;
+        publicReveals.push({ uid: u, name: nameOf(u), display: `${nameOf(shown)} (Group Pick)` });
+      } else if (ch === 'side_bet') {
+        publicReveals.push({
+          uid: u,
+          name: nameOf(u),
+          display: `${sub?.targetUid ? nameOf(sub.targetUid) : '—'} (Side Bet)`,
+        });
+      } else {
+        publicReveals.push({
+          uid: u,
+          name: nameOf(u),
+          display: `${sub?.targetUid ? nameOf(sub.targetUid) : '—'} (Group Pick)`,
+        });
+      }
+    }
+
+    if (passed) {
+      deliverSquadIntel(ctx.buildBlurryIntel());
+      const validBetters = sideBetters.filter((s) => s.pick && s.pick !== consensus);
+      if (validBetters.length > 0) {
+        const winner = shuffle(validBetters)[0];
+        rewards.push(makeReward(winner.uid, 'audit', rewardMode, 'Pecking Order Side Bet'));
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `Passed (${topCount}/${squadUids.length} matched on ${nameOf(consensus)}).`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+    return {
+      passed: false,
+      dangerDelta: failDangerDelta,
+      failureReason: `Failed: needed ${needed} matching Group Picks (highest was ${topCount}).`,
+      publicReveals,
+      publicSummary: `Failed: needed ${needed} matching Group Picks (highest was ${topCount}).`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: spoilers.length > 0,
+    };
+  }
+
+  if (missionId === 'the_hand_off') {
+    const votes: Record<string, number> = {};
+    const skimmers: string[] = [];
+    const riggers: string[] = [];
+    for (const u of squadUids) {
+      const sub = submissions[u];
+      const ch = sub?.choice || 'back_teammate';
+      const target = String(sub?.targetUid || '');
+      if (ch === 'rig_crate' && isHidden(u)) {
+        riggers.push(u);
+      } else if (ch === 'skim_crate') {
+        skimmers.push(u);
+      } else if (target && target !== u && squadUids.includes(target)) {
+        votes[target] = (votes[target] || 0) + 1;
+      }
+    }
+    const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1]);
+    const leader = ranked[0]?.[0] || squadUids[0];
+    if (leader && riggers.length > 0) {
+      votes[leader] = Math.max(0, (votes[leader] || 0) - riggers.length);
+    }
+    const topCount = leader ? votes[leader] || 0 : 0;
+    const needed = Math.ceil(squadUids.length / 2);
+    const passed = topCount >= needed && Boolean(leader);
+
+    for (const u of squadUids) {
+      const sub = submissions[u];
+      const ch = sub?.choice || 'back_teammate';
+      if (ch === 'rig_crate' && isHidden(u)) {
+        publicReveals.push({ uid: u, name: nameOf(u), display: `Backed ${nameOf(leader)}` });
+      } else if (ch === 'skim_crate') {
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Skim the Crate' });
+      } else {
+        publicReveals.push({
+          uid: u,
+          name: nameOf(u),
+          display: `Backed ${sub?.targetUid ? nameOf(sub.targetUid) : '—'}`,
+        });
+      }
+    }
+
+    if (passed) {
+      rewards.push(
+        makeReward(
+          leader,
+          Math.random() < 0.5 ? 'night_shield' : 'ledger',
+          rewardMode,
+          'Hand-Off Crate'
+        )
+      );
+      for (const s of skimmers) {
+        rewards.push(makeReward(s, 'extra_ballot', rewardMode, 'Skim the Crate'));
+      }
+      deliverSquadIntel(ctx.buildBlurryIntel());
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `Passed: ${nameOf(leader)} received the Crate Tool (${topCount}/${squadUids.length} votes).`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+    return {
+      passed: false,
+      dangerDelta: failDangerDelta,
+      failureReason: `Failed: needed ${needed} votes for one recipient (top was ${topCount}).`,
+      publicReveals,
+      publicSummary: `Failed: Crate lost (top recipient got ${topCount}/${needed}).`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: riggers.length > 0,
+    };
+  }
+
+  if (missionId === 'the_stash') {
+    const cfg = stashConfig(livingUids.length);
+    let limit = cfg.baseLimit;
+    let greed = 0;
+    const reachers: string[] = [];
+    const guards: string[] = [];
+    let doubleDippers = 0;
+
+    for (const u of livingUids) {
+      const ch = submissions[u]?.choice || 'hold_back';
+      if (ch === 'double_dip' && isHidden(u)) {
+        greed += 1; // Guardrail: +1 per Traitor (not +2) so Traitors can't solo-bust with 0 Reach
+        doubleDippers++;
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Hold Back' });
+      } else if (ch === 'reach') {
+        greed += 1;
+        reachers.push(u);
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Reach for Stash' });
+      } else if (ch === 'guard') {
+        limit += 1;
+        guards.push(u);
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Guard the Door' });
+      } else {
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Hold Back' });
+      }
+    }
+
+    const passed = greed <= limit;
+    if (passed) {
+      const winners = shuffle(reachers).slice(0, cfg.toolCount);
+      winners.forEach((w, idx) => {
+        const perk = idx === 0 ? 'night_shield' : idx === 1 ? 'audit' : 'ledger';
+        rewards.push(makeReward(w, perk, rewardMode, 'The Stash'));
+      });
+      if (guards.length > 0) {
+        const luckyGuard = shuffle(guards)[0];
+        addIntel(luckyGuard, ctx.buildBlurryIntel());
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `Room Held! (${reachers.length} Reached, Limit ${limit}).`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+    return {
+      passed: false,
+      dangerDelta: dailyMissionCap,
+      failureReason: `Stash Busted! Greed exceeded limit (${limit}).`,
+      publicReveals,
+      publicSummary: `Stash Busted! Public Reach: ${reachers.length} · Limit: ${limit}.`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: doubleDippers > 0,
+    };
+  }
+
+  if (missionId === 'the_hot_seat') {
+    const crowdCounts: Record<string, number> = {};
+    const correctSnipers: string[] = [];
+    let muddyUsed = false;
+
+    for (const u of livingUids) {
+      const sub = submissions[u];
+      const ch = sub?.choice || 'crowd';
+      const pick = String(sub?.targetUid || '');
+      if (ch === 'muddy' && isHidden(u)) {
+        muddyUsed = true;
+        publicReveals.push({
+          uid: u,
+          name: nameOf(u),
+          display: `${pick ? nameOf(pick) : '—'} (Crowd)`,
+        });
+      } else if (ch === 'snipe') {
+        if (ctx.hotSeatAuthorUid && pick === ctx.hotSeatAuthorUid) correctSnipers.push(u);
+        publicReveals.push({
+          uid: u,
+          name: nameOf(u),
+          display: `${pick ? nameOf(pick) : '—'} (Snipe)`,
+        });
+      } else {
+        if (pick) crowdCounts[pick] = (crowdCounts[pick] || 0) + 1;
+        publicReveals.push({
+          uid: u,
+          name: nameOf(u),
+          display: `${pick ? nameOf(pick) : '—'} (Crowd)`,
+        });
+      }
+    }
+
+    const ranked = Object.entries(crowdCounts).sort((a, b) => b[1] - a[1]);
+    const muddyPenalty = muddyUsed ? (livingUids.length >= 14 ? 2 : 1) : 0; // Capped room-wide!
+    const topCount = Math.max(0, (ranked[0]?.[1] || 0) - muddyPenalty);
+    const needed = Math.max(2, Math.ceil(0.4 * livingUids.length));
+    const passed = topCount >= needed;
+
+    if (passed) {
+      if (correctSnipers.length > 0) {
+        for (const s of correctSnipers) {
+          rewards.push(
+            makeReward(
+              s,
+              Math.random() < 0.5 ? 'extra_ballot' : 'ledger',
+              rewardMode,
+              'Hot Seat Snipe'
+            )
+          );
+        }
+      } else {
+        const crowdVoters = livingUids.filter((u) => (submissions[u]?.choice || 'crowd') === 'crowd');
+        if (crowdVoters.length > 0) {
+          const lucky = shuffle(crowdVoters)[0];
+          rewards.push(makeReward(lucky, 'extra_ballot', rewardMode, 'Hot Seat Crowd Bonus'));
+        }
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `Room Passed (${topCount}/${needed} matched #1). Author: ${
+          ctx.hotSeatAuthorUid ? nameOf(ctx.hotSeatAuthorUid) : 'Unknown'
+        }.`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+
+    // Guardrail: on Room Fail, at most 1 random correct Sniper gets a consolation Extra Ballot (or Bonus Gold)
+    if (correctSnipers.length > 0) {
+      const consolation = shuffle(correctSnipers)[0];
+      rewards.push(makeReward(consolation, 'extra_ballot', rewardMode, 'Hot Seat Consolation'));
+    }
+    return {
+      passed: false,
+      dangerDelta: dailyMissionCap,
+      failureReason: `Room Failed: needed ${needed} matching Crowd votes (got ${topCount}).`,
+      publicReveals,
+      publicSummary: `Room Failed (${topCount}/${needed} matched #1). Author: ${
+        ctx.hotSeatAuthorUid ? nameOf(ctx.hotSeatAuthorUid) : 'Unknown'
+      }.`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: muddyUsed,
+    };
+  }
+
+  if (missionId === 'the_dragnet') {
+    const k = dragnetNetSize(livingUids.length);
+    const tags: Record<string, number> = {};
+    for (const u of livingUids) {
+      const target = String(submissions[u]?.targetUid || '');
+      if (target && target !== u && livingUids.includes(target)) {
+        tags[target] = (tags[target] || 0) + 1;
+      }
+    }
+    // Random tiebreak for the Kth slot
+    const topK = shuffle(Object.entries(tags))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, k)
+      .map(([u]) => u);
+    const hit = topK.some(isHidden);
+    const hiddenLivingCount = livingUids.filter(isHidden).length;
+
+    if (hit) {
+      const names = topK.map(nameOf).sort().join(', ');
+      const omitFreeze = livingUids.length <= 5 && hiddenLivingCount === 1;
+      const clue = `DRAGNET HIT: At least 1 Hidden player sits among [${names}]!`;
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals: [{ uid: 'room', name: 'Dragnet Result', display: `Hit: [${names}]` }],
+        publicSummary: omitFreeze ? clue : `${clue} Tonight’s passive Night Danger is frozen (+0%).`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+        freezeTonightDanger: !omitFreeze,
+        publicRoomClue: clue,
+      };
+    }
+
+    return {
+      passed: false,
+      dangerDelta: dailyMissionCap,
+      failureReason: 'DRAGNET MISSED — Trail went cold.',
+      publicReveals: [], // Sealed on miss so Allies can't farm free scans
+      publicSummary: 'DRAGNET MISSED — Trail went cold. Tags remain sealed.',
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: true,
+    };
+  }
+
+  // the_safe_harbour
+  const cfg = safeHarbourConfig(livingUids.length);
+  const houseIds = Array.from({ length: cfg.houses }, (_, i) => `house_${i + 1}`);
+  const allies = livingUids.filter((u) => !isHidden(u));
+  const hiddens = livingUids.filter(isHidden);
+
+  const raidVotes: Record<string, number> = {};
+  for (const h of hiddens) {
+    const r = String(submissions[h]?.targetUid || houseIds[0]);
+    if (houseIds.includes(r)) raidVotes[r] = (raidVotes[r] || 0) + 1;
+  }
+  const raided = new Set(
+    shuffle(Object.entries(raidVotes))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, cfg.raids)
+      .map(([id]) => id)
+  );
+  for (const id of shuffle(houseIds)) {
+    if (raided.size >= cfg.raids) break;
+    raided.add(id);
+  }
+
+  const safeAllies: string[] = [];
+  const caughtAllies: string[] = [];
+  for (const a of allies) {
+    const picked = String(submissions[a]?.choice || houseIds[Math.floor(Math.random() * houseIds.length)]);
+    if (raided.has(picked)) caughtAllies.push(a);
+    else safeAllies.push(a);
+    publicReveals.push({ uid: a, name: nameOf(a), display: picked.replace('_', ' ').toUpperCase() });
+  }
+  for (const h of hiddens) {
+    const dummy = String(submissions[h]?.choice || houseIds[0]);
+    publicReveals.push({ uid: h, name: nameOf(h), display: dummy.replace('_', ' ').toUpperCase() });
+  }
+
+  const minSafe = Math.ceil(cfg.threshold * allies.length);
+  const passed = safeAllies.length >= minSafe;
+  if (passed) {
+    const canShrink = (ctx.currentShortlistSize ?? 3) > 2;
+    if (safeAllies.length > 0) {
+      const lucky = shuffle(safeAllies)[0];
+      rewards.push(
+        makeReward(
+          lucky,
+          Math.random() < 0.5 ? 'night_shield' : 'audit',
+          rewardMode,
+          'Safe Harbour'
+        )
+      );
+    }
+    return {
+      passed: true,
+      dangerDelta: 0,
+      failureReason: null,
+      publicReveals,
+      publicSummary: canShrink
+        ? `Passed! (${safeAllies.length}/${allies.length} safe). Tonight’s Shortlist shrinks by 1!`
+        : `Passed! (${safeAllies.length}/${allies.length} safe). Tonight’s passive Night Danger is frozen (+0%)!`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: false,
+      shrinkNextShortlist: canShrink,
+      freezeTonightDanger: !canShrink,
+    };
+  }
+
+  return {
+    passed: false,
+    dangerDelta: dailyMissionCap,
+    failureReason: `Raid landed! Only ${safeAllies.length}/${allies.length} Allies stayed safe (needed ${minSafe}).`,
+    publicReveals,
+    publicSummary: `Safe Harbour breached! ${safeAllies.length}/${allies.length} safe (needed ${minSafe}).`,
+    rewards,
+    privateIntelByUid,
+    hiddenCausedFailure: true,
+    caughtUids: caughtAllies,
+  };
+}

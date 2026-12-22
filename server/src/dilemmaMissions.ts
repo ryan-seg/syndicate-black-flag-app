@@ -13,7 +13,7 @@ export type DilemmaMissionId =
   | 'blackmail_file'
   | 'scapegoat_pact';
 
-export type DirectPerkKind = 'night_shield' | 'extra_ballot' | 'spyglass' | 'private_clue';
+export type DirectPerkKind = 'night_shield' | 'extra_ballot' | 'audit' | 'ledger' | 'spyglass' | 'private_clue';
 
 export interface DilemmaMissionMeta {
   id: DilemmaMissionId;
@@ -359,15 +359,21 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       failureReason = `Failed: needed ${needed} matching Team Votes (highest was ${topCount}).`;
     }
 
+    const runnerUpNominee =
+      Object.keys(nomineeMentions).find((k) => k !== consensusNominee) ||
+      livingUids.find((u) => u !== consensusNominee) ||
+      consensusNominee;
+
     for (const uid of squadUids) {
       const sub = submissions[uid];
       const choice = sub?.choice || 'team_vote';
       if (choice === 'split_ballot' && isHidden(uid)) {
-        // Hidden spoof: displays consensus nominee as Team Vote
+        // Hidden spoof: in 3p squads, display a runner-up nominee to avoid the unanimity paradox
+        const shownUid = squadSize <= 3 ? runnerUpNominee : consensusNominee;
         publicReveals.push({
           uid,
           name: nameOf(uid),
-          display: `${consensusNominee ? nameOf(consensusNominee) : 'Consensus'} (Team Vote)`,
+          display: `${shownUid ? nameOf(shownUid) : 'Consensus'} (Team Vote)`,
         });
       } else if (choice === 'dark_horse') {
         publicReveals.push({

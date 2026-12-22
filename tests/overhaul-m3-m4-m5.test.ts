@@ -241,12 +241,21 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
     assert.equal(day1.public.day, 1);
     assert.equal(day1.public.phase, 'MIDDAY');
     assert.ok(day1.public.currentSquads.length >= 1);
-    assert.equal(day1.public.currentSquads[0].missionId, 'alibi_lineup');
+    const day1MissionId = day1.public.currentSquads[0].missionId;
+    assert.ok(
+      day1MissionId === 'alibi_lineup' || day1MissionId === 'pecking_order',
+      `Expected Day 1 social mission, got ${day1MissionId}`
+    );
     assert.ok(Array.isArray(day1.public.currentSquads[0].dilemmaNominees));
 
     // Submit a real dilemma choice with targetUid and advance to EVENING
     const nominee = day1.public.currentSquads[0].dilemmaNominees![0];
-    localDemoEngine.submitMission('team_vote', false, false, { targetUid: nominee });
+    localDemoEngine.submitMission(
+      day1MissionId === 'pecking_order' ? 'lock_group' : 'team_vote',
+      false,
+      false,
+      { targetUid: nominee }
+    );
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle();
 
     const evening = localDemoEngine.getBundle();
