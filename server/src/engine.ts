@@ -17,6 +17,7 @@ export * from './game/endGame.ts';
 export * from './game/missionAdmin.ts';
 export * from './game/winConditions.ts';
 export * from './game/dealRoles.ts';
+export * from './game/shortlist.ts';
 
 export async function advanceGamePhaseServer(
   gameId: string,

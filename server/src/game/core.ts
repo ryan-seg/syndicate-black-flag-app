@@ -140,8 +140,10 @@ export function shuffle<T>(arr: T[]): T[] {
  *     day is High Tide (missions count double)
  *  7: 4–9 players get paced nights (odd nights mark, even nights take out anyone), and a marked
  *     player's Night Shield doesn't save them on a kill night
+ *  8: Rules v8 — calibrated 4–30p scaling, Shortlist & Bullet economy, Danger=100% Reload (+1
+ *     Shield-Piercing Bullet, reset to 40%), Day 1 strict >50% majority, 3-miss AFK forgiveness
  */
-export const CURRENT_RULES_VERSION = 7;
+export const CURRENT_RULES_VERSION = 8;
 
 /**
  * Catch-up help is on: the host's "Catch-up help" switch, which from rules v6 (or once switched

@@ -17,27 +17,27 @@ describe('Polish pass: Mark payoff, balance scaling, Wildcard, dilemmas & tick.t
     assert.equal(p4.targetDays, 3);
     assert.equal(p4.failDangerDelta, 40);
     assert.equal(p4.dailyMissionDangerCap, 40);
-    assert.equal(p4.passiveNightDanger, 10);
+    assert.equal(p4.passiveNightDanger, 15);
 
     const p6Default = computeServerScaling(6);
     assert.equal(p6Default.dailySquads, 1);
     assert.equal(p6Default.baseSquads, 1);
-    assert.equal(p6Default.failDangerDelta, 30);
+    assert.equal(p6Default.failDangerDelta, 35);
     assert.equal(resolveGameRules('classic', 6).singleSquadWatchtower, true);
 
     const p6TwoSquad = computeServerScaling(6, { singleSquadWatchtower: false });
     assert.equal(p6TwoSquad.dailySquads, 2);
-    assert.equal(p6TwoSquad.failDangerDelta, 16);
+    assert.equal(p6TwoSquad.failDangerDelta, 18);
     assert.equal(resolveGameRules('classic', 6, { singleSquadWatchtower: false }).singleSquadWatchtower, false);
 
     const p7Default = computeServerScaling(7);
     assert.equal(p7Default.dailySquads, 2);
-    assert.equal(p7Default.failDangerDelta, 16);
+    assert.equal(p7Default.failDangerDelta, 18);
     assert.equal(resolveGameRules('tactical', 7).singleSquadWatchtower, false);
 
     const p7Override = computeServerScaling(7, { singleSquadWatchtower: true });
     assert.equal(p7Override.dailySquads, 1);
-    assert.equal(p7Override.failDangerDelta, 30);
+    assert.equal(p7Override.failDangerDelta, 35);
   });
 
   it('scales Loyal Specialists to 4 at 17–23p and 5 at 24–30p', () => {

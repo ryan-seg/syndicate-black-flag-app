@@ -131,6 +131,14 @@
                 "targetUid": {
                   ".validate": "newData.isString()"
                 },
+                "targetUids": {
+                  "$i": {
+                    ".validate": "newData.isString() && newData.val() !== $uid && (root.child('games/' + $gid + '/public/players/' + newData.val() + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + newData.val() + '/status').val() === 'COMPROMISED')"
+                  }
+                },
+                "trustTheRoom": {
+                  ".validate": "newData.isBoolean()"
+                },
                 "changesCount": {
                   ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000"
                 },
@@ -162,11 +170,36 @@
                 "useFlip": {
                   ".validate": "newData.isBoolean()"
                 },
+                "fireBullet": {
+                  ".validate": "newData.isBoolean() && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN'"
+                },
+                "shortlistUids": {
+                  "$i": {
+                    ".validate": "newData.isString() && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN' && (root.child('games/' + $gid + '/public/players/' + newData.val() + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + newData.val() + '/status').val() === 'COMPROMISED')"
+                  }
+                },
+                "toolAction": {
+                  "tool": {
+                    ".validate": "newData.val() === 'audit' || newData.val() === 'ledger'"
+                  },
+                  "targetUid": {
+                    ".validate": "newData.isString()"
+                  },
+                  "secondTargetUid": {
+                    ".validate": "newData.isString()"
+                  },
+                  "ledgerMode": {
+                    ".validate": "newData.val() === 'ballot' || newData.val() === 'squad'"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                },
                 "auctionAmount": {
                   ".validate": "newData.isNumber() && newData.val() >= 0"
                 },
                 "auctionPerk": {
-                  ".validate": "newData.val() === 'alibi' || newData.val() === 'extra_ballot' || newData.val() === 'leaked_tally'"
+                  ".validate": "newData.val() === 'alibi' || newData.val() === 'extra_ballot' || newData.val() === 'leaked_tally' || newData.val() === 'night_shield' || newData.val() === 'audit' || newData.val() === 'ledger'"
                 },
                 "updatedAt": {
                   ".validate": "newData.isNumber()"
@@ -185,7 +218,7 @@
                   ".validate": "newData.isNumber() && newData.val() > 0"
                 },
                 "perk": {
-                  ".validate": "newData.val() === 'alibi' || newData.val() === 'extra_ballot' || newData.val() === 'leaked_tally'"
+                  ".validate": "newData.val() === 'alibi' || newData.val() === 'extra_ballot' || newData.val() === 'leaked_tally' || newData.val() === 'night_shield' || newData.val() === 'audit' || newData.val() === 'ledger'"
                 },
                 "updatedAt": {
                   ".validate": "newData.isNumber()"

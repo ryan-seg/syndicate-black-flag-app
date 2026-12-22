@@ -12,6 +12,7 @@ import { enterDebriefServer } from '../endGame.ts';
 import { ANONYMOUS_BALLOT_EVENTS } from '../missions.ts';
 import { buildNightEntryExtras } from '../night.ts';
 import { computePhaseDeadline } from '../schedule.ts';
+import { applyDangerReload, isV8Rules } from '../shortlist.ts';
 import { evaluateWinConditions } from '../winConditions.ts';
 
 export async function handleFirePitFinale(
@@ -195,7 +196,8 @@ export async function handleEveningVote(
     'serverMeta/jitterScheduledForPhase': null,
   };
 
-  const isRedAlertEvening = !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
+  const v8 = isV8Rules(config);
+  const isRedAlertEvening = !v8 && !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
   const surrenderedToday = new Set<string>(
     !isRedAlertEvening && Array.isArray(serverMeta.surrenderedVotes?.[`day_${pub.day}`])
       ? serverMeta.surrenderedVotes[`day_${pub.day}`]
@@ -216,9 +218,9 @@ export async function handleEveningVote(
     } else {
       const misses = (p.afkMisses || 0) + 1;
       updates[`public/players/${p.uid}/afkMisses`] = misses;
-      // One removal decides a small game, so small tables get one more missed vote
+      // Rules v8 uses 3 missed votes across all sizes; pre-v8 keeps 3 at small tables / 2 at 8+p.
       const allowedMisses =
-        Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX ? 3 : 2;
+        v8 || Object.keys(pub.players || {}).length <= SMALL_TABLE_MAX ? 3 : 2;
       if (misses >= allowedMisses) {
         updates[`public/players/${p.uid}/status`] = 'AFK_REMOVED';
         addPlayerNotice(updates, p.uid, 'afk_removed', Number(pub.day || 1), { misses });
@@ -279,7 +281,7 @@ export async function handleEveningVote(
     }
   });
 
-  const isRedAlert = !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
+  const isRedAlert = !v8 && !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
   const activeRedAlertRunoff: string[] =
     isRedAlert && Array.isArray(pub.redAlertRunoffUids) ? pub.redAlertRunoffUids : [];
   const inRedAlertRunoff = activeRedAlertRunoff.length > 1;
@@ -303,7 +305,30 @@ export async function handleEveningVote(
   let eliminatedUid: string | null = null;
   let reason = `No majority reached (+${tieDelta}% Danger).`;
 
-  if (isRedAlert) {
+  const applyV8TieDanger = () => {
+    const isFinalDay = Number(pub.day || 1) >= Number(config.scaling?.targetDays || 5);
+    const rel = applyDangerReload(Number(pub.dangerMeter || 0), tieDelta, isFinalDay);
+    updates['public/dangerMeter'] = rel.danger;
+    if (rel.piercingEarned > 0) {
+      const nextPiercing = Number(serverMeta.piercingBullets || 0) + rel.piercingEarned;
+      updates['serverMeta/piercingBullets'] = nextPiercing;
+      updates['covert/piercingBullets'] = nextPiercing;
+      updates['public/piercingBulletReady'] = true;
+    }
+    if (rel.finalDayTraitorEdge) updates['public/finalDayTraitorEdge'] = true;
+  };
+
+  if (v8 && !isFinale && Number(pub.day || 1) === 1) {
+    // Rules v8 Day 1 Majority Rule: strict >50% of living players required to banish.
+    // Otherwise no banishment, 0% Danger added, and all ballots are revealed to fuel Day 2.
+    const needed = Math.floor(aliveAll.length / 2) + 1;
+    if (leaders.length === 1 && maxVotes >= needed) {
+      eliminatedUid = leaders[0];
+      reason = `${pub.players[eliminatedUid]?.displayName} reached a Day 1 majority (${maxVotes}/${aliveAll.length}).`;
+    } else {
+      reason = `Day 1 ended with no strict majority (needed ${needed}/${aliveAll.length}) — no one banished, 0% Danger added. All ballots revealed.`;
+    }
+  } else if (isRedAlert) {
     if (leaders.length === 0 || maxVotes === 0) {
       // Nobody cast a valid vote during Red Alert → Hidden wins
       await enterDebriefServer(
@@ -346,25 +371,38 @@ export async function handleEveningVote(
     reason = `Red Alert banishment: ${pub.players[eliminatedUid]?.displayName} received ${maxVotes} vote${maxVotes === 1 ? '' : 's'}.`;
   } else if (leaders.length === 0) {
     // Nobody cast a counting ballot: same outcome as a tie (+5% Danger, exempt from daily mission cap)
-    const nextDanger = Math.min(100, (pub.dangerMeter || 0) + tieDelta);
-    updates['public/dangerMeter'] = nextDanger;
-    if (nextDanger >= 100) updates['public/redAlert'] = true;
-  } else if (leaders.length === 1 && maxVotes > 0) {
-    eliminatedUid = leaders[0];
-    reason = `${pub.players[eliminatedUid]?.displayName} received the most votes (${maxVotes}).`;
-  } else if (leaders.length > 1) {
-    const capVote =
-      theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)
-        ? voteSubs[pub.captainUid]?.targetUid
-        : null;
-    if (capVote && leaders.includes(capVote)) {
-      eliminatedUid = capVote;
-      reason = `Tie broken by Captain ${pub.players[pub.captainUid]?.displayName}.`;
+    if (v8) {
+      applyV8TieDanger();
     } else {
       const nextDanger = Math.min(100, (pub.dangerMeter || 0) + tieDelta);
       updates['public/dangerMeter'] = nextDanger;
       if (nextDanger >= 100) updates['public/redAlert'] = true;
+    }
+  } else if (leaders.length === 1 && maxVotes > 0) {
+    eliminatedUid = leaders[0];
+    reason = `${pub.players[eliminatedUid]?.displayName} received the most votes (${maxVotes}).`;
+  } else if (leaders.length > 1) {
+    if (v8 && isFinale && pub.finalDayTraitorEdge) {
+      const loyalLeader = leaders.find((u) => secrets[u]?.faction !== 'HIDDEN');
+      eliminatedUid = loyalLeader ?? leaders[0];
+      reason = `Tie broken by Danger-Reloaded Final Day edge — ${pub.players[eliminatedUid]?.displayName} banished.`;
+    } else if (v8) {
+      applyV8TieDanger();
       reason = `Tied vote — no one was eliminated (+${tieDelta}% Danger).`;
+    } else {
+      const capVote =
+        theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)
+          ? voteSubs[pub.captainUid]?.targetUid
+          : null;
+      if (capVote && leaders.includes(capVote)) {
+        eliminatedUid = capVote;
+        reason = `Tie broken by Captain ${pub.players[pub.captainUid]?.displayName}.`;
+      } else {
+        const nextDanger = Math.min(100, (pub.dangerMeter || 0) + tieDelta);
+        updates['public/dangerMeter'] = nextDanger;
+        if (nextDanger >= 100) updates['public/redAlert'] = true;
+        reason = `Tied vote — no one was eliminated (+${tieDelta}% Danger).`;
+      }
     }
   }
 

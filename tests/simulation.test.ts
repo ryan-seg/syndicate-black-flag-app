@@ -127,7 +127,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 10);
     assert.equal(b.config.scaling.hiddenCount, 2);
-    assert.equal(b.config.scaling.sabotageDelta, 12);
+    assert.equal(b.config.scaling.sabotageDelta, 14);
 
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // DAY_0
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // MIDDAY Day 1
@@ -167,7 +167,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 26);
     assert.equal(b.config.scaling.nightMode, 'escalating');
-    assert.equal(b.config.scaling.sabotageDelta, 4);
+    assert.equal(b.config.scaling.sabotageDelta, 6);
     assert.equal(THEMES.pirates.copy.pg.brandTitle, 'Black Flag');
 
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // DAY_0
@@ -220,7 +220,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
       theme: 'traitors',
       preset: 'standard',
       tone: 'pg',
-      playerCount: 5,
+      playerCount: 4,
       title: 'Highland Castle',
       progressiveUnlocks: true,
       firePitFinale: true,

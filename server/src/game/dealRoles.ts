@@ -90,6 +90,13 @@ export async function dealRolesServer(gameRef: admin.database.Reference, game: a
     // A game takes the current rules when roles are dealt (it hasn't started yet)
     'config/rulesVersion': CURRENT_RULES_VERSION,
     secrets: dealtSecrets,
+    'serverMeta/bullets': scaling.startingBullets,
+    'serverMeta/piercingBullets': 0,
+    'covert/bullets': scaling.startingBullets,
+    'covert/piercingBullets': 0,
+    'public/shortlistUids': null,
+    'public/piercingBulletReady': false,
+    'public/finalDayTraitorEdge': false,
     'public/manifestRoleIds': specEnabled ? specialistPool : [],
     'public/flipUnlocked': orderedUids.length === 6,
   });

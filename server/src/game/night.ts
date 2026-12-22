@@ -4,6 +4,13 @@ import { getNightKillLimit } from '../scaling.ts';
 import { normalizePreset, resolveGameRules } from '../setupRules.ts';
 import { newGameOptionOn, recruitCap, recruitOpen, spotlightUid, discussionAidOn, tallySuspicion } from '../extras.ts';
 import { addPlayerNotice, compromisedPenalty, getServerActiveFeatures, rulesVersionOf, shuffle } from './core.ts';
+import {
+  applyDangerReload,
+  isV8Rules,
+  maxShotsTonightFor,
+  resolveBulletShots,
+  resolveShortlistRefresh,
+} from './shortlist.ts';
 
 const SPECIALIST_ROLE_IDS = new Set([
   'accountant', 'wiretap', 'consigliere', 'enforcer',
@@ -85,14 +92,22 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
       (p.status === 'ACTIVE' || p.status === 'COMPROMISED') && secrets[p.uid]?.faction === 'HIDDEN'
   ) as Array<any>;
 
+  const v8 = isV8Rules(config);
+  let passivePiercingEarned = 0;
   if (aliveHidden.length > 0) {
-    const nextNightDanger = Math.min(
-      100,
-      (pub.dangerMeter || 0) + (scaling.passiveNightDanger ?? 5)
-    );
-    updates['public/dangerMeter'] = nextNightDanger;
-    if (nextNightDanger >= 100) {
-      updates['public/redAlert'] = true;
+    if (v8) {
+      const rel = applyDangerReload(Number(pub.dangerMeter || 0), Number(scaling.passiveNightDanger ?? 5), false);
+      updates['public/dangerMeter'] = rel.danger;
+      passivePiercingEarned = rel.piercingEarned;
+    } else {
+      const nextNightDanger = Math.min(
+        100,
+        (pub.dangerMeter || 0) + (scaling.passiveNightDanger ?? 5)
+      );
+      updates['public/dangerMeter'] = nextNightDanger;
+      if (nextNightDanger >= 100) {
+        updates['public/redAlert'] = true;
+      }
     }
   }
 
@@ -217,7 +232,87 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     pub.activeEventId === 'truce_at_the_turret';
   const summaries: string[] = [];
 
-  if (!isTruce && aliveHidden.length > 0) {
+  if (v8 && aliveHidden.length > 0) {
+    const dayNum = Number(pub.day || 1);
+    const livingUidsNow = Object.values(pub.players || {})
+      .filter((p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
+      .map((p: any) => p.uid as string);
+    const hiddenUidsNow = aliveHidden.map((h) => h.uid as string);
+    const currentShortlist: string[] = Array.isArray(pub.shortlistUids) ? pub.shortlistUids : [];
+    const currentBullets = Number(game.serverMeta?.bullets ?? scaling.startingBullets ?? 0);
+    const currentPiercing = Number(game.serverMeta?.piercingBullets ?? 0) + passivePiercingEarned;
+    const noProtectionToday = new Set<string>(
+      Array.isArray(game.serverMeta?.noProtection?.[`day_${dayNum}`])
+        ? game.serverMeta.noProtection[`day_${dayNum}`]
+        : []
+    );
+
+    const shotRes = isTruce
+      ? { bulletsLeft: currentBullets, piercingLeft: currentPiercing, outcomes: [] }
+      : resolveBulletShots({
+          day: dayNum,
+          bullets: currentBullets,
+          piercingBullets: currentPiercing,
+          maxShots: maxShotsTonightFor(dayNum, scaling),
+          shortlistUids: currentShortlist,
+          livingUids: livingUidsNow,
+          hiddenUids: hiddenUidsNow,
+          shotVotes: aliveHidden.map((h) => nightSubs[h.uid] || {}),
+          isShielded: (uid) =>
+            !noProtectionToday.has(uid) &&
+            Boolean(secrets[uid]?.activePerks?.alibi || updates[`secrets/${uid}/activePerks/alibi`]),
+        });
+
+    for (const outcome of shotRes.outcomes) {
+      const target = pub.players?.[outcome.targetUid];
+      if (!target) continue;
+      if (outcome.result === 'blocked') {
+        updates[`secrets/${outcome.targetUid}/activePerks/alibi`] = false;
+        updates[`secrets/${outcome.targetUid}/activePerks/alibiExpiresDay`] = null;
+        summaries.push('A Night Shield blocked a Bullet in the dark.');
+        addPlayerNotice(updates, outcome.targetUid, 'protected', dayNum);
+      } else {
+        updates[`public/players/${outcome.targetUid}/status`] = 'ELIMINATED';
+        updates[`public/players/${outcome.targetUid}/eliminatedDay`] = dayNum;
+        updates[`public/players/${outcome.targetUid}/eliminatedBy`] = 'night';
+        updates[`secrets/${outcome.targetUid}/marked`] = false;
+        if (!config.blindEliminations) {
+          updates[`public/players/${outcome.targetUid}/revealedFaction`] =
+            secrets[outcome.targetUid]?.faction || 'LOYAL';
+        }
+        summaries.push(
+          outcome.ammoKind === 'piercing'
+            ? `${target.displayName} was eliminated by a Shield-Piercing Bullet.`
+            : `${target.displayName} was eliminated in the night.`
+        );
+        addPlayerNotice(updates, outcome.targetUid, 'killed', dayNum);
+      }
+    }
+
+    const livingAfterNight = livingUidsNow.filter(
+      (u) => (updates[`public/players/${u}/status`] ?? pub.players?.[u]?.status) !== 'ELIMINATED'
+    );
+    const nextShortlist = resolveShortlistRefresh({
+      livingUids: livingAfterNight,
+      hiddenUids: hiddenUidsNow.filter((u) => livingAfterNight.includes(u)),
+      submittedLists: aliveHidden.map((h) => nightSubs[h.uid]?.shortlistUids),
+    });
+
+    updates['public/shortlistUids'] = nextShortlist.length > 0 ? nextShortlist : null;
+    updates['serverMeta/bullets'] = shotRes.bulletsLeft;
+    updates['serverMeta/piercingBullets'] = shotRes.piercingLeft;
+    updates['covert/bullets'] = shotRes.bulletsLeft;
+    updates['covert/piercingBullets'] = shotRes.piercingLeft;
+    updates['public/piercingBulletReady'] = shotRes.piercingLeft > 0;
+
+    if (dayNum <= 1) {
+      summaries.push('The Shortlist has been posted for Day 2.');
+    } else if (shotRes.outcomes.length === 0) {
+      summaries.push('A quiet night — a fresh Shortlist has been posted.');
+    } else {
+      summaries.push('A fresh Shortlist has been posted for tomorrow.');
+    }
+  } else if (!isTruce && aliveHidden.length > 0) {
     // The Flip is a team decision: it happens only if a majority of the Hidden who acted
     // tonight chose it, on their most-picked Loyal target. Otherwise the night is a normal hit,
     // so one Hidden player can't override the others or waste the night on a bad target.

@@ -29,6 +29,7 @@ import {
 } from '../missions.ts';
 import { ledgerList } from '../night.ts';
 import { computePhaseDeadline } from '../schedule.ts';
+import { applyDangerReload, isV8Rules } from '../shortlist.ts';
 
 export async function handleMiddayResolution(
   gameRef: admin.database.Reference,
@@ -106,13 +107,16 @@ export async function handleMiddayResolution(
       thresholdHit = isThreshold ? perf.passed : false;
       if (perf.detail) extraSummary = ` ${perf.detail}`;
     }
+    // Rules v8: Danger ratchets up only (clean missions never lower Danger)
+    const v8 = isV8Rules(config);
+    if (v8) cool = 0;
     if (stakesOn && cool < 0) {
       const remainingCool = Math.max(0, maxDailyCleanCool - dailyCleanCoolUsed);
       const applied = Math.min(-cool, remainingCool);
       dailyCleanCoolUsed += applied;
       cool = -applied;
     }
-    danger = meterWasFull ? 100 : Math.max(0, danger + cool);
+    danger = v8 ? danger : meterWasFull ? 100 : Math.max(0, danger + cool);
 
     // Under missionStakes with Gold/Auction OFF: pool eligible participants from clean squads;
     // at most ONE player across the entire table secretly wins tonight's Shield after all squads resolve.
@@ -303,7 +307,11 @@ export async function handleMiddayResolution(
         sabCount++;
         const failMult = doubleStakes ? 2 : 1;
         appliedDelta = claimMissionFailDanger(failMult);
-        danger = meterWasFull ? 100 : Math.min(100, danger + appliedDelta);
+        danger = isV8Rules(config)
+          ? danger + appliedDelta
+          : meterWasFull
+            ? 100
+            : Math.min(100, danger + appliedDelta);
       }
 
       // Apply Economy Swap rewards (direct perks vs Bonus Gold for Black Market); defer survival-gated perks until dawn
@@ -417,7 +425,11 @@ export async function handleMiddayResolution(
         delayedPending += delta - clean.cool;
         squadResults[sq.squadId] = clean.result;
       } else {
-        danger = meterWasFull ? 100 : Math.min(100, danger + delta);
+        danger = isV8Rules(config)
+          ? danger + delta
+          : meterWasFull
+            ? 100
+            : Math.min(100, danger + delta);
         for (const uid of members) {
           if (!receipts[uid]) {
             addReceipt(
@@ -519,22 +531,41 @@ export async function handleMiddayResolution(
     if (asides.length > 0) squadResults[firstSquadId].observerAnswers = asides;
   }
 
-  const redAlertActiveForEvening = Boolean(pub.redAlert) || danger >= 100;
-  if (redAlertActiveForEvening) {
-    updates[`serverMeta/surrenderedVotes/day_${pub.day}`] = null;
-    for (const uid of daySurrenderedVotes) {
-      addReceipt(uid, 'Red Alert active: your surrendered vote was restored for tonight’s sudden-death ballot.');
+  const v8End = isV8Rules(config);
+  if (v8End) {
+    const isFinalDay = Number(pub.day || 1) >= Number(config.scaling?.targetDays || 5);
+    const added = Math.max(0, danger - Number(pub.dangerMeter || 0));
+    const rel = applyDangerReload(Number(pub.dangerMeter || 0), added, isFinalDay);
+    updates['public/dangerMeter'] = rel.danger;
+    if (rel.piercingEarned > 0) {
+      const nextPiercing = Number(serverMeta.piercingBullets || 0) + rel.piercingEarned;
+      updates['serverMeta/piercingBullets'] = nextPiercing;
+      updates['covert/piercingBullets'] = nextPiercing;
+      updates['public/piercingBulletReady'] = true;
     }
-  } else {
+    if (rel.finalDayTraitorEdge) {
+      updates['public/finalDayTraitorEdge'] = true;
+    }
     updates[`serverMeta/surrenderedVotes/day_${pub.day}`] =
       daySurrenderedVotes.length > 0 ? daySurrenderedVotes : null;
+  } else {
+    const redAlertActiveForEvening = Boolean(pub.redAlert) || danger >= 100;
+    if (redAlertActiveForEvening) {
+      updates[`serverMeta/surrenderedVotes/day_${pub.day}`] = null;
+      for (const uid of daySurrenderedVotes) {
+        addReceipt(uid, 'Red Alert active: your surrendered vote was restored for tonight’s sudden-death ballot.');
+      }
+    } else {
+      updates[`serverMeta/surrenderedVotes/day_${pub.day}`] =
+        daySurrenderedVotes.length > 0 ? daySurrenderedVotes : null;
+    }
+    updates['public/dangerMeter'] = danger;
+    if (danger >= 100) {
+      updates['public/redAlert'] = true;
+    }
   }
   updates[`serverMeta/noProtection/day_${pub.day}`] =
     dayNoProtection.length > 0 ? dayNoProtection : null;
-  updates['public/dangerMeter'] = danger;
-  if (danger >= 100) {
-    updates['public/redAlert'] = true;
-  }
   if (optionOn(config, 'prizePot')) {
     const potChange = Object.values(squadResults).reduce((t: number, r: any) => t + (r.potDelta || 0), 0);
     updates['public/prizePot'] = Math.max(0, Number(pub.prizePot || 0) + potChange);

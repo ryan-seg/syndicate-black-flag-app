@@ -22,6 +22,9 @@ const FIELDS = [
   'redAlertResetTo',
   'day1Mercy',
   'missedGoalDanger',
+  'startingBullets',
+  'maxBulletsPerNight',
+  'doubleBulletFromNight',
 ] as const;
 
 describe('Game size table', () => {

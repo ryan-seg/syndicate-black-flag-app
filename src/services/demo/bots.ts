@@ -160,12 +160,21 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
   }
 
   if (types.includes('night')) {
-    // The Hidden bots agree on one target, like a real team would in their chat
-    const target = pick(loyalUids);
+    // The Hidden bots agree on one target (from the public Shortlist under v8) and nominate a fresh Shortlist
+    const shortlistNow: string[] = Array.isArray(pub.shortlistUids) ? pub.shortlistUids : [];
+    const shortlistedLoyals = loyalUids.filter((u) => shortlistNow.includes(u));
+    const target = pick(shortlistedLoyals.length > 0 ? shortlistedLoyals : loyalUids);
+    const slSize = livingUids.length <= 5 ? 2 : 3;
+    const nextShortlist = [...loyalUids].sort(() => Math.random() - 0.5).slice(0, slSize);
     for (const uid of bots) {
       if (daySubs.night?.[uid]) continue;
       updates[`submissions/day_${day}/night/${uid}`] = isHidden(uid)
-        ? { targetUid: target ?? null, updatedAt: Date.now() }
+        ? {
+            targetUid: target ?? null,
+            fireBullet: day >= 2 && Boolean(target),
+            shortlistUids: nextShortlist,
+            updatedAt: Date.now(),
+          }
         : { targetUid: null, suspectPick: pick(livingUids.filter((u) => u !== uid)) ?? null, updatedAt: Date.now() };
       updates[`serverMeta/nightCheckins/${uid}`] = true;
     }
