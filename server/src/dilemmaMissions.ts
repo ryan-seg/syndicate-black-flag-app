@@ -154,7 +154,7 @@ export function generateSafehouseHints(
   });
 
   for (const uid of hiddens) {
-    hints[uid] = `Hidden Intel: ${layout.trap.toUpperCase()} is the TRAP and ${layout.stash.toUpperCase()} is the SECRET STASH.`;
+    hints[uid] = `Private Intel: ${layout.stash.toUpperCase()} holds the SECRET STASH.`;
   }
   return hints;
 }
@@ -175,6 +175,10 @@ export interface RewardGrant {
   perk?: DirectPerkKind;
   bonusGold?: number;
   note: string;
+  /** Defer granting until after Night resolves so survival conditions apply (e.g. Blackmail File). */
+  deferredUntilDawn?: boolean;
+  /** Player who must survive tonight for a deferred reward to pay out. */
+  requireAliveUid?: string;
 }
 
 export interface DilemmaResolutionContext {
@@ -240,10 +244,20 @@ function grantReward(
   };
 }
 
+function shuffleList<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 /**
  * Fallback Blurry Intel generator:
  * "At least one of [3 outsiders] is Hidden" (4 outsiders in 15+ player games).
- * Clamps cleanly for small 4–6p lobbies and never narrows below 2 suspects.
+ * Shuffles both Hidden and Loyal pools so repeated fallbacks don't deterministically leak
+ * hiddenPool[0], clamps cleanly for 4–6p lobbies, and never narrows below 2 suspects.
  */
 export function buildFallbackBlurryIntel(
   squadUids: string[],
@@ -254,8 +268,8 @@ export function buildFallbackBlurryIntel(
   const squadSet = new Set(squadUids);
   const outsiders = livingUids.filter((u) => !squadSet.has(u));
   const pool = outsiders.length >= 3 ? outsiders : livingUids;
-  const hiddenPool = pool.filter((u) => factions[u] === 'HIDDEN');
-  const loyalPool = pool.filter((u) => factions[u] !== 'HIDDEN');
+  const hiddenPool = shuffleList(pool.filter((u) => factions[u] === 'HIDDEN'));
+  const loyalPool = shuffleList(pool.filter((u) => factions[u] !== 'HIDDEN'));
   const groupSize = Math.min(pool.length, livingUids.length >= 15 ? 4 : 3);
 
   if (hiddenPool.length === 0 || pool.length < 2) {
@@ -372,7 +386,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
 
     if (passed) {
       for (const uid of darkHorses) {
-        rewards.push(grantReward(uid, 'spyglass', rewardMode, 'Dark Horse Bet'));
+        rewards.push(grantReward(uid, 'extra_ballot', rewardMode, 'Dark Horse Bet'));
       }
       const top2 = Object.entries(nomineeMentions)
         .sort((a, b) => b[1] - a[1])
@@ -681,14 +695,16 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     } else {
       publicSummary = `Passed: ${exposeCount}/${squadSize} exposed both dossiers.`;
       for (const sh of shielders) {
-        rewards.push(
-          grantReward(
+        rewards.push({
+          ...grantReward(
             sh.uid,
             'extra_ballot',
             rewardMode,
             `Shielded ${nameOf(sh.shieldedUid)} (if they survive tonight)`
-          )
-        );
+          ),
+          deferredUntilDawn: true,
+          requireAliveUid: sh.shieldedUid,
+        });
       }
       if (pair) {
         const same = isHidden(pair[0]) === isHidden(pair[1]);

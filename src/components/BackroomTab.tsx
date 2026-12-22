@@ -279,7 +279,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
 
       {/* The secret task lives here, not on Today, so a glance at Today shows nothing different */}
 
-      {isTrueHidden ? (
+      {isTrueHidden && (
         <>
           <div className="rounded-xl border border-danger/50 bg-surface p-3.5 space-y-3">
             <div className="flex items-center justify-between">
@@ -391,83 +391,87 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
             )}
           </div>
         </>
-      ) : (
-        <div className="space-y-3">
-          {/* My Active Perks Summary (visible to Loyal / Cover ID view) */}
-          {secret && (
-            <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-              <div className="text-xs font-mono uppercase text-accent-2">My Active Perks</div>
-              {(() => {
-                const perks: Array<{ label: string; detail: string }> = [];
-                if (secret.activePerks?.alibi) {
-                  perks.push({
-                    label: 'Night Shield',
-                    detail: secret.activePerks.alibiExpiresDay
-                      ? `Active for Night ${secret.activePerks.alibiExpiresDay}`
-                      : 'Persists until used',
-                  });
-                }
-                if (secret.activePerks?.extraBallot) {
-                  perks.push({ label: 'Extra Ballot', detail: '2x weight on next evening vote' });
-                }
-                if (secret.activePerks?.spyglass) {
-                  perks.push({ label: 'Spyglass', detail: 'Mission perk ready' });
-                }
-                if (typeof secret.bonusGold === 'number' && secret.bonusGold > 0) {
-                  perks.push({
-                    label: `+${secret.bonusGold} Bonus Gold`,
-                    detail: 'For Black Market Auction',
-                  });
-                }
-                if (perks.length === 0) {
-                  return (
-                    <p className="text-xs text-ink-muted">
-                      No active perks yet. Earn Night Shields, Extra Ballots, or Bonus Gold from daily missions.
-                    </p>
-                  );
-                }
-                return (
-                  <div className="grid grid-cols-1 gap-1.5">
-                    {perks.map((pk) => (
-                      <div
-                        key={pk.label}
-                        className="flex items-center justify-between gap-2 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
-                      >
-                        <span className="font-semibold text-ink">{pk.label}</span>
-                        <span className="text-[11px] text-ink-muted">{pk.detail}</span>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })()}
-            </div>
-          )}
-
-          {/* Private Suspect Notes & Tags Scratchpad (stored locally per game) */}
-          <SuspectNotesCard
-            gameId={pub.gameId}
-            players={activePlayers.filter((p) => p.uid !== myUid)}
-          />
-
-          <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
-            <div className="text-xs font-mono uppercase text-accent-2">
-              {config.specialistsEnabled ? 'Detective Ledger & Intel' : 'Your Private Ledger'}
-            </div>
-            {!coverIdActive && secret && (secret.powerResults?.length ?? 0) > 0 ? (
-              <div className="space-y-2">
-                {secret.powerResults.map((res, idx) => (
-                  <div key={idx} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
-                    <span className="font-mono text-accent-2">Day {res.day}: </span>
-                    <span>{res.summary}</span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-ink-muted">{ledgerEmptyHint(config, copy)}</p>
-            )}
-          </div>
-        </div>
       )}
+
+      <div className="space-y-3">
+        {/* My Active Perks Summary (masked to a decoy empty state whenever Cover ID is on) */}
+        {secret && (
+          <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
+            <div className="text-xs font-mono uppercase text-accent-2">My Active Perks</div>
+            {(() => {
+              if (coverIdActive) {
+                return (
+                  <p className="text-xs text-ink-muted">
+                    No active perks yet. Earn Night Shields, Extra Ballots, or Bonus Gold from daily missions.
+                  </p>
+                );
+              }
+              const perks: Array<{ label: string; detail: string }> = [];
+              if (secret.activePerks?.alibi) {
+                perks.push({
+                  label: 'Night Shield',
+                  detail: secret.activePerks.alibiExpiresDay
+                    ? `Active for Night ${secret.activePerks.alibiExpiresDay}`
+                    : 'Persists until used',
+                });
+              }
+              if (secret.activePerks?.extraBallot) {
+                perks.push({ label: 'Extra Ballot', detail: '2x weight on next evening vote' });
+              }
+              if (typeof secret.bonusGold === 'number' && secret.bonusGold > 0) {
+                perks.push({
+                  label: `+${secret.bonusGold} Bonus Gold`,
+                  detail: 'For Black Market Auction',
+                });
+              }
+              if (perks.length === 0) {
+                return (
+                  <p className="text-xs text-ink-muted">
+                    No active perks yet. Earn Night Shields, Extra Ballots, or Bonus Gold from daily missions.
+                  </p>
+                );
+              }
+              return (
+                <div className="grid grid-cols-1 gap-1.5">
+                  {perks.map((pk) => (
+                    <div
+                      key={pk.label}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
+                    >
+                      <span className="font-semibold text-ink">{pk.label}</span>
+                      <span className="text-[11px] text-ink-muted">{pk.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+          </div>
+        )}
+
+        {/* Private Suspect Notes & Tags Scratchpad (stored locally per game) */}
+        <SuspectNotesCard
+          gameId={pub.gameId}
+          players={activePlayers.filter((p) => p.uid !== myUid)}
+        />
+
+        <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
+          <div className="text-xs font-mono uppercase text-accent-2">
+            {config.specialistsEnabled ? 'Detective Ledger & Intel' : 'Your Private Ledger'}
+          </div>
+          {!coverIdActive && secret && (secret.powerResults?.length ?? 0) > 0 ? (
+            <div className="space-y-2">
+              {secret.powerResults.map((res, idx) => (
+                <div key={idx} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
+                  <span className="font-mono text-accent-2">Day {res.day}: </span>
+                  <span>{res.summary}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-ink-muted">{ledgerEmptyHint(config, copy)}</p>
+          )}
+        </div>
+      </div>
     </div>
   );
 };

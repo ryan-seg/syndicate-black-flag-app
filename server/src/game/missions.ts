@@ -4,7 +4,7 @@ import { type ServerThemeId, shuffle } from './core.ts';
 
 export const WILDCARD_IDS: Record<ServerThemeId, string[]> = {
   mafia: ['citywide_blackout', 'grand_jury_subpoena', 'truce_night', 'rat_on_the_wire'],
-  pirates: ['thick_fog', 'calm_seas', 'mutinous_whispers', 'storm_surge'],
+  pirates: ['thick_fog', 'calm_seas', 'storm_surge'],
   traitors: ['candlelit_table', 'high_stakes_table', 'truce_at_the_turret', 'whisper_in_the_hall'],
 };
 

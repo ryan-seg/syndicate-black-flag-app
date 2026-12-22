@@ -413,6 +413,36 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     }
   }
 
+  // Settle deferred survival-gated mission rewards (e.g. Blackmail File Extra Ballot)
+  const pendingRewards: any[] = Array.isArray(game.serverMeta?.pendingNightRewards?.[`day_${pub.day}`])
+    ? game.serverMeta.pendingNightRewards[`day_${pub.day}`]
+    : [];
+  if (pendingRewards.length > 0) {
+    updates[`serverMeta/pendingNightRewards/day_${pub.day}`] = null;
+    for (const r of pendingRewards) {
+      if (!r?.uid || !secrets[r.uid]) continue;
+      const reqUid = r.requireAliveUid ? String(r.requireAliveUid) : null;
+      const reqStatus = reqUid
+        ? updates[`public/players/${reqUid}/status`] ?? pub.players?.[reqUid]?.status
+        : 'ACTIVE';
+      const conditionMet = !reqUid || reqStatus === 'ACTIVE' || reqStatus === 'COMPROMISED';
+      if (conditionMet) {
+        if (r.perk === 'extra_ballot') updates[`secrets/${r.uid}/activePerks/extraBallot`] = true;
+        else if (r.perk === 'night_shield') {
+          updates[`secrets/${r.uid}/activePerks/alibi`] = true;
+          updates[`secrets/${r.uid}/activePerks/alibiExpiresDay`] = Number(pub.day || 1) + 1;
+        }
+        if (Number(r.bonusGold || 0) > 0) {
+          const cur = Number(updates[`secrets/${r.uid}/bonusGold`] ?? secrets[r.uid]?.bonusGold ?? 0);
+          updates[`secrets/${r.uid}/bonusGold`] = cur + Number(r.bonusGold);
+        }
+        addLedger(r.uid, `Dawn payout unlocked — ${r.note}`);
+      } else {
+        addLedger(r.uid, `Dawn payout forfeited — the player you shielded did not survive the night.`);
+      }
+    }
+  }
+
   updates[`public/history/days/${pub.day}/nightSummary`] =
     summaries.length > 0 ? summaries.join(' ') : 'A quiet night — no casualties reported.';
 
