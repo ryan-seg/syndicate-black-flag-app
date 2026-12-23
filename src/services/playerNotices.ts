@@ -99,6 +99,18 @@ export function buildPlayerNotices(opts: {
             'The morning news says someone survived thanks to protection. It does not say who protected you.',
           ],
         };
+      case 'silenced':
+        return {
+          id,
+          at,
+          title: "You've been silenced",
+          why: 'You were hit overnight. You are still in the game.',
+          points: [
+            "You can't vote this evening. Everyone votes in the finale.",
+            'You can still talk, play missions and check in at night.',
+            'A second hit takes you out.',
+          ],
+        };
       case 'killed':
         return {
           id,

@@ -182,6 +182,14 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                   )}
                   <AnswerReveals results={squadResults} squads={d.squads} compact />
 
+                  {d.reads && (
+                    <p className="text-xs text-ink-muted">
+                      <strong className="text-ink">Suspected:</strong>{' '}
+                      {Object.entries(d.reads)
+                        .map(([u, r]) => `${pub.players[u]?.displayName ?? '?'} → ${pub.players[r.suspect]?.displayName ?? '?'}`)
+                        .join(', ')}
+                    </p>
+                  )}
                   {d.nightSummary && (
                     <p className="text-xs text-ink-muted">{modernNightText(d.nightSummary)}</p>
                   )}

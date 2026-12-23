@@ -12,39 +12,36 @@ import { FakeRtdb } from './helpers/fakeRtdb.ts';
 import { advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.ts';
 
 describe('Polish pass: Mark payoff, balance scaling, Wildcard, dilemmas & tick.ts', () => {
-  it('applies 4p 3-day/40-danger scaling and 6–7p default 2 squads with Watchtower override', () => {
+  it('applies 4p 3-day/35-danger scaling and 6–7p default 2 squads with Watchtower override', () => {
     const p4 = computeServerScaling(4);
     assert.equal(p4.targetDays, 3);
-    assert.equal(p4.failDangerDelta, 40);
-    assert.equal(p4.dailyMissionDangerCap, 40);
-    assert.equal(p4.passiveNightDanger, 15);
+    assert.equal(p4.failDangerDelta, 35);
+    assert.equal(p4.dailyMissionDangerCap, 35);
+    assert.equal(p4.passiveNightDanger, 10);
 
     const p6Default = computeServerScaling(6);
     assert.equal(p6Default.dailySquads, 2);
     assert.equal(p6Default.baseSquads, 2);
-    assert.equal(p6Default.failDangerDelta, 18);
+    assert.equal(p6Default.failDangerDelta, 22);
     assert.equal(resolveGameRules('classic', 6).singleSquadWatchtower, false);
 
     const p6Override = computeServerScaling(6, { singleSquadWatchtower: true });
     assert.equal(p6Override.dailySquads, 1);
-    assert.equal(p6Override.failDangerDelta, 35);
+    assert.equal(p6Override.failDangerDelta, 38);
     assert.equal(resolveGameRules('classic', 6, { singleSquadWatchtower: true }).singleSquadWatchtower, true);
 
     const p7Default = computeServerScaling(7);
     assert.equal(p7Default.dailySquads, 2);
-    assert.equal(p7Default.failDangerDelta, 18);
+    assert.equal(p7Default.failDangerDelta, 20);
     assert.equal(resolveGameRules('tactical', 7).singleSquadWatchtower, false);
 
     const p7Override = computeServerScaling(7, { singleSquadWatchtower: true });
     assert.equal(p7Override.dailySquads, 1);
-    assert.equal(p7Override.failDangerDelta, 35);
+    assert.equal(p7Override.failDangerDelta, 34);
   });
 
-  it('scales Loyal Specialists to 4 at 17–23p and 5 at 24–30p', () => {
-    assert.equal(computeServerScaling(17).loyalSpecialists, 4);
-    assert.equal(computeServerScaling(23).loyalSpecialists, 4);
-    assert.equal(computeServerScaling(24).loyalSpecialists, 5);
-    assert.equal(computeServerScaling(30).loyalSpecialists, 5);
+  it('gives nobody a starting Specialist power (rules v10)', () => {
+    for (const n of [4, 17, 24, 30]) assert.equal(computeServerScaling(n).loyalSpecialists, 0);
   });
 
   it('gives Private Mark Shield-Piercing on Kill Nights and Tactical Role Recon in covert state', async () => {

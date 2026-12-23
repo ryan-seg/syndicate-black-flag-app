@@ -103,7 +103,7 @@ export function expectedActors(
   const surrenderedSet = new Set(Array.isArray(surrenderedVotes) ? surrenderedVotes : []);
   const compromisedVote = all.length <= 7 || alive.length <= 3;
   return alive.filter(
-    ([uid, p]) => !surrenderedSet.has(uid) && (p.status === 'ACTIVE' || compromisedVote)
+    ([uid, p]) => !surrenderedSet.has(uid) && !p.silenced && (p.status === 'ACTIVE' || compromisedVote)
   );
 }
 

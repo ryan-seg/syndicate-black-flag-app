@@ -4,6 +4,7 @@ import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
+import { isV8 } from '../config/unlocks';
 import { resultsAtDawnOn, discussionAidOn } from '../services/options';
 import {
   describeActiveGameSettings,
@@ -57,6 +58,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   const settingsSummary = describeActiveGameSettings(config, pub, copy);
   const specialistsOn =
     Boolean(config.specialistsEnabled) && Number(config.scaling?.loyalSpecialists || 0) > 0;
+  const v8 = isV8(config);
   const resultsAtDawn = resultsAtDawnOn(config, playerCount);
 
   const handleGenerateTransfer = async () => {
@@ -174,12 +176,14 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Win Conditions</h3>
           <p className="text-ink-muted">
             <strong className="text-ink">{copy.loyalFaction}:</strong> Eliminate all {copy.hiddenFaction}{' '}
-            before parity is reached. If {copy.dangerMeterName} hits 100%, it stays full and that
-            evening&apos;s vote is your last chance to catch the last of them.
+            before they match everyone else in number, or catch the last of them at the finale.
+            {!v8 && ` If ${copy.dangerMeterName} hits 100%, it stays full and that evening’s vote is your last chance.`}
           </p>
           <p className="text-ink-muted">
-            <strong className="text-ink">{copy.hiddenFaction}:</strong> Fill {copy.dangerMeterName} to 100% and
-            survive that evening&apos;s vote, reach numerical parity, or survive the Final Tribunal.
+            <strong className="text-ink">{copy.hiddenFaction}:</strong>{' '}
+            {v8
+              ? `Match everyone else in number, or have at least one of you survive the finale. A full ${copy.dangerMeterName} doesn't win the game, but it earns a Bullet that beats Night Shields${config.scaling?.silencing ? ' and takes a player out at once' : ''}.`
+              : `Fill ${copy.dangerMeterName} to 100% and survive that evening's vote, reach numerical parity, or survive the Final Tribunal.`}
           </p>
         </section>
 
@@ -188,7 +192,9 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             {config.signatureMechanicEnabled ? 'Tie-Breakers & Signature Mechanic' : 'Tie-Breakers'}
           </h3>
           <p className="text-ink-muted">
-            {config.theme === 'pirates' && config.signatureMechanicEnabled
+            {v8
+              ? `If the evening vote ties, nobody goes and ${copy.dangerMeterName} rises ${config.scaling.tieVoteDangerDelta ?? 5}%. A tie in the Fire Pit goes to a revote between the tied players.`
+              : config.theme === 'pirates' && config.signatureMechanicEnabled
               ? 'At The Parley, the current Captain breaks any tied vote (if the Captain is tied, no one walks the plank and Navy Pursuit rises +10%).'
               : config.theme === 'pirates'
               ? 'At The Parley, ties result in no elimination and Navy Pursuit rises +10%.'
@@ -206,8 +212,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
         <section className="space-y-2 text-sm">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Cover ID</h3>
           <p className="text-ink-muted">
-            Cover ID is a universal privacy mask for <strong>all</strong> players — Specialists,
-            Marked players, and {copy.hiddenFaction} alike. Tap the logo at the top-left whenever
+            Cover ID is a privacy mask for <strong>all</strong> players, whichever side they are on. Tap the logo at the top-left whenever
             someone might glance at your phone to hide sensitive role details while keeping shared
             Blurry Intel visible.
           </p>
@@ -224,7 +229,9 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             <div>Failed Mission: +{config.scaling.sabotageDelta}% {copy.dangerMeterName}</div>
             <div>
               Nights:{' '}
-              {config.scaling.nightMode === 'paced'
+              {v8
+                ? `${config.scaling.startingBullets ?? 0} Bullet${config.scaling.startingBullets === 1 ? '' : 's'} to start`
+                : config.scaling.nightMode === 'paced'
                 ? 'Odd nights mark, even nights eliminate'
                 : config.scaling.nightMode === 'escalating'
                 ? '1/night (2/night late)'
@@ -232,13 +239,15 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
                 ? 'Private marks (2nd eliminates)'
                 : '1 elimination/night (N2+)'}
             </div>
-            <div>Night 1: {config.scaling.day1Mercy ? 'Mark only (no elimination)' : 'Normal'}</div>
+            <div>Night 1: {v8 ? 'Shortlist only (no shots)' : config.scaling.day1Mercy ? 'Mark only (no elimination)' : 'Normal'}</div>
             {specialistsOn && <div>Specialists: {config.scaling.loyalSpecialists}</div>}
           </div>
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
-          <p className="text-xs text-ink-muted">
-            <strong>Marked:</strong> a player attacked at night who survived. Only they are told.
-          </p>
+          {!v8 && (
+            <p className="text-xs text-ink-muted">
+              <strong>Marked:</strong> a player attacked at night who survived. Only they are told.
+            </p>
+          )}
         </section>
 
         {(discussionAidOn(config, 'suspicionBoard') || discussionAidOn(config, 'missionChoices')) && (
@@ -278,9 +287,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
               Active Roles in This Game
             </h3>
-            {!specialistsOn && (
-              <span className="text-[10px] font-mono text-ink-muted">Specialists OFF</span>
-            )}
+
           </div>
           <div className="space-y-2">
             {activeRoles.map((r) => (

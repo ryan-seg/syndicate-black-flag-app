@@ -9,6 +9,13 @@ export interface ActiveFeatureFlags {
   newlyUnlockedToday: string[];
 }
 
+/** A lobby has no rules version yet: it will be dealt under the newest. */
+const NEWEST = 99;
+/** Dealt under rules v8 or later: public Shortlist, limited Bullets, Danger that reloads. */
+export const isV8 = (config: GameConfig): boolean => (config.rulesVersion ?? NEWEST) >= 8;
+/** Dealt under rules v10 or later. */
+export const isV10 = (config: GameConfig): boolean => (config.rulesVersion ?? NEWEST) >= 10;
+
 export function getActiveFeatures(config: GameConfig, day: number): ActiveFeatureFlags {
   const prog = config.progressiveUnlocks ?? true;
   const specEnabled = config.specialistsEnabled ?? (config.preset !== 'casual');

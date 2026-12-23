@@ -6,6 +6,8 @@ import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { PredictionCard } from './PredictionCard';
+import { isV10 } from '../config/unlocks';
 import { ledgerEmptyHint } from '../services/activeSettingsSummary';
 
 interface BackroomTabProps {
@@ -121,6 +123,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
           </div>
         ) : (
           <>
+            {isV10(config) && pub.phase !== 'FINALE' && pub.phase !== 'DEBRIEF' && <PredictionCard bundle={bundle} />}
             <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
               <div className="text-xs font-mono uppercase text-accent-2 font-bold flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5" />

@@ -197,11 +197,12 @@ describe('Rules v9 — twists', () => {
   it('follows the schedule in Cutthroat and has none in Classic or Tactical', async () => {
     for (const [preset, n] of [['cutthroat', 12], ['cutthroat', 8], ['tactical', 9], ['classic', 8]] as const) {
       await playGame(n, preset, (g) => {
-        if (g.public.phase !== 'MIDDAY') return;
+        // Day 1 opens in the same step as the final deal, before this test pins the version
+        if (g.public.phase !== 'MIDDAY' || g.public.day < 2) return;
         const want =
           preset === 'cutthroat' ? twistForDay('mafia', g.public.day, g.config.scaling.targetDays) : null;
         assert.equal(g.public.activeEventId ?? null, want);
-      });
+      }, { rulesVersion: 9 });
     }
   });
 });
@@ -222,7 +223,7 @@ describe('Rules v9 — blind eliminations', () => {
         if (g.public.phase === 'DEBRIEF' || before.public.phase === 'FINALE') return;
         for (const p of Object.values<any>(g.public.players)) {
           if (p.status !== 'ELIMINATED' || before.public.players[p.uid].status === 'ELIMINATED') continue;
-          if (p.eliminatedDay <= 3) {
+          if (p.eliminatedDay <= g.config.scaling.targetDays - 2) {
             assert.equal(p.revealedFaction, g.secrets[p.uid].faction);
             shown++;
           } else {

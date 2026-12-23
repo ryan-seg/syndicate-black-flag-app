@@ -312,6 +312,8 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
           isShielded: (uid) =>
             !noProtectionToday.has(uid) &&
             Boolean(secrets[uid]?.activePerks?.alibi || updates[`secrets/${uid}/activePerks/alibi`]),
+          silencing: Boolean(scaling.silencing),
+          wasHit: (uid) => Boolean(pub.players?.[uid]?.hitDay),
         });
 
     for (const outcome of shotRes.outcomes) {
@@ -322,6 +324,10 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
         updates[`secrets/${outcome.targetUid}/activePerks/alibiExpiresDay`] = null;
         summaries.push('A Night Shield blocked a Bullet in the dark.');
         addPlayerNotice(updates, outcome.targetUid, 'protected', dayNum);
+      } else if (outcome.result === 'silenced') {
+        updates[`public/players/${outcome.targetUid}/hitDay`] = dayNum;
+        summaries.push(`${target.displayName} was silenced in the night.`);
+        addPlayerNotice(updates, outcome.targetUid, 'silenced', dayNum);
       } else {
         updates[`public/players/${outcome.targetUid}/status`] = 'ELIMINATED';
         updates[`public/players/${outcome.targetUid}/eliminatedDay`] = dayNum;

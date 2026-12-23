@@ -173,6 +173,10 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
         updates[`submissions/day_${day}/draft/${uid}`] = { targetUid: draft, updatedAt: Date.now() };
       }
       updates[`public/players/${uid}/hasSubmittedPhase`] = true;
+      const [trust, suspect] = livingUids.filter((u) => u !== uid).sort(() => Math.random() - 0.5);
+      if (Number(game?.config?.rulesVersion) >= 10 && suspect && !secrets[uid]?.reads?.[`day_${day}`]) {
+        updates[`secrets/${uid}/reads/day_${day}`] = { trust, suspect };
+      }
     }
   }
 
@@ -185,7 +189,7 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
       Number(pub.dossierTargetCount || livingUids.filter((u) => isHidden(u)).length || 2)
     );
     for (const uid of bots) {
-      if (daySubs.vote?.[uid]) continue;
+      if (daySubs.vote?.[uid] || (phase === 'EVENING' && players[uid]?.silenced)) continue;
       const pool = isHidden(uid) ? loyalUids.filter((u) => u !== uid) : livingUids.filter((u) => u !== uid);
       if (isFinalDossier) {
         const picks = [...pool].sort(() => Math.random() - 0.5).slice(0, dossierN);

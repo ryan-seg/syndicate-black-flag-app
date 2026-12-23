@@ -87,6 +87,11 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
                           <Check className="w-3 h-3" />
                         </span>
                       )}
+                      {p.silenced && pub.phase !== 'FINALE' && pub.phase !== 'DEBRIEF' && (
+                        <span className="rounded-full border border-danger bg-danger/10 px-2 py-0.5 text-[10px] font-mono text-danger">
+                          Silenced today
+                        </span>
+                      )}
                       {p.busyToday && (
                         <span className="rounded-full border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-ink-muted">
                           Away Today

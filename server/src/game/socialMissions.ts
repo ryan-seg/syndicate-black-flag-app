@@ -158,6 +158,8 @@ export interface V8MissionInput {
   dailyMissionCap: number;
   livingUids: string[];
   hotSeatAuthorUid?: string | null;
+  /** Rules v10: a Dragnet hit pays a Tool, because every clean day already freezes Danger. */
+  v10?: boolean;
   /** Today's public nominees (Pecking Order), so a spoofed reveal only names someone pickable. */
   nominees?: string[] | null;
   currentShortlistSize?: number;
@@ -181,10 +183,17 @@ export interface V8MissionOutput {
   rewards: V8Reward[];
   privateIntelByUid: Record<string, string[]>;
   hiddenCausedFailure: boolean;
+  /** The team was one choice short of passing (rules v10: half Danger). Same whoever caused it. */
+  nearMiss?: boolean;
   freezeTonightDanger?: boolean;
   shrinkNextShortlist?: boolean;
   publicRoomClue?: string;
   caughtUids?: string[];
+}
+
+/** One choice short of the target, with at least one choice that counted towards it. */
+export function isNearMiss(got: number, needed: number): boolean {
+  return got > 0 && needed - got === 1;
 }
 
 function makeReward(
@@ -311,6 +320,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: spoilers.length > 0,
+      nearMiss: isNearMiss(topCount, needed),
     };
   }
 
@@ -393,6 +403,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: riggers.length > 0,
+      nearMiss: isNearMiss(topCount, needed),
     };
   }
 
@@ -454,6 +465,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: doubleDippers > 0,
+      nearMiss: greed - limit === 1,
     };
   }
 
@@ -545,6 +557,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: muddyUsed,
+      nearMiss: isNearMiss(topCount, needed),
     };
   }
 
@@ -568,13 +581,23 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     if (hit) {
       const names = topK.map(nameOf).sort().join(', ');
       const omitFreeze = livingUids.length <= 5 && hiddenLivingCount === 1;
+      if (ctx.v10) {
+        // Private to the winner, who may be on either side
+        const taggers = livingUids.filter((u) => topK.includes(String(submissions[u]?.targetUid || '')));
+        const lucky = shuffle(taggers)[0];
+        if (lucky) {
+          rewards.push(makeReward(lucky, Math.random() < 0.5 ? 'audit' : 'ledger', rewardMode, 'The Dragnet'));
+        }
+      }
       const clue = `DRAGNET HIT: At least 1 Hidden player sits among [${names}]!`;
       return {
         passed: true,
         dangerDelta: 0,
         failureReason: null,
         publicReveals: [{ uid: 'room', name: 'Dragnet Result', display: `Hit: [${names}]` }],
-        publicSummary: omitFreeze ? clue : `${clue} Tonight’s passive Night Danger is frozen (+0%).`,
+        publicSummary: ctx.v10
+          ? `${clue} One player whose tag landed in the net secretly won a Tool.`
+          : omitFreeze ? clue : `${clue} Tonight’s passive Night Danger is frozen (+0%).`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,

@@ -21,6 +21,8 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 | HTTP endpoints | `server/src/routes/<topic>.ts` (`lobby`, `host`, `endgame`, `player`, `seats`, `admin`); shared setup `server/src/http/common.ts`; search `'/api/<name>'` |
 | Scheduler loop | `server/src/phaseTick.ts` (decisions in `server/src/tick.ts`) |
 | Player-count table (Traitors, days, night mode, danger) | `server/src/scaling.ts`; client copy in `src/config/scaling.ts` must match |
+| Rules v10 helpers (near miss, twists, runoff), prediction game | `server/src/game/rulesV10.ts`, `predictions.ts`; daily trust/suspect picks `reads.ts`; silencing in `shortlist.ts` |
+| Balance simulator (`npm run sim -- <sizes> <games> <preset>`) | `scripts/simulate-balance.ts` |
 | Dilemma (team-choice) missions | `server/src/dilemmaMissions.ts`, UI `src/components/DilemmaMissionRunner.tsx` |
 | End screen, awards | `server/src/debrief.ts`, `src/components/DebriefView.tsx` |
 | Host setup recommendations | `server/src/setupRules.ts`, `src/config/gameSetup.ts` |
@@ -35,6 +37,7 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 ## Rules that bite
 - **Rules versions:** `CURRENT_RULES_VERSION` in `server/src/game/core.ts` is stamped on each game when roles are dealt, and each game keeps the `config.scaling` it was dealt. Balance changes must check `rulesVersionOf(config)` or read `config.scaling`, so games in progress never change rules.
 - **Secrets:** `secrets/{uid}` and `serverMeta` are private. Nothing shown to all players may depend on someone's side, or it gives them away.
+- **Secret Fire Pit (v10):** `public/firePitSecretUid` marks a banished player whose side must stay unknown until the debrief. Never end early, reveal or word anything differently by their side.
 - **Retired features** (design review): ghost hauntings, catch-up help/High Tide, secret tasks, whispers, Simple mode, results at dawn, two small teams. Their helpers return false; don't revive them. Ally temptation and the handoff mission were deleted.
 - Player-facing wording: "Injured"/"Marked", never "Compromised"; "No vote", never "Abstain".
 - `ARCHITECTURE.md` has the longer design notes.

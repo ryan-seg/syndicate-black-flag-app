@@ -11,6 +11,7 @@
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "test:rules": "node --experimental-strip-types --test tests/rules/*.test.ts",
     "test:rules:emulator": "npx --yes firebase-tools@13 emulators:exec --only database --project demo-alibi \"npm run test:rules\"",
+    "sim": "node --experimental-strip-types --no-warnings scripts/simulate-balance.ts",
     "gen:missions": "node --experimental-strip-types scripts/gen-mission-catalog.ts"
   },
   "dependencies": {

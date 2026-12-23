@@ -3,6 +3,8 @@ import { Request, Response } from 'express';
 import * as admin from 'firebase-admin';
 import { everyoneCheckedInTonight, missionLeadSwapServer, SUBMISSION_TYPE_FOR_PHASE } from '../engine';
 import { getVapidPublicKey, parseSubscription, PUSH_SUBS_PATH, subscriptionId } from '../push';
+import { readUpdates } from '../game/reads.ts';
+import { predictionUpdates } from '../game/predictions.ts';
 import { AuthedRequest, app, isSafeKey, requireAuth } from '../http/common';
 
 // ---- Push alerts ----
@@ -284,6 +286,42 @@ app.post('/api/dismissDeviceAlert', requireAuth, async (req: AuthedRequest, res:
     .database()
     .ref(`games/${gameId}/public/players/${uid}/newDeviceAlert`)
     .remove();
+  res.json({ ok: true });
+});
+
+// Rules v10: who you trust and who you suspect today, shown to everyone when the vote opens
+app.post('/api/submitReads', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, trust, suspect } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const gameRef = admin.database().ref(`games/${gameId}`);
+  const [config, pub] = await Promise.all([gameRef.child('config').get(), gameRef.child('public').get()]);
+  const result = readUpdates({ config: config.val(), public: pub.val() }, req.uid!, { trust, suspect });
+  if ('error' in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  await gameRef.update(result.updates);
+  res.json({ ok: true });
+});
+
+// Rules v10: players who are out predict today's mission results and vote
+app.post('/api/submitPrediction', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, missions, vote } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const gameRef = admin.database().ref(`games/${gameId}`);
+  const [config, pub] = await Promise.all([gameRef.child('config').get(), gameRef.child('public').get()]);
+  const result = predictionUpdates({ config: config.val(), public: pub.val() }, req.uid!, { missions, vote });
+  if ('error' in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  await gameRef.update(result.updates);
   res.json({ ok: true });
 });
 

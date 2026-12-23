@@ -1,4 +1,4 @@
-// Game size table — calibrated Rules v8.1 (4–30 players).
+// Game size table — calibrated for Rules v10 (4–30 players).
 // Uses Starting Bullets + Danger Reload as the fractional balance dial between integer Traitor counts.
 // The app has a mirror in src/config/scaling.ts for the lobby preview & local bot sandbox;
 // tests/scaling-parity.test.ts keeps the two in exact step.
@@ -36,7 +36,41 @@ export interface ScalingProfile {
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
   missedGoalDanger: number;
+  /** Rules v10: how many more people than living Traitors the Final Dossier may arrest */
+  dossierSpareArrests?: number;
+  /** Rules v10, 4-11 players: a first normal hit silences (no vote next evening); a second takes out */
+  silencing?: boolean;
 }
+
+const V10_DANGER: Record<number, [number, number, number, number]> = {
+  4: [1, 35, 35, 10],
+  5: [2, 38, 38, 12],
+  6: [2, 22, 38, 12],
+  7: [1, 20, 34, 8],
+  8: [1, 20, 36, 12],
+  9: [1, 20, 36, 12],
+  10: [2, 18, 34, 11],
+  11: [3, 18, 34, 10],
+  12: [1, 16, 30, 10],
+  13: [2, 16, 30, 10],
+  14: [3, 14, 28, 10],
+  15: [3, 14, 28, 10],
+  16: [3, 14, 28, 10],
+  17: [4, 12, 28, 9],
+  18: [4, 12, 28, 9],
+  19: [4, 11, 26, 9],
+  20: [4, 11, 26, 9],
+  21: [4, 11, 26, 9],
+  22: [5, 11, 26, 9],
+  23: [5, 11, 26, 9],
+  24: [5, 10, 26, 8],
+  25: [5, 10, 26, 8],
+  26: [5, 10, 26, 8],
+  27: [3, 9, 26, 8],
+  28: [3, 9, 26, 8],
+  29: [3, 9, 26, 8],
+  30: [3, 9, 26, 8],
+};
 
 /** Legacy export kept for backwards compatibility with older tests/switches */
 export const SMALL_DANGER: Record<number, { slow: [number, number]; classic: [number, number] }> = {
@@ -60,147 +94,112 @@ export function computeServerScaling(
     day1Mercy: true,
     maxBulletsPerNight: 1,
     doubleBulletFromNight: 4,
+    /** Rules v10: nobody starts with a Specialist power */
+    loyalSpecialists: 0,
+    /** Final Dossier: arrests beyond the number of Traitors left */
+    dossierSpareArrests: n >= 12 && n <= 16 ? 3 : 2,
+    silencing: n <= 11,
   };
 
+  // One row per size: [starting Bullets, Danger per clear failure, daily cap, Danger per night].
+  // Tuned with scripts/simulate-balance.ts; near misses add half, and clean days skip the night rise.
+  const [startingBullets, failDelta, cap, night] = V10_DANGER[n];
+  const danger = {
+    startingBullets,
+    failDangerDelta: singleSquad && (n === 6 || n === 7) ? cap : failDelta,
+    dailyMissionDangerCap: cap,
+    passiveNightDanger: night,
+  };
+  const aliases = { sabotageDelta: danger.failDangerDelta, missedGoalDanger: danger.failDangerDelta };
+
   if (n <= 5) {
-    const isFour = n === 4;
-    const failDelta = isFour ? 40 : 35;
     return {
       ...base,
       bracketLabel: '4–5 Players',
       hiddenCount: 1,
-      loyalSpecialists: 0,
-      targetDays: isFour ? 3 : 4,
+      targetDays: n === 4 ? 3 : 4,
       dailySquads: 1,
       baseSquads: 1,
       nightMode: 'paced',
-      startingBullets: isFour ? 0 : 1,
-      failDangerDelta: failDelta,
-      sabotageDelta: failDelta,
-      dailyMissionDangerCap: failDelta,
       sabotageCapPerDay: 1,
-      passiveNightDanger: isFour ? 15 : 10,
-      missedGoalDanger: failDelta,
+      ...danger,
+      ...aliases,
     };
   }
 
   if (n <= 7) {
-    const isSix = n === 6;
     const squads = singleSquad ? 1 : 2;
-    const failDelta = singleSquad ? 35 : 18;
-    const cap = singleSquad ? 35 : isSix ? 35 : 32;
     return {
       ...base,
       bracketLabel: '6–7 Players',
-      hiddenCount: isSix ? 1 : 2,
-      loyalSpecialists: isSix ? 0 : 2,
-      targetDays: isSix ? 4 : 5,
+      hiddenCount: n === 6 ? 1 : 2,
+      targetDays: n === 6 ? 3 : 5,
       dailySquads: squads,
       baseSquads: squads,
       nightMode: 'paced',
-      startingBullets: isSix ? 3 : 0,
-      failDangerDelta: failDelta,
-      sabotageDelta: failDelta,
-      dailyMissionDangerCap: cap,
       sabotageCapPerDay: 2,
-      passiveNightDanger: 10,
-      missedGoalDanger: failDelta,
+      ...danger,
+      ...aliases,
     };
   }
 
   if (n <= 11) {
-    const failDelta = n <= 9 ? 15 : 14;
-    const cap = n <= 9 ? 30 : 28;
-    const night = n <= 9 ? 8 : n === 10 ? 7 : 6;
-    const squads = 2;
-    const startingBullets = n <= 9 ? 1 : n === 10 ? 2 : 3;
     return {
       ...base,
       bracketLabel: '8–11 Players',
       hiddenCount: 2,
-      loyalSpecialists: 3,
-      targetDays: 5,
-      dailySquads: squads,
-      baseSquads: squads,
+      targetDays: 6,
+      dailySquads: 2,
+      baseSquads: 2,
       nightMode: n <= 9 ? 'paced' : 'standard',
-      startingBullets,
-      failDangerDelta: failDelta,
-      sabotageDelta: failDelta,
-      dailyMissionDangerCap: cap,
       sabotageCapPerDay: 2,
-      passiveNightDanger: night,
-      missedGoalDanger: failDelta,
+      ...danger,
+      ...aliases,
     };
   }
 
   if (n <= 18) {
-    const startingBullets = n === 12 ? 1 : n === 13 ? 2 : n <= 16 ? 3 : 4;
-    const failDelta = n === 12 ? 12 : n === 13 ? 11 : n <= 16 ? 10 : 9;
-    const cap = n === 12 ? 24 : n === 13 ? 22 : 20;
-    const night = n <= 16 ? 6 : 5;
     const squads = n <= 16 ? 3 : 4;
     return {
       ...base,
       bracketLabel: '12–18 Players',
       hiddenCount: 3,
-      loyalSpecialists: n >= 17 ? 4 : 3,
-      targetDays: 7,
+      targetDays: n === 12 ? 7 : 8,
       dailySquads: squads,
       baseSquads: squads,
       nightMode: 'standard',
-      startingBullets,
-      failDangerDelta: failDelta,
-      sabotageDelta: failDelta,
-      dailyMissionDangerCap: cap,
       sabotageCapPerDay: 2,
-      passiveNightDanger: night,
-      missedGoalDanger: failDelta,
+      ...danger,
+      ...aliases,
     };
   }
 
+  const large = { nightMode: 'escalating' as const, maxBulletsPerNight: 2, sabotageCapPerDay: 3, dossierSpareArrests: 5 };
   if (n <= 23) {
-    const startingBullets = n <= 21 ? 4 : 5;
     return {
       ...base,
+      ...large,
       bracketLabel: '19–23 Players',
       hiddenCount: 4,
-      loyalSpecialists: 4,
-      targetDays: 8,
+      targetDays: 9,
       dailySquads: 4,
       baseSquads: 4,
-      nightMode: 'escalating',
-      startingBullets,
-      maxBulletsPerNight: 2,
-      doubleBulletFromNight: 4,
-      failDangerDelta: 7,
-      sabotageDelta: 7,
-      dailyMissionDangerCap: 18,
-      sabotageCapPerDay: 3,
-      passiveNightDanger: 5,
-      missedGoalDanger: 7,
+      ...danger,
+      ...aliases,
     };
   }
 
-  const isFiveHidden = n >= 27;
-  const startingBullets = n <= 26 ? 6 : n === 27 ? 5 : n <= 29 ? 6 : 7;
+  const sixSquads = n >= 27;
   return {
     ...base,
+    ...large,
     bracketLabel: '24–30 Players',
-    hiddenCount: isFiveHidden ? 5 : 4,
-    loyalSpecialists: 5,
-    targetDays: isFiveHidden ? 9 : 8,
-    dailySquads: isFiveHidden ? 6 : 5,
-    baseSquads: isFiveHidden ? 6 : 5,
-    nightMode: 'escalating',
-    startingBullets,
-    maxBulletsPerNight: 2,
-    doubleBulletFromNight: 4,
-    failDangerDelta: isFiveHidden ? 5 : 6,
-    sabotageDelta: isFiveHidden ? 5 : 6,
-    dailyMissionDangerCap: 18,
-    sabotageCapPerDay: 3,
-    passiveNightDanger: 4,
-    missedGoalDanger: isFiveHidden ? 5 : 6,
+    hiddenCount: 4,
+    targetDays: n >= 28 ? 10 : 9,
+    dailySquads: sixSquads ? 6 : 5,
+    baseSquads: sixSquads ? 6 : 5,
+    ...danger,
+    ...aliases,
   };
 }
 

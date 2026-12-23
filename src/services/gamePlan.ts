@@ -3,7 +3,7 @@
 // so it reads the same whoever you are.
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import type { ThemeCopy } from '../config/themes';
-import { getActiveFeatures } from '../config/unlocks.ts';
+import { getActiveFeatures, isV10, isV8 } from '../config/unlocks.ts';
 import type { GameBundle } from '../types/game';
 import { extraOptionOn, resultsAtDawnOn } from './options.ts';
 
@@ -42,7 +42,9 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const nightMode = config.scaling?.nightMode;
   const day1Mercy = Boolean(config.scaling?.day1Mercy);
   const dawn = resultsAtDawnOn(config, total);
-  const finaleName = config.firePitFinale ? 'the Fire Pit finale' : 'the final vote';
+  const v8 = isV8(config);
+  const v10 = isV10(config);
+  const finaleName = v8 ? 'the finale' : config.firePitFinale ? 'the Fire Pit finale' : 'the final vote';
 
   // Headline: where we are, publicly
   const hiddenTotal = Number(config.scaling?.hiddenCount || 0);
@@ -50,7 +52,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     (p) => p.status !== 'ACTIVE' && p.status !== 'COMPROMISED' && p.revealedFaction === 'HIDDEN'
   ).length;
   const stillHidden =
-    !blindEliminationsOn(config, day) && hiddenTotal > 0
+    !blindEliminationsOn(config, day) && !pub.firePitSecretUid && hiddenTotal > 0
       ? ` · ${Math.max(0, hiddenTotal - caught)} of ${hiddenTotal} ${copy.hiddenFaction} still hidden`
       : '';
   const headline =
@@ -120,6 +122,13 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   // Day by day
   const days: PlanDay[] = [];
   const nightNote = (d: number): string | null => {
+    if (v8) {
+      if (d === 1) return `${copy.nightPhase} 1: no shots. ${copy.hiddenFaction} name the first public Shortlist.`;
+      if (d === 2) return `From ${copy.nightPhase} 2: they can spend a Bullet on someone on the Shortlist.${config.scaling?.silencing ? ' A first hit costs a vote, a second takes the player out.' : ''}`;
+      if (Number(config.scaling?.maxBulletsPerNight ?? 1) >= 2 && d === Number(config.scaling?.doubleBulletFromNight ?? 4))
+        return `From ${copy.nightPhase} ${d}: up to two shots a night.`;
+      return null;
+    }
     if (nightMode === 'paced')
       return d % 2 === 1
         ? `${copy.nightPhase} ${d}: an attack only marks a player (only they are told).`
@@ -141,7 +150,8 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   });
   for (let d = 1; d <= targetDays; d++) {
     const notes: string[] = [];
-    if (d === 1) notes.push('First vote: the top suspect is out.');
+    if (d === 1)
+      notes.push(v8 ? 'First vote: someone only goes if more than half of you agree.' : 'First vote: the top suspect is out.');
     const unlocked = getActiveFeatures(config, d).newlyUnlockedToday;
     if (unlocked.length) notes.push(`New today: ${unlocked.join(', ')}.`);
     const nn = nightNote(d);
@@ -156,13 +166,19 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   }
   days.push({
     day: targetDays + 1,
-    label: config.firePitFinale ? 'Fire Pit' : 'Final vote',
+    label: v8 ? 'Finale' : config.firePitFinale ? 'Fire Pit' : 'Final vote',
     status: pub.phase === 'FINALE' ? 'today' : pub.phase === 'DEBRIEF' ? 'done' : 'upcoming',
     notes: [
-      config.firePitFinale
+      v8
+        ? v10
+          ? 'Few left: the Fire Pit. Banish one player whose side stays secret, then trust the room or banish again. More left: the Final Dossier, where the most-named suspects are all arrested at once.'
+          : 'Few left: the Fire Pit, with up to two banishments. More left: the Final Dossier, where the most-named suspects are all arrested at once.'
+        : config.firePitFinale
         ? 'The last players vote to end the game or banish once more, until everyone agrees or two are left.'
         : 'One last vote. Catch the last of them, or they win.',
-      'The game can end sooner: if every one of them is caught, if they match the rest on numbers, or if the danger meter is full and that evening’s vote misses.',
+      v8
+        ? 'The game can end sooner: if every one of them is caught, or if they match the rest on numbers.'
+        : 'The game can end sooner: if every one of them is caught, if they match the rest on numbers, or if the danger meter is full and that evening’s vote misses.',
     ],
   });
 
@@ -175,6 +191,8 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     'Vote for a suspect, or skip.',
     'Check in each night and mark a top suspect (private).',
   ];
+  if (v10) everyone.push('Name one player you trust and one you suspect each day. Everyone’s picks are shown when the vote opens.');
+  if (v10) everyone.push('Earn Tools in missions, such as a Night Shield or an Extra Ballot.');
   if ((config.maxBusyUses ?? 2) > 0) everyone.push(`Mark yourself away for a day (up to ${config.maxBusyUses ?? 2} times).`);
   if (features.signatureMechanic) {
     everyone.push(
@@ -190,13 +208,17 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   }
   const hidden = [
     'Can secretly sabotage their team’s mission, or play it clean to look innocent.',
-    'Choose a target each night, or lie low.',
+    v8
+      ? 'Name tomorrow’s Shortlist each night, and choose whether to spend a Bullet on someone already on it.'
+      : 'Choose a target each night, or lie low.',
   ];
   if (extraOptionOn(config, pub.phase, 'nightChoice') && total >= 6) {
     hidden.push('Later in the game, may recruit someone instead of attacking.');
   }
   const out = [
-    'Players who are out can lock a daily Ghost Detective suspect pick and chat in the eliminated channel.',
+    v10
+      ? 'Predict each day’s mission results and vote for points, lock a Ghost Detective suspect, and chat with others who are out.'
+      : 'Players who are out can lock a daily Ghost Detective suspect pick and chat in the eliminated channel.',
   ];
 
   return {

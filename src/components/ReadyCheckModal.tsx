@@ -267,8 +267,8 @@ export const ReadyCheckStartCard: React.FC<{ bundle: GameBundle }> = ({ bundle }
     iAmLiving &&
     (pub.phase === 'NIGHT'
       ? !Boolean(bundle.mySubmissions?.nightSubmitted)
-      : !Boolean(me.hasSubmittedPhase) && !(me.busyToday && pub.phase !== 'FINALE'));
-  const anyActorRemaining = living.some((p) => !p.hasSubmittedPhase && !(p.busyToday && pub.phase !== 'FINALE'));
+      : !Boolean(me.hasSubmittedPhase) && !((me.busyToday || (me.silenced && pub.phase === 'EVENING')) && pub.phase !== 'FINALE'));
+  const anyActorRemaining = living.some((p) => !p.hasSubmittedPhase && !((p.busyToday || (p.silenced && pub.phase === 'EVENING')) && pub.phase !== 'FINALE'));
   const iAmEligible =
     effectiveScope === 'all'
       ? true

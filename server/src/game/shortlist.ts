@@ -132,7 +132,7 @@ export function resolveShortlistRefresh(input: ShortlistRefreshInput): string[] 
 export interface BulletShotOutcome {
   targetUid: string;
   ammoKind: 'piercing' | 'standard';
-  result: 'eliminated' | 'blocked';
+  result: 'eliminated' | 'blocked' | 'silenced';
 }
 
 export interface ResolveBulletShotsInput {
@@ -146,6 +146,13 @@ export interface ResolveBulletShotsInput {
   /** Each acting Traitor's shot vote (undefined / null = hold fire) */
   shotVotes: Array<{ targetUid?: string | null; secondTargetUid?: string | null; fireBullet?: boolean }>;
   isShielded: (uid: string) => boolean;
+  /**
+   * Rules v10, 4-11 players: a normal Bullet silences on the first hit and eliminates on the
+   * second. Traitors may silence one of their own as a bluff (a first hit, with a normal Bullet),
+   * so being silenced never proves anyone innocent.
+   */
+  silencing?: boolean;
+  wasHit?: (uid: string) => boolean;
 }
 
 export interface ResolveBulletShotsResult {
@@ -187,8 +194,11 @@ export function resolveBulletShots(input: ResolveBulletShotsInput): ResolveBulle
     const candidates = [sub?.targetUid, input.maxShots >= 2 ? sub?.secondTargetUid : null];
     let castAny = false;
     for (const c of candidates) {
-      if (typeof c === 'string' && livingSet.has(c) && !hiddenSet.has(c) && shortlistSet.has(c)) {
-        tally[c] = (tally[c] || 0) + 1;
+      const allowed =
+        typeof c === 'string' &&
+        (!hiddenSet.has(c) || Boolean(input.silencing && bulletsLeft > 0 && !input.wasHit?.(c)));
+      if (allowed && livingSet.has(c!) && shortlistSet.has(c!)) {
+        tally[c!] = (tally[c!] || 0) + 1;
         castAny = true;
       }
     }
@@ -205,7 +215,8 @@ export function resolveBulletShots(input: ResolveBulletShotsInput): ResolveBulle
     .slice(0, input.maxShots);
 
   for (const targetUid of targets) {
-    if (piercingLeft > 0) {
+    const bluff = hiddenSet.has(targetUid);
+    if (piercingLeft > 0 && !bluff) {
       piercingLeft--;
       outcomes.push({ targetUid, ammoKind: 'piercing', result: 'eliminated' });
     } else if (bulletsLeft > 0) {
@@ -214,9 +225,9 @@ export function resolveBulletShots(input: ResolveBulletShotsInput): ResolveBulle
       outcomes.push({
         targetUid,
         ammoKind: 'standard',
-        result: blocked ? 'blocked' : 'eliminated',
+        result: blocked ? 'blocked' : input.silencing && !input.wasHit?.(targetUid) ? 'silenced' : 'eliminated',
       });
-    } else {
+    } else if (!bluff) {
       break;
     }
   }

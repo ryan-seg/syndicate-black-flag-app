@@ -418,6 +418,18 @@ export function buildAwards(game: Any, winner: string): Award[] {
       statText: (u) => `Called ${name(pub.players?.[u]?.ghostPredictionUid)}`,
     },
     {
+      id: 'oracle',
+      title: 'The Oracle',
+      subtitle: 'Went out, then saw it all coming.',
+      tone: 'glory',
+      score: (u) => Number(game.secrets?.[u]?.predictionScore?.points || 0),
+      statText: (u) =>
+        `${plural(Number(game.secrets?.[u]?.predictionScore?.points || 0), 'point')} from ${plural(
+          Number(game.secrets?.[u]?.predictionScore?.calls || 0),
+          'prediction'
+        )}`,
+    },
+    {
       id: 'deceiver',
       title: 'Master of Disguise',
       subtitle: `The ${theme.one} nobody saw coming.`,

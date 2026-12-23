@@ -64,7 +64,7 @@ function dynamicPresetBullets(
   bullets.push(
     `All 4 Tools via Bonus Gold & Black Market Auction · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'}`
   );
-  bullets.push('Blind Eliminations on final 2 days + 1–2 readable 1-day Twists');
+  bullets.push('Blind Eliminations on final 2 days + a balanced set of 1-day Twists');
   bullets.push(
     `Daily Mission Lead ${rules.dailyMissionLead ? 'active' : 'unlocks at 8+ players'} · Pure Alliances (no recruitment or wildcard)`
   );

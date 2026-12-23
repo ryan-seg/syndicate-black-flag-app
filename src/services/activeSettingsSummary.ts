@@ -2,6 +2,7 @@
 // Phase Guide, and Ledger. Always reflects ONLY what is active in this game.
 import { ROLES, type RoleDefinition } from '../config/roles.ts';
 import { resolveGameRules, ruleFor, setupFromConfig } from '../config/gameSetup.ts';
+import { isV10, isV8 } from '../config/unlocks.ts';
 import type { ThemeCopy } from '../config/themes';
 import type { GameConfig, PublicGameState } from '../types/game';
 import {
@@ -134,8 +135,25 @@ export function describeActiveGameSettings(
         }
   );
 
+  const v8 = isV8(config);
+  const v10 = isV10(config);
   const nightMode = config.scaling?.nightMode;
-  if (nightMode === 'paced') {
+  if (v8) {
+    const bullets = Number(config.scaling?.startingBullets ?? 0);
+    const twoShots = Number(config.scaling?.maxBulletsPerNight ?? 1) >= 2;
+    rhythm.push(
+      {
+        key: 'nightMode',
+        label: 'Shortlist & Bullets',
+        detail: `Each night ${copy.hiddenFaction} name a public Shortlist for the next night, and can only hit someone on it. They start with ${bullets} Bullet${bullets === 1 ? '' : 's'}. Night 1 only sets the Shortlist; from Night 2 they can fire ${twoShots ? `one a night, or two from Night ${config.scaling?.doubleBulletFromNight ?? 4}` : 'one a night'}. A Night Shield blocks a normal Bullet.${config.scaling?.silencing ? ` A first hit only silences: that player can't vote the next evening. A second hit takes them out. ${copy.hiddenFaction} can silence one of their own as a bluff, so it proves nothing.` : ''}`,
+      },
+      {
+        key: 'danger',
+        label: copy.dangerMeterName,
+        detail: `Failed missions add ${config.scaling?.failDangerDelta}%${v10 ? ', or half if the team was one choice short' : ''}, up to ${config.scaling?.dailyMissionDangerCap}% a day. Each night adds ${config.scaling?.passiveNightDanger}%${v10 ? ', unless every mission passed that day' : ''}. A tied vote adds ${config.scaling?.tieVoteDangerDelta ?? 5}%. At 100% ${copy.hiddenFaction} earn a Bullet that beats Night Shields, and it drops to 40%.`,
+      }
+    );
+  } else if (nightMode === 'paced') {
     rhythm.push({
       key: 'nightMode',
       label: 'Paced nights',
@@ -244,7 +262,34 @@ export function describeActiveGameSettings(
     });
   }
 
-  if (setup.firePitFinale && meetsMin('firePitFinale')) {
+  if (v8) {
+    activeRules.push(
+      {
+        key: 'day1Majority',
+        label: 'Day 1 majority',
+        detail: 'On Day 1 someone only goes if more than half of all living players vote for them. After that, the most votes is enough and a tie sends nobody out.',
+      },
+      {
+        key: 'hybridEndgame',
+        label: 'The finale',
+        detail: v10
+          ? `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: banish one player, and their side stays secret. Then trust the room or banish once more. If all of ${copy.hiddenFaction} are gone, trusting wins and banishing an innocent player loses. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`
+          : `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: up to two banishments. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`,
+      }
+    );
+    if (v10) {
+      activeRules.push({
+        key: 'reads',
+        label: 'Trust and suspect',
+        detail: 'Each day everyone names one player they trust and one they suspect. The picks appear together when the vote opens, and stay up beside how each person voted.',
+      });
+      activeRules.push({
+        key: 'predictions',
+        label: 'Predictions',
+        detail: 'Players who are out call each day’s mission results and vote for points and an award. It never affects the game.',
+      });
+    }
+  } else if (setup.firePitFinale && meetsMin('firePitFinale')) {
     activeRules.push({
       key: 'firePitFinale',
       label: 'Fire-Pit Finale',
@@ -265,7 +310,11 @@ export function describeActiveGameSettings(
     activeRules.push({
       key: 'wildcardsEnabled',
       label: 'One-day twists',
-      detail: 'One or two days have a twist: anonymous ballots halfway through, and in longer games a day of double mission stakes with no Bullets.',
+      detail: !v10
+        ? 'One or two days have a twist: anonymous ballots halfway through, and in longer games a day of double mission stakes with no Bullets.'
+        : Number(config.scaling?.targetDays ?? 5) >= 6
+          ? 'Two surprise days: one helps the Allies (a runoff if nobody has a majority) and one helps the other side (an anonymous ballot).'.replace('the Allies', copy.loyalFaction)
+          : 'One surprise day of double mission stakes, with no shots that night.',
     });
   }
 
