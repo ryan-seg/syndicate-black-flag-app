@@ -441,7 +441,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
       const resolvedRules = resolveGameRules(
         normalizePreset(config?.preset),
         Object.keys(pub.players || {}).length,
-        { singleSquadWatchtower: config?.singleSquadWatchtower }
+        { singleSquadWatchtower: config?.singleSquadWatchtower, rulesVersion: rulesVersionOf(config) }
       );
       const roleReconEnabled =
         resolvedRules.preset === 'tactical' || resolvedRules.preset === 'cutthroat';

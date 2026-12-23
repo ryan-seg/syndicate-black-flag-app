@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Binoculars, UserCheck } from 'lucide-react';
 import { MISSIONS } from '../config/missions';
 import { normalizePreset, resolveGameRules } from '../config/gameSetup';
+import { isV11 } from '../config/unlocks';
 import { gameService } from '../services/gameService';
 import type { GameBundle } from '../types/game';
 
@@ -10,7 +11,8 @@ const inPlay = (s?: string) => s === 'ACTIVE' || s === 'COMPROMISED';
 /** Does tomorrow's mission have Observers (4–5 or 7 players, or 6 with Watchtower), so the draft matters? */
 export function draftMatters(bundle: GameBundle): boolean {
   const { public: pub, config } = bundle;
-  if (config.missionSquad !== true) return false;
+  // Rules v11: a leader picks the team in public instead
+  if (config.missionSquad !== true || isV11(config)) return false;
   const n = Object.values(pub.players).filter((p) => inPlay(p.status)).length;
   const lastDay = Number(config.scaling?.targetDays || 5);
   return (n === 4 || n === 5 || n === 7 || (n === 6 && config.scaling?.dailySquads === 1)) && Number(pub.day || 0) >= 1 && Number(pub.day) < lastDay;
@@ -21,7 +23,7 @@ export const ObserverCard: React.FC<{ bundle: GameBundle; coverIdActive: boolean
   const { public: pub, config, myUid } = bundle;
   const ballotPrize =
     Number(config.rulesVersion || 1) >= 9 &&
-    resolveGameRules(normalizePreset(config.preset), Object.keys(pub.players).length)
+    resolveGameRules(normalizePreset(config.preset), Object.keys(pub.players).length, { rulesVersion: config.rulesVersion })
       .missionRewardMode === 'direct_perks';
   const name = (u: string) => pub.players[u]?.displayName ?? 'Someone';
   const squads = pub.currentSquads || [];

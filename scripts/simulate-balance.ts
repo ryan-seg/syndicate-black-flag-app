@@ -5,7 +5,7 @@
 //   npm run sim                      every size, 200 games each, Classic
 //   npm run sim -- 7 500 cutthroat   one size (or 7,8,9), games per size, preset
 //
-// SIM_MISSIONS=1 adds how each mission went.
+// SIM_MISSIONS=1 adds how each mission went; SIM_EVENTS=1 how often key moments happen.
 // SIM_SCALING='{"startingBullets":2}' tries different scaling numbers without editing the table.
 import '../tests/helpers/browserStubs.ts';
 import { FakeRtdb } from '../tests/helpers/fakeRtdb.ts';
@@ -111,6 +111,9 @@ function submissions(g: any, uids: string[]): Record<string, any> {
           blackmail_file: { choice: 'shield_a' }, scapegoat_pact: { choice: 'skim_protection' },
           the_hand_off: { choice: 'skim_crate' }, the_stash: { choice: 'reach' }, the_hot_seat: { choice: 'snipe' },
         };
+        const team = pub.currentSquads.find((s: any) => s.memberUids.includes(u));
+        const layout = g.serverMeta?.safehouseLayouts?.[`day_${pub.day}`]?.[team?.squadId];
+        if (mission === 'safehouse_drop' && layout) slip[mission] = { choice: Math.random() < 0.5 ? layout.stash : layout.trap };
         Object.assign(sub, slip[mission] || {});
       }
     }
@@ -192,6 +195,14 @@ function missionLog(g: any): MissionRow[] {
   );
 }
 
+function finalEvents(g: any, seen: Set<string>): string[] {
+  const days = g.public.history?.days || {};
+  if (days['1']?.eliminatedUid) seen.add('someone voted out on Day 1');
+  if (Object.values<any>(g.public.players).some((p) => p.status === 'ELIMINATED' && p.eliminatedBy !== 'vote')) seen.add('someone taken out at night');
+  seen.add(`ended on day ${g.public.day}`);
+  return [...seen];
+}
+
 async function play(n: number) {
   theories = {};
   for (const k of Object.keys(heard)) delete heard[k];
@@ -208,11 +219,16 @@ async function play(n: number) {
   const game = () => structuredClone(db.peek('games/g'));
   let reload = false;
   let mode: string | null = null;
+  const events = new Set<string>();
   for (let i = 0; i < 90; i++) {
     const g = game();
     if (g.public.piercingBulletReady) reload = true;
+    const left = Object.values<any>(g.public.players).filter(inPlay).length;
+    if (g.public.eveningRunoffUids?.length) events.add('tie revote');
+    if (g.public.phase === 'MIDDAY' && (g.public.shortlistUids?.length || 0) > (left <= 5 ? 2 : 3)) events.add('longer Shortlist');
+    if (g.public.phase === 'EVENING' && Object.values<any>(g.public.players).some((p) => p.hitDay)) events.add('someone silenced');
     if (g.public.phase === 'FINALE') mode = g.public.endgameMode;
-    if (g.public.phase === 'DEBRIEF') return { winner: g.public.winner, day: Number(g.public.day), reload, mode, reason: String(g.public.winReason || ''), missions: missionLog(g) };
+    if (g.public.phase === 'DEBRIEF') return { winner: g.public.winner, day: Number(g.public.day), reload, mode, reason: String(g.public.winReason || ''), missions: missionLog(g), events: finalEvents(g, events) };
     if (OVERRIDE && g.public.phase === 'DAY_0') {
       // The deal at the end of Day 0 rewrites the numbers, so change them straight after it
       await db.ref('games/g').update(submissions(g, uids));
@@ -235,10 +251,14 @@ async function play(n: number) {
 const pct = (x: number, of = GAMES) => (of ? `${((100 * x) / of).toFixed(1)}%` : '-').padStart(6);
 console.log(`${PRESET}, ${GAMES} games per size. Target: Traitors win 40-55%.`);
 const log: MissionRow[] = [];
+const eventLog: string[] = [];
 for (const n of sizes) {
   const r = [];
   for (let i = 0; i < GAMES; i++) r.push(await play(n));
-  for (const x of r) log.push(...x.missions);
+  for (const x of r) {
+    log.push(...x.missions);
+    eventLog.push(...x.events);
+  }
   const wins = r.filter((x) => x.winner === 'HIDDEN').length;
   const finale = r.filter((x) => x.mode);
   const share = wins / GAMES;
@@ -248,6 +268,11 @@ for (const n of sizes) {
       `finale ${pct(finale.length)}, Traitors win ${pct(finale.filter((x) => x.winner === 'HIDDEN').length, finale.length)} of those  ` +
       `avg day ${(r.reduce((a, x) => a + x.day, 0) / GAMES).toFixed(1)}`
   );
+}
+
+if (process.env.SIM_EVENTS) {
+  console.log(`\nShare of games (all sizes above together) with:`);
+  for (const e of [...new Set(eventLog)].sort()) console.log(`${e.padEnd(28)} ${pct(eventLog.filter((x) => x === e).length, sizes.length * GAMES)}`);
 }
 
 if (process.env.SIM_MISSIONS) {

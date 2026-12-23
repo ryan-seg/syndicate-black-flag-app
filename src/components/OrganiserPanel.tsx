@@ -12,6 +12,7 @@ import {
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { StandInForm } from './StandInForm';
 
 interface OrganiserPanelProps {
   bundle: GameBundle;
@@ -198,6 +199,8 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
           </div>
 
           {notice && <div className="text-[11px] text-success font-medium">{notice}</div>}
+
+          <StandInForm bundle={bundle} />
 
           {/* Co-Host Management */}
           {players.length > 1 && (

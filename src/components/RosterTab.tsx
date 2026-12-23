@@ -92,6 +92,11 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
                           Silenced today
                         </span>
                       )}
+                      {p.standInFor && (
+                        <span className="rounded-full border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-ink-muted">
+                          Standing in for {p.standInFor}
+                        </span>
+                      )}
                       {p.busyToday && (
                         <span className="rounded-full border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-ink-muted">
                           Away Today

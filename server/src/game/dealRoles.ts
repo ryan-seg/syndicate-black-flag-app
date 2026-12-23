@@ -77,6 +77,7 @@ export async function dealRolesServer(gameRef: admin.database.Reference, game: a
     'config/specialistsEnabled': false,
     // Rules v11: no Gold or auction, even for a lobby opened before they were dropped
     'config/signatureMechanicEnabled': false,
+    'config/prizePot': false,
     'public/manifestRoleIds': [],
     'public/flipUnlocked': orderedUids.length === 6,
   });

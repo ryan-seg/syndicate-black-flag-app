@@ -22,6 +22,7 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 | Scheduler loop | `server/src/phaseTick.ts` (decisions in `server/src/tick.ts`) |
 | Player-count table (Traitors, days, night mode, danger) | `server/src/scaling.ts`; client copy in `src/config/scaling.ts` must match |
 | Rules v10 helpers (near miss, twists, runoff), prediction game | `server/src/game/rulesV10.ts`, `predictions.ts`; daily trust/suspect picks `reads.ts`; silencing in `shortlist.ts`; one-line vote reasons `voteReasons.ts` |
+| Rules v11: morning reveals, night guess, longer Shortlist `rulesV11.ts`; team leader `teamLeader.ts`; private meetings `meetings.ts`; stand-ins `standIn.ts` + `routes/seats.ts` | `server/src/game/`, UI `src/components/TeamLeaderCard.tsx`, `MeetingCard.tsx`, `StandInForm.tsx` |
 | Balance simulator (`npm run sim -- <sizes> <games> <preset>`) | `scripts/simulate-balance.ts` |
 | Split Clues mission (pieces shared in WhatsApp) | `server/src/game/splitClues.ts`, UI `src/components/SplitClues.tsx` |
 | Dilemma (team-choice) missions | `server/src/dilemmaMissions.ts`, UI `src/components/DilemmaMissionRunner.tsx` |
@@ -39,6 +40,8 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 - **Rules versions:** `CURRENT_RULES_VERSION` in `server/src/game/core.ts` is stamped on each game when roles are dealt, and each game keeps the `config.scaling` it was dealt. Balance changes must check `rulesVersionOf(config)` or read `config.scaling`, so games in progress never change rules.
 - **Secrets:** `secrets/{uid}` and `serverMeta` are private. Nothing shown to all players may depend on someone's side, or it gives them away.
 - **Secret Fire Pit (v10):** `public/firePitSecretUid` marks a banished player whose side must stay unknown until the debrief. Never end early, reveal or word anything differently by their side.
-- **Retired features** (design review): ghost hauntings, catch-up help/High Tide, secret tasks, whispers, Simple mode, results at dawn, two small teams. Their helpers return false; don't revive them. Ally temptation and the handoff mission were deleted.
+- **Morning reveals (v11):** between the vote and the morning, nothing public may depend on the banished player's side, and the game must not end early. Sides are published by `dawnSideReveals`.
+- **Mission results:** the public summary plus the shown choices must never prove who sabotaged.
+- **Retired features** (design review): ghost hauntings, catch-up help/High Tide, secret tasks, whispers, Simple mode, results at dawn, two small teams, Gold, the auction and the prize pot (v11). Their helpers return false; don't revive them. Ally temptation and the handoff mission were deleted.
 - Player-facing wording: "Injured"/"Marked", never "Compromised"; "No vote", never "Abstain".
 - `ARCHITECTURE.md` has the longer design notes.

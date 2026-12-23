@@ -193,6 +193,9 @@ export async function handleMiddayResolution(
     config.scaling?.dailyMissionDangerCap ?? MAX_DAILY_SABOTAGE_DANGER
   );
 
+  /** What a failure cost, for games that have a Danger meter */
+  const dangerTag = (delta: number, near = false): string =>
+    config.scaling?.dangerMeter === false ? '' : ` (${near ? 'Near miss: ' : ''}+${delta}% Danger)`;
   const claimMissionFailDanger = (mult = 1, nearMiss = false): number => {
     const raw = missionFailDanger(Math.round(uniformFailDelta * mult), nearMiss, config);
     const remaining = Math.max(0, dailyMissionCap - dailySabotageDangerAdded);
@@ -420,7 +423,7 @@ export async function handleMiddayResolution(
             uid,
             res.passed
               ? `${sq.name}: mission passed.`
-              : `${sq.name}: mission failed (+${appliedDelta}% Danger).`
+              : `${sq.name}: mission failed${dangerTag(appliedDelta)}.`
           );
         }
       }
@@ -434,7 +437,7 @@ export async function handleMiddayResolution(
         potDelta: potDeltaForSquad(res.passed ? 'CLEAN' : 'SABOTAGED'),
         summary: res.passed
           ? `${sq.name}: ${res.publicSummary}`
-          : `${sq.name}: ${res.publicSummary} (${v10 && res.nearMiss ? 'Near miss: ' : ''}+${appliedDelta}% Danger).`,
+          : `${sq.name}: ${res.publicSummary}${dangerTag(appliedDelta, v10 && res.nearMiss)}.`,
         dilemmaReveals: res.publicReveals,
         choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
       };
@@ -543,7 +546,7 @@ export async function handleMiddayResolution(
             uid,
             res.passed
               ? `${sq.name}: mission passed.`
-              : `${sq.name}: mission failed (+${appliedDelta}% Danger).`
+              : `${sq.name}: mission failed${dangerTag(appliedDelta)}.`
           );
         }
       }
@@ -557,7 +560,7 @@ export async function handleMiddayResolution(
         potDelta: potDeltaForSquad(res.passed ? 'CLEAN' : 'SABOTAGED'),
         summary: res.passed
           ? `${sq.name}: ${res.publicSummary}`
-          : `${sq.name}: ${res.publicSummary} (${v10 && res.nearMiss ? 'Near miss: ' : ''}+${appliedDelta}% Danger).`,
+          : `${sq.name}: ${res.publicSummary}${dangerTag(appliedDelta, v10 && res.nearMiss)}.`,
         dilemmaReveals: res.publicReveals,
         choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
       };
@@ -616,7 +619,7 @@ export async function handleMiddayResolution(
           if (!receipts[uid]) {
             addReceipt(
               uid,
-              `${sq.name}: mission failed (+${delta}% Danger).`
+              `${sq.name}: mission failed${dangerTag(delta)}.`
             );
           }
         }
@@ -627,7 +630,7 @@ export async function handleMiddayResolution(
           outcome: 'SABOTAGED',
           dangerDelta: delta,
           potDelta: potDeltaForSquad('SABOTAGED'),
-          summary: `${sq.name} failed (+${delta}% Danger).${leakNote}`,
+          summary: `${sq.name} failed${dangerTag(delta)}.${leakNote}`,
         };
       }
     } else {

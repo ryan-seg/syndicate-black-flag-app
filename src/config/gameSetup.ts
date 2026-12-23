@@ -39,7 +39,7 @@ export const PRESET_CARDS: Array<{
     bullets: [
       'Core Loop, public Shortlist, Bullet Economy & 14 Dilemma Missions.',
       'Earned Tools: Night Shield & Extra Ballot (from greedy choices or Watchtower).',
-      'Pure deduction — no Auction, no Blind Eliminations, no Twists.',
+      'Pure deduction: every side is revealed the next morning, and there are no twists.',
     ],
   },
   {
@@ -48,7 +48,7 @@ export const PRESET_CARDS: Array<{
     minPlayers: 7,
     bullets: [
       'Adds full 4-Tool Kit: Night Shield, Extra Ballot, The Audit & The Ledger.',
-      'At 8+ players: Daily Mission Lead swaps 2 players across squads.',
+      'A different leader picks a mission team in public each day.',
       'Direct earned Tools (max 1 investigative tool held; Pure Alliances).',
     ],
   },
@@ -57,9 +57,9 @@ export const PRESET_CARDS: Array<{
     label: 'Cutthroat',
     minPlayers: 8,
     bullets: [
-      'All 4 Tools via Bonus Gold & the overnight Black Market Auction.',
+      'All 4 Tools, earned in missions.',
       'Blind Eliminations on the final 2 days + a balanced set of 1-day Twists.',
-      'Daily Mission Lead at 8+ players · Pure Alliances (no recruitment or wildcard).',
+      'For groups who know the game. No recruiting: sides never change.',
     ],
   },
 ];
@@ -88,7 +88,7 @@ export type SetupState = Record<SetupKey, boolean>;
 export const EXPERIENCE_OPTIONS: Array<{ id: Experience; label: string; hint: string }> = [
   { id: 'new', label: 'First games', hint: 'Games 1–2 · core + clues' },
   { id: 'settling', label: 'Settling in', hint: 'Games 3–4 · drama & Tide' },
-  { id: 'some', label: 'Experienced', hint: 'Games 5–7 · powers & Gold' },
+  { id: 'some', label: 'Experienced', hint: 'Games 5–7 · powers' },
   { id: 'veteran', label: 'Veteran', hint: 'Games 8+ · every twist' },
 ];
 

@@ -122,7 +122,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
   });
 
   it('enforces uniform failDangerDelta on greedy all-Loyal failures and Hidden decoy spoofing', async () => {
-    // Watch Duty: Hidden Ghost Shift displays as Keep Watch while secretly counting as 2nd Barricade
+    // Watch Duty: Hidden Ghost Shift displays as a job somebody else did while secretly counting as 2nd Barricade
     const base = makeBaseCtx(3, 'direct_perks');
     base.factions.p3 = 'HIDDEN';
     const watchRes = resolveDilemmaMission({
@@ -137,7 +137,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     assert.equal(watchRes.passed, false);
     assert.equal(watchRes.dangerDelta, 16);
     assert.equal(watchRes.hiddenCausedFailure, true);
-    assert.equal(watchRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Keep Watch');
+    assert.equal(watchRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Run Supplies'); // nobody else kept watch, so that would name them
 
     // Short Straw: Hidden Skim displays as Steady (+1) while secretly contributing -1
     const strawRes = resolveDilemmaMission({
@@ -153,7 +153,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     assert.equal(strawRes.dangerDelta, 16);
     assert.equal(strawRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Steady (+1)');
 
-    // Silent Veto: Phantom Martyr displays as Surrendered Vote but contributes 0 to quota and keeps vote
+    // Silent Veto: Phantom Martyr contributes 0 to quota and keeps vote
     const vetoRes = resolveDilemmaMission({
       ...base,
       missionId: 'silent_veto',
@@ -164,7 +164,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
       },
     });
     assert.equal(vetoRes.passed, false);
-    assert.equal(vetoRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Surrendered Vote');
+    assert.equal(vetoRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Kept Vote'); // on a failure, a fake surrender would name them
     assert.equal(vetoRes.surrenderedVoteUids.includes('p3'), false);
   });
 

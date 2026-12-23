@@ -98,7 +98,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         clearedStamp: 'CLEARED',
         dispatchHeader: 'ALIBI: THE SYNDICATE — SPECIAL EDITION',
         omertaReminder:
-          'Omertà Rule: Keep all discussion in the main WhatsApp group. No 1-on-1 DMs about game state and no app screenshots.',
+          'Omertà Rule: Talk in the main WhatsApp group. Private chats only for meetings agreed in the app, and no app screenshots.',
       },
       gritty: {
         brandTitle: 'The Syndicate',
@@ -131,7 +131,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         clearedStamp: 'CLEARED',
         dispatchHeader: 'ALIBI: THE SYNDICATE — LATE EDITION',
         omertaReminder:
-          'Omertà: No side-channel WhatsApp DMs and no screenshots. Talk it out in the main group.',
+          'Omertà: Talk it out in the main group. Private chats only for meetings agreed in the app, and no screenshots.',
       },
     },
     day0PromptDeck: [
@@ -208,7 +208,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         clearedStamp: 'ALL HANDS',
         dispatchHeader: "ALIBI: BLACK FLAG — CAPTAIN'S LOG",
         omertaReminder:
-          'Pirate Code: Keep all parley in the main WhatsApp group. No private DMs about roles and no screenshots.',
+          'Pirate Code: Parley in the main WhatsApp group. Private chats only for meetings agreed in the app, and no screenshots.',
       },
       gritty: {
         brandTitle: 'Black Flag',
@@ -241,7 +241,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         clearedStamp: 'ALL HANDS',
         dispatchHeader: 'ALIBI: BLACK FLAG — BROADSHEET',
         omertaReminder:
-          'Dead men tell no tales: No 1-on-1 WhatsApp DMs and no app screenshots.',
+          'Dead men tell no tales: Private chats only for meetings agreed in the app, and no app screenshots.',
       },
     },
     day0PromptDeck: [
@@ -318,7 +318,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         clearedStamp: 'SHIELDED',
         dispatchHeader: 'ALIBI: THE CASTLE — BREAKFAST LETTER',
         omertaReminder:
-          'House Rule: Keep all discussion in the main WhatsApp group. No 1-on-1 DMs about game state and no app screenshots.',
+          'House Rule: Talk in the main WhatsApp group. Private chats only for meetings agreed in the app, and no app screenshots.',
       },
       gritty: {
         brandTitle: 'The Castle',
@@ -351,7 +351,7 @@ export const THEMES: Record<ThemeId, ThemeDefinition> = {
         clearedStamp: 'SHIELDED',
         dispatchHeader: 'ALIBI: THE CASTLE — OFFICIAL DISPATCH',
         omertaReminder:
-          'Oath of the Table: No side-channel WhatsApp DMs and no app screenshots.',
+          'Oath of the Table: Private chats only for meetings agreed in the app, and no app screenshots.',
       },
     },
     day0PromptDeck: [

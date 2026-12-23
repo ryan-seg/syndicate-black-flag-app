@@ -10,6 +10,7 @@ import { answerMeeting, askToMeet, meetingCap } from '../server/src/game/meeting
 import { nameTeamLeader, seatLeaderTeam, teamPickUpdates } from '../server/src/game/teamLeader.ts';
 import { dawnSideReveals, nextShortlistSize, scoreNightGuesses } from '../server/src/game/rulesV11.ts';
 import { cleanStandInName, seatReferenceUpdates, standInError, standInOverrides } from '../server/src/game/standIn.ts';
+import { resolveDilemmaMission } from '../server/src/dilemmaMissions.ts';
 import { decideTick } from '../server/src/tick.ts';
 import { botSubmissions } from '../src/services/demo/bots.ts';
 import { setupStateForPreset, type GamePreset } from '../src/config/gameSetup.ts';
@@ -91,10 +92,10 @@ describe('Rules v11 — whole games', () => {
 
   it('has no Danger in small games and lengthens the Shortlist after a failed mission', async () => {
     let longer = 0;
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 60; i++) {
       await play(5, 'classic', (g, before) => {
         assert.equal(Number(g.public.dangerMeter || 0), 0);
-        if (before.public.phase !== 'NIGHT' || !g.public.shortlistUids?.length) return;
+        if (g.public.phase === 'DEBRIEF' || before.public.phase !== 'NIGHT' || !g.public.shortlistUids?.length) return;
         const failed = Object.values<any>(before.public.history.days[before.public.day].squadResults || {})
           .some((r) => r.outcome === 'SABOTAGED');
         const left = living(g).length;
@@ -293,5 +294,37 @@ describe('Rules v11 — stand-ins', () => {
     assert.equal(u['public/players/new'].standInFor, 'Sam');
     assert.equal(u['public/players/new'].hasPin, false);
     assert.equal(u['serverMeta/playerPins/new'], null);
+  });
+});
+
+describe('Mission results never single out the saboteur', () => {
+  const run = (missionId: string, choices: Record<string, string>) =>
+    resolveDilemmaMission({
+      missionId,
+      squadUids: ['a', 'b', 't'],
+      submissions: Object.fromEntries(Object.entries(choices).map(([u, choice]) => [u, { choice }])),
+      factions: { a: 'LOYAL', b: 'LOYAL', t: 'HIDDEN' },
+      playerNames: { a: 'A', b: 'B', t: 'T' },
+      rewardMode: 'direct_perks',
+      failDangerDelta: 0,
+      livingUids: ['a', 'b', 't', 'd', 'e'],
+    } as any);
+  const shown = (r: any, u: string) => r.publicReveals.find((x: any) => x.uid === u).display;
+
+  it('Watch Duty shows a ghost shift doing a job that somebody else also did', () => {
+    const r = run('watch_duty', { a: 'run_supplies', b: 'run_supplies', t: 'ghost_shift' });
+    assert.equal(r.passed, false);
+    assert.equal(shown(r, 't'), 'Run Supplies');
+    const r2 = run('watch_duty', { a: 'keep_watch', b: 'keep_watch', t: 'ghost_shift' });
+    assert.equal(shown(r2, 't'), 'Keep Watch');
+  });
+
+  it('Short Straw keeps the total private and Silent Veto hides a fake surrender when it fails', () => {
+    const s = run('short_straw', { a: 'carry', b: 'steady', t: 'skim' });
+    assert.equal(s.passed, false);
+    assert.doesNotMatch(s.publicSummary, /total/);
+    const v = run('silent_veto', { a: 'keep', b: 'keep', t: 'phantom_martyr' });
+    assert.equal(v.passed, false);
+    assert.equal(shown(v, 't'), 'Kept Vote');
   });
 });

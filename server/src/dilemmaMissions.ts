@@ -463,7 +463,8 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     if (!passed) {
       hiddenCausedFailure = skimmers > 0;
       nearMiss = quota - total === 1;
-      failureReason = `Failed: total ${total} (needed ${quota}).`;
+      // Never publish the total: against the shown choices it would prove someone skimmed
+      failureReason = `Failed: the team didn't carry enough (needed ${quota}).`;
       publicSummary = failureReason;
     } else {
       publicSummary = `Passed: total ${total} (needed ${quota}).`;
@@ -494,6 +495,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     let barricades = 0;
     const genuineBarricaders: string[] = [];
     let ghostShifts = 0;
+    const ghosts: string[] = [];
     const missingUids: string[] = [];
     const revealsByUid: Record<string, string> = {};
 
@@ -508,8 +510,8 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       if (choice === 'ghost_shift' && isHidden(uid)) {
         barricades++;
         ghostShifts++;
-        const spoof = sub.spoofDisplay === 'run_supplies' ? 'Run Supplies' : 'Keep Watch';
-        revealsByUid[uid] = spoof;
+        ghosts.push(uid);
+        revealsByUid[uid] = sub.spoofDisplay === 'run_supplies' ? 'Run Supplies' : 'Keep Watch';
       } else if (choice === 'barricade') {
         barricades++;
         genuineBarricaders.push(uid);
@@ -533,6 +535,12 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       }
     }
 
+    // A ghost shift must not claim the one job nobody did, or the result would name the saboteur
+    for (const uid of ghosts) {
+      if (keepWatch < 1 && runSupplies > 0) revealsByUid[uid] = 'Run Supplies';
+      else if (runSupplies < 1 && keepWatch > 0) revealsByUid[uid] = 'Keep Watch';
+    }
+
     for (const uid of squadUids) {
       publicReveals.push({ uid, name: nameOf(uid), display: revealsByUid[uid] || 'Keep Watch' });
     }
@@ -540,7 +548,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     const reasons: string[] = [];
     if (keepWatch < 1) reasons.push('0 Keep Watch');
     if (runSupplies < 1) reasons.push('0 Run Supplies');
-    if (barricades > 1) reasons.push(`${barricades} Barricades`);
+    if (barricades > 1) reasons.push('too few on duty');
     passed = reasons.length === 0;
     if (!passed) {
       hiddenCausedFailure = ghostShifts > 0;
@@ -681,6 +689,10 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
 
     passed = genuineSurrenders.length >= quota;
     if (!passed) {
+      // A fake surrender on a failed mission would name the saboteur, so it shows as a kept vote
+      for (const r of publicReveals) {
+        if (submissions[r.uid]?.choice === 'phantom_martyr' && isHidden(r.uid)) r.display = 'Kept Vote';
+      }
       hiddenCausedFailure = phantoms > 0;
       nearMiss = genuineSurrenders.length > 0 && quota - genuineSurrenders.length === 1;
       failureReason = `Failed: needed ${quota} genuine vote surrenders (got ${genuineSurrenders.length}).`;

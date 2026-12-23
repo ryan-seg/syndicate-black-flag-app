@@ -26,25 +26,25 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     ...computeServerScaling(8),
     minPlayers: 8,
     maxPlayers: 11,
-    safetyNetNote: '2 squads, 6-day pace. Starting Bullets scale 1–3; Danger 100% reloads +1 Shield-Piercing Bullet and resets to 40%.',
+    safetyNetNote: '2 squads, 5-day pace. Starting Bullets scale 2–3; Danger 100% reloads +1 Shield-Piercing Bullet and resets to 40%.',
   },
   {
     ...computeServerScaling(12),
     minPlayers: 12,
     maxPlayers: 18,
-    safetyNetNote: '3–4 squads, 7–8 day pace. Starting Bullets scale 1–4 with Danger Reload at 100%.',
+    safetyNetNote: '3–4 squads, 6–7 day pace. Starting Bullets scale 2–5 with Danger Reload at 100%.',
   },
   {
     ...computeServerScaling(19),
     minPlayers: 19,
     maxPlayers: 23,
-    safetyNetNote: '4 squads, 9-day pace. Up to 2 Bullets/night from Night 4+.',
+    safetyNetNote: '4 squads, 8-day pace. Up to 2 Bullets/night from Night 3+.',
   },
   {
     ...computeServerScaling(24),
     minPlayers: 24,
     maxPlayers: 30,
-    safetyNetNote: '5–6 squads, 9–10 day pace. Up to 2 Bullets/night from Night 4+.',
+    safetyNetNote: '5–6 squads, 8-day pace. Up to 2 Bullets/night from Night 3+.',
   },
 ];
 

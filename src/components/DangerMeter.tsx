@@ -11,15 +11,19 @@ interface DangerMeterProps {
   /** Slim one-row version for the Today screen, with the prize pot alongside */
   compact?: boolean;
   pot?: { amount: number; currency: string } | null;
+  /** Rules v10+: only rises, and a full meter earns a Bullet instead of ending the game */
+  reloads?: boolean;
 }
 
-export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone, compact, pot }) => {
+export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone, compact, pot, reloads }) => {
   const copy = THEMES[theme].copy[tone];
   const clamped = Math.max(0, Math.min(100, value));
   const isCritical = clamped >= 75;
   const isRising = clamped >= 40 && clamped < 75;
   const levelLabel = isCritical ? 'CRITICAL' : isRising ? 'RISING' : 'LOW';
-  const meterHelp = `${copy.dangerMeterName} tracks how close the ${copy.hiddenFaction} are to winning. Missions completed without sabotage (clean missions) lower it; sabotaged missions raise it. If it hits 100%, it stays full and that evening's vote is the last chance: catch the last of the ${copy.hiddenFaction} or they win.`;
+  const meterHelp = reloads
+    ? `Failed missions and nights raise ${copy.dangerMeterName}. A day when every mission passes stops the night's rise. At 100% the ${copy.hiddenFaction.replace(/^the\s+/i, '')} earn a Bullet that beats Night Shields, and it drops to 40%.`
+    : `${copy.dangerMeterName} tracks how close the ${copy.hiddenFaction} are to winning. Missions completed without sabotage (clean missions) lower it; sabotaged missions raise it. If it hits 100%, it stays full and that evening's vote is the last chance: catch the last of the ${copy.hiddenFaction} or they win.`;
 
   if (compact) {
     const color = isCritical ? 'text-danger' : isRising ? 'text-accent-2' : 'text-success';

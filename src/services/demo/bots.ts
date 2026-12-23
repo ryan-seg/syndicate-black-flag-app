@@ -72,7 +72,7 @@ function passingChoice(sq: any, uid: string, day: number, game: any): string {
 }
 
 /** Team-choice missions need the squad to coordinate, as real players would in the chat. */
-function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: string[]): Record<string, unknown> | null {
+function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: string[], safehouse?: any): Record<string, unknown> | null {
   const members = [...(sq.memberUids || [])].sort();
   const idx = members.indexOf(uid);
   const quota = members.length <= 3 ? 4 : members.length === 4 ? 5 : 7;
@@ -95,7 +95,9 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
     case 'scapegoat_pact':
       return sabotage ? { choice: 'skim' } : { choice: 'clean' };
     case 'safehouse_drop':
-      return {};
+      // Real teams share their hints; the bots go straight by the layout
+      if (!safehouse) return {};
+      return { choice: sabotage ? safehouse.trap : safehouse.safe[Math.floor(Math.random() * safehouse.safe.length)] };
     case 'pecking_order': {
       const nom = (sq.dilemmaNominees || livingUids)[0];
       return sabotage
@@ -206,7 +208,7 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
         const dilemma =
           sq.missionId === 'split_clues'
             ? { choice: splitClueGuess(sq, game?.serverMeta?.splitAnswer?.[`day_${day}`], sabotage) }
-            : dilemmaChoice(sq, uid, sabotage, livingUids);
+            : dilemmaChoice(sq, uid, sabotage, livingUids, game?.serverMeta?.safehouseLayouts?.[`day_${day}`]?.[sq.squadId]);
         updates[`submissions/day_${day}/mission/${uid}`] = {
           ...(dilemma ?? { choice: passingChoice(sq, uid, day, game) }),
           sabotage,
