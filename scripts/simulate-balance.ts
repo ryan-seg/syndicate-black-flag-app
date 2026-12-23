@@ -96,7 +96,12 @@ function submissions(g: any, uids: string[]): Record<string, any> {
     for (const u of allies) {
       const sub = updates[key('mission', u)];
       if (!sub || String(sub.choice || '').startsWith('WATCH')) continue;
-      if (mission === 'the_dragnet') sub.targetUid = hunch(u, living)[0];
+      // A Traitor who lies about their piece throws some of the room off
+      if (mission === 'split_clues') {
+        const lied = hidden.some((h) => updates[key('mission', h)]?.sabotage);
+        const truth = g.serverMeta.splitAnswer[`day_${pub.day}`];
+        sub.choice = Math.random() < (lied ? 0.55 : 0.85) ? truth : 'wrong';
+      } else if (mission === 'the_dragnet') sub.targetUid = hunch(u, living)[0];
       else if (Math.random() < HONEST_ERROR) {
         const slip: Record<string, any> = {
           alibi_lineup: { choice: 'dark_horse' }, pecking_order: { choice: 'side_bet' }, short_straw: { choice: 'ticket' },

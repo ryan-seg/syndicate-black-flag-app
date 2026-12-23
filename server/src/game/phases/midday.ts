@@ -318,6 +318,7 @@ export async function handleMiddayResolution(
         dailyMissionCap,
         livingUids: livingUidsList,
         hotSeatAuthorUid: serverMeta.hotSeatAuthor?.[`day_${pub.day}`] ?? null,
+        splitAnswer: serverMeta.splitAnswer?.[`day_${pub.day}`] ?? null,
         nominees: sq.dilemmaNominees ?? null,
         currentShortlistSize: Array.isArray(pub.shortlistUids) ? pub.shortlistUids.length : 3,
         v10,

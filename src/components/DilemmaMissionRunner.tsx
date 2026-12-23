@@ -11,6 +11,8 @@ import {
   stashConfig,
   type V8MissionId,
 } from '../../server/src/game/socialMissions.ts';
+import { SplitCluePiece, SplitCluesPicker } from './SplitClues';
+import { splitCluesNeeded } from '../../server/src/game/splitClues.ts';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { gameService } from '../services/gameService';
 import type { GameBundle, SquadAssignment } from '../types/game';
@@ -182,8 +184,15 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         const cfg = safeHarbourConfig(livingUids.length);
         return `Keep ≥${Math.round(cfg.threshold * 100)}% of Allies out of ${cfg.raids} Raided House(s)`;
       }
+      case 'split_clues':
+        return `At least ${splitCluesNeeded(size)} right answers if all ${size} of you answer`;
     }
   };
+
+  const splitPiece =
+    missionId === 'split_clues' && mySecret?.splitClue?.day === pub.day ? (
+      <SplitCluePiece clue={mySecret.splitClue} players={squad.memberUids.length} showTruth={showHiddenOptions} />
+    ) : null;
 
   if (alreadySubmitted && !editing) {
     const showSurrenderedCover =
@@ -215,6 +224,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             Your choice is sealed. Submission order never affects the outcome.
           </p>
         )}
+        {splitPiece}
       </div>
     );
   }
@@ -1135,6 +1145,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           </div>
         );
       })()}
+
+      {/* 15. Split Clues */}
+      {missionId === 'split_clues' && (
+        <>
+          {splitPiece}
+          <SplitCluesPicker players={squad.memberUids.length} onChange={setChoice} />
+        </>
+      )}
 
       {error && <p className="text-xs text-rose-400">{error}</p>}
 

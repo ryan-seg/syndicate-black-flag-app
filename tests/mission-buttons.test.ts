@@ -68,7 +68,7 @@ describe('Mission buttons match the server', () => {
 
   for (const id of missions) {
     // Dragnet has one kind of button; houses and locations are built from data
-    if (['the_dragnet', 'the_safe_harbour', 'safehouse_drop'].includes(id)) continue;
+    if (['the_dragnet', 'the_safe_harbour', 'safehouse_drop', 'split_clues'].includes(id)) continue;
     it(`${id}: every Ally button is recognised as its own choice`, () => {
       const ids = buttonsFor(id).filter((c) => id === 'scapegoat_pact' || !HIDDEN_CHOICES.has(c));
       assert.ok(ids.length >= 2, `expected at least 2 buttons, found ${ids.join(', ')}`);

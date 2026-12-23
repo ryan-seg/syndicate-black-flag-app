@@ -2,6 +2,7 @@
 // and the multi-day sequencing arc across 3–9 day matches. Pure module (no Firebase).
 import type { MissionRewardMode } from '../setupRules.ts';
 import { pickDecoyNominee } from './decoyNominee.ts';
+import { SPLIT_CLUES_MAX, SPLIT_CLUES_MIN, splitAnswerLabel, splitCluesNeeded } from './splitClues.ts';
 
 export type V8MissionId =
   | 'pecking_order'
@@ -9,7 +10,8 @@ export type V8MissionId =
   | 'the_stash'
   | 'the_hot_seat'
   | 'the_dragnet'
-  | 'the_safe_harbour';
+  | 'the_safe_harbour'
+  | 'split_clues';
 
 export type MissionArrangement = 'squad' | 'all_against_all' | 'everyone_vs_traitors';
 
@@ -18,6 +20,7 @@ export const WHOLE_LOBBY_MISSIONS = new Set<string>([
   'the_hot_seat',
   'the_dragnet',
   'the_safe_harbour',
+  'split_clues',
 ]);
 
 export const V8_MISSION_META: Array<{
@@ -69,6 +72,13 @@ export const V8_MISSION_META: Array<{
     arrangement: 'everyone_vs_traitors',
     summary: 'Spread across Safe Houses to dodge the Traitor Raid and shrink tonight’s Shortlist.',
   },
+  {
+    id: 'split_clues',
+    title: 'Split Clues',
+    stage: 'mid',
+    arrangement: 'everyone_vs_traitors',
+    summary: 'Everyone holds one piece of the answer. Compare pieces in WhatsApp, decide who to believe, then lock in your answer.',
+  },
 ];
 
 export function dragnetNetSize(livingCount: number): number {
@@ -115,13 +125,25 @@ function shuffle<T>(items: T[]): T[] {
  * - Day 6: Unused All-Against-All
  * - Day 7: Late Tactical Squad (silent_veto, blackmail_file, scapegoat_pact)
  * - Day 8+: Unused Everyone vs. Traitors
+ * - Split Clues joins the draw on Days 2, 3 and 6 with 4–12 players left, at most once a game
  */
 export function pickV8MissionForDay(
   day: number,
   targetDays: number,
   livingCount: number,
-  recentIds: string[] = []
+  recentIds: string[] = [],
+  splitClues = false
 ): string {
+  if (
+    splitClues &&
+    [2, 3, 6].includes(day) &&
+    livingCount >= SPLIT_CLUES_MIN &&
+    livingCount <= SPLIT_CLUES_MAX &&
+    !recentIds.includes('split_clues') &&
+    Math.random() < 1 / 3
+  ) {
+    return 'split_clues';
+  }
   const pickFresh = (pool: string[]) => {
     const fresh = pool.filter((id) => !recentIds.includes(id));
     const src = fresh.length > 0 ? fresh : pool;
@@ -158,6 +180,8 @@ export interface V8MissionInput {
   dailyMissionCap: number;
   livingUids: string[];
   hotSeatAuthorUid?: string | null;
+  /** Split Clues: the whole answer, from serverMeta. */
+  splitAnswer?: string | null;
   /** Rules v10: a Dragnet hit pays a Tool, because every clean day already freezes Danger. */
   v10?: boolean;
   /** Today's public nominees (Pecking Order), so a spoofed reveal only names someone pickable. */
@@ -615,6 +639,45 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: true,
+    };
+  }
+
+  if (missionId === 'split_clues') {
+    // Labels depend on how many were dealt in, not on who is still here
+    const dealt = squadUids.length;
+    const label = (u: string) => splitAnswerLabel(submissions[u]?.choice, dealt);
+    const answered = squadUids.filter((u) => label(u));
+    const right = answered.filter((u) => submissions[u].choice === ctx.splitAnswer);
+    const needed = splitCluesNeeded(answered.length);
+    const passed = Boolean(ctx.splitAnswer) && right.length >= needed;
+    for (const u of squadUids) {
+      publicReveals.push({ uid: u, name: nameOf(u), display: label(u) ?? 'No answer' });
+    }
+    if (passed) {
+      const lucky = shuffle(right)[0];
+      rewards.push(makeReward(lucky, 'night_shield', rewardMode, 'Split Clues'));
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `Solved! The answer was ${splitAnswerLabel(ctx.splitAnswer, dealt)}. Who told you something different? One player who got it right secretly won a reward.`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+    // The answer stays sealed, so a lie that worked isn't exposed
+    return {
+      passed: false,
+      dangerDelta: failDangerDelta,
+      failureReason: 'Too few right answers.',
+      publicReveals,
+      publicSummary: 'Not solved: too few right answers. The real answer stays sealed.',
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: answered.some((u) => isHidden(u) && !right.includes(u)),
+      nearMiss: isNearMiss(right.length, needed),
     };
   }
 
