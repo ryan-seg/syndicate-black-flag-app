@@ -1,6 +1,6 @@
 # Alibi: game synopsis for analysis (Rules v11)
 
-23 December 2026. Updated the same day after Short Straw and The Courier were retuned.
+23 December 2026. Updated the same day after Short Straw and The Courier were retuned and the new finale was built.
 
 **How to read the numbers.** Win rates come from bots playing the real game engine. The bots follow clues, votes and results, and make mistakes, but they can't argue, bluff in chat or hold private meetings. The figures show whether the maths is lopsided. They can't show whether the game is fun, and they don't measure meetings, trust picks or persuasion.
 
@@ -53,9 +53,13 @@ Day 0 is setup: a few questions about yourself, then roles are dealt.
 - A passed team mission usually gives its team a private clue, such as "at least one of these three is a Traitor". Players choose whether to share it, and a Traitor on the team can lie about it.
 - Tools: Night Shield and Extra Ballot in every mode. Tactical and Cutthroat add the Audit (are two players on the same side?) and the Ledger (inspect a ballot or a team).
 
-**Finale** (unchanged, awaiting your review)
-- 5 or fewer left, or one Traitor left: the **Fire Pit**. One player is banished with their side kept secret, then the room trusts or banishes again.
-- Otherwise the **Final Dossier**: everyone names suspects, and the most-named are arrested together.
+**Finale** (one last vote, the same at every size)
+- The app says how many Traitors are left. Everyone names that many suspects, and the most-named go together. From 12 players up, a few extra places leave room for a wrong name.
+- Allies win only if every Traitor is caught. Extra Ballots don't count.
+- A tie for the last place goes to a one-hour revote, then a random draw.
+- Each remaining player can write a one-line plea. All pleas appear together an hour before voting closes.
+- The host can pick when voting closes, so the group can be on a call. Otherwise it closes at the usual evening time.
+- Sides are then revealed one at a time, in step on every phone, fewest votes first and the winner last.
 
 **People who go missing or go out**
 - Two "away" days each. After two missed votes in a row the host can bring in a stand-in, who takes the same secret side. A third miss removes the player.
@@ -110,6 +114,8 @@ Margins here are about ±6-7. The Cutthroat figure for 12 was run with 3 startin
 **Cutthroat at 12 or more favours the Traitors too much.** Hidden sides late in the game cost the Allies their best evidence. In small trials, 18 players came down to 44% with two extra days, but one extra day at 12 only reached 61%. This is not fixed.
 
 After the Short Straw and Courier changes (section 6), repeat runs gave 52% at 4 players, 51% at 5, 42% at 6, 49% at 7, 41% at 8, 53% at 12 and 48% at 19, so the balance held.
+
+The tables above were run before the one-vote finale. With it, Traitors won 50% at 5 players, 43% at 6, 48% at 7, 48% at 8, 44% at 9, 48% at 10, 46% at 11, 43% at 12, 43% at 19 and 43% at 28 (margins ±4-5 up to 11 players, ±7-10 above).
 
 ## 5. What a 5-player game looks like
 
@@ -170,7 +176,7 @@ Making the bots sharper, more easily distracted, more trusting of clues or more 
 2. **Short Straw is still harder in bigger groups.** With 8 players, honest teams failed 33% of the time.
 3. **The longer Shortlist changes little.** It came up in a third of 5-player games, and removing it left the win rate about the same (48% against 51%, within the margin). It adds a threat people can feel, not real pressure.
 4. **Day 1 can send someone home early.** 38% of bot games lost a player on Day 1, before much evidence. In a trial of 5 that is one friend out for up to three days.
-5. **Few small games reach the finale.** 14% with 5 players. Reviewing the finale matters more for 6 players (63%), 10-11 (about 68%) and 16 or more (over half).
+5. **Few small games reach the finale.** 14% with 5 players. The new finale matters more for 6 players (63%), 10-11 (about 68%) and 16 or more (over half).
 6. **There is a lot to take in at once.** A new player meets a mission, trust picks, a meeting request, a leader, a vote with a reason and a night guess within one day.
 7. **Two rules rely on honour.** The app can't stop unapproved private messages, or a banished player telling people their side overnight.
 8. **Cutthroat at 12 or more** is unbalanced (section 4).
@@ -187,7 +193,6 @@ Making the bots sharper, more easily distracted, more trusting of clues or more 
 
 ## 9. Decisions still open
 
-- **Finale:** keep the two-step Fire Pit, use one last vote with everyone revealed together, or repeat until everyone agrees.
 - **Day 1:** keep the majority vote, or make it a practice vote at 4-5 players.
 - **Longer Shortlist:** keep as atmosphere, or replace with something stronger.
 - **Cutthroat:** limit to 8-11 players until it is rebalanced.

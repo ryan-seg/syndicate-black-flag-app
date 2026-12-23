@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import * as admin from 'firebase-admin';
 import { everyoneCheckedInTonight, missionLeadSwapServer, SUBMISSION_TYPE_FOR_PHASE } from '../engine';
 import { getVapidPublicKey, parseSubscription, PUSH_SUBS_PATH, subscriptionId } from '../push';
+import { finalPleaUpdates } from '../game/finalVote.ts';
 import { voteReasonUpdates } from '../game/voteReasons.ts';
 import { readUpdates } from '../game/reads.ts';
 import { predictionUpdates } from '../game/predictions.ts';
@@ -343,6 +344,11 @@ app.post('/api/askToMeet', requireAuth, (req: AuthedRequest, res: Response) =>
 );
 app.post('/api/answerMeeting', requireAuth, (req: AuthedRequest, res: Response) =>
   saveLocked(req.body.gameId, res, (game) => answerMeeting(game, req.uid!, req.body.otherUid, req.body.accept === true))
+);
+
+// Finale: one line on why you should be trusted, shown with everyone else's
+app.post('/api/submitFinalPlea', requireAuth, (req: AuthedRequest, res: Response) =>
+  saveLocked(req.body.gameId, res, (game) => finalPleaUpdates(game, req.uid!, req.body.text))
 );
 
 // One line on why you voted that way, shown beside your ballot at the reveal

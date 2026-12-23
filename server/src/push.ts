@@ -169,6 +169,7 @@ export function phaseMessage(
           : 'Ballots are sealed. Watch the reveal.'
       );
     case 'FINALE':
+      if (pub?.finaleRunoff) return alive ? make('Final revote (1 hour): the last places tied. Vote again.') : null;
       return make('The final vote is open.');
     case 'DEBRIEF':
       return make('Game over. See who was who.');

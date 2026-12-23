@@ -97,6 +97,8 @@ export interface ScalingProfile {
   splitClues?: boolean;
   /** Short Straw needs one point per player, and The Courier can be sunk by any Traitor (stamped at the deal) */
   retunedMissions?: boolean;
+  /** The finale is one vote for all sizes (stamped at the deal; game/finalVote.ts) */
+  oneVoteFinale?: boolean;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
@@ -418,12 +420,21 @@ export interface PublicGameState {
   dossierTargetCount?: number | null;
   /** How many of the most-named suspects the Final Dossier arrests (rules v9+) */
   dossierArrestCount?: number | null;
+  /** One-vote finale: a one-hour revote for the last places */
+  finaleRunoff?: { tiedUids: string[]; certainUids?: string[]; slots: number } | null;
+  /** One-line pleas, all shown together an hour before the finale closes */
+  finalPleas?: Record<string, string> | null;
+  finalPleasOutAt?: number | null;
+  /** When the host wants the finale to close, for a live call */
+  finaleAt?: number | null;
   /** Rules v8 Final Dossier result summary */
   dossierResult?: {
     arrestedUids: string[];
     arrestCount: number;
     requiredHiddenCount: number;
     tallies: Record<string, number>;
+    /** From the one-vote finale: the end screen reveals sides in step on every phone */
+    oneVote?: boolean;
   } | null;
   activeEventId: string | null;
   manifestRoleIds: RoleId[];
@@ -537,6 +548,8 @@ export interface PlayerSecret {
   } | null;
   /** My one-line vote reasons (key `day_N`); target is '' for no vote */
   voteReasons?: Record<string, { target: string; text: string }> | null;
+  /** One-vote finale: my plea, private until all are shown */
+  finalPlea?: string | null;
   /** Split Clues: my piece of the answer. Traitors are also told the whole answer. */
   splitClue?: SplitClueSecret | null;
   /** Rules v10: my daily trust and suspect picks (key `day_N`) */

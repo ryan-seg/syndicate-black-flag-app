@@ -25,6 +25,7 @@ import { drawTwistPlan, isV10Rules } from '../rulesV10.ts';
 import { isV11Rules } from '../rulesV11.ts';
 import { seatLeaderTeam } from '../teamLeader.ts';
 import { dealSplitClues } from '../splitClues.ts';
+import { finalVoteOuts, finaleClosesAt, isOneVoteFinale } from '../finalVote.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay } from '../socialMissions.ts';
 import { dossierArrestCount, dossierArrestCountV10, selectEndgameMode } from '../hybridEndgame.ts';
 import { pickHotSeatCard, shouldEnableTwoTruths } from '../../day0Prompts.ts';
@@ -90,7 +91,13 @@ export async function handleDayStart(
     if ((refreshed.public.day || 1) >= (refreshed.config?.scaling?.targetDays || 5)) {
       const finaleDay = refreshed.public.day || 1;
       const finaleDaySubs = refreshed.submissions?.[`day_${finaleDay}`] || {};
-      const finaleDeadline = computePhaseDeadline(config?.schedule, 'FINALE', now);
+      const oneVote = isOneVoteFinale(refreshed.config);
+      const finaleDeadline = finaleClosesAt(
+        refreshed.config,
+        refreshed.public,
+        computePhaseDeadline(config?.schedule, 'FINALE', now),
+        now
+      );
       const aliveForFinale = Object.values(refreshed.public.players || {}).filter(
         (p: any) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
       ) as Array<any>;
@@ -98,7 +105,9 @@ export async function handleDayStart(
         (p) => refreshed.secrets?.[p.uid]?.faction === 'HIDDEN'
       ).length;
       const v8Finale = isV8Rules(refreshed.config);
-      const endgameMode = v8Finale
+      const endgameMode = oneVote
+        ? 'final_dossier'
+        : v8Finale
         ? selectEndgameMode(aliveForFinale.length, hiddenForFinale)
         : null;
       const finaleUpdates: Record<string, any> = {
@@ -106,6 +115,15 @@ export async function handleDayStart(
         'public/phaseEndsAt': finaleDeadline,
         'public/firePitRunoffUids': null,
         'public/firePitSecretUid': null,
+        ...(oneVote
+          ? {
+              'public/finaleRunoff': null,
+              'public/finalPleas': null,
+              'public/finalPleasOutAt': null,
+              // A time that no longer works is dropped, so nobody waits for it
+              'public/finaleAt': finaleDeadline === refreshed.public.finaleAt ? finaleDeadline : null,
+            }
+          : {}),
         ...(isV11Rules(refreshed.config) ? { 'public/teamLeader': null, 'public/meetings': null } : {}),
         ...(v8Finale
           ? {
@@ -113,7 +131,13 @@ export async function handleDayStart(
               'public/firePitStep': endgameMode === 'fire_pit' ? 1 : null,
               'public/dossierTargetCount': endgameMode === 'final_dossier' ? hiddenForFinale : null,
               'public/dossierArrestCount':
-                endgameMode === 'final_dossier'
+                oneVote
+                  ? finalVoteOuts(
+                      hiddenForFinale,
+                      aliveForFinale.length,
+                      Number(refreshed.config?.scaling?.dossierSpareArrests ?? 0)
+                    )
+                  : endgameMode === 'final_dossier'
                   ? isV10Rules(refreshed.config)
                     ? dossierArrestCountV10(
                         hiddenForFinale,
@@ -137,6 +161,12 @@ export async function handleDayStart(
         [`submissions/day_${finaleDay}/vote`]: null,
       };
       applyShortPhaseAutoPause(finaleUpdates, 'FINALE', config, finaleDeadline, now, refreshed.public.players);
+      if (oneVote && finaleDeadline === refreshed.public.finaleAt) {
+        // The host's live time runs on the clock, so it never waits for a ready check
+        finaleUpdates['public/paused'] = false;
+        finaleUpdates['public/autoPausedForReady'] = null;
+        finaleUpdates['serverMeta/pausedAt'] = null;
+      }
       if (finaleDaySubs.vote && !finaleDaySubs.eveningVote) {
         finaleUpdates[`submissions/day_${finaleDay}/eveningVote`] = finaleDaySubs.vote;
       }

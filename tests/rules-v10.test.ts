@@ -28,7 +28,7 @@ async function playGame(
   n: number,
   preset: GamePreset,
   onStep: (game: any, before: any) => void,
-  opts: { rulesVersion?: number; beforeStep?: (db: FakeRtdb, game: any) => Promise<void> } = {}
+  opts: { rulesVersion?: number; twoStepFinale?: boolean; beforeStep?: (db: FakeRtdb, game: any) => Promise<void> } = {}
 ): Promise<void> {
   const db = new FakeRtdb();
   setEngineDatabase(() => db as any);
@@ -54,6 +54,8 @@ async function playGame(
     const before = game();
     await advanceGamePhaseServer('g', { force: true });
     if (opts.rulesVersion) await db.ref('games/g').update({ 'config/rulesVersion': opts.rulesVersion });
+    // As in games dealt before the one-vote finale
+    if (opts.twoStepFinale && game().config.scaling) await db.ref('games/g').update({ 'config/scaling/oneVoteFinale': null });
     onStep(game(), before);
   }
   assert.equal(game().public.phase, 'DEBRIEF');
@@ -160,7 +162,7 @@ describe('Rules v10 — secret Fire Pit', () => {
         assert.doesNotMatch(plan.headline, /still hidden/i);
         const left = living(g).some((p) => g.secrets[p.uid].faction === 'HIDDEN');
         seen[left ? 'missed' : 'caught']++;
-      });
+      }, { twoStepFinale: true });
     }
     assert.ok(seen.caught > 0 && seen.missed > 0, JSON.stringify(seen));
   });
@@ -177,7 +179,7 @@ describe('Rules v10 — secret Fire Pit', () => {
             shown++;
           }
         }
-      }, { rulesVersion: 9 });
+      }, { rulesVersion: 9, twoStepFinale: true });
     }
     assert.ok(shown > 0);
   });

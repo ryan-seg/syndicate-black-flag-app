@@ -45,7 +45,7 @@ export const SNAPSHOT_META_KEYS = [
 /** Per-player fields that belong to the device/player rather than to the game clock. */
 export const LIVE_PLAYER_FIELDS = ['avatarUrl', 'hasPin', 'newDeviceAlert', 'dyingDeclaration', 'ghostPredictionUid'];
 /** Public fields that organisers change outside phase transitions. */
-export const LIVE_PUBLIC_FIELDS = ['paused', 'coHostUids', 'title', 'roomCode', 'joinCode', 'hostUid'];
+export const LIVE_PUBLIC_FIELDS = ['paused', 'coHostUids', 'title', 'roomCode', 'joinCode', 'hostUid', 'finaleAt'];
 
 export function phaseDeadlineAfterRewind(config: any, phase: string, now: number): number {
   if (phase === 'DAY_0') return computeNextScheduledTimeMs(config?.schedule, 'morning', now, 8 * 3600_000);

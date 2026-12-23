@@ -21,6 +21,7 @@ import {
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
+import { isOneVoteFinale, namesPerBallot } from '../../server/src/game/finalVote.ts';
 import { VOTE_REASON_MAX, cleanVoteReason, voteReasonsOpen } from '../../server/src/game/voteReasons.ts';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import { ReadsCard } from './ReadsCard';
@@ -38,6 +39,7 @@ import { InfoList, type InfoItem } from './InfoList';
 import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
+import { FinaleCard } from './FinaleCards';
 import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
 import { MeetingCard } from './MeetingCard';
 import { MissionLeadCard } from './MissionLeadCard';
@@ -87,11 +89,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       ? pub.eveningRunoffUids
       : null;
   /** Whichever second ballot is open: only these players can be picked */
-  const runoffUids = firePitRunoffUids ?? eveningRunoffUids;
+  const finalRunoffUids = pub.phase === 'FINALE' && pub.finaleRunoff ? pub.finaleRunoff.tiedUids : null;
+  const runoffUids = firePitRunoffUids ?? eveningRunoffUids ?? finalRunoffUids;
   const runoffKey = runoffUids ? runoffUids.join(',') : '';
 
   const isFinalDossier = pub.phase === 'FINALE' && pub.endgameMode === 'final_dossier';
-  const dossierN = Math.max(1, Number(pub.dossierTargetCount || 2));
+  const oneVoteFinale = isFinalDossier && isOneVoteFinale(config);
+  const dossierN = oneVoteFinale ? namesPerBallot(pub) : Math.max(1, Number(pub.dossierTargetCount || 2));
   const dossierArrests = Number(pub.dossierArrestCount || (dossierN >= 3 ? dossierN + 1 : dossierN));
   const isFirePitStep2 =
     pub.phase === 'FINALE' && pub.endgameMode === 'fire_pit' && Number(pub.firePitStep || 1) >= 2;
@@ -117,6 +121,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   // A new ballot each day (or when a Fire-Pit runoff opens): don't carry earlier picks over
   useEffect(() => {
     setSelectedVoteUid(pub.players[myUid]?.hasSubmittedPhase ? (mySubmissions.voteTargetUid ?? null) : undefined);
+    setSelectedDossierUids([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pub.day, pub.phase, runoffKey]);
   // If mySubmissions arrives asynchronously after mount, highlight the player's locked vote
@@ -622,6 +627,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <div className="rounded-xl border border-accent-2 bg-surface-alt p-4 text-sm font-semibold text-ink">{dawnReveal}</div>
         )}
         <TeamLeaderCard key={`leader_${pub.day}_${myUid}`} bundle={bundle} />
+        <FinaleCard key={`finale_${myUid}`} bundle={bundle} />
+
         <MeetingCard key={`meet_${pub.day}_${myUid}`} bundle={bundle} />
 
         {isV10(config) && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (
@@ -658,7 +665,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   ? `${copy.eveningPhase} Runoff`
                   : firePitRunoffUids
                   ? 'Fire-Pit Revote Runoff'
-                  : isFinalDossier
+                  : oneVoteFinale
+                    ? finalRunoffUids
+                      ? 'Final Revote'
+                      : 'The Final Vote'
+                    : isFinalDossier
                     ? 'The Final Dossier'
                     : isFirePitStep2
                       ? 'Fire Pit — Final Choice'
@@ -669,7 +680,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   title={
                     firePitRunoffUids
                       ? 'Fire-Pit Revote Runoff'
-                      : isFinalDossier
+                      : oneVoteFinale
+                        ? 'The Final Vote'
+                        : isFinalDossier
                         ? 'The Final Dossier'
                         : isFirePitStep2
                           ? 'Fire Pit — Step 2'
@@ -680,7 +693,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   text={
                     firePitRunoffUids
                       ? 'The Fire-Pit banishment vote tied! Revote between the tied players only. If the revote ties again, a random draw breaks it.'
-                      : isFinalDossier
+                      : oneVoteFinale
+                        ? `One vote decides the game. The ${dossierArrests === 1 ? 'most-named player goes' : `${dossierArrests} most-named players go together`}. ${copy.loyalFaction} win only if every ${copy.hiddenRank} is caught. A tie for the last place goes to a one-hour revote, then a random draw. Extra Ballots don’t count here.`
+                        : isFinalDossier
                         ? `Every survivor secretly names ${dossierN} suspects. The Top ${dossierArrests} are arrested simultaneously — catch every hidden player to win!`
                         : isFirePitStep2
                           ? secretFinale
@@ -723,7 +738,30 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               })()}
             </div>
 
-            {isFinalDossier && (
+            {oneVoteFinale && (
+              <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-2 text-[11px] text-ink">
+                {finalRunoffUids ? (
+                  <>
+                    <strong>Tied. Vote again (one hour)</strong> between{' '}
+                    {finalRunoffUids.map((u) => pub.players[u]?.displayName || 'Player').join(', ')}.{' '}
+                    {pub.finaleRunoff?.certainUids?.length
+                      ? `${pub.finaleRunoff.certainUids.map((u) => pub.players[u]?.displayName || 'Player').join(', ')} had enough votes to go already. `
+                      : ''}
+                    If it ties again, it’s decided at random.
+                  </>
+                ) : (
+                  <>
+                    <strong>
+                      Name {dossierN} suspect{dossierN === 1 ? '' : 's'} ({selectedDossierUids.length}/{dossierN}).
+                    </strong>{' '}
+                    The {dossierArrests === 1 ? 'most-named player goes' : `${dossierArrests} most-named go together`}.
+                    Miss even one {copy.hiddenRank} and they win.
+                  </>
+                )}
+              </p>
+            )}
+
+            {isFinalDossier && !oneVoteFinale && (
               <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-2 text-[11px] text-ink">
                 <strong>Pick {dossierN} suspects ({selectedDossierUids.length}/{dossierN}):</strong>{' '}
                 Top {dossierArrests} named players are arrested simultaneously. Catch every{' '}
@@ -785,7 +823,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   <p className="rounded-lg border border-success/50 bg-bg px-2.5 py-2 text-xs text-ink">
                     <strong className="text-success">Your vote is in:</strong>{' '}
                     {isFinalDossier
-                      ? `${selectedDossierUids.length || dossierN} suspect(s) sealed`
+                      ? dossierN === 1 && mySubmissions.voteTargetUid
+                        ? pub.players[mySubmissions.voteTargetUid]?.displayName
+                        : `${selectedDossierUids.length || dossierN} suspect(s) sealed`
                       : mySubmissions.voteTargetUid
                         ? pub.players[mySubmissions.voteTargetUid]?.displayName
                         : isFirePitStep2
@@ -814,6 +854,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                             setSelectedDossierUids((prev) =>
                               prev.includes(p.uid)
                                 ? prev.filter((u) => u !== p.uid)
+                                : dossierN === 1
+                                ? [p.uid]
                                 : prev.length < dossierN
                                   ? [...prev, p.uid]
                                   : prev
@@ -891,7 +933,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                         disabled={!ready}
                         label={
                           ready
-                            ? `Seal Final Dossier (${selectedDossierUids.length}/${dossierN})`
+                            ? oneVoteFinale
+                              ? 'Lock in my final vote'
+                              : `Seal Final Dossier (${selectedDossierUids.length}/${dossierN})`
                             : `Select ${dossierN - selectedDossierUids.length} more suspect${
                                 dossierN - selectedDossierUids.length === 1 ? '' : 's'
                               }`

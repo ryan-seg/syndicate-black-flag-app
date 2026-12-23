@@ -9,6 +9,7 @@ import {
 import { answerMeeting, askToMeet, meetingCap, pairsToday } from '../../../server/src/game/meetings.ts';
 import { isV11Rules, nextShortlistSize } from '../../../server/src/game/rulesV11.ts';
 import { voteReasonsOpen } from '../../../server/src/game/voteReasons.ts';
+import { isOneVoteFinale, namesPerBallot } from '../../../server/src/game/finalVote.ts';
 import { shortStrawQuota } from '../../../server/src/dilemmaMissions.ts';
 import { splitClueKinds } from '../../../server/src/game/splitClues.ts';
 import { MISSION_CATALOG } from '../../../server/src/missionCatalog.ts';
@@ -33,6 +34,12 @@ const DEMO_DAY0_ANSWERS = [
   'Drinks espresso at midnight',
 ];
 
+const DEMO_PLEAS = [
+  'I voted out a real one. Check the records',
+  'Every team I was on passed',
+  'Why would I still be arguing if I was guilty?',
+  'You will regret it if you send me out',
+];
 const DEMO_VOTE_REASONS = [
   'Too quiet today',
   'Changed their story since this morning',
@@ -237,15 +244,21 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
     const isFinalDossier = phase === 'FINALE' && pub.endgameMode === 'final_dossier';
     const isFirePitStep2 =
       phase === 'FINALE' && pub.endgameMode === 'fire_pit' && Number(pub.firePitStep || 1) >= 2;
-    const dossierN = Math.max(
-      1,
-      Number(pub.dossierTargetCount || livingUids.filter((u) => isHidden(u)).length || 2)
-    );
+    const oneVote = isOneVoteFinale(game?.config);
+    const dossierN = oneVote
+      ? namesPerBallot(pub)
+      : Math.max(1, Number(pub.dossierTargetCount || livingUids.filter((u) => isHidden(u)).length || 2));
+    const tied: string[] | null = pub.finaleRunoff?.tiedUids ?? null;
+    if (oneVote && phase === 'FINALE' && !pub.finalPleasOutAt) {
+      for (const uid of bots) if (!secrets[uid]?.finalPlea) updates[`secrets/${uid}/finalPlea`] = pick(DEMO_PLEAS);
+    }
     for (const uid of bots) {
       if (daySubs.vote?.[uid] || (phase === 'EVENING' && players[uid]?.silenced)) continue;
       const pool = isHidden(uid) ? loyalUids.filter((u) => u !== uid) : livingUids.filter((u) => u !== uid);
       if (isFinalDossier) {
-        const picks = [...pool].sort(() => Math.random() - 0.5).slice(0, dossierN);
+        // Traitors keep off each other unless a revote leaves them no one else
+        const open = tied ? livingUids.filter((u) => u !== uid && tied.includes(u)) : pool;
+        const picks = [...open].sort(() => Math.random() - 0.5).slice(0, dossierN);
         updates[`submissions/day_${day}/vote/${uid}`] = {
           targetUid: picks[0] ?? null,
           targetUids: picks,

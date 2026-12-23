@@ -12,6 +12,7 @@ import {
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
+import { FinaleTimeForm } from './FinaleCards';
 import { StandInForm } from './StandInForm';
 
 interface OrganiserPanelProps {
@@ -199,6 +200,8 @@ export const OrganiserPanel: React.FC<OrganiserPanelProps> = ({
           </div>
 
           {notice && <div className="text-[11px] text-success font-medium">{notice}</div>}
+
+          <FinaleTimeForm bundle={bundle} />
 
           <StandInForm bundle={bundle} />
 

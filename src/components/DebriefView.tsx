@@ -3,7 +3,7 @@ import { Award, ChevronRight, Eye, FastForward, Flame, PartyPopper, RotateCcw, S
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
-import { buildFinaleRevealOrder } from '../services/finaleReveal';
+import { LIVE_INTRO_MS, buildFinaleRevealOrder, liveRevealStep } from '../services/finaleReveal';
 import { gameService } from '../services/gameService';
 import { soundFX } from '../services/soundEffects';
 import { modernNightText } from '../services/wording';
@@ -322,8 +322,16 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     }
   });
   const [revealedCount, setRevealedCount] = useState<number>(0);
+  const oneVote = Boolean(pub.dossierResult?.oneVote);
+  // Live: this phone is open while the reveal runs, so it follows the shared clock. Anyone who
+  // opens the app later, or replays it, gets the same reveal at their own pace.
+  const [live, setLive] = useState(
+    () => oneVote && revealPhase !== 'done' && Date.now() - Number(pub.endedAt || 0) < 10 * 60_000
+  );
+  const [startsIn, setStartsIn] = useState(0);
 
   const finishReveal = () => {
+    setLive(false);
     setRevealPhase('done');
     try {
       localStorage.setItem(revealSeenKey, '1');
@@ -333,6 +341,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
   };
 
   const replayReveal = () => {
+    setLive(false);
     setRevealedCount(0);
     setRevealPhase('intro');
   };
@@ -375,11 +384,34 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
   };
 
   useEffect(() => {
+    if (!live || !debrief) return;
+    let joined = false;
+    const tick = () => {
+      const elapsed = Date.now() - Number(pub.endedAt || 0);
+      const step = liveRevealStep(finalists, elapsed);
+      if (step.phase === 'done') {
+        setLive(false);
+        if (joined) finishReveal();
+        return;
+      }
+      joined = true;
+      setStartsIn(Math.max(0, Math.ceil((LIVE_INTRO_MS - elapsed) / 1000)));
+      setRevealedCount(step.count);
+      setRevealPhase(step.phase);
+    };
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live, debrief, finalists, pub.endedAt]);
+
+  useEffect(() => {
     // Wait until debrief data has actually loaded before running or persisting the reveal
     if (!debrief || revealPhase === 'done') return;
 
     if (revealPhase === 'intro') {
       soundFX.playTypewriterClack();
+      if (live) return;
       const t = window.setTimeout(() => {
         if (finalists.length === 0) {
           setRevealPhase('verdict');
@@ -394,6 +426,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     }
 
     if (revealPhase === 'suspense') {
+      if (live) return;
       const t = window.setTimeout(() => {
         setRevealedCount((c) => Math.min(finalists.length, c + 1));
         setRevealPhase('revealing');
@@ -409,6 +442,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
       } else {
         soundFX.playTypewriterClack();
       }
+      if (live) return;
       const isLast = revealedCount >= finalists.length;
       const delay = isLast ? 2600 : 2100;
       const t = window.setTimeout(() => {
@@ -426,10 +460,11 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     if (revealPhase === 'verdict') {
       if (config.theme === 'mafia') soundFX.playGavel();
       else soundFX.playShipBell();
+      if (live) return;
       const t = window.setTimeout(() => finishReveal(), 3800);
       return () => window.clearTimeout(t);
     }
-  }, [debrief, revealPhase, revealedCount, finalists, config.theme]);
+  }, [debrief, revealPhase, revealedCount, finalists, config.theme, live]);
 
   const factionLabel = (faction: 'LOYAL' | 'HIDDEN' | 'NEUTRAL') => {
     if (faction === 'HIDDEN') {
@@ -470,10 +505,12 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
                 Final Reveal
               </div>
               <h1 className="font-display text-2xl font-bold text-ink">
-                {config.firePitFinale ? 'The Fire Pit is sealed…' : 'The final ballots are sealed…'}
+                {!oneVote && config.firePitFinale ? 'The Fire Pit is sealed…' : 'The final ballots are sealed…'}
               </h1>
               <p className="text-xs text-ink-muted animate-pulse">
-                Revealing the finalists one by one…
+                {live && startsIn > 0
+                  ? `The reveal starts in ${startsIn}…`
+                  : 'Revealing the finalists one by one…'}
               </p>
             </div>
           )}
@@ -542,7 +579,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
                         </div>
                         {f.banishedAtFinale && (
                           <div className="text-[10px] font-mono text-ink-muted">
-                            Banished at the Fire Pit
+                            {oneVote ? 'Sent out by the final vote' : 'Banished at the Fire Pit'}
                           </div>
                         )}
                       </div>
@@ -580,14 +617,16 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
           )}
 
           <div className="flex items-center justify-center gap-2 pt-1">
-            <button
-              type="button"
-              onClick={advanceRevealStep}
-              className="inline-flex items-center gap-1 rounded-lg bg-accent text-white px-3.5 py-1.5 text-xs font-semibold"
-            >
-              {revealPhase === 'verdict' ? 'See Full Debrief' : 'Next'}
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+            {!live && (
+              <button
+                type="button"
+                onClick={advanceRevealStep}
+                className="inline-flex items-center gap-1 rounded-lg bg-accent text-white px-3.5 py-1.5 text-xs font-semibold"
+              >
+                {revealPhase === 'verdict' ? 'See Full Debrief' : 'Next'}
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            )}
             <button
               type="button"
               onClick={finishReveal}

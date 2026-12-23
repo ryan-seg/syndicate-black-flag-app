@@ -1,6 +1,7 @@
 // The game plan: a timeline of the whole game for every player, updated as it goes. It only
 // uses public settings and public events, and describes both sides' options in general terms,
 // so it reads the same whoever you are.
+import { isOneVoteFinale } from '../../server/src/game/finalVote.ts';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import type { ThemeCopy } from '../config/themes';
 import { getActiveFeatures, isV10, isV11, isV8 } from '../config/unlocks.ts';
@@ -170,7 +171,9 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     label: v8 ? 'Finale' : config.firePitFinale ? 'Fire Pit' : 'Final vote',
     status: pub.phase === 'FINALE' ? 'today' : pub.phase === 'DEBRIEF' ? 'done' : 'upcoming',
     notes: [
-      v8
+      isOneVoteFinale(config)
+        ? 'One last vote: name as many suspects as there are of them left. The most-named go together, then sides are revealed one at a time.'
+        : v8
         ? v10
           ? 'Few left: the Fire Pit. Banish one player whose side stays secret, then trust the room or banish again. More left: the Final Dossier, where the most-named suspects are all arrested at once.'
           : 'Few left: the Fire Pit, with up to two banishments. More left: the Final Dossier, where the most-named suspects are all arrested at once.'
