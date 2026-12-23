@@ -12,6 +12,8 @@
 - **Stand-ins:** after two missed votes in a row the host can hand over the seat with a one-time link.
 - **Cutthroat:** no Gold, auction or prize pot. Tools are earned directly.
 - **Finale:** unchanged from v10.
+- **Short Straw** (`scaling.retunedMissions`): needs one point per player. A Traitor's skim adds 0 and shows as Steady, or as Pocket a Ticket when Steady would make the shown choices add up to a pass.
+- **The Courier** (`scaling.retunedMissions`): any Traitor can sink the delivery, elected or not. It shows as Back the Squad, and a failure never says why.
 
 **Rules v10 (22 December 2026)** changes these parts of the spec. Games already dealt keep their rules. Where v10 differs from anything below, v10 wins, including the size table in section 4.
 

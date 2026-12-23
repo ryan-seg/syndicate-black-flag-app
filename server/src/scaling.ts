@@ -42,6 +42,8 @@ export interface ScalingProfile {
   silencing?: boolean;
   /** This game can be given the Split Clues mission (stamped at the deal) */
   splitClues?: boolean;
+  /** Short Straw needs one point per player, and The Courier can be sunk by any Traitor (stamped at the deal) */
+  retunedMissions?: boolean;
 }
 
 /**
@@ -106,6 +108,7 @@ export function computeServerScaling(
     dossierSpareArrests: n >= 12 && n <= 16 ? 3 : 2,
     silencing: n <= 11,
     splitClues: true,
+    retunedMissions: true,
   };
 
   const [startingBullets, failDangerDelta, dailyMissionDangerCap, passiveNightDanger, targetDays] = V11_SIZES[n];

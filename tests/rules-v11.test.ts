@@ -298,7 +298,7 @@ describe('Rules v11 — stand-ins', () => {
 });
 
 describe('Mission results never single out the saboteur', () => {
-  const run = (missionId: string, choices: Record<string, string>) =>
+  const run = (missionId: string, choices: Record<string, string>, extra: any = {}) =>
     resolveDilemmaMission({
       missionId,
       squadUids: ['a', 'b', 't'],
@@ -308,6 +308,7 @@ describe('Mission results never single out the saboteur', () => {
       rewardMode: 'direct_perks',
       failDangerDelta: 0,
       livingUids: ['a', 'b', 't', 'd', 'e'],
+      ...extra,
     } as any);
   const shown = (r: any, u: string) => r.publicReveals.find((x: any) => x.uid === u).display;
 
@@ -326,5 +327,48 @@ describe('Mission results never single out the saboteur', () => {
     const v = run('silent_veto', { a: 'keep', b: 'keep', t: 'phantom_martyr' });
     assert.equal(v.passed, false);
     assert.equal(shown(v, 't'), 'Kept Vote');
+  });
+
+  it('retuned Short Straw: the choices shown always add up to the result', () => {
+    const points: Record<string, number> = { 'Carry (+2)': 2, 'Steady (+1)': 1, 'Pocket a Ticket (0)': 0 };
+    const uids = ['a', 'b', 't', 'd', 'e'];
+    const picks = ['carry', 'steady', 'pocket_ticket'];
+    for (const size of [3, 4, 5]) {
+      const squadUids = uids.slice(0, size);
+      for (let n = 0; n < 3 ** (size - 1); n++) {
+        const choices: Record<string, string> = { t: 'skim' };
+        squadUids.filter((u) => u !== 't').forEach((u, i) => (choices[u] = picks[Math.floor(n / 3 ** i) % 3]));
+        const r = run('short_straw', choices, { squadUids, retunedMissions: true });
+        const total = r.publicReveals.reduce((sum: number, x: any) => sum + points[x.display], 0);
+        assert.equal(total >= size, r.passed, JSON.stringify(choices));
+        if (!r.passed) assert.equal(r.nearMiss, size - total === 1);
+        assert.doesNotMatch(r.publicSummary, /total/);
+      }
+    }
+    assert.equal(run('short_straw', { a: 'carry', b: 'steady', t: 'skim' }, { retunedMissions: true }).passed, true);
+    assert.equal(run('short_straw', { a: 'steady', b: 'steady', t: 'skim' }, { retunedMissions: true }).passed, false);
+  });
+
+  it('retuned Courier: a sunk delivery looks the same whoever sank it', () => {
+    const play = (courier: string, retunedMissions: boolean) =>
+      run('the_courier', {}, {
+        retunedMissions,
+        submissions: Object.fromEntries(
+          ['a', 'b', 't'].map((u) => [
+            u,
+            { choice: u === 't' ? 'sink_delivery' : 'back_squad', targetUid: u === courier ? (courier === 'a' ? 'b' : 'a') : courier },
+          ])
+        ),
+      });
+    const elected = play('t', true);
+    const backer = play('a', true);
+    assert.equal(elected.passed, false);
+    assert.equal(backer.passed, false);
+    assert.equal(elected.publicSummary, backer.publicSummary);
+    assert.equal(elected.nearMiss, backer.nearMiss);
+    assert.match(shown(elected, 't'), /^Courier \(Sealed\)/);
+    assert.match(shown(backer, 't'), /^Back the Squad/);
+    // Games dealt earlier keep their rules
+    assert.equal(play('a', false).passed, true);
   });
 });

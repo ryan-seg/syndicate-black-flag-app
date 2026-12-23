@@ -95,6 +95,8 @@ export interface ScalingProfile {
   silencing?: boolean;
   /** This game can be given the Split Clues mission */
   splitClues?: boolean;
+  /** Short Straw needs one point per player, and The Courier can be sunk by any Traitor (stamped at the deal) */
+  retunedMissions?: boolean;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */

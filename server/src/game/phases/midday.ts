@@ -291,6 +291,7 @@ export async function handleMiddayResolution(
       neverFailedUids,
       keptVoteUidsAllSquads,
       discreetClues: rulesVersionOf(config) >= 9,
+        retunedMissions: Boolean(config.scaling?.retunedMissions),
     });
     if (!probe.passed && probe.hiddenCausedFailure) hiddenFailedSquadIds.add(String(sq.squadId));
   }
@@ -467,6 +468,7 @@ export async function handleMiddayResolution(
         otherSquadsHiddenFailed,
         keptVoteUidsAllSquads,
         discreetClues: rulesVersionOf(config) >= 9,
+        retunedMissions: Boolean(config.scaling?.retunedMissions),
       });
 
       let appliedDelta = 0;
