@@ -1,5 +1,6 @@
 // Dynamic, settings-aware explanations for the Field Manual, Day 0 onboarding,
 // Phase Guide, and Ledger. Always reflects ONLY what is active in this game.
+import { isOneVoteFinale } from '../../server/src/game/finalVote.ts';
 import { ROLES, type RoleDefinition } from '../config/roles.ts';
 import { resolveGameRules, ruleFor, setupFromConfig } from '../config/gameSetup.ts';
 import { hasDangerMeter, isV10, isV11, isV8 } from '../config/unlocks.ts';
@@ -279,7 +280,9 @@ export function describeActiveGameSettings(
       {
         key: 'hybridEndgame',
         label: 'The finale',
-        detail: v10
+        detail: isOneVoteFinale(config)
+          ? `One last vote. Everyone names as many suspects as there are ${copy.hiddenFaction} left, and the most-named go together${(config.scaling?.dossierSpareArrests ?? 0) > 0 ? ' (with room for a wrong name or two)' : ''}. ${copy.loyalFaction} win only if every one is caught. A tie gets a one-hour revote, then a random draw. An hour before it closes, everyone’s one-line plea appears. The host can pick the closing time so you can all watch the reveal live.`
+          : v10
           ? `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: banish one player, and their side stays secret. Then trust the room or banish once more. If all of ${copy.hiddenFaction} are gone, trusting wins and banishing an innocent player loses. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`
           : `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: up to two banishments. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`,
       }

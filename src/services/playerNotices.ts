@@ -106,7 +106,7 @@ export function buildPlayerNotices(opts: {
           title: "You've been silenced",
           why: 'You were hit overnight. You are still in the game.',
           points: [
-            "You can't vote this evening. Everyone votes in the finale.",
+            "You miss this evening's vote, unless it's the finale. Everyone votes in the finale.",
             'You can still talk, play missions and check in at night.',
             'A second hit takes you out.',
           ],

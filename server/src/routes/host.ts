@@ -7,6 +7,8 @@ import { sendToPlayers, notifyPhaseChange } from '../push';
 import { clampReadyCheckMinutes, normalizeReadyCheckScope, startOrConfirmReadyCheck } from '../readyCheck.ts';
 import { AuthedRequest, app, isSafeKey, requireAuth } from '../http/common';
 import { announcePhase } from '../phaseTick';
+import { withPhaseLock } from '../game/core.ts';
+import { finaleTimeUpdates } from '../game/finalVote.ts';
 
 app.post('/api/organiserSetCoHost', requireAuth, async (req: AuthedRequest, res: Response) => {
   const { gameId, targetUid, isCoHost } = req.body;
@@ -217,6 +219,44 @@ app.post('/api/organiserSetOption', requireAuth, async (req: AuthedRequest, res:
   }
   await db.ref(`games/${gameId}`).update(optionUpdates);
   res.json({ [key]: Boolean(on) });
+});
+
+// When the finale closes, so the group can be on a call together. `at: null` goes back to the usual time.
+app.post('/api/organiserSetFinaleTime', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, at } = req.body;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const gameRef = db.ref(`games/${gameId}`);
+  if (!(await gameRef.child(`organisers/${req.uid}`).get()).exists()) {
+    res.status(403).json({ error: 'Organiser only' });
+    return;
+  }
+  const result = await withPhaseLock(gameId, async () => {
+    const game = (await gameRef.get()).val();
+    const built = finaleTimeUpdates(game, at ?? null, Date.now());
+    if ('updates' in built) await gameRef.update(built.updates);
+    return { built, pub: game?.public };
+  });
+  if (!result) {
+    res.status(409).json({ error: 'The game is busy. Try again in a moment' });
+    return;
+  }
+  if ('error' in result.built) {
+    res.status(400).json({ error: result.built.error });
+    return;
+  }
+  const message = {
+    title: result.pub?.title || 'Alibi',
+    body: at ? 'The host has set a time for the finale. Open the app to see when.' : 'The finale is back to its usual time.',
+    tag: `alibi-finale-time-${gameId}`,
+    url: `./?game=${encodeURIComponent(gameId)}`,
+  };
+  const uids = Object.keys(result.pub?.players || {});
+  sendToPlayers(db as any, gameId, Object.fromEntries(uids.map((u) => [u, message])), 'phase').catch(() => 0);
+  res.json({ ok: true });
 });
 
 app.post('/api/organiserTogglePause', requireAuth, async (req: AuthedRequest, res: Response) => {

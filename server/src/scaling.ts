@@ -44,6 +44,8 @@ export interface ScalingProfile {
   splitClues?: boolean;
   /** Short Straw needs one point per player, and The Courier can be sunk by any Traitor (stamped at the deal) */
   retunedMissions?: boolean;
+  /** The finale is one vote for all sizes (stamped at the deal; game/finalVote.ts) */
+  oneVoteFinale?: boolean;
 }
 
 /**
@@ -104,11 +106,12 @@ export function computeServerScaling(
     doubleBulletFromNight: n >= 19 ? 3 : 4,
     /** Rules v10: nobody starts with a Specialist power */
     loyalSpecialists: 0,
-    /** Final Dossier: arrests beyond the number of Traitors left */
-    dossierSpareArrests: n >= 12 && n <= 16 ? 3 : 2,
+    /** Finale: how many go beyond the number of Traitors left (game/finalVote.ts) */
+    dossierSpareArrests: n < 12 ? 0 : n < 19 ? 2 : 1,
     silencing: n <= 11,
     splitClues: true,
     retunedMissions: true,
+    oneVoteFinale: true,
   };
 
   const [startingBullets, failDangerDelta, dailyMissionDangerCap, passiveNightDanger, targetDays] = V11_SIZES[n];
@@ -184,7 +187,7 @@ export function computeServerScaling(
     };
   }
 
-  const large = { nightMode: 'escalating' as const, maxBulletsPerNight: 2, sabotageCapPerDay: 3, dossierSpareArrests: 5 };
+  const large = { nightMode: 'escalating' as const, maxBulletsPerNight: 2, sabotageCapPerDay: 3 };
   if (n <= 23) {
     return {
       ...base,

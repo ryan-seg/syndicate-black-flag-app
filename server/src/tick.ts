@@ -2,6 +2,8 @@
 // (finished games and selfie avatars included). Now it reads the `activeGames` index and, per
 // game, only the handful of fields it needs, fetching the player list only when it must.
 
+import { pleasDue } from './game/finalVote.ts';
+
 export const ACTIVE_GAMES_PATH = 'activeGames';
 
 interface RefLike {
@@ -24,6 +26,9 @@ export interface TickView {
   nightAllIn?: boolean;
   /** Rules v11: evening votes unlock at the time on the clock, never early or late. */
   fixedReveal?: boolean;
+  /** One-vote finale: closes on the clock, with everyone's plea shown an hour before */
+  oneVoteFinale?: boolean;
+  finalPleasOutAt?: number | null;
   /** EVENING only: players who surrendered tonight's vote (Silent Veto) unless Red Alert overrides. */
   surrenderedVotes?: string[];
   /** Loaded lazily, only when the decision depends on it. */
@@ -35,6 +40,7 @@ export type TickAction =
   | { kind: 'drop' } // finished or deleted: remove from the active index
   | { kind: 'needPlayers' }
   | { kind: 'advance' }
+  | { kind: 'publishPleas' }
   | { kind: 'scheduleEarly'; at: number; marker: string };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -69,6 +75,10 @@ export async function readTickView(db: DbLike, gameId: string): Promise<TickView
         ? rawSurrendered.filter((u): u is string => typeof u === 'string' && u.length > 0)
         : [];
   }
+  const [oneVoteFinale, finalPleasOutAt] =
+    phaseStr === 'FINALE'
+      ? await Promise.all([field('config/scaling/oneVoteFinale'), field('public/finalPleasOutAt')])
+      : [false, null];
   return {
     phase: phaseStr,
     paused: Boolean(paused),
@@ -80,6 +90,7 @@ export async function readTickView(db: DbLike, gameId: string): Promise<TickView
     jitterScheduledForPhase: typeof jitter === 'string' ? jitter : null,
     nightAllIn: nightAllIn === true,
     fixedReveal: Number(rulesVersion || 1) >= 11,
+    ...(phaseStr === 'FINALE' ? { oneVoteFinale: Boolean(oneVoteFinale), finalPleasOutAt: num(finalPleasOutAt) } : {}),
     ...(surrenderedVotes !== undefined ? { surrenderedVotes } : {}),
   };
 }
@@ -122,10 +133,13 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
     return Object.keys(v.players).length >= 4 ? { kind: 'advance' } : { kind: 'none' };
   }
 
+  if (v.oneVoteFinale && pleasDue(v.phase, v.phaseEndsAt, v.finalPleasOutAt, now)) return { kind: 'publishPleas' };
+
   // Night always waits for its scheduled morning deadline so finishing check-ins before bed
   // never launches the next day's mission or the Fire-Pit Finale while everyone is asleep.
   const onTheClock =
-    v.phase === 'DAY_0' || v.phase === 'NIGHT' || (v.phase === 'EVENING' && v.fixedReveal === true);
+    v.phase === 'DAY_0' || v.phase === 'NIGHT' || (v.phase === 'EVENING' && v.fixedReveal === true) ||
+    (v.phase === 'FINALE' && v.oneVoteFinale === true);
   if (!onTheClock && v.earlyAutoAdvance && !v.jitterScheduledForPhase) {
     if (!v.players) return { kind: 'needPlayers' };
     const active = expectedActors(v.phase, v.players, v.surrenderedVotes).map(([, p]) => p);

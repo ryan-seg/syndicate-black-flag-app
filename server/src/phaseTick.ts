@@ -4,6 +4,8 @@ import { advanceGamePhaseServer, closeFinishedGames, computeEarlyAdvanceJitterMs
 import { REMATCH_PENDING_PATH, startDueRematches } from './rematch';
 import { ACTIVE_GAMES_PATH, decideTick, GRACE_PHASES, graceExtension, loadPlayers, readTickView } from './tick';
 import { maybeSendNudges, sendToPlayers, notifyPhaseChange } from './push';
+import { withPhaseLock } from './game/core.ts';
+import { publishPleas } from './game/finalVote.ts';
 import { announceRematch, rematchDeps } from './routes/endgame';
 
 /** Gives a phase one extra half hour when too few players have acted by the deadline. */
@@ -16,6 +18,11 @@ export async function maybeExtendForStragglers(
   if (!GRACE_PHASES.has(String(view.phase))) return false;
   if (view.phase === 'EVENING' && view.fixedReveal) return false;
   const field = async (p: string) => (await db.ref(`games/${gameId}/${p}`).get()).val();
+  if (view.phase === 'FINALE' && view.oneVoteFinale) {
+    // The host's live time and the one-hour revote end when they say they will
+    const [at, runoff] = await Promise.all([field('public/finaleAt'), field('public/finaleRunoff')]);
+    if (at || runoff) return false;
+  }
   const [enabled, graceFor, checkins, title] = await Promise.all([
     field('config/graceExtension'),
     field('public/graceFor'),
@@ -86,6 +93,13 @@ export async function runPhaseTickOnce(): Promise<void> {
           await db.ref(`games/${gameId}`).update({
             'serverMeta/earlyAdvanceAt': action.at,
             'serverMeta/jitterScheduledForPhase': action.marker,
+          });
+          return;
+        case 'publishPleas':
+          await withPhaseLock(gameId, async () => {
+            const gameRef = db.ref(`games/${gameId}`);
+            const updates = publishPleas((await gameRef.get()).val(), now);
+            if (Object.keys(updates).length) await gameRef.update(updates);
           });
           return;
         case 'advance': {

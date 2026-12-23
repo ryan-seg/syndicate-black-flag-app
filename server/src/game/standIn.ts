@@ -37,6 +37,8 @@ const SHARED_PATHS = [
   'public/eveningRunoffUids',
   'public/firePitRunoffUids',
   'public/firePitSecretUid',
+  'public/finaleRunoff',
+  'public/finalPleas',
   'serverMeta/nightGuessScores',
   'serverMeta/votedBeforeRunoff',
 ];

@@ -11,6 +11,7 @@ import '../tests/helpers/browserStubs.ts';
 import { FakeRtdb } from '../tests/helpers/fakeRtdb.ts';
 import { advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.ts';
 import { buildNewGameRecord } from '../server/src/newGame.ts';
+import { namesPerBallot } from '../server/src/game/finalVote.ts';
 import { rulesVersionOf } from '../server/src/game/core.ts';
 import { isV11Rules, nextShortlistSize } from '../server/src/game/rulesV11.ts';
 import { botSubmissions } from '../src/services/demo/bots.ts';
@@ -126,10 +127,10 @@ function submissions(g: any, uids: string[]): Record<string, any> {
     updates['public/teamLeader/pick'] = [...(joins ? [lead.uid] : []), ...others].slice(0, lead.size);
   }
   if (pub.phase === 'EVENING' || pub.phase === 'FINALE') {
-    const runoff: string[] | null = pub.eveningRunoffUids || pub.firePitRunoffUids || null;
+    const runoff: string[] | null = pub.eveningRunoffUids || pub.firePitRunoffUids || pub.finaleRunoff?.tiedUids || null;
     const pool = runoff ? living.filter((u) => runoff.includes(u)) : living;
     const step2 = pub.phase === 'FINALE' && pub.endgameMode === 'fire_pit' && Number(pub.firePitStep) >= 2;
-    const dossierN = Number(pub.dossierTargetCount || 1);
+    const dossierN = namesPerBallot(pub);
     const v10 = rulesVersionOf(g.config) >= 10;
     for (const u of living) {
       const isH = hidden.includes(u);

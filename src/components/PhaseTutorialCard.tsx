@@ -1,3 +1,4 @@
+import { isOneVoteFinale, namesPerBallot } from '../../server/src/game/finalVote.ts';
 import React, { useEffect, useState } from 'react';
 import { BookOpen, Coins, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
@@ -72,7 +73,8 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
         phase === 'FINALE')
     : !state.dismissedPhases[phaseKey];
   const autoShow = !state.dismissedAll && isFirstVisitForPhase;
-  if (!forceOpen && !autoShow) return null;
+  // Never on its own at the end: it would cover the final reveal
+  if (!forceOpen && (!autoShow || phase === 'DEBRIEF')) return null;
 
   const usesGoldBid = Boolean(config.signatureMechanicEnabled) && config.theme !== 'pirates';
   const usesHelm = Boolean(config.signatureMechanicEnabled) && config.theme === 'pirates';
@@ -192,7 +194,9 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
     },
     FINALE: {
       title:
-        pub.endgameMode === 'final_dossier'
+        isOneVoteFinale(config)
+          ? 'Finale • One Last Vote'
+          : pub.endgameMode === 'final_dossier'
           ? 'Finale • The Final Dossier'
           : pub.endgameMode === 'fire_pit'
             ? Number(pub.firePitStep || 1) >= 2
@@ -200,7 +204,9 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
               : 'Finale • 2-Step Fire Pit'
             : 'The Finale',
       summary:
-        pub.endgameMode === 'final_dossier'
+        isOneVoteFinale(config)
+          ? `Name ${namesPerBallot(pub) === 1 ? 'one suspect' : `${namesPerBallot(pub)} suspects`}. The most-named go, then sides are revealed one at a time.`
+          : pub.endgameMode === 'final_dossier'
           ? `Name ${Math.max(1, Number(pub.dossierTargetCount || 2))} suspects — the Top ${
               pub.dossierArrestCount ||
               (Math.max(1, Number(pub.dossierTargetCount || 2)) >= 3

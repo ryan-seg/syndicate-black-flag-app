@@ -29,6 +29,7 @@ import { generatePresetAvatar } from '../avatarFilter.ts';
 import { sortStandings } from '../predictionStandings.ts';
 import { voteReasonUpdates } from '../../../server/src/game/voteReasons.ts';
 import { answerMeeting, askToMeet } from '../../../server/src/game/meetings.ts';
+import { finalPleaUpdates, finaleTimeUpdates, publishPleas } from '../../../server/src/game/finalVote.ts';
 import { teamPickUpdates } from '../../../server/src/game/teamLeader.ts';
 import { readUpdates } from '../../../server/src/game/reads.ts';
 import { predictionUpdates } from '../../../server/src/game/predictions.ts';
@@ -831,6 +832,16 @@ class DemoGame {
   private saveChecked(res: { updates: Record<string, unknown> } | { error: string }): void {
     if ('error' in res) throw new Error(res.error);
     this.apply(res.updates);
+  }
+
+  /** The demo doesn't wait for the last hour: your plea brings everyone's out. */
+  public submitFinalPlea(text: string): void {
+    this.saveChecked(finalPleaUpdates(this.game(), this.myUid, text));
+    this.apply(publishPleas(this.game(), Date.now()));
+  }
+
+  public setFinaleTime(at: number | null): void {
+    this.saveChecked(finaleTimeUpdates(this.game(), at, Date.now()));
   }
 
   public pickTeam(memberUids: string[]): void {

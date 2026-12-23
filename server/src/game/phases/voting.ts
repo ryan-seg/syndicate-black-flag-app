@@ -1,5 +1,6 @@
 // Voting & finale phase handlers: Fire Pit finale, EVENING/FINALE banishment votes, and legacy REVEAL -> NIGHT.
 import { reasonForBallot } from '../voteReasons.ts';
+import { countFinalVote, FINAL_REVOTE_MS, isOneVoteFinale, namesPerBallot, publishPleas } from '../finalVote.ts';
 import { blindEliminationsOn } from '../../setupRules.ts';
 import type * as admin from 'firebase-admin';
 import {
@@ -627,6 +628,67 @@ export async function handleRevealToNight(
   await gameRef.update(updates);
 }
 
+/** The one-vote finale: count the ballots, hold one revote if the last places tie, then end the game. */
+async function handleFinalVote(
+  gameRef: admin.database.Reference,
+  game: any,
+  livingUids: string[],
+  hiddenUids: string[],
+  playerNames: Record<string, string>,
+  now: number
+): Promise<void> {
+  const pub = game.public || {};
+  const outs = Math.max(1, Number(pub.dossierArrestCount || hiddenUids.length));
+  const result = countFinalVote({
+    livingUids,
+    voteSubs: game.submissions?.[`day_${pub.day}`]?.vote || {},
+    names: namesPerBallot(pub),
+    outs,
+    runoff: pub.finaleRunoff,
+    sparedOnTie: pub.finalDayTraitorEdge ? hiddenUids : [],
+  });
+  if (result.kind === 'runoff') {
+    const updates: Record<string, any> = {
+      ...publishPleas(game, now),
+      [`submissions/day_${pub.day}/vote`]: null,
+      'public/finaleRunoff': result.runoff,
+      'public/phaseEndsAt': now + FINAL_REVOTE_MS,
+      'serverMeta/earlyAdvanceAt': null,
+      'serverMeta/jitterScheduledForPhase': null,
+    };
+    for (const u of Object.keys(pub.players || {})) updates[`public/players/${u}/hasSubmittedPhase`] = false;
+    await gameRef.update(updates);
+    return;
+  }
+  const missed = hiddenUids.filter((u) => !result.outUids.includes(u));
+  const winner = missed.length === 0 ? 'LOYAL' : 'HIDDEN';
+  const names = result.outUids.map((u) => playerNames[u] || u).join(', ');
+  const reason = names
+    ? `The final vote sent out ${names}. ${
+        missed.length === 0 ? 'Every Hidden player was caught!' : `${missed.length} Hidden player${missed.length === 1 ? '' : 's'} got away!`
+      }`
+    : 'Nobody voted in the finale, so the Hidden got away!';
+  const updates: Record<string, any> = {
+    'public/finaleRunoff': null,
+    'public/dossierResult': {
+      arrestedUids: result.outUids,
+      arrestCount: outs,
+      requiredHiddenCount: hiddenUids.length,
+      tallies: result.tallies,
+      oneVote: true,
+    },
+  };
+  // Sides are published with everyone else's when the game ends, so the reveal isn't spoiled
+  for (const uid of result.outUids) {
+    updates[`public/players/${uid}/status`] = 'ELIMINATED';
+    updates[`public/players/${uid}/eliminatedDay`] = pub.day;
+    updates[`public/players/${uid}/eliminatedBy`] = 'vote';
+    addPlayerNotice(updates, uid, 'voted_out', Number(pub.day || 1), { finale: true });
+  }
+  await gameRef.update(updates);
+  await enterDebriefServer(gameRef, (await gameRef.get()).val(), winner, reason);
+}
+
 /**
  * Rules v8.1 Hybrid Endgame handler:
  * - `final_dossier`: 1 sealed vote naming N suspects; Top N (or N+1 when N >= 3) arrested simultaneously.
@@ -653,6 +715,11 @@ export async function handleV8HybridFinale(
   }
   const mode = pub.endgameMode || selectEndgameMode(livingUids.length, hiddenUids.length);
   const traitorEdge = Boolean(pub.finalDayTraitorEdge);
+
+  if (isOneVoteFinale(config)) {
+    await handleFinalVote(gameRef, game, livingUids, hiddenUids, playerNames, now);
+    return;
+  }
 
   if (mode === 'final_dossier') {
     const res = resolveFinalDossier({

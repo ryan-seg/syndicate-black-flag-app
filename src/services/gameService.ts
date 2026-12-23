@@ -869,6 +869,24 @@ export class GameService {
     await callBackend('submitVoteReason', { gameId, targetUid, text });
   }
 
+  /** One line on why you should be trusted; everyone's appear together before the finale closes. */
+  public async submitFinalPlea(gameId: string, text: string): Promise<void> {
+    if (!db || isLocalGame(gameId)) {
+      localDemoEngine.submitFinalPlea(text);
+      return;
+    }
+    await callBackend('submitFinalPlea', { gameId, text });
+  }
+
+  /** Host: when the finale closes. Null goes back to the usual evening time. */
+  public async setFinaleTime(gameId: string, at: number | null): Promise<void> {
+    if (!db || isLocalGame(gameId)) {
+      localDemoEngine.setFinaleTime(at);
+      return;
+    }
+    await callBackend('organiserSetFinaleTime', { gameId, at });
+  }
+
   public async submitCollectiveVote(
     gameId: string,
     uid: string,

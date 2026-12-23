@@ -11,7 +11,7 @@
 - **Night guess:** Allies guess the first Shortlist (Night 1) or who gets hit. Award only.
 - **Stand-ins:** after two missed votes in a row the host can hand over the seat with a one-time link.
 - **Cutthroat:** no Gold, auction or prize pot. Tools are earned directly.
-- **Finale:** unchanged from v10.
+- **Finale (`scaling.oneVoteFinale`, `game/finalVote.ts`):** one vote at every size. Everyone names as many suspects as there are Traitors left; the most-named go together (spare places: none below 12 players, 2 at 12–18, 1 at 19+, never past half the room). A tie for the last places gets a one-hour revote, then a random draw. Extra Ballots don't count. One-line pleas appear together an hour before the close. The host can set the closing time. Sides are revealed in step on every phone, ordered by votes. v11 games dealt before this keep the Fire Pit and Final Dossier.
 - **Short Straw** (`scaling.retunedMissions`): needs one point per player. A Traitor's skim adds 0 and shows as Steady, or as Pocket a Ticket when Steady would make the shown choices add up to a pass.
 - **The Courier** (`scaling.retunedMissions`): any Traitor can sink the delivery, elected or not. It shows as Back the Squad, and a failure never says why.
 

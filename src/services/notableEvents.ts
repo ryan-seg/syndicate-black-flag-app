@@ -1,6 +1,7 @@
 // Builds a single high-signal "What Just Happened" popup whenever a notable public event occurs
 // (banishment/elimination, overnight attack/injury, mission sabotage/clean sweep, Tide/Wildcard,
 // or entering the Finale) so players immediately see it on opening the app.
+import { isOneVoteFinale } from '../../server/src/game/finalVote.ts';
 import { isV10, isV11 } from '../config/unlocks.ts';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import { WILDCARD_EVENTS } from '../config/events.ts';
@@ -74,11 +75,26 @@ export function buildNotableEvent(
         canShareDispatch: false,
       };
     }
+    if (pub.finaleRunoff) {
+      const tied = pub.finaleRunoff.tiedUids;
+      return {
+        id: `${pub.gameId}:final-revote:d${pub.day}:${tied.join('_')}`,
+        tone: 'danger',
+        eyebrow: `DAY ${pub.day} • FINAL REVOTE`,
+        title: `Tied! Vote again between ${joinNames(tied.map(nameOf))}`,
+        lines: ['You have one hour. If it ties again, it’s decided at random.'],
+        canShareDispatch: false,
+      };
+    }
+    const oneVote = isOneVoteFinale(config);
+    const left = Number(pub.dossierTargetCount || 1);
     const lines: string[] = [];
     const overnight = today?.nightSummary ? modernNightText(today.nightSummary) : null;
     if (overnight) lines.push(overnight);
     lines.push(
-      pub.endgameMode === 'fire_pit'
+      oneVote
+        ? `${stillIn} players left, and ${left} ${left === 1 ? `is a ${copy.hiddenRank}` : `are ${copy.hiddenRank}s`}. One vote decides it: name ${left === 1 ? 'your suspect' : `${left} suspects`}, and write a final plea if you want one.`
+        : pub.endgameMode === 'fire_pit'
         ? `${stillIn} players left. It's the Fire Pit: vote to banish someone.`
         : pub.endgameMode === 'final_dossier'
         ? `${stillIn} players left. It's the Final Dossier: name your suspects, and the most-named are all arrested at once.`
@@ -92,7 +108,9 @@ export function buildNotableEvent(
       tone: hasCasualty ? 'danger' : 'accent',
       eyebrow: `DAY ${pub.day} • FINALE`,
       title:
-        pub.endgameMode === 'final_dossier'
+        oneVote
+          ? 'The Final Vote is open!'
+          : pub.endgameMode === 'final_dossier'
           ? 'The Final Dossier is open!'
           : config.firePitFinale || pub.endgameMode === 'fire_pit'
             ? 'The Fire-Pit Finale is live!'
