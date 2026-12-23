@@ -1,6 +1,7 @@
 // Builds a single high-signal "What Just Happened" popup whenever a notable public event occurs
 // (banishment/elimination, overnight attack/injury, mission sabotage/clean sweep, Tide/Wildcard,
 // or entering the Finale) so players immediately see it on opening the app.
+import { causeUnknown, failureHeadline } from './missionResult.ts';
 import { isOneVoteFinale } from '../../server/src/game/finalVote.ts';
 import { isV10, isV11 } from '../config/unlocks.ts';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
@@ -278,7 +279,7 @@ export function buildNotableEvent(
     const out = isV11(config) ? pub.players?.[yesterday?.eliminatedUid ?? ''] : undefined;
     if (out?.revealedFaction) {
       const caught = out.revealedFaction === 'HIDDEN';
-      const side = `${out.displayName} was ${caught ? `one of ${copy.hiddenFaction}` : 'innocent'}`;
+      const side = `${out.displayName} was ${caught ? `one of ${copy.hiddenFaction}` : `one of ${copy.loyalFaction}`}`;
       if (title.startsWith('A quiet night')) {
         title = `${side}!`;
         tone = caught ? 'good' : 'danger';
@@ -349,18 +350,25 @@ export function buildNotableEvent(
 
     if (failed.length > 0) {
       const allMissed = failed.every((r) => r.missedGoal);
+      const unknown = failed.some(causeUnknown);
       const anyTempted = failed.some((r) => r.tempted);
       const names = joinNames(failed.map((r) => r.name));
       const lines = failed.map((r) => r.summary);
       if (!allMissed && !anyTempted && today.observers && today.observers.length > 0) {
         const obsNames = joinNames(today.observers.map(nameOf));
-        lines.push(`Observers (${obsNames}) watched from outside and are cleared of this sabotage.`);
+        lines.push(
+          unknown
+            ? `Observers (${obsNames}) watched, so they weren’t part of it.`
+            : `Observers (${obsNames}) watched from outside and are cleared of this sabotage.`
+        );
       }
       return {
         id: `${pub.gameId}:d${pub.day}:mission:fail:${failed.map((r) => r.squadId).join('_')}`,
         tone: allMissed ? 'accent' : 'danger',
         eyebrow: `DAY ${pub.day} • ${copy.middayPhase.toUpperCase()} REPORT`,
-        title: allMissed
+        title: unknown
+          ? failureHeadline(failed, names)
+          : allMissed
           ? `${names} missed the mission goal`
           : anyTempted
             ? `${names} came back dirty!`

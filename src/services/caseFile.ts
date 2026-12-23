@@ -1,3 +1,4 @@
+import { causeUnknown } from './missionResult.ts';
 import type { PublicGameState } from '../types/game';
 import { WILDCARD_EVENTS } from '../config/events.ts';
 import { missionQuestionText } from './missionQuestion.ts';
@@ -16,6 +17,8 @@ export interface CaseFileDay {
     question?: string;
     tempted?: boolean;
     missedGoal?: boolean;
+    /** Failed, and the game never says whether it was sabotage */
+    causeUnknown?: boolean;
     shieldAwarded?: boolean;
     handoff?: { courier: string; receiver: string; card: 'clean' | 'dirty'; random?: boolean };
     choices?: string[];
@@ -116,6 +119,7 @@ export function buildCaseFile(pub: PublicGameState): CaseFileDay[] {
             ...(question ? { question } : {}),
             ...(r?.tempted ? { tempted: true } : {}),
             ...(r?.missedGoal ? { missedGoal: true } : {}),
+            ...(r?.outcome === 'SABOTAGED' && causeUnknown(r) ? { causeUnknown: true } : {}),
             ...(r?.shieldAwarded ? { shieldAwarded: true } : {}),
             ...(r?.handoff
               ? {

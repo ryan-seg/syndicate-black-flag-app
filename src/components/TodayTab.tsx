@@ -1,3 +1,4 @@
+import { causeUnknown } from '../services/missionResult';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
@@ -181,7 +182,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const dawnReveal =
     isV11(config) && banished?.revealedFaction && ['MORNING', 'MIDDAY'].includes(pub.phase)
       ? `${banished.displayName}, voted out yesterday, was ${
-          banished.revealedFaction === 'HIDDEN' ? `one of the ${copy.hiddenFaction}` : `innocent (${copy.loyalFaction})`
+          banished.revealedFaction === 'HIDDEN' ? `one of ${copy.hiddenFaction}` : `one of ${copy.loyalFaction}`
         }.`
       : null;
   const closesAt = new Date(pub.phaseEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -294,7 +295,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     if (!pending && results.length > 0) {
       const badResults = results.filter((r) => r.outcome === 'SABOTAGED');
       const bad = badResults.map((r) => r.name);
-      const badLabel = badResults.every((r) => r.missedGoal)
+      const badLabel = badResults.some(causeUnknown)
+        ? 'Failed'
+        : badResults.every((r) => r.missedGoal)
         ? 'Missed goal'
         : badResults.some((r) => r.tempted)
           ? 'Dirty'
@@ -355,7 +358,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     if (results.length > 0) {
       const badResults = results.filter((r) => r.outcome === 'SABOTAGED');
       const bad = badResults.map((r) => r.name);
-      const badLabel = badResults.every((r) => r.missedGoal)
+      const badLabel = badResults.some(causeUnknown)
+        ? 'Failed'
+        : badResults.every((r) => r.missedGoal)
         ? 'Missed goal'
         : badResults.some((r) => r.tempted)
           ? 'Dirty'
@@ -802,7 +807,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             {(pub.dangerMeter || 0) >= 100 && (
               <p className="rounded-lg border border-danger bg-danger/10 px-2.5 py-2 text-[11px] text-danger font-medium">
                 <strong>Last chance:</strong> the {copy.dangerMeterName} is full. If this vote removes the
-                last of {copy.hiddenFaction}, the {copy.loyalFaction} win. Otherwise {copy.hiddenFaction} win.
+                last of {copy.hiddenFaction}, {copy.loyalFaction} win. Otherwise {copy.hiddenFaction} win.
               </p>
             )}
 

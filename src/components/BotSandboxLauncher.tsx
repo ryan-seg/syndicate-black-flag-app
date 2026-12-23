@@ -129,8 +129,8 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
                       theme === 'traitors'
                         ? 'Traitor'
                         : theme === 'pirates'
-                          ? 'Mutineer'
-                          : 'Mole',
+                          ? 'Crown Spy'
+                          : 'Fed',
                   },
                 ] as const
               ).map((r) => (

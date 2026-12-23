@@ -11,7 +11,6 @@ export interface ShownNotice {
 
 const OUT_POINTS = (copy: ThemeCopy, hauntingOn: boolean): string[] => [
   `You can still follow the game on the ${copy.eliminatedZone} tab.`,
-  'Players who are out vote together as a group, so you still have a small say.',
   ...(hauntingOn ? ['Once per game you can send one anonymous message that appears in the next morning news.'] : []),
   "Please don't tell players who are still in anything you've learned.",
 ];

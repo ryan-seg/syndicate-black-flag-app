@@ -35,14 +35,14 @@ export const V8_MISSION_META: Array<{
     title: 'The Pecking Order',
     stage: 'day1',
     arrangement: 'squad',
-    summary: 'Agree on a superlative pick (or Two Truths lie) — or take a Side Bet for a Tool draw.',
+    summary: 'Answer a playful question together, or take a Side Bet for a Tool draw.',
   },
   {
     id: 'the_hand_off',
     title: 'The Hand-Off',
     stage: 'mid',
     arrangement: 'squad',
-    summary: 'Vote which teammate wins a Crate Tool — or Skim the Crate for an Extra Ballot (4p+ squads).',
+    summary: 'Vote which teammate wins a Crate Tool — or Skim the Crate for an Extra Ballot.',
   },
   {
     id: 'the_stash',
@@ -63,7 +63,7 @@ export const V8_MISSION_META: Array<{
     title: 'The Dragnet',
     stage: 'mid_late',
     arrangement: 'everyone_vs_traitors',
-    summary: 'Whole room tags suspects to trap a Traitor in the Top K and freeze tonight’s Danger.',
+    summary: 'Everyone tags a suspect. Trap a Traitor among the most-tagged and someone secretly wins a Tool.',
   },
   {
     id: 'the_safe_harbour',
@@ -80,6 +80,37 @@ export const V8_MISSION_META: Array<{
     summary: 'Everyone holds one piece of the answer. Compare pieces in WhatsApp, decide who to believe, then lock in your answer.',
   },
 ];
+
+/** The Pecking Order's question, answered with the name of someone not on the team. */
+export const PECKING_ORDER_PROMPTS = [
+  'Who here would survive longest on a desert island?',
+  'Who here would accidentally join a cult out of pure politeness?',
+  'Who here is most likely to arrive 20 minutes early to the wrong venue?',
+  'Who here would talk their way out of a speeding ticket?',
+  'Who here could actually pull off winning The Traitors?',
+  'Who here packs three extra outfits for a two-day trip?',
+  'Who here would win an unexpected pub quiz tie-breaker?',
+  'Who here is most likely to forget why they walked into a room?',
+  'Who here would get befriended by a stray dog within five minutes?',
+  'Who here gives the most trustworthy-sounding completely wrong directions?',
+  'Who here is most likely to run out of phone battery at the worst moment?',
+  'Who here would calmly survive a zombie apocalypse by building a spreadsheet?',
+  'Who here takes the longest to pick something on Netflix?',
+  'Who here would accidentally reply-all to a company-wide email?',
+  'Who here is most likely to strike up a 20-minute chat with a stranger on a train?',
+  'Who here makes the boldest takeaway order without checking the menu?',
+  'Who here would be first to suggest getting a pet everyone definitely doesn’t need?',
+  'Who here could keep a straight face after telling a terrible joke?',
+  'Who here is most likely to buy something ridiculous online past 11 PM?',
+  'Who here would somehow come back from a quiet weekend away with a dramatic story?',
+];
+
+/** Same question for everyone in a game on a given day, and never the same one twice in a game. */
+export function peckingOrderPrompt(gameId: string, day: number): string {
+  let start = 0;
+  for (const ch of String(gameId)) start = (start * 31 + ch.charCodeAt(0)) % 9973;
+  return PECKING_ORDER_PROMPTS[(start + Math.max(0, day)) % PECKING_ORDER_PROMPTS.length];
+}
 
 export function dragnetNetSize(livingCount: number): number {
   if (livingCount <= 4) return 1;
@@ -332,6 +363,8 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     for (const u of squadUids) {
       const sub = submissions[u];
       const ch = sub?.choice || 'lock_group';
+      // As in The Alibi Lineup: a failure shows the names but not who took a Side Bet
+      const tag = (label: string) => (passed ? ` (${label})` : '');
       if (ch === 'spoil_ballot' && isHidden(u)) {
         // Plausible runner-up display for spoilers in 3p squads (avoids unanimity paradox)
         const shown = pickDecoyNominee({
@@ -343,18 +376,18 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
           livingUids,
           preferRunnerUp: squadUids.length <= 3,
         });
-        publicReveals.push({ uid: u, name: nameOf(u), display: `${nameOf(shown)} (Group Pick)` });
+        publicReveals.push({ uid: u, name: nameOf(u), display: `${nameOf(shown)}${tag('Group Pick')}` });
       } else if (ch === 'side_bet') {
         publicReveals.push({
           uid: u,
           name: nameOf(u),
-          display: `${sub?.targetUid ? nameOf(sub.targetUid) : '—'} (Side Bet)`,
+          display: `${sub?.targetUid ? nameOf(sub.targetUid) : '—'}${tag('Side Bet')}`,
         });
       } else {
         publicReveals.push({
           uid: u,
           name: nameOf(u),
-          display: `${sub?.targetUid ? nameOf(sub.targetUid) : '—'} (Group Pick)`,
+          display: `${sub?.targetUid ? nameOf(sub.targetUid) : '—'}${tag('Group Pick')}`,
         });
       }
     }
@@ -371,7 +404,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `Passed (${topCount}/${squadUids.length} matched on ${nameOf(consensus)}).`,
+        publicSummary: `Passed: enough Group Picks matched on ${nameOf(consensus)}.`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,
@@ -380,9 +413,9 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     return {
       passed: false,
       dangerDelta: failDangerDelta,
-      failureReason: `Failed: needed ${needed} matching Group Picks (highest was ${topCount}).`,
+      failureReason: `Failed: needed ${needed} matching Group Picks.`,
       publicReveals,
-      publicSummary: `Failed: needed ${needed} matching Group Picks (highest was ${topCount}).`,
+      publicSummary: `Failed: needed ${needed} matching Group Picks.`,
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: spoilers.length > 0,
@@ -418,7 +451,10 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     for (const u of squadUids) {
       const sub = submissions[u];
       const ch = sub?.choice || 'back_teammate';
-      if (ch === 'rig_crate' && isHidden(u)) {
+      if (!passed) {
+        // The votes shown could add up to a pass, which would prove that someone rigged it
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Sealed' });
+      } else if (ch === 'rig_crate' && isHidden(u)) {
         // You can't back yourself, so a rigger who leads the vote is shown backing a teammate
         const ownPick = String(sub?.targetUid || '');
         const teammates = squadUids.filter((m) => m !== u);
@@ -454,7 +490,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `Passed: ${nameOf(leader)} received the Crate Tool (${topCount}/${squadUids.length} votes).`,
+        publicSummary: `Passed: ${nameOf(leader)} received the Crate Tool.`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,
@@ -463,9 +499,9 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     return {
       passed: false,
       dangerDelta: failDangerDelta,
-      failureReason: `Failed: needed ${needed} votes for one recipient (top was ${topCount}).`,
+      failureReason: `Failed: needed ${needed} votes for one teammate.`,
       publicReveals,
-      publicSummary: `Failed: Crate lost (top recipient got ${topCount}/${needed}).`,
+      publicSummary: `Failed: Crate lost (needed ${needed} votes for one teammate).`,
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: riggers.length > 0,
@@ -479,14 +515,15 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     let greed = 0;
     const reachers: string[] = [];
     const guards: string[] = [];
-    let doubleDippers = 0;
+    const dipReveals: Array<{ display: string }> = [];
 
     for (const u of livingUids) {
       const ch = submissions[u]?.choice || 'hold_back';
       if (ch === 'double_dip' && isHidden(u)) {
         greed += 1; // Guardrail: +1 per Traitor (not +2) so Traitors can't solo-bust with 0 Reach
-        doubleDippers++;
-        publicReveals.push({ uid: u, name: nameOf(u), display: 'Hold Back' });
+        const reveal = { uid: u, name: nameOf(u), display: 'Hold Back' };
+        dipReveals.push(reveal);
+        publicReveals.push(reveal);
       } else if (ch === 'reach') {
         greed += 1;
         reachers.push(u);
@@ -522,16 +559,23 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         hiddenCausedFailure: false,
       };
     }
+    // The choices shown must add up to a bust, or they would prove a "Hold Back" player lied
+    let shownReach = reachers.length;
+    for (const reveal of dipReveals) {
+      if (shownReach > limit) break;
+      reveal.display = 'Reach for Stash';
+      shownReach++;
+    }
     return {
       passed: false,
       dangerDelta: dailyMissionCap,
       failureReason: `Stash Busted! Greed exceeded limit (${limit}).`,
       publicReveals,
-      publicSummary: `Stash Busted! Public Reach: ${reachers.length} · Limit: ${limit}.`,
+      publicSummary: `Stash Busted! ${shownReach} Reached, Limit ${limit}.`,
       rewards,
       privateIntelByUid,
-      hiddenCausedFailure: doubleDippers > 0,
-      nearMiss: greed - limit === 1,
+      hiddenCausedFailure: dipReveals.length > 0,
+      nearMiss: shownReach - limit === 1,
     };
   }
 
@@ -574,6 +618,9 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     const needed = Math.max(2, Math.ceil(0.4 * livingUids.length));
     const passed = topCount >= needed;
 
+    // As in The Alibi Lineup: a failure shows the names but not who was sniping
+    if (!passed) for (const r of publicReveals) r.display = r.display.replace(/ \((Crowd|Snipe)\)$/, '');
+
     if (passed) {
       if (correctSnipers.length > 0) {
         for (const s of correctSnipers) {
@@ -598,7 +645,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `Room Passed (${topCount}/${needed} matched #1). Author: ${
+        publicSummary: `Room Passed: enough of you agreed. Author: ${
           ctx.hotSeatAuthorUid ? nameOf(ctx.hotSeatAuthorUid) : 'Unknown'
         }.`,
         rewards,
@@ -615,9 +662,9 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     return {
       passed: false,
       dangerDelta: dailyMissionCap,
-      failureReason: `Room Failed: needed ${needed} matching Crowd votes (got ${topCount}).`,
+      failureReason: `Room Failed: needed ${needed} matching Crowd votes.`,
       publicReveals,
-      publicSummary: `Room Failed (${topCount}/${needed} matched #1). Author: ${
+      publicSummary: `Room Failed: needed ${needed} matching Crowd votes. Author: ${
         ctx.hotSeatAuthorUid ? nameOf(ctx.hotSeatAuthorUid) : 'Unknown'
       }.`,
       rewards,
@@ -655,7 +702,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
           rewards.push(makeReward(lucky, Math.random() < 0.5 ? 'audit' : 'ledger', rewardMode, 'The Dragnet'));
         }
       }
-      const clue = `DRAGNET HIT: At least 1 Hidden player sits among [${names}]!`;
+      const clue = `DRAGNET HIT: At least one Traitor is among [${names}]!`;
       return {
         passed: true,
         dangerDelta: 0,

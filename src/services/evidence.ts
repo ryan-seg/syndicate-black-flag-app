@@ -1,3 +1,4 @@
+import { causeUnknown } from './missionResult.ts';
 import type { PublicGameState } from '../types/game';
 
 export interface EvidenceChip {
@@ -36,6 +37,8 @@ export function playerEvidence(pub: PublicGameState, uid: string, max = 3): Evid
           ? { text: `Day ${d}: in the pair that played a dirty card`, tone: 'bad' }
           : result.outcome === 'SABOTAGED' && result.missedGoal
           ? { text: `Day ${d}: ${squad.name} missed goal`, tone: 'neutral' }
+          : result.outcome === 'SABOTAGED' && causeUnknown(result)
+          ? { text: `Day ${d}: ${squad.name} failed`, tone: 'bad' }
           : result.outcome === 'SABOTAGED'
           ? { text: `Day ${d}: ${squad.name} ${result.tempted ? 'came back dirty' : 'sabotaged'}`, tone: 'bad' }
           : { text: `Day ${d}: ${squad.name} clean`, tone: 'good' }
@@ -49,7 +52,10 @@ export function playerEvidence(pub: PublicGameState, uid: string, max = 3): Evid
         .flatMap((r) => r.watch ?? [])
         .find((w) => w.name === player.displayName);
       if (hadGenuineSabotage) {
-        chips.push({ text: `Day ${d}: Observer (cleared of sabotage)`, tone: 'good' });
+        chips.push({
+          text: dayResults.some(causeUnknown) ? `Day ${d}: watched the failed mission` : `Day ${d}: Observer (cleared of sabotage)`,
+          tone: 'good',
+        });
       } else if (watchEntry) {
         chips.push({
           text: `Day ${d}: Watchtower called ${watchEntry.call === 'CLEAN' ? 'clean' : 'sabotaged'} ${watchEntry.right ? '✓' : '✗'}`,

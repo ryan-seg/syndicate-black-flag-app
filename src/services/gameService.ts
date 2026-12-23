@@ -1,3 +1,4 @@
+import { awaitingSideReveal } from '../config/unlocks';
 import { equalTo, get, onValue, orderByChild, push, query, ref, set } from 'firebase/database';
 import type {
   AuctionPerk,
@@ -281,6 +282,40 @@ export class GameService {
     };
     unsubs.push(() => covertUnsubs.forEach((u) => u()));
 
+    // The same goes for the chat of players who are out: it is refused to anyone still in, and to
+    // anyone who hasn't left their last words yet, so it can only start once both are done.
+    let outUnsubs: Array<() => void> = [];
+    const syncOutChat = (uid: string) => {
+      const me = state.public?.players?.[uid];
+      const allowed =
+        Boolean(state.config && state.public) &&
+        me?.status === 'ELIMINATED' &&
+        (!state.config!.dyingDeclarationsEnabled || Boolean(me.dyingDeclaration)) &&
+        !awaitingSideReveal(state.config!, state.public!, uid);
+      if (allowed === outUnsubs.length > 0 || !db) return;
+      outUnsubs.forEach((u) => u());
+      outUnsubs = [];
+      state.eliminatedMessages = [];
+      state.predictionStandings = [];
+      state.collectiveBallotTarget = null;
+      if (!allowed) return;
+      const listen = (key: string, apply: (val: unknown) => void) =>
+        outUnsubs.push(
+          onValue(ref(db!, `games/${gameId}/eliminatedChat/${key}`), (snap) => {
+            apply(snap.val());
+            emitIfReady();
+          })
+        );
+      listen('messages', (val) => {
+        state.eliminatedMessages = Object.values((val as Record<string, ChatMessage>) ?? {}).sort(
+          (a, b) => a.timestamp - b.timestamp
+        );
+      });
+      listen('predictionScores', (val) => (state.predictionStandings = sortStandings(val)));
+      listen(`collectiveBallots/${uid}`, (val) => (state.collectiveBallotTarget = (val as string) ?? null));
+    };
+    unsubs.push(() => outUnsubs.forEach((u) => u()));
+
     ensureAnonymousAuth().then((uid) => {
       if (!uid || !db) return;
       currentUid = uid;
@@ -290,6 +325,7 @@ export class GameService {
           const rawCfg = snap.val() as Partial<GameConfig> | null;
           if (!rawCfg) return;
           state.config = normalizeConfig(rawCfg);
+          syncOutChat(uid);
           emitIfReady();
         })
       );
@@ -299,6 +335,7 @@ export class GameService {
           if (!raw) return;
           state.public = normalizePublicState(raw);
           syncDaySubscriptions(uid, state.public.day || 0);
+          syncOutChat(uid);
           emitIfReady();
         })
       );
@@ -312,25 +349,6 @@ export class GameService {
       unsubs.push(
         onValue(ref(db, `games/${gameId}/organisers/${uid}`), (snap) => {
           state.isOrganiser = Boolean(snap.val());
-          emitIfReady();
-        })
-      );
-      unsubs.push(
-        onValue(ref(db, `games/${gameId}/eliminatedChat/messages`), (snap) => {
-          const val = (snap.val() as Record<string, ChatMessage>) ?? {};
-          state.eliminatedMessages = Object.values(val).sort((a, b) => a.timestamp - b.timestamp);
-          emitIfReady();
-        })
-      );
-      unsubs.push(
-        onValue(ref(db, `games/${gameId}/eliminatedChat/predictionScores`), (snap) => {
-          state.predictionStandings = sortStandings(snap.val());
-          emitIfReady();
-        })
-      );
-      unsubs.push(
-        onValue(ref(db, `games/${gameId}/eliminatedChat/collectiveBallots/${uid}`), (snap) => {
-          state.collectiveBallotTarget = (snap.val() as string) ?? null;
           emitIfReady();
         })
       );

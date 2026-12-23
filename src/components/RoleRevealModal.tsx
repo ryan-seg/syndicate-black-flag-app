@@ -17,9 +17,9 @@ function singularRoleHeadline(theme: string, faction: string): { headline: strin
       return { headline: 'YOU ARE A TRAITOR!', sub: 'Work in the shadows and avoid getting banished.' };
     }
     if (theme === 'pirates') {
-      return { headline: 'YOU ARE A MUTINEER!', sub: 'Sabotage the voyage and avoid the plank.' };
+      return { headline: 'YOU ARE A CROWN SPY!', sub: 'Sabotage the voyage and avoid the plank.' };
     }
-    return { headline: 'YOU ARE A MOLE!', sub: 'Stay undercover and outlast the Allies.' };
+    return { headline: 'YOU ARE A FED!', sub: 'Stay undercover and outlast the Family.' };
   }
   if (faction === 'NEUTRAL') {
     return { headline: 'YOU ARE A WILDCARD!', sub: 'Play both sides and complete your own secret goal.' };
@@ -28,9 +28,9 @@ function singularRoleHeadline(theme: string, faction: string): { headline: strin
     return { headline: 'YOU ARE FAITHFUL', sub: 'Find the Traitors and banish them before it is too late.' };
   }
   if (theme === 'pirates') {
-    return { headline: 'YOU ARE LOYAL CREW', sub: 'Keep the ship clean and uncover the Mutineers.' };
+    return { headline: 'YOU ARE LOYAL CREW', sub: 'Keep the ship clean and uncover the Crown Spies.' };
   }
-  return { headline: 'YOU ARE AN ALLY', sub: 'Work together, spot the Moles, and vote them out.' };
+  return { headline: 'YOU ARE FAMILY', sub: 'Work together, spot the Feds, and vote them out.' };
 }
 
 const GENERIC_ROLE_IDS = new Set([
@@ -207,7 +207,7 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
               {isHidden ? (
                 <>
                   <li>
-                    <strong className="text-ink">Blend in:</strong> Act just like the {copy.loyalFaction} in group chat and at the {copy.eveningPhase}.
+                    <strong className="text-ink">Blend in:</strong> Act just like {copy.loyalFaction} in group chat and at the {copy.eveningPhase}.
                   </li>
                   <li>
                     <strong className="text-ink">Sabotage &amp; Strike:</strong> You can sabotage missions during {copy.middayPhase} and pick a target during {copy.nightPhase}.
@@ -231,7 +231,7 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
                     <strong className="text-ink">Play clean:</strong> Complete your daily missions and watch which teams get sabotaged.
                   </li>
                   <li>
-                    <strong className="text-ink">Compare clues:</strong> Use News &amp; Clues and Records to spot patterns and vote out the {copy.hiddenFaction}.
+                    <strong className="text-ink">Compare clues:</strong> Use News &amp; Clues and Records to spot patterns and vote out {copy.hiddenFaction}.
                   </li>
                 </>
               )}

@@ -7,6 +7,7 @@ import {
 import {
   V8_MISSION_META,
   dragnetNetSize,
+  peckingOrderPrompt,
   safeHarbourConfig,
   stashConfig,
   type V8MissionId,
@@ -15,6 +16,8 @@ import { SplitCluePiece, SplitCluesPicker } from './SplitClues';
 import { shortStrawQuota } from '../../server/src/dilemmaMissions.ts';
 import { splitCluesNeeded } from '../../server/src/game/splitClues.ts';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
+import { THEMES } from '../config/themes';
+import { hasDangerMeter } from '../config/unlocks';
 import { gameService } from '../services/gameService';
 import type { GameBundle, SquadAssignment } from '../types/game';
 
@@ -53,6 +56,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       }),
     [config.preset, config.singleSquadWatchtower, config.rulesVersion, pub.players]
   );
+  const classic = rules.preset === 'classic';
   const goldMode = rules.missionRewardMode === 'gold_for_auction';
 
   const livingUids = useMemo(
@@ -87,6 +91,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   }, [squad.dilemmaSpotlight, nominees]);
 
   const retuned = Boolean(config.scaling?.retunedMissions);
+  const copy = THEMES[config.theme].copy[config.tone];
+  const netSize = dragnetNetSize(livingUids.length);
   const [choice, setChoice] = useState<string>('');
   const [targetUid, setTargetUid] = useState<string>('');
   const [spoilIfElected, setSpoilIfElected] = useState(false);
@@ -155,40 +161,40 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   const getPassRequirement = (id: DilemmaMissionId | V8MissionId, size: number): string => {
     switch (id) {
       case 'alibi_lineup':
-        return `Need ${Math.ceil(size / 2)}+ matching Team Votes on one nominee to pass`;
+        return `At least ${Math.ceil(size / 2)} matching Team Votes on one player`;
       case 'short_straw': {
         const q = shortStrawQuota(size, retuned);
         return retuned
-          ? `Need ${q}+ points to pass: everyone Steady is just enough, and each Carry covers one slip`
+          ? `At least ${q} points: everyone Steady is just enough, and each Carry covers one slip`
           : `Need ${q}+ total to pass`;
       }
       case 'watch_duty':
-        return 'Need ≥1 Keep Watch, ≥1 Run Supplies, and ≤1 Barricade to pass';
+        return 'At least one Keep Watch, at least one Run Supplies, and no more than one Barricade';
       case 'safehouse_drop':
-        return 'Avoid the Trap and have ≤1 player on the Secret Stash to pass';
+        return 'Nobody in the Trap, and no more than one player in the Secret Stash';
       case 'the_courier':
-        return `Need ${Math.max(1, size - 2)}+ non-Couriers to Back the Squad to pass`;
+        return `At least ${Math.max(1, size - 2)} of the others must Back the Squad`;
       case 'silent_veto':
-        return `Need ${size <= 3 ? 1 : 2}+ genuine vote surrender(s) to pass`;
+        return `At least ${size <= 3 ? 'one player' : '2 players'} must really surrender tonight’s vote`;
       case 'blackmail_file':
-        return `Need ${Math.max(1, size - 1)}+ Expose Both picks to pass`;
+        return `At least ${Math.max(1, size - 1)} Expose Both picks`;
       case 'scapegoat_pact':
-        return 'At most 1 player may Skim Protection to pass';
+        return 'No more than one player may Skim Protection';
       case 'pecking_order':
-        return `Need ${Math.ceil(size / 2)}+ matching Group Picks to pass`;
+        return `At least ${Math.ceil(size / 2)} matching Group Picks`;
       case 'the_hand_off':
-        return `Need ${Math.ceil(size / 2)}+ votes on one teammate to award the Crate Tool`;
+        return `At least ${Math.ceil(size / 2)} votes for one teammate, who wins the Crate Tool`;
       case 'the_stash': {
         const cfg = stashConfig(livingUids.length);
-        return `Keep total Greed ≤ ${cfg.baseLimit} (+1 per Guard) so ${cfg.toolCount} Reach player(s) win`;
+        return `No more than ${cfg.baseLimit} Greed in total, plus 1 for each Guard. Then ${cfg.toolCount === 1 ? 'one player who Reached wins' : `${cfg.toolCount} players who Reached win`}`;
       }
       case 'the_hot_seat':
-        return `Need ${Math.max(2, Math.ceil(0.4 * livingUids.length))}+ Crowd votes matching #1 pick to pass`;
+        return `At least ${Math.max(2, Math.ceil(0.4 * livingUids.length))} Crowd votes for the same player`;
       case 'the_dragnet':
-        return `Trap ≥1 Hidden player inside the Top ${dragnetNetSize(livingUids.length)} tagged suspects`;
+        return `At least one ${copy.hiddenRank} must be ${netSize === 1 ? 'the most-tagged player' : `among the ${netSize} most-tagged players`}`;
       case 'the_safe_harbour': {
         const cfg = safeHarbourConfig(livingUids.length);
-        return `Keep ≥${Math.round(cfg.threshold * 100)}% of Allies out of ${cfg.raids} Raided House(s)`;
+        return `At least ${Math.round(cfg.threshold * 100)}% of ${copy.loyalFaction} must avoid the ${cfg.raids === 1 ? 'raided house' : `${cfg.raids} raided houses`}`;
       }
       case 'split_clues':
         return `At least ${splitCluesNeeded(size)} right answers if all ${size} of you answer`;
@@ -246,7 +252,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-sm font-bold text-slate-100">{meta?.title ?? 'Daily Mission'}</h4>
           <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-950/60 text-amber-300 border border-amber-700/40">
-            Async Dilemma
+            Answer any time today
           </span>
         </div>
         <div className="text-xs font-semibold text-amber-300 bg-amber-950/40 border border-amber-700/40 rounded-lg px-2.5 py-1.5">
@@ -326,7 +332,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Dark Horse Bet</div>
               <div className="text-[11px] text-slate-400">
-                Doesn&apos;t count toward consensus, but if squad passes you earn {rewardHint('Spyglass tomorrow', 1)}.
+                Doesn&apos;t count toward consensus, but if squad passes you earn {rewardHint('an Extra Ballot tomorrow', 1)}.
               </div>
             </button>
             {showHiddenOptions && (
@@ -341,10 +347,10 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               >
                 <div className="text-xs font-bold flex items-center gap-1.5">
                   <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                  Split Ballot (Hidden Decoy)
+                  Split Ballot (decoy)
                 </div>
                 <div className="text-[11px] text-rose-300/80">
-                  Displays as Team Vote on your chosen nominee, but secretly votes against consensus.
+                  Cancels out one matching Team Vote. You are shown picking a name like everyone else, and if the team fails nobody sees who bet.
                 </div>
               </button>
             )}
@@ -409,7 +415,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                Skim (Hidden Decoy · {retuned ? '0' : '-1'})
+                Skim (decoy · {retuned ? '0' : '-1'})
               </div>
               <div className="text-[11px] text-rose-300/80">
                 {retuned
@@ -456,10 +462,10 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               >
                 <div className="text-xs font-bold flex items-center gap-1.5">
                   <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                  Ghost Shift (Hidden Decoy)
+                  Ghost Shift (decoy)
                 </div>
                 <div className="text-[11px] text-rose-300/80">
-                  Counts secretly as Barricade Self while displaying as Keep Watch or Run Supplies.
+                  Counts secretly as Barricade Self while displaying as Keep Watch or Run Supplies. If that would give you away, you are shown as Barricade Self.
                 </div>
               </button>
               {choice === 'ghost_shift' && (
@@ -574,7 +580,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               >
                 <div className="text-xs font-bold flex items-center gap-1.5">
                   <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                  Sink the Delivery (Hidden)
+                  Sink the Delivery (decoy)
                 </div>
                 <div className="text-[11px] text-rose-300/80">
                   Shows as Back the Squad, but cancels out one backer. If you are elected Courier, the delivery
@@ -643,7 +649,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                Phantom Martyr (Hidden Decoy)
+                Phantom Martyr (decoy)
               </div>
               <div className="text-[11px] text-rose-300/80">
                 Shows as Surrendered Vote (or Kept Vote if the mission fails), adds 0 to quota, and still lets you vote tonight.
@@ -783,7 +789,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         <div className="space-y-3">
           <div>
             <div className="text-xs font-semibold text-slate-300 mb-1.5">
-              1. Pick 1 living outsider:
+              {peckingOrderPrompt(pub.gameId, pub.day)}
             </div>
             <div className="grid grid-cols-2 gap-2">
               {nominees.slice(0, 3).map((uid) => (
@@ -828,7 +834,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Take a Side Bet</div>
               <div className="text-[11px] text-slate-400">
-                Doesn’t count toward pass · If squad passes, enter draw for {rewardHint('The Audit', 1)}.
+                Doesn’t count toward pass · If squad passes, you may win {rewardHint(classic ? 'an Extra Ballot' : 'The Audit', 1)} if your pick was different.
               </div>
             </button>
             {showHiddenOptions && (
@@ -843,10 +849,10 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold">
                   <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>Spoil Ballot (Hidden)</span>
+                  <span>Spoil Ballot (decoy)</span>
                 </div>
                 <div className="text-[11px] text-rose-300/80">
-                  Applies −1 to the leading tally while displaying as a plausible Group Pick.
+                  Cancels out one matching Group Pick. You are shown picking a name like everyone else.
                 </div>
               </button>
             )}
@@ -898,7 +904,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold">
                   <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>Rig the Crate (Hidden)</span>
+                  <span>Rig the Crate (decoy)</span>
                 </div>
                 <div className="text-[11px] text-rose-300/80">
                   Applies −1 to the leading recipient while displaying as a normal Back vote.
@@ -989,10 +995,10 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="flex items-center gap-1.5 text-xs font-bold">
                 <ShieldAlert className="w-3.5 h-3.5" />
-                <span>Double-Dip (Hidden)</span>
+                <span>Double-Dip (decoy)</span>
               </div>
               <div className="text-[11px] text-rose-300/80">
-                Displays as Hold Back while secretly adding +1 to the Greed Count.
+                Secretly adds +1 to the Greed Count. Shows as Hold Back, or as Reach if the room busts and Hold Back would give you away.
               </div>
             </button>
           )}
@@ -1042,7 +1048,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Vote With the Crowd</div>
               <div className="text-[11px] text-slate-400">
-                Counts toward the 40% Room Pass · No Snipers? 1 random Crowd voter wins {rewardHint('Extra Ballot', 2)}.
+                Counts toward the pass goal · If nobody snipes it right, 1 random Crowd voter wins {rewardHint('Extra Ballot', 2)}.
               </div>
             </button>
             <button
@@ -1056,7 +1062,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Snipe the Truth</div>
               <div className="text-[11px] text-slate-400">
-                Bet on the true author for {rewardHint('Extra Ballot or Ledger', 2)} (1 random Sniper wins even on Fail).
+                Bet on the true author for {rewardHint(classic ? 'an Extra Ballot' : 'an Extra Ballot or The Ledger', 2)} (1 correct Sniper wins even if the room fails).
               </div>
             </button>
             {showHiddenOptions && (
@@ -1071,10 +1077,10 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold">
                   <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>Muddy the Waters (Hidden)</span>
+                  <span>Muddy the Waters (decoy)</span>
                 </div>
                 <div className="text-[11px] text-rose-300/80">
-                  Displays as a Crowd vote while applying −1 (−2 at 14+p) room-wide.
+                  Cancels out {livingUids.length >= 14 ? '2 Crowd votes' : '1 Crowd vote'} while you look like a Crowd voter.
                 </div>
               </button>
             )}
@@ -1086,7 +1092,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       {missionId === 'the_dragnet' && (
         <div className="space-y-2">
           <div className="text-xs font-semibold text-slate-300">
-            Tag 1 suspect for today’s Top {dragnetNetSize(livingUids.length)} Dragnet:
+            Tag one suspect:
           </div>
           <div className="grid grid-cols-2 gap-2">
             {livingUids
@@ -1110,7 +1116,9 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               ))}
           </div>
           <p className="text-[11px] text-slate-400">
-            Hit reveals the Top {dragnetNetSize(livingUids.length)} names publicly &amp; freezes tonight’s Danger. Miss keeps tags completely sealed.
+            A hit shows everyone the {netSize === 1 ? 'most-tagged name' : `${netSize} most-tagged names`}
+            {hasDangerMeter(config) ? `, stops tonight’s ${copy.dangerMeterName} rise,` : ','} and one player who tagged
+            them secretly wins {classic ? 'an Extra Ballot' : 'a Tool'}. A miss keeps every tag sealed.
           </p>
         </div>
       )}
@@ -1150,7 +1158,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             {showHiddenOptions && (
               <div>
                 <div className="text-xs font-semibold text-rose-300 mb-1.5">
-                  2. Vote which Safe House to RAID (Hidden):
+                  2. Vote which Safe House to RAID (secret):
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   {houses.map((h) => (
