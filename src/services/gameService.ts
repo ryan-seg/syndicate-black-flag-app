@@ -1305,6 +1305,35 @@ export class GameService {
     await callBackend('dismissDeviceAlert', { gameId });
   }
 
+  /** Tomorrow's leader names the team; everyone sees it. */
+  public async pickTeam(gameId: string, memberUids: string[]): Promise<void> {
+    if (!db || isLocalGame(gameId)) localDemoEngine.pickTeam(memberUids);
+    else await callBackend('pickTeam', { gameId, memberUids });
+  }
+
+  /** Ask one player for today's private meeting. */
+  public async askToMeet(gameId: string, otherUid: string): Promise<void> {
+    if (!db || isLocalGame(gameId)) localDemoEngine.askToMeet(otherUid);
+    else await callBackend('askToMeet', { gameId, otherUid });
+  }
+
+  public async answerMeeting(gameId: string, otherUid: string, accept: boolean): Promise<void> {
+    if (!db || isLocalGame(gameId)) localDemoEngine.answerMeeting(otherUid, accept);
+    else await callBackend('answerMeeting', { gameId, otherUid, accept });
+  }
+
+  /** Host: a one-time link that hands a missing player's seat to someone new. */
+  public async createStandInLink(gameId: string, targetUid: string, name: string): Promise<string> {
+    if (!db || isLocalGame(gameId)) throw new Error('Stand-ins are only for live games.');
+    const { token } = await callBackend<{ token: string }>('createStandInLink', { gameId, targetUid, name });
+    const url = new URL(window.location.href);
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('game', gameId);
+    url.searchParams.set('transfer', token);
+    return url.toString();
+  }
+
   /** Who you trust and suspect today; shown to everyone when the vote opens. */
   public async submitReads(gameId: string, read: { trust: string; suspect: string }): Promise<void> {
     if (!db || isLocalGame(gameId)) {

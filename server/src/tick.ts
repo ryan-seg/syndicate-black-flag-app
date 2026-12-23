@@ -22,6 +22,8 @@ export interface TickView {
   jitterScheduledForPhase: string | null;
   /** NIGHT only: set by the server once every living player has checked in. */
   nightAllIn?: boolean;
+  /** Rules v11: evening votes unlock at the time on the clock, never early or late. */
+  fixedReveal?: boolean;
   /** EVENING only: players who surrendered tonight's vote (Silent Veto) unless Red Alert overrides. */
   surrenderedVotes?: string[];
   /** Loaded lazily, only when the decision depends on it. */
@@ -39,7 +41,7 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 
 export async function readTickView(db: DbLike, gameId: string): Promise<TickView | null> {
   const field = async (p: string) => (await db.ref(`games/${gameId}/${p}`).get()).val();
-  const [phase, paused, day, phaseEndsAt, joinClosesAt, early, earlyAt, jitter, nightAllIn] = await Promise.all([
+  const [phase, paused, day, phaseEndsAt, joinClosesAt, early, earlyAt, jitter, nightAllIn, rulesVersion] = await Promise.all([
     field('public/phase'),
     field('public/paused'),
     field('public/day'),
@@ -49,6 +51,7 @@ export async function readTickView(db: DbLike, gameId: string): Promise<TickView
     field('serverMeta/earlyAdvanceAt'),
     field('serverMeta/jitterScheduledForPhase'),
     field('public/nightAllIn'),
+    field('config/rulesVersion'),
   ]);
   if (phase === null) return null;
   const phaseStr = String(phase);
@@ -76,6 +79,7 @@ export async function readTickView(db: DbLike, gameId: string): Promise<TickView
     earlyAdvanceAt: num(earlyAt),
     jitterScheduledForPhase: typeof jitter === 'string' ? jitter : null,
     nightAllIn: nightAllIn === true,
+    fixedReveal: Number(rulesVersion || 1) >= 11,
     ...(surrenderedVotes !== undefined ? { surrenderedVotes } : {}),
   };
 }
@@ -120,7 +124,9 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
 
   // Night always waits for its scheduled morning deadline so finishing check-ins before bed
   // never launches the next day's mission or the Fire-Pit Finale while everyone is asleep.
-  if (v.phase !== 'DAY_0' && v.phase !== 'NIGHT' && v.earlyAutoAdvance && !v.jitterScheduledForPhase) {
+  const onTheClock =
+    v.phase === 'DAY_0' || v.phase === 'NIGHT' || (v.phase === 'EVENING' && v.fixedReveal === true);
+  if (!onTheClock && v.earlyAutoAdvance && !v.jitterScheduledForPhase) {
     if (!v.players) return { kind: 'needPlayers' };
     const active = expectedActors(v.phase, v.players, v.surrenderedVotes).map(([, p]) => p);
     // In the day, a player who said they're busy today doesn't hold everyone else up
@@ -136,7 +142,7 @@ export function decideTick(v: TickView | null, now: number, jitterMs: number): T
   }
 
   const effectiveEnd =
-    v.phase === 'DAY_0' || v.phase === 'NIGHT'
+    onTheClock
       ? v.phaseEndsAt ?? Infinity
       : Math.min(v.phaseEndsAt ?? Infinity, v.earlyAutoAdvance ? v.earlyAdvanceAt ?? Infinity : Infinity);
   return Number.isFinite(effectiveEnd) && now >= effectiveEnd ? { kind: 'advance' } : { kind: 'none' };

@@ -14,6 +14,8 @@ import { enterDebriefServer } from '../endGame.ts';
 import { ANONYMOUS_BALLOT_EVENTS, RUNOFF_EVENTS } from '../missions.ts';
 import { scorePredictions } from '../predictions.ts';
 import { isV10Rules, runoffCandidates } from '../rulesV10.ts';
+import { isV11Rules } from '../rulesV11.ts';
+import { nameTeamLeader } from '../teamLeader.ts';
 import { buildNightEntryExtras } from '../night.ts';
 import { computePhaseDeadline } from '../schedule.ts';
 import { applyDangerReload, isV8Rules } from '../shortlist.ts';
@@ -207,6 +209,10 @@ export async function handleEveningVote(
 
   const v8 = isV8Rules(config);
   const isRedAlertEvening = !v8 && !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
+  const v11 = isV11Rules(config);
+  // Voting before a revote counts as turning up, even if the revote itself was missed
+  const votedBefore: Record<string, boolean> =
+    (v11 && !isFinale && serverMeta.votedBeforeRunoff?.[`day_${pub.day}`]) || {};
   const surrenderedToday = new Set<string>(
     !isRedAlertEvening && Array.isArray(serverMeta.surrenderedVotes?.[`day_${pub.day}`])
       ? serverMeta.surrenderedVotes[`day_${pub.day}`]
@@ -219,7 +225,7 @@ export async function handleEveningVote(
     const sub = voteSubs[p.uid];
     const surrendered = surrenderedToday.has(p.uid);
     let targetUid: string | null = null;
-    if (p.busyToday || surrendered) {
+    if (p.busyToday || surrendered || (!sub && votedBefore[p.uid])) {
       updates[`public/players/${p.uid}/afkMisses`] = 0;
     } else if (sub) {
       // Ignore ballots for players who are out, unknown, or the voter themselves
@@ -287,6 +293,29 @@ export async function handleEveningVote(
     if (topCol) tallies[topCol] = (tallies[topCol] || 0) + colWeight;
   }
 
+  // Nothing else from the first ballot is kept, so an Extra Ballot still counts in the runoff
+  const openRunoff = async (candidates: string[]) => {
+    const runoffDeadline = now + 3600_000;
+    const runoffUpdates: Record<string, any> = {
+      [`submissions/day_${pub.day}/vote`]: null,
+      'public/eveningRunoffUids': candidates,
+      'public/phaseEndsAt': runoffDeadline,
+      'public/graceFor': null,
+      'serverMeta/earlyAdvanceAt': null,
+      'serverMeta/jitterScheduledForPhase': null,
+    };
+    if (v11) {
+      runoffUpdates[`serverMeta/votedBeforeRunoff/day_${pub.day}`] = Object.fromEntries(
+        activePlayers.filter((p: any) => voteSubs[p.uid]).map((p: any) => [p.uid, true])
+      );
+    }
+    applyShortPhaseAutoPause(runoffUpdates, 'EVENING', config, runoffDeadline, now, pub.players);
+    Object.keys(pub.players || {}).forEach((u) => {
+      runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
+    });
+    await gameRef.update(runoffUpdates);
+  };
+
   // Runoff twist (rules v10): no outright majority sends the top suspects to a second ballot
   const v10 = isV10Rules(config);
   const eveningRunoff: string[] =
@@ -297,21 +326,7 @@ export async function handleEveningVote(
   } else if (v10 && !isFinale && Number(pub.day || 1) > 1 && RUNOFF_EVENTS.has(String(pub.activeEventId))) {
     const candidates = runoffCandidates(tallies);
     if (candidates) {
-      // Nothing else from the first ballot is kept, so an Extra Ballot still counts in the runoff
-      const runoffDeadline = now + 3600_000;
-      const runoffUpdates: Record<string, any> = {
-        [`submissions/day_${pub.day}/vote`]: null,
-        'public/eveningRunoffUids': candidates,
-        'public/phaseEndsAt': runoffDeadline,
-        'public/graceFor': null,
-        'serverMeta/earlyAdvanceAt': null,
-        'serverMeta/jitterScheduledForPhase': null,
-      };
-      applyShortPhaseAutoPause(runoffUpdates, 'EVENING', config, runoffDeadline, now, pub.players);
-      Object.keys(pub.players || {}).forEach((u) => {
-        runoffUpdates[`public/players/${u}/hasSubmittedPhase`] = false;
-      });
-      await gameRef.update(runoffUpdates);
+      await openRunoff(candidates);
       return;
     }
   }
@@ -326,6 +341,12 @@ export async function handleEveningVote(
       leaders.push(uid);
     }
   });
+
+  // Rules v11: a tie goes to a one-hour revote between the tied players, once
+  if (v11 && !isFinale && Number(pub.day || 1) > 1 && leaders.length > 1 && eveningRunoff.length <= 1) {
+    await openRunoff(leaders);
+    return;
+  }
 
   const isRedAlert = !v8 && !isFinale && (Boolean(pub.redAlert) || (pub.dangerMeter || 0) >= 100);
   const activeRedAlertRunoff: string[] =
@@ -349,9 +370,11 @@ export async function handleEveningVote(
   }
 
   let eliminatedUid: string | null = null;
-  let reason = `No majority reached (+${tieDelta}% Danger).`;
+  const tieCost = tieDelta > 0 ? ` (+${tieDelta}% Danger)` : '';
+  let reason = v11 ? `Nobody was voted for${tieCost}.` : `No majority reached (+${tieDelta}% Danger).`;
 
   const applyV8TieDanger = () => {
+    if (tieDelta <= 0) return;
     const isFinalDay = Number(pub.day || 1) >= Number(config.scaling?.targetDays || 5);
     const rel = applyDangerReload(Number(pub.dangerMeter || 0), tieDelta, isFinalDay);
     updates['public/dangerMeter'] = rel.danger;
@@ -372,7 +395,7 @@ export async function handleEveningVote(
       eliminatedUid = leaders[0];
       reason = `${pub.players[eliminatedUid]?.displayName} reached a Day 1 majority (${maxVotes}/${aliveAll.length}).`;
     } else {
-      reason = `Day 1 ended with no strict majority (needed ${needed}/${aliveAll.length}) — no one banished, 0% Danger added. All ballots revealed.`;
+      reason = `Day 1 ended with no strict majority (needed ${needed}/${aliveAll.length}) — no one banished${tieCost ? ', 0% Danger added' : ''}. All ballots revealed.`;
     }
   } else if (isRedAlert) {
     if (leaders.length === 0 || maxVotes === 0) {
@@ -434,7 +457,9 @@ export async function handleEveningVote(
       reason = `Tie broken by Danger-Reloaded Final Day edge — ${pub.players[eliminatedUid]?.displayName} banished.`;
     } else if (v8) {
       applyV8TieDanger();
-      reason = `Tied vote — no one was eliminated (+${tieDelta}% Danger).`;
+      reason = v11
+        ? `The revote tied too, so nobody goes${tieCost}.`
+        : `Tied vote — no one was eliminated (+${tieDelta}% Danger).`;
     } else {
       const capVote =
         theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)
@@ -459,7 +484,8 @@ export async function handleEveningVote(
     updates[`public/players/${eliminatedUid}/eliminatedDay`] = pub.day;
     updates[`public/players/${eliminatedUid}/eliminatedBy`] = 'vote';
     addPlayerNotice(updates, eliminatedUid, 'voted_out', Number(pub.day || 1), { votes: maxVotes });
-    if (!blindEliminationsOn(config, Number(pub.day || 1))) {
+    // Rules v11 shows the side in the morning (dawnSideReveals)
+    if (!v11 && !blindEliminationsOn(config, Number(pub.day || 1))) {
       updates[`public/players/${eliminatedUid}/revealedFaction`] = elimFaction;
     }
 
@@ -493,6 +519,7 @@ export async function handleEveningVote(
 
     const totalPlayers = Object.keys(pub.players || {}).length;
     if (
+      !v11 &&
       pub.day === 1 &&
       totalPlayers >= 8 &&
       totalPlayers <= 11 &&
@@ -524,6 +551,10 @@ export async function handleEveningVote(
   updates[`public/history/days/${pub.day}/eliminatedUid`] = eliminatedUid;
   updates[`public/history/days/${pub.day}/eliminatedReason`] = reason;
   if (v10 && !isFinale) Object.assign(updates, scorePredictions(game, 'vote', eliminatedUid));
+  // Tomorrow's leader was voted out, or left: name another
+  const leaderUid = pub.teamLeader?.uid;
+  const gone = leaderUid && (leaderUid === eliminatedUid || updates[`public/players/${leaderUid}/status`] === 'AFK_REMOVED');
+  if (v11 && !isFinale && gone) updates['public/teamLeader'] = nameTeamLeader(config, pub, [leaderUid]);
   const fastNight = threePhaseDayOn(config) && !isFinale;
   const nextPhaseName = fastNight ? 'NIGHT' : 'REVEAL';
   const nextDeadline = fastNight
@@ -552,7 +583,8 @@ export async function handleEveningVote(
 
   if (isFinale || fastNight) {
     const refreshed = (await gameRef.get()).val();
-    const win = evaluateWinConditions(refreshed.public, refreshed.secrets, isFinale);
+    // Rules v11: ending now would give away the side of whoever was voted out, so it waits for dawn
+    const win = v11 && !isFinale ? null : evaluateWinConditions(refreshed.public, refreshed.secrets, isFinale);
     if (win) {
       await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
     } else if (fastNight) {
@@ -573,7 +605,7 @@ export async function handleRevealToNight(
   secrets: Record<string, any>,
   now: number
 ): Promise<void> {
-  const win = evaluateWinConditions(pub, secrets);
+  const win = isV11Rules(config) ? null : evaluateWinConditions(pub, secrets);
   if (win) {
     await enterDebriefServer(gameRef, game, win.winner, win.reason);
     return;

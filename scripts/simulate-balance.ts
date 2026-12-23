@@ -5,12 +5,14 @@
 //   npm run sim                      every size, 200 games each, Classic
 //   npm run sim -- 7 500 cutthroat   one size (or 7,8,9), games per size, preset
 //
+// SIM_MISSIONS=1 adds how each mission went.
 // SIM_SCALING='{"startingBullets":2}' tries different scaling numbers without editing the table.
 import '../tests/helpers/browserStubs.ts';
 import { FakeRtdb } from '../tests/helpers/fakeRtdb.ts';
 import { advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.ts';
 import { buildNewGameRecord } from '../server/src/newGame.ts';
 import { rulesVersionOf } from '../server/src/game/core.ts';
+import { isV11Rules, nextShortlistSize } from '../server/src/game/rulesV11.ts';
 import { botSubmissions } from '../src/services/demo/bots.ts';
 import { setupStateForPreset, type GamePreset } from '../src/config/gameSetup.ts';
 
@@ -113,6 +115,13 @@ function submissions(g: any, uids: string[]): Record<string, any> {
       }
     }
   }
+  // The leader takes themselves and those they trust; a Traitor leader sometimes stays off the team
+  const lead = pub.teamLeader;
+  if (lead?.uid && living.includes(lead.uid) && (pub.phase === 'EVENING' || pub.phase === 'NIGHT') && !lead.pick) {
+    const others = top(living.filter((u) => u !== lead.uid), (u) => -sus[u] + NOISE * gauss());
+    const joins = !hidden.includes(lead.uid) || Math.random() < 0.6;
+    updates['public/teamLeader/pick'] = [...(joins ? [lead.uid] : []), ...others].slice(0, lead.size);
+  }
   if (pub.phase === 'EVENING' || pub.phase === 'FINALE') {
     const runoff: string[] | null = pub.eveningRunoffUids || pub.firePitRunoffUids || null;
     const pool = runoff ? living.filter((u) => runoff.includes(u)) : living;
@@ -154,7 +163,7 @@ function submissions(g: any, uids: string[]): Record<string, any> {
       sub.targetUid = listed[0] ?? null;
       sub.secondTargetUid = listed[1] ?? null;
       sub.fireBullet = pub.day >= 2 && listed.length > 0;
-      sub.shortlistUids = quiet.slice(0, living.length <= 5 ? 2 : 3);
+      sub.shortlistUids = quiet.slice(0, isV11Rules(g.config) ? nextShortlistSize(g.config, pub, living.length) : living.length <= 5 ? 2 : 3);
     }
   }
   return updates;
@@ -164,6 +173,23 @@ const heard: Record<string, boolean> = {};
 /** One clue goes to a whole team, so whether it is believed is decided per clue, not per holder. */
 function believed(_uid: string, clue: { day: number; text: string }): boolean {
   return (heard[`${clue.day}:${clue.text}`] ??= Math.random() < SHARED);
+}
+
+interface MissionRow { id: string; failed: boolean; traitorOnTeam: boolean; sabotaged: boolean }
+function missionLog(g: any): MissionRow[] {
+  return Object.entries<any>(g.public.history?.days || {}).flatMap(([d, day]) =>
+    (day?.squads || []).flatMap((sq: any) => {
+      const r = day.squadResults?.[sq.squadId];
+      if (!r) return [];
+      const subs = g.submissions?.[`day_${d}`]?.mission || {};
+      return [{
+        id: sq.missionId,
+        failed: r.outcome === 'SABOTAGED',
+        traitorOnTeam: sq.memberUids.some((u: string) => g.secrets[u]?.faction === 'HIDDEN'),
+        sabotaged: sq.memberUids.some((u: string) => subs[u]?.sabotage),
+      }];
+    })
+  );
 }
 
 async function play(n: number) {
@@ -186,7 +212,7 @@ async function play(n: number) {
     const g = game();
     if (g.public.piercingBulletReady) reload = true;
     if (g.public.phase === 'FINALE') mode = g.public.endgameMode;
-    if (g.public.phase === 'DEBRIEF') return { winner: g.public.winner, day: Number(g.public.day), reload, mode, reason: String(g.public.winReason || '') };
+    if (g.public.phase === 'DEBRIEF') return { winner: g.public.winner, day: Number(g.public.day), reload, mode, reason: String(g.public.winReason || ''), missions: missionLog(g) };
     if (OVERRIDE && g.public.phase === 'DAY_0') {
       // The deal at the end of Day 0 rewrites the numbers, so change them straight after it
       await db.ref('games/g').update(submissions(g, uids));
@@ -208,9 +234,11 @@ async function play(n: number) {
 
 const pct = (x: number, of = GAMES) => (of ? `${((100 * x) / of).toFixed(1)}%` : '-').padStart(6);
 console.log(`${PRESET}, ${GAMES} games per size. Target: Traitors win 40-55%.`);
+const log: MissionRow[] = [];
 for (const n of sizes) {
   const r = [];
   for (let i = 0; i < GAMES; i++) r.push(await play(n));
+  for (const x of r) log.push(...x.missions);
   const wins = r.filter((x) => x.winner === 'HIDDEN').length;
   const finale = r.filter((x) => x.mode);
   const share = wins / GAMES;
@@ -220,6 +248,18 @@ for (const n of sizes) {
       `finale ${pct(finale.length)}, Traitors win ${pct(finale.filter((x) => x.winner === 'HIDDEN').length, finale.length)} of those  ` +
       `avg day ${(r.reduce((a, x) => a + x.day, 0) / GAMES).toFixed(1)}`
   );
+}
+
+if (process.env.SIM_MISSIONS) {
+  console.log('\nMission            played   failed   failed: sabotaged / Traitor played along / no Traitor on it');
+  const rate = (rows: MissionRow[]) => pct(rows.filter((m) => m.failed).length, rows.length);
+  for (const id of [...new Set(log.map((m) => m.id))].sort()) {
+    const rows = log.filter((m) => m.id === id);
+    console.log(
+      `${id.padEnd(18)} ${String(rows.length).padStart(6)}  ${rate(rows)}   ` +
+        `${rate(rows.filter((m) => m.sabotaged))} / ${rate(rows.filter((m) => m.traitorOnTeam && !m.sabotaged))} / ${rate(rows.filter((m) => !m.traitorOnTeam))}`
+    );
+  }
 }
 
 if (process.env.SIM_REASONS) {

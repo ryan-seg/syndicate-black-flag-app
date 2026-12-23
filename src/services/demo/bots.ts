@@ -6,6 +6,8 @@ import {
   SUBMISSION_TYPE_FOR_PHASE,
   wordleTargetFor,
 } from '../../../server/src/engine.ts';
+import { answerMeeting, askToMeet, meetingCap, pairsToday } from '../../../server/src/game/meetings.ts';
+import { isV11Rules, nextShortlistSize } from '../../../server/src/game/rulesV11.ts';
 import { voteReasonsOpen } from '../../../server/src/game/voteReasons.ts';
 import { splitClueKinds } from '../../../server/src/game/splitClues.ts';
 import { MISSION_CATALOG } from '../../../server/src/missionCatalog.ts';
@@ -165,6 +167,28 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
     });
   }
 
+  const v11 = isV11Rules(game?.config);
+  if (v11 && phase === 'MIDDAY') {
+    // One pair of bots meets on most days, and another bot asks the person playing
+    const [a, b, c] = [...bots].sort(() => Math.random() - 0.5);
+    const human = livingUids.find((u) => !botUids.includes(u));
+    const none = pairsToday(pub).length === 0;
+    if (none && b && meetingCap(livingUids.length) > 1 && day % 3 !== 0) {
+      const asked = { ...game, secrets: { ...secrets, [b]: { ...secrets[b], meetingRequests: { [a]: day } } } };
+      const met = answerMeeting(asked, b, a, true);
+      if ('updates' in met) Object.assign(updates, met.updates);
+    }
+    if (none && c && human && !Object.keys(secrets[human]?.meetingRequests || {}).length) {
+      const ask = askToMeet(game, c, human);
+      if ('updates' in ask) Object.assign(updates, ask.updates);
+    }
+  }
+  const leader = pub.teamLeader;
+  if (v11 && (phase === 'EVENING' || phase === 'NIGHT') && leader?.uid && !leader.pick && bots.includes(leader.uid)) {
+    const others = livingUids.filter((u) => u !== leader.uid).sort(() => Math.random() - 0.5);
+    updates['public/teamLeader/pick'] = [leader.uid, ...others].slice(0, leader.size);
+  }
+
   if (types.includes('mission')) {
     const squads: any[] = Array.isArray(pub.currentSquads) ? pub.currentSquads : [];
     for (const uid of bots) {
@@ -190,7 +214,7 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
         };
       }
       const draft = pick(livingUids.filter((u) => u !== uid));
-      if (draft && !daySubs.draft?.[uid]) {
+      if (!v11 && draft && !daySubs.draft?.[uid]) {
         updates[`submissions/day_${day}/draft/${uid}`] = { targetUid: draft, updatedAt: Date.now() };
       }
       updates[`public/players/${uid}/hasSubmittedPhase`] = true;
@@ -248,7 +272,9 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
     const shortlistNow: string[] = Array.isArray(pub.shortlistUids) ? pub.shortlistUids : [];
     const shortlistedLoyals = loyalUids.filter((u) => shortlistNow.includes(u));
     const target = pick(shortlistedLoyals.length > 0 ? shortlistedLoyals : loyalUids);
-    const slSize = livingUids.length <= 5 ? 2 : 3;
+    const slSize = v11 ? nextShortlistSize(game.config, pub, livingUids.length) : livingUids.length <= 5 ? 2 : 3;
+    // Allies guess: on Night 1 anyone may be listed, later only the Shortlist can be hit
+    const guessPool = v11 && day > 1 ? shortlistNow.filter((u) => livingUids.includes(u)) : livingUids;
     const nextShortlist = [...loyalUids].sort(() => Math.random() - 0.5).slice(0, slSize);
     for (const uid of bots) {
       if (daySubs.night?.[uid]) continue;
@@ -259,7 +285,7 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
             shortlistUids: nextShortlist,
             updatedAt: Date.now(),
           }
-        : { targetUid: null, suspectPick: pick(livingUids.filter((u) => u !== uid)) ?? null, updatedAt: Date.now() };
+        : { targetUid: null, suspectPick: pick(guessPool.filter((u) => v11 || u !== uid)) ?? null, updatedAt: Date.now() };
       updates[`serverMeta/nightCheckins/${uid}`] = true;
     }
   }

@@ -169,6 +169,48 @@ export function pickV8MissionForDay(
   return pickFresh(['the_dragnet', 'the_safe_harbour']);
 }
 
+/** Rules v11: days when everyone plays one mission together, so there are no teams to pick. */
+export function isWholeGroupDay(day: number, startingPlayers: number): boolean {
+  if (startingPlayers <= 7) return day === 1 || (day >= 4 && day % 2 === 0);
+  return day === 3 || day === 5 || day === 8 || day === 10;
+}
+
+/**
+ * Rules v11 cadence. Split Clues is played once in every game: on Day 1 with 4-7 players, and with
+ * more on the first whole-group day when 12 or fewer are left. Every other day is a team mission,
+ * and from Day 2 a leader picks the team.
+ */
+export function pickV11MissionForDay(
+  day: number,
+  startingPlayers: number,
+  livingCount: number,
+  recentIds: string[] = []
+): string {
+  const pickFresh = (pool: string[]) => {
+    const fresh = pool.filter((id) => !recentIds.includes(id));
+    const src = fresh.length > 0 ? fresh : pool;
+    return src[Math.floor(Math.random() * src.length)];
+  };
+  const small = startingPlayers <= 7;
+  if (isWholeGroupDay(day, startingPlayers)) {
+    if (!recentIds.includes('split_clues') && livingCount >= SPLIT_CLUES_MIN && livingCount <= SPLIT_CLUES_MAX) {
+      return 'split_clues';
+    }
+    // The Safe Harbour's prize is a shorter Shortlist, which is already as short as it gets
+    return pickFresh(['the_stash', 'the_hot_seat', 'the_dragnet', ...(small ? [] : ['the_safe_harbour'])]);
+  }
+  if (small) {
+    if (day === 2) return pickFresh(['short_straw', 'watch_duty']);
+    if (day === 3) return pickFresh(['alibi_lineup', 'pecking_order', 'the_courier', 'safehouse_drop']);
+    return pickFresh(['silent_veto', 'scapegoat_pact', 'blackmail_file']);
+  }
+  if (day <= 1) return pickFresh(['alibi_lineup', 'pecking_order']);
+  if (day === 2) return pickFresh(['short_straw', 'watch_duty', 'the_courier']);
+  if (day === 4) return pickFresh(['the_hand_off', 'the_courier', 'safehouse_drop']);
+  if (day === 6) return pickFresh(['silent_veto', 'blackmail_file', 'scapegoat_pact']);
+  return pickFresh(['short_straw', 'watch_duty', 'safehouse_drop', 'silent_veto', 'blackmail_file', 'scapegoat_pact']);
+}
+
 export interface V8MissionInput {
   missionId: V8MissionId;
   squadUids: string[];

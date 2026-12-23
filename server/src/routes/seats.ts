@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import crypto from 'crypto';
 import * as admin from 'firebase-admin';
 import { PUSH_SUBS_PATH } from '../push';
+import { cleanStandInName, seatReferenceUpdates, standInError, standInOverrides } from '../game/standIn.ts';
 import { AuthedRequest, PIN_RESET_WINDOW_MS, app, clearRateFailures, ensureRoomCode, getClientIp, getDeviceFingerprint, hashPinWithSalt, isPinResetWindowOpen, isRateLimited, isSafeKey, recordRateFailure, requireAuth, validateHardenedPinServer, verifySaltedOrLegacyPin } from '../http/common';
 
 app.post('/api/createSeatTransfer', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -33,13 +34,51 @@ app.post('/api/createSeatTransfer', requireAuth, async (req: AuthedRequest, res:
   res.json({ token, expiresAt });
 });
 
+// Rules v11: the host hands a missing player's seat to someone new, with a one-time link
+app.post('/api/createStandInLink', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, targetUid } = req.body;
+  const name = cleanStandInName(req.body.name);
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const db = admin.database();
+  const [config, pubSnap] = await Promise.all([
+    db.ref(`games/${gameId}/config`).get(),
+    db.ref(`games/${gameId}/public`).get(),
+  ]);
+  const pub = pubSnap.val() || {};
+  const caller = req.uid!;
+  if (pub.organiserUid !== caller && !pub.coHostUids?.[caller] && !pub.players?.[caller]?.isOrganiser) {
+    res.status(403).json({ error: 'Organiser or co-host only' });
+    return;
+  }
+  const error = standInError({ config: config.val(), public: pub }, targetUid, name);
+  if (error) {
+    res.status(400).json({ error });
+    return;
+  }
+  const token = crypto.randomBytes(12).toString('base64url');
+  const now = Date.now();
+  const expiresAt = now + 24 * 3600_000;
+  await db.ref(`games/${gameId}/serverMeta/seatTransfers/${token}`).set({
+    fromUid: targetUid,
+    createdAt: now,
+    createdBy: caller,
+    expiresAt,
+    used: false,
+    standInName: name,
+  });
+  res.json({ token, expiresAt });
+});
+
 export function buildSeatMigrationUpdates(
   game: any,
   fromUid: string,
   newUid: string,
   playerExtra?: Record<string, any>
 ): Record<string, any> {
-  const updates: Record<string, any> = {};
+  const updates: Record<string, any> = seatReferenceUpdates(game, fromUid, newUid);
   const players = game.public?.players || {};
 
   // 1. Public player record
@@ -230,6 +269,16 @@ app.post('/api/claimSeatTransfer', requireAuth, async (req: AuthedRequest, res: 
     return;
   }
 
+  const standInName = typeof transfer.standInName === 'string' ? transfer.standInName : '';
+  if (standInName) {
+    // The missing player may have come back since the link was made
+    const error = standInError(game, fromUid, standInName);
+    if (error || fromUid === newUid) {
+      res.status(409).json({ error: error ?? 'This link is for someone taking over your seat' });
+      return;
+    }
+  }
+
   // Already on the same browser / UID
   if (fromUid === newUid) {
     await gameRef.update({
@@ -252,10 +301,16 @@ app.post('/api/claimSeatTransfer', requireAuth, async (req: AuthedRequest, res: 
     [`serverMeta/seatTransfers/${token}/used`]: true,
     [`serverMeta/seatTransfers/${token}/claimedByUid`]: newUid,
     ...buildSeatMigrationUpdates(game, fromUid, newUid),
+    ...(standInName ? standInOverrides(game, fromUid, newUid, standInName) : {}),
   };
 
   await gameRef.update(updates);
-  await migratePushSubscriptions(db, gameId, fromUid, newUid).catch(() => undefined);
+  if (standInName) {
+    // The old player's phone must stop getting this seat's alerts
+    await db.ref(`${PUSH_SUBS_PATH}/${gameId}/${fromUid}`).remove().catch(() => undefined);
+  } else {
+    await migratePushSubscriptions(db, gameId, fromUid, newUid).catch(() => undefined);
+  }
   res.json({ ok: true, uid: newUid, gameId });
 });
 

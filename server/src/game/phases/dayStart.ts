@@ -22,8 +22,10 @@ import { PHASE_TIMING, computeNextScheduledTimeMs, computePhaseDeadline } from '
 import { evaluateWinConditions } from '../winConditions.ts';
 import { isV8Rules } from '../shortlist.ts';
 import { drawTwistPlan, isV10Rules } from '../rulesV10.ts';
+import { isV11Rules } from '../rulesV11.ts';
+import { seatLeaderTeam } from '../teamLeader.ts';
 import { dealSplitClues } from '../splitClues.ts';
-import { WHOLE_LOBBY_MISSIONS, pickV8MissionForDay } from '../socialMissions.ts';
+import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay } from '../socialMissions.ts';
 import { dossierArrestCount, dossierArrestCountV10, selectEndgameMode } from '../hybridEndgame.ts';
 import { pickHotSeatCard, shouldEnableTwoTruths } from '../../day0Prompts.ts';
 
@@ -104,6 +106,7 @@ export async function handleDayStart(
         'public/phaseEndsAt': finaleDeadline,
         'public/firePitRunoffUids': null,
         'public/firePitSecretUid': null,
+        ...(isV11Rules(refreshed.config) ? { 'public/teamLeader': null, 'public/meetings': null } : {}),
         ...(v8Finale
           ? {
               'public/endgameMode': endgameMode,
@@ -168,7 +171,7 @@ export async function handleDayStart(
   const resolvedDayRules = resolveGameRules(
     normalizePreset(latest.config?.preset),
     Object.keys(latest.public.players || {}).length,
-    { singleSquadWatchtower: latest.config?.singleSquadWatchtower }
+    { singleSquadWatchtower: latest.config?.singleSquadWatchtower, rulesVersion: rulesVersionOf(latest.config) }
   );
   const startingPlayers = Object.keys(latest.public.players || {}).length;
   // Rules v9: every 4–7 player game uses squads of 3, however the lobby switches were saved
@@ -185,7 +188,10 @@ export async function handleDayStart(
 
   // Pick today's mission (Rules v8 uses the 14-mission multi-day cadence; pre-v8 stays on M1–M8)
   const pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL';
-  let pickedDilemmaId: string = v8
+  const v11 = isV11Rules(latest.config);
+  let pickedDilemmaId: string = v11
+    ? pickV11MissionForDay(nextDay, startingPlayers, activeUids.length, recentMissions)
+    : v8
     ? pickV8MissionForDay(
         nextDay,
         Number(latest.config?.scaling?.targetDays || 5),
@@ -238,7 +244,17 @@ export async function handleDayStart(
 
   let observers: string[] = [];
   let onMissionUids = activeUids;
-  if (squadPlan && !isWholeLobby) {
+  const todaysLeader = v11 && !isWholeLobby ? latest.public.teamLeader ?? null : null;
+  const leaderTeam: string[] = [];
+  if (todaysLeader?.uid && todaysLeader.forDay === nextDay) {
+    // The leader's team is Team 1; the rest are shared out at random (small games leave Observers)
+    const teamSize = squadPlan ? SQUAD_SIZE : Math.ceil(activeUids.length / squads.length);
+    const { team, rest } = seatLeaderTeam(todaysLeader, nextDay, activeUids, teamSize);
+    leaderTeam.push(...team);
+    const places = squadPlan ? (squadPlan.squads - 1) * SQUAD_SIZE : rest.length;
+    onMissionUids = rest.slice(0, places);
+    observers = rest.slice(places);
+  } else if (squadPlan && !isWholeLobby) {
     const draftSubs = latest.submissions?.[`day_${nextDay - 1}`]?.draft || {};
     const drafts: Record<string, string> = {};
     for (const [u, d] of Object.entries<any>(draftSubs)) if (d?.targetUid) drafts[u] = String(d.targetUid);
@@ -246,8 +262,13 @@ export async function handleDayStart(
     onMissionUids = shuffle(pick.onMission);
     observers = pick.observers;
   }
+  const openSquads = leaderTeam.length > 0 ? squads.slice(1) : squads;
+  if (leaderTeam.length > 0) {
+    squads[0].memberUids = [...leaderTeam];
+    squads[0].leadUid = leaderTeam[0];
+  }
   onMissionUids.forEach((uid, idx) => {
-    const sq = squads[idx % squads.length];
+    const sq = openSquads[idx % openSquads.length];
     sq.memberUids.push(uid);
     if (!sq.leadUid) sq.leadUid = uid;
   });
@@ -300,7 +321,7 @@ export async function handleDayStart(
 
   // Tactical and Cutthroat at 8+: one player a day may swap two people between squads (rules v9)
   const missionLeadUid =
-    v9 && resolvedDayRules.dailyMissionLead && !isWholeLobby && squads.length > 1
+    v9 && !v11 && resolvedDayRules.dailyMissionLead && !isWholeLobby && squads.length > 1
       ? pickMissionLead(activeUids, pastMissionLeads(latest.public))
       : null;
   // Who is on the Hidden team, for that team only (also covers seats that changed sides)
@@ -379,6 +400,7 @@ export async function handleDayStart(
     'public/missionLead': missionLeadUid
       ? { uid: missionLeadUid, day: nextDay, cutoffMs: leadSwapCutoffMs(dawnDeadline - now) }
       : null,
+    ...(v11 ? { 'public/teamLeader': null, 'public/meetings': null } : {}),
     'covert/team': covertTeam,
     'serverMeta/missionAnswers': split.keys,
     [`serverMeta/safehouseLayouts/day_${nextDay}`]:
@@ -402,6 +424,7 @@ export async function handleDayStart(
       squads: split.squads,
       observers: observers.length > 0 ? observers : null,
       missionLeadUid,
+      ...(todaysLeader?.uid ? { leaderUid: todaysLeader.uid, leaderPicked: Array.isArray(todaysLeader.pick) } : {}),
       squadResults: {},
       voteRevealOrder: [],
       eliminatedUid: null,

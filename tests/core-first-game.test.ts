@@ -28,10 +28,10 @@ describe('3-Phase Fast Day & Real Mission Stakes', () => {
     assert.equal(cur.public.phase, 'MIDDAY');
     assert.equal(cur.public.day, 1);
 
-    // 5 players: one squad of 3 and two Observers (no 2-player instant-expose squad!)
+    // Rules v11: Day 1 is Split Clues, for the whole group
     assert.equal(cur.public.currentSquads.length, 1);
-    assert.equal(cur.public.currentSquads[0].memberUids.length, 3);
-    assert.equal(cur.public.currentObservers.length, 2);
+    assert.equal(cur.public.currentSquads[0].missionId, 'split_clues');
+    assert.equal(cur.public.currentSquads[0].memberUids.length, 5);
     assert.equal(engine.resultsAtDawn(cur.config, 5), false);
 
     // MIDDAY -> EVENING
@@ -59,6 +59,10 @@ describe('3-Phase Fast Day & Real Mission Stakes', () => {
     cur = (await db.ref(`games/${GAME_ID}`).get()).val();
     assert.equal(cur.public.phase, 'MIDDAY');
     assert.equal(cur.public.day, 2);
+    // 4 left: one squad of 3 and an Observer (no 2-player instant-expose squad!)
+    assert.equal(cur.public.currentSquads.length, 1);
+    assert.equal(cur.public.currentSquads[0].memberUids.length, 3);
+    assert.equal(cur.public.currentObservers.length, 1);
   });
 
   it('fails a mission organically when majority answers wrong under missionStakes (plausible deniability)', async () => {

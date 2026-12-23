@@ -14,6 +14,7 @@ export async function maybeExtendForStragglers(
   now: number
 ): Promise<boolean> {
   if (!GRACE_PHASES.has(String(view.phase))) return false;
+  if (view.phase === 'EVENING' && view.fixedReveal) return false;
   const field = async (p: string) => (await db.ref(`games/${gameId}/${p}`).get()).val();
   const [enabled, graceFor, checkins, title] = await Promise.all([
     field('config/graceExtension'),

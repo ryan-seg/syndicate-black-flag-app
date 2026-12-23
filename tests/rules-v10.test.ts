@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import './helpers/browserStubs.ts';
 import { FakeRtdb } from './helpers/fakeRtdb.ts';
 import { buildNewGameRecord } from '../server/src/newGame.ts';
-import { advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.ts';
+import { CURRENT_RULES_VERSION, advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.ts';
 import { ANONYMOUS_BALLOT_EVENTS, DOUBLE_STAKES_EVENT, RUNOFF_EVENT, RUNOFF_EVENTS } from '../server/src/game/missions.ts';
 import { drawTwistPlan, missionFailDanger, runoffCandidates } from '../server/src/game/rulesV10.ts';
 import { NOBODY, predictionUpdates, scorePredictions } from '../server/src/game/predictions.ts';
@@ -60,12 +60,12 @@ async function playGame(
 }
 
 describe('Rules v10 — deal', () => {
-  it('stamps version 10 and gives nobody a Specialist power', async () => {
+  it('stamps the newest version and gives nobody a Specialist power', async () => {
     let checked = false;
     await playGame(12, 'tactical', (g) => {
       if (!g.secrets || checked) return;
       checked = true;
-      assert.equal(g.config.rulesVersion, 10);
+      assert.equal(g.config.rulesVersion, CURRENT_RULES_VERSION);
       assert.equal(g.config.specialistsEnabled, false);
       const roles = new Set(Object.values<any>(g.secrets).map((s) => s.roleId));
       assert.deepEqual([...roles].sort(), ['soldier', 'undercover']);
@@ -85,7 +85,7 @@ describe('Rules v10 — danger', () => {
     let clean = 0;
     let dirty = 0;
     for (let i = 0; i < 12; i++) {
-      await playGame(5, 'classic', (g, before) => {
+      await playGame(8, 'classic', (g, before) => {
         if (before.public.phase !== 'NIGHT' || g.public.phase === 'DEBRIEF') return;
         const day = before.public.history.days[before.public.day];
         const rise = g.public.dangerMeter - before.public.dangerMeter;
@@ -225,7 +225,7 @@ describe('Rules v10 — twists', () => {
       await playGame(12, 'cutthroat', (g, before) => {
         if (before.public.phase !== 'EVENING') return;
         if (g.public.phase === 'EVENING') {
-          assert.ok(RUNOFF_EVENTS.has(g.public.activeEventId));
+          if (!RUNOFF_EVENTS.has(g.public.activeEventId)) return; // rules v11: an ordinary tie
           assert.ok(g.public.eveningRunoffUids.length >= 2);
           assert.ok(!before.public.eveningRunoffUids, 'never a third ballot');
           runoffs++;
@@ -360,7 +360,8 @@ describe('Rules v10 — silencing (4–11 players)', () => {
     let silencedEvenings = 0;
     for (let i = 0; i < 25; i++) {
       await playGame(5, 'classic', (g, before) => {
-        if (before.public.phase !== 'EVENING') return;
+        // A tie opens a revote (rules v11): only look at settled votes
+        if (before.public.phase !== 'EVENING' || g.public.phase === 'EVENING') return;
         const day = before.public.day;
         const voters = (g.public.history.days[day].voteRevealOrder || []).map((v: any) => v.voterUid);
         for (const p of living(before)) {

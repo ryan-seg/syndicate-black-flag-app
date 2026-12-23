@@ -23,7 +23,9 @@ describe('Milestone 3: Presets, Guardrails & Standardized Role Subtitles', () =>
     assert.equal(resolveGameRules('tactical', 7).preset, 'tactical');
 
     const cut8 = resolveGameRules('cutthroat', 8);
-    assert.equal(cut8.missionRewardMode, 'gold_for_auction');
+    assert.equal(cut8.missionRewardMode, 'direct_perks');
+    // Games dealt before rules v11 keep Gold and the auction
+    assert.equal(resolveGameRules('cutthroat', 8, { rulesVersion: 10 }).missionRewardMode, 'gold_for_auction');
     assert.equal(cut8.blindEliminationsLastTwoDays, true);
     assert.equal(cut8.neutralWildcard, false);
 
@@ -228,10 +230,10 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
     });
   }
 
-  it('wires Day 1 alibi_lineup end-to-end with dilemmaReveals and private Blurry Intel', async () => {
+  it('wires the Day 1 team vote end-to-end with dilemmaReveals and private Blurry Intel', async () => {
     localDemoEngine.startBotSandbox({
       theme: 'traitors',
-      playerCount: 6,
+      playerCount: 9,
       simpleMode: true,
       forcedHumanFaction: 'LOYAL',
       skipDay0: true,

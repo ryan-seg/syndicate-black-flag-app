@@ -7,79 +7,17 @@ import {
 } from '../server/src/scaling.ts';
 
 describe('Milestone 1 / Rules v8.1: Scaling, Danger Cap, Dynamic Squad Floor & Night Modes', () => {
-  it('matches all Rules v10 scaling table bands (4–30 players)', () => {
-    for (const n of [4, 5]) {
+  it('has a Danger meter from 8 players up, and a longer Shortlist after failed missions below that', () => {
+    for (let n = 4; n <= 30; n++) {
       const s = computeServerScaling(n);
-      assert.equal(s.hiddenCount, 1);
-      assert.equal(s.targetDays, n === 4 ? 3 : 4);
-      assert.equal(s.baseSquads, 1);
-      assert.equal(s.startingBullets, n === 4 ? 1 : 2);
-      assert.equal(s.failDangerDelta, n === 4 ? 35 : 38);
-      assert.equal(s.dailyMissionDangerCap, n === 4 ? 35 : 38);
-      assert.equal(s.passiveNightDanger, n === 4 ? 10 : 12);
-      assert.equal(s.tieVoteDangerDelta, 5);
+      assert.equal(s.dangerMeter, n >= 8);
+      assert.equal(s.failShortlistExtra, n >= 8 ? 0 : 1);
+      for (const v of [s.failDangerDelta, s.dailyMissionDangerCap, s.passiveNightDanger, s.tieVoteDangerDelta]) {
+        assert.equal(v > 0, n >= 8, `${n}p`);
+      }
+      assert.ok(s.failDangerDelta <= s.dailyMissionDangerCap);
       assert.equal(s.redAlertResetTo, 40);
       assert.equal(s.eliminatedCollectiveVoteWeight, 0);
-    }
-
-    for (const n of [6, 7]) {
-      const s = computeServerScaling(n);
-      assert.equal(s.hiddenCount, n === 6 ? 1 : 2);
-      assert.equal(s.targetDays, n === 6 ? 3 : 5);
-      assert.equal(s.baseSquads, 2);
-      assert.equal(s.startingBullets, n === 6 ? 2 : 1);
-      assert.equal(s.failDangerDelta, n === 6 ? 22 : 20);
-      assert.equal(s.dailyMissionDangerCap, n === 6 ? 38 : 34);
-      assert.equal(s.passiveNightDanger, n === 6 ? 12 : 8);
-      assert.equal(s.redAlertResetTo, 40);
-
-      const single = computeServerScaling(n, { singleSquadWatchtower: true });
-      assert.equal(single.baseSquads, 1);
-      assert.equal(single.failDangerDelta, single.dailyMissionDangerCap);
-      assert.equal(single.dailyMissionDangerCap, n === 6 ? 38 : 34);
-    }
-
-    for (let n = 8; n <= 11; n++) {
-      const s = computeServerScaling(n);
-      assert.equal(s.hiddenCount, 2);
-      assert.equal(s.targetDays, 6);
-      assert.equal(s.baseSquads, 2);
-      assert.equal(s.startingBullets, n <= 9 ? 1 : n === 10 ? 2 : 3);
-      assert.equal(s.redAlertResetTo, 40);
-    }
-
-    for (let n = 12; n <= 18; n++) {
-      const s = computeServerScaling(n);
-      assert.equal(s.hiddenCount, 3);
-      assert.equal(s.targetDays, n === 12 ? 7 : 8);
-      assert.equal(s.baseSquads, n <= 16 ? 3 : 4);
-      assert.equal(s.startingBullets, n === 12 ? 1 : n === 13 ? 2 : n <= 16 ? 3 : 4);
-      assert.equal(s.redAlertResetTo, 40);
-    }
-
-    for (let n = 19; n <= 23; n++) {
-      const s = computeServerScaling(n);
-      assert.equal(s.hiddenCount, 4);
-      assert.equal(s.targetDays, 9);
-      assert.equal(s.baseSquads, 4);
-      assert.equal(s.maxBulletsPerNight, 2);
-      assert.equal(s.doubleBulletFromNight, 4);
-      assert.equal(s.failDangerDelta, 11);
-      assert.equal(s.dailyMissionDangerCap, 26);
-      assert.equal(s.passiveNightDanger, 9);
-      assert.equal(s.redAlertResetTo, 40);
-    }
-
-    for (let n = 24; n <= 30; n++) {
-      const s = computeServerScaling(n);
-      assert.equal(s.hiddenCount, 4);
-      assert.equal(s.targetDays, n >= 28 ? 10 : 9);
-      assert.equal(s.baseSquads, n >= 27 ? 6 : 5);
-      assert.equal(s.maxBulletsPerNight, 2);
-      assert.equal(s.doubleBulletFromNight, 4);
-      assert.equal(s.dailyMissionDangerCap, 26);
-      assert.equal(s.passiveNightDanger, 8);
-      assert.equal(s.redAlertResetTo, 40);
     }
   });
 

@@ -33,6 +33,8 @@ import { publishReads } from '../reads.ts';
 import { applyDangerReload, isV8Rules } from '../shortlist.ts';
 import { scorePredictions } from '../predictions.ts';
 import { isV10Rules, missionFailDanger } from '../rulesV10.ts';
+import { isV11Rules } from '../rulesV11.ts';
+import { nameTeamLeader } from '../teamLeader.ts';
 import { V8_MISSION_META, resolveV8Mission, type V8MissionId } from '../socialMissions.ts';
 import {
   applyToolGrantToUpdates,
@@ -206,7 +208,7 @@ export async function handleMiddayResolution(
   const resolvedRules = resolveGameRules(
     normalizePreset(config.preset),
     Object.keys(pub.players || {}).length,
-    { singleSquadWatchtower: config.singleSquadWatchtower }
+    { singleSquadWatchtower: config.singleSquadWatchtower, rulesVersion: rulesVersionOf(config) }
   );
   const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
   const playerNamesMap: Record<string, string> = {};
@@ -831,6 +833,7 @@ export async function handleMiddayResolution(
   });
 
   if (isV10Rules(config)) Object.assign(updates, publishReads({ public: pub, secrets }));
+  if (isV11Rules(config)) updates['public/teamLeader'] = nameTeamLeader(config, pub);
 
   // A full meter no longer ends the game here: the evening vote is the last chance.
   const eveningDeadline = computePhaseDeadline(config?.schedule, 'EVENING', now);

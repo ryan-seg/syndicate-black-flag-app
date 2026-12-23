@@ -169,7 +169,9 @@ describe('Lobby presets survive players joining', () => {
       const cutthroat = setupStateForPreset('cutthroat', n);
       assert.equal(cutthroat.neutralEnabled, false);
       assert.equal(cutthroat.nightChoice, false);
-      assert.equal(cutthroat.signatureMechanicEnabled, true);
+      assert.equal(cutthroat.signatureMechanicEnabled, false); // rules v11 dropped the auction
+      assert.equal(cutthroat.blindEliminations, true);
+      assert.equal(cutthroat.wildcardsEnabled, true);
     }
   });
 

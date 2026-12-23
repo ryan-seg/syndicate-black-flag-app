@@ -12,6 +12,7 @@ import {
   resolveShortlistRefresh,
   shortlistSizeFor,
 } from './shortlist.ts';
+import { dawnSideReveals, isV11Rules, nextShortlistSize, scoreNightGuesses } from './rulesV11.ts';
 import { isInvestigativeTool, resolveOvernightToolAction } from './tools.ts';
 
 const SPECIALIST_ROLE_IDS = new Set([
@@ -80,7 +81,11 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
   const spoofedUid = game.serverMeta?.spoofedUid || null;
   const updates: Record<string, any> = {
     'serverMeta/spoofedUid': null,
+    ...dawnSideReveals(game),
   };
+  const v11 = isV11Rules(config);
+  const hitTonight: string[] = [];
+  let newShortlist: string[] = [];
   // Private ledger entries are collected here and written once at the end, so two results for
   // the same player on the same night (e.g. a bid perk and a specialist power) can't overwrite
   // each other.
@@ -100,7 +105,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     updates[`serverMeta/freezeTonightDanger/day_${pub.day}`] = null;
   }
   let passivePiercingEarned = 0;
-  if (aliveHidden.length > 0 && !dangerFrozenTonight) {
+  if (aliveHidden.length > 0 && !dangerFrozenTonight && scaling.dangerMeter !== false) {
     if (v8) {
       const rel = applyDangerReload(Number(pub.dangerMeter || 0), Number(scaling.passiveNightDanger ?? 5), false);
       updates['public/dangerMeter'] = rel.danger;
@@ -319,6 +324,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     for (const outcome of shotRes.outcomes) {
       const target = pub.players?.[outcome.targetUid];
       if (!target) continue;
+      if (outcome.result !== 'blocked') hitTonight.push(outcome.targetUid);
       if (outcome.result === 'blocked') {
         updates[`secrets/${outcome.targetUid}/activePerks/alibi`] = false;
         updates[`secrets/${outcome.targetUid}/activePerks/alibiExpiresDay`] = null;
@@ -353,7 +359,9 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     if (shouldShrink) {
       updates['serverMeta/shrinkNextShortlist'] = null;
     }
-    const baseSlSize = shortlistSizeFor(livingAfterNight.length);
+    const baseSlSize = v11
+      ? nextShortlistSize(config, pub, livingAfterNight.length)
+      : shortlistSizeFor(livingAfterNight.length);
     const desiredSlSize = shouldShrink ? Math.max(2, baseSlSize - 1) : baseSlSize;
     const nextShortlist = resolveShortlistRefresh({
       livingUids: livingAfterNight,
@@ -362,6 +370,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
       desiredSize: desiredSlSize,
     });
 
+    newShortlist = nextShortlist;
     updates['public/shortlistUids'] = nextShortlist.length > 0 ? nextShortlist : null;
     updates['serverMeta/bullets'] = shotRes.bulletsLeft;
     updates['serverMeta/piercingBullets'] = shotRes.piercingLeft;
@@ -606,7 +615,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     summaries.length > 0 ? summaries.join(' ') : 'A quiet night — no casualties reported.';
 
   // The suspicion board: an anonymous count of tonight's private suspect picks, shown at dawn
-  if (discussionAidOn(config, 'suspicionBoard')) {
+  if (!v11 && discussionAidOn(config, 'suspicionBoard')) {
     const stillIn = (uid: string) => {
       const next = updates[`public/players/${uid}/status`] ?? pub.players?.[uid]?.status;
       return next === 'ACTIVE' || next === 'COMPROMISED';
@@ -616,8 +625,18 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
   }
 
   // Everyone's private Suspect Ledger: record tonight's pick so players can look back on it.
+  if (v11) {
+    const guessers = Object.keys(pub.players || {}).filter((u) => isInPlay(u) && secrets[u]?.faction !== 'HIDDEN');
+    const names = (uids: string[]) => uids.map((u) => pub.players?.[u]?.displayName || 'Someone').join(', ');
+    for (const g of scoreNightGuesses(Number(pub.day || 1), nightSubs, guessers, hitTonight, newShortlist)) {
+      addLedger(g.uid, `Night guess: you said ${g.guess ? names([g.guess]) : 'nobody'}. ${g.right ? 'Right!' : 'Not this time.'}`);
+      if (g.right) {
+        updates[`serverMeta/nightGuessScores/${g.uid}`] = Number(game.serverMeta?.nightGuessScores?.[g.uid] || 0) + 1;
+      }
+    }
+  }
   Object.entries(nightSubs).forEach(([uid, sub]: [string, any]) => {
-    if (!pub.players?.[uid] || !sub?.suspectPick) return;
+    if (v11 || !pub.players?.[uid] || !sub?.suspectPick) return;
     const name = pub.players?.[sub.suspectPick]?.displayName;
     if (name) addLedger(uid, `Suspect Ledger: you marked ${name} as your top suspect.`);
   });
