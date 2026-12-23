@@ -183,6 +183,12 @@ export interface RewardGrant {
   requireAliveUid?: string;
 }
 
+/** Points Short Straw needs. Retuned games need one per player, so one Carry covers one slip. */
+export function shortStrawQuota(squadSize: number, retuned: boolean): number {
+  if (retuned) return Math.max(3, squadSize);
+  return squadSize <= 3 ? 4 : squadSize === 4 ? 5 : 7;
+}
+
 /** The app sends 'take_cut' / 'back_squad' for The Courier; 'cut' / 'back' are the short forms. */
 function tookCut(choice: string | undefined): boolean {
   return choice === 'take_cut' || choice === 'cut';
@@ -217,6 +223,8 @@ export interface DilemmaResolutionContext {
   keptVoteUidsAllSquads?: string[];
   /** Rules v9: clues that don't give away the last Hidden player's squad (see buildDiscreetClue). */
   discreetClues?: boolean;
+  /** From config.scaling: the newer Short Straw and Courier rules */
+  retunedMissions?: boolean;
 }
 
 export interface DilemmaResolutionResult {
@@ -434,10 +442,12 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       publicSummary = failureReason!;
     }
   } else if (missionId === 'short_straw') {
-    const quota = squadSize <= 3 ? 4 : squadSize === 4 ? 5 : 7;
+    const retuned = Boolean(ctx.retunedMissions);
+    const quota = shortStrawQuota(squadSize, retuned);
     let total = 0;
     const ticketPickers: string[] = [];
     let skimmers = 0;
+    const skimReveals: Array<{ display: string }> = [];
 
     for (const uid of squadUids) {
       const choice = submissions[uid]?.choice || 'steady';
@@ -449,10 +459,12 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         ticketPickers.push(uid);
         publicReveals.push({ uid, name: nameOf(uid), display: 'Pocket a Ticket (0)' });
       } else if (choice === 'skim' && isHidden(uid)) {
-        total -= 1;
+        if (!retuned) total -= 1;
         skimmers++;
         // Spoofed display: appears as Steady (+1)
-        publicReveals.push({ uid, name: nameOf(uid), display: 'Steady (+1)' });
+        const reveal = { uid, name: nameOf(uid), display: 'Steady (+1)' };
+        skimReveals.push(reveal);
+        publicReveals.push(reveal);
       } else {
         total += 1;
         publicReveals.push({ uid, name: nameOf(uid), display: 'Steady (+1)' });
@@ -460,14 +472,23 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     }
 
     passed = total >= quota;
+    let shownTotal = total;
+    if (retuned && !passed) {
+      // The choices shown must add up to a failure, or they would prove that a "Steady" player lied
+      for (const reveal of skimReveals) {
+        if (shownTotal + 1 < quota) shownTotal++;
+        else reveal.display = 'Pocket a Ticket (0)';
+      }
+    }
     if (!passed) {
       hiddenCausedFailure = skimmers > 0;
-      nearMiss = quota - total === 1;
+      nearMiss = quota - shownTotal === 1;
       // Never publish the total: against the shown choices it would prove someone skimmed
       failureReason = `Failed: the team didn't carry enough (needed ${quota}).`;
       publicSummary = failureReason;
     } else {
-      publicSummary = `Passed: total ${total} (needed ${quota}).`;
+      // No total here either: a Traitor shown as Steady may not have added theirs
+      publicSummary = `Passed: the team carried enough (needed ${quota}).`;
       if (ticketPickers.length > 0) {
         const winner = ticketPickers[0];
         rewards.push(grantReward(winner, 'night_shield', rewardMode, 'Short Straw Ticket'));
@@ -610,20 +631,28 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1]);
     const courierUid = ranked[0]?.[0] || squadUids[0];
     const courierSub = submissions[courierUid];
-    const courierSpoiled = Boolean(isHidden(courierUid) && courierSub?.spoilIfElected);
+    // Retuned games: a Traitor can sink the delivery whether or not they are the Courier. Otherwise a
+    // failure that wasn't about backing would prove the Courier did it.
+    const sinks = (uid: string) =>
+      Boolean(ctx.retunedMissions) && isHidden(uid) && submissions[uid]?.choice === 'sink_delivery';
+    const courierSpoiled = Boolean(isHidden(courierUid) && courierSub?.spoilIfElected) || sinks(courierUid);
     const courierCut = tookCut(courierSub?.choice);
 
     const nonCouriers = squadUids.filter((u) => u !== courierUid);
-    const backCount = nonCouriers.filter((u) => !tookCut(submissions[u]?.choice)).length;
+    const sinkers = nonCouriers.filter(sinks);
+    const backCount =
+      nonCouriers.filter((u) => !tookCut(submissions[u]?.choice) && !sinks(u)).length - sinkers.length;
     const neededBack = Math.max(1, squadSize - 2);
 
     passed = !courierSpoiled && backCount >= neededBack;
     if (!passed) {
-      hiddenCausedFailure = courierSpoiled || nonCouriers.some((u) => isHidden(u) && tookCut(submissions[u]?.choice));
+      hiddenCausedFailure =
+        courierSpoiled ||
+        sinkers.length > 0 ||
+        nonCouriers.some((u) => isHidden(u) && tookCut(submissions[u]?.choice));
       nearMiss = (courierSpoiled ? 1 : 0) + Math.max(0, neededBack - backCount) === 1;
-      failureReason = courierSpoiled
-        ? 'Failed: the Courier delivery was spoiled.'
-        : `Failed: not enough squadmates backed the Courier (${backCount}/${neededBack}).`;
+      // Never say why: "spoiled" would name the Courier, and the count would expose a fake backer
+      failureReason = `Failed: the delivery didn't arrive (it needed ${neededBack} backing the Courier).`;
       publicSummary = failureReason;
     } else {
       publicSummary = `Passed: ${nameOf(courierUid)} delivered cleanly.`;

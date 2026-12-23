@@ -15,7 +15,7 @@ const lobby = readFileSync(new URL('../src/components/LobbyView.tsx', import.met
 
 const V8_IDS = new Set<string>(V8_MISSION_META.map((m) => m.id));
 const HIDDEN_CHOICES = new Set([
-  'split_ballot', 'skim', 'ghost_shift', 'phantom_martyr', 'spoil_ballot', 'rig_crate', 'double_dip', 'muddy',
+  'split_ballot', 'skim', 'ghost_shift', 'phantom_martyr', 'spoil_ballot', 'rig_crate', 'double_dip', 'muddy', 'sink_delivery',
 ]);
 const LAYOUT = { safe: ['docks', 'cellar'], trap: 'clocktower', stash: 'greenhouse' };
 const OUTSIDERS = ['x', 'y', 'z'];
@@ -85,7 +85,7 @@ describe('Mission buttons match the server', () => {
   }
 
   it('The Courier passes when everyone presses Back the Squad, at every squad size', () => {
-    assert.deepEqual(buttonsFor('the_courier').sort(), ['back_squad', 'take_cut']);
+    assert.deepEqual(buttonsFor('the_courier').sort(), ['back_squad', 'sink_delivery', 'take_cut']);
     for (const squad of [['a', 'b', 'c'], ['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'e']]) {
       const play = (choice: string) =>
         resolve(

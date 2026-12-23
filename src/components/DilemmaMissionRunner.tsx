@@ -12,6 +12,7 @@ import {
   type V8MissionId,
 } from '../../server/src/game/socialMissions.ts';
 import { SplitCluePiece, SplitCluesPicker } from './SplitClues';
+import { shortStrawQuota } from '../../server/src/dilemmaMissions.ts';
 import { splitCluesNeeded } from '../../server/src/game/splitClues.ts';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { gameService } from '../services/gameService';
@@ -85,6 +86,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     return null;
   }, [squad.dilemmaSpotlight, nominees]);
 
+  const retuned = Boolean(config.scaling?.retunedMissions);
   const [choice, setChoice] = useState<string>('');
   const [targetUid, setTargetUid] = useState<string>('');
   const [spoilIfElected, setSpoilIfElected] = useState(false);
@@ -123,6 +125,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         choice === 'rig_crate' ||
         choice === 'double_dip' ||
         choice === 'muddy' ||
+        choice === 'sink_delivery' ||
         spoilIfElected;
       await gameService.submitMission(
         pub.gameId,
@@ -154,8 +157,10 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       case 'alibi_lineup':
         return `Need ${Math.ceil(size / 2)}+ matching Team Votes on one nominee to pass`;
       case 'short_straw': {
-        const q = size <= 3 ? 4 : size === 4 ? 5 : 7;
-        return `Need ${q}+ total to pass`;
+        const q = shortStrawQuota(size, retuned);
+        return retuned
+          ? `Need ${q}+ points to pass: everyone Steady is just enough, and each Carry covers one slip`
+          : `Need ${q}+ total to pass`;
       }
       case 'watch_duty':
         return 'Need ≥1 Keep Watch, ≥1 Run Supplies, and ≤1 Barricade to pass';
@@ -351,7 +356,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       {missionId === 'short_straw' && (
         <div className="space-y-2">
           <div className="text-xs text-slate-400">
-            Target total: {squad.memberUids.length <= 3 ? 4 : squad.memberUids.length === 4 ? 5 : 7}.
+            Target total: {shortStrawQuota(squad.memberUids.length, retuned)}.
           </div>
           {[
             {
@@ -404,10 +409,12 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold flex items-center gap-1.5">
                 <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                Skim (Hidden Decoy · -1)
+                Skim (Hidden Decoy · {retuned ? '0' : '-1'})
               </div>
               <div className="text-[11px] text-rose-300/80">
-                Displays as Steady (+1) in Evening reveal, but secretly contributes -1 to the total.
+                {retuned
+                  ? 'Secretly adds nothing. Shows as Steady (+1), or as Pocket a Ticket if the team fails and Steady would give you away.'
+                  : 'Displays as Steady (+1) in Evening reveal, but secretly contributes -1 to the total.'}
               </div>
             </button>
           )}
@@ -555,7 +562,27 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 If non-Courier &amp; pass: private clue. If elected Courier: steals {rewardHint('Night Shield', 2)}.
               </div>
             </button>
-            {showHiddenOptions && (
+            {showHiddenOptions && retuned && (
+              <button
+                type="button"
+                onClick={() => setChoice('sink_delivery')}
+                className={`w-full p-3 rounded-xl border text-left ${
+                  choice === 'sink_delivery'
+                    ? 'bg-rose-950/50 border-rose-500 text-rose-100'
+                    : 'bg-rose-950/20 border-rose-800/60 text-rose-200'
+                }`}
+              >
+                <div className="text-xs font-bold flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                  Sink the Delivery (Hidden)
+                </div>
+                <div className="text-[11px] text-rose-300/80">
+                  Shows as Back the Squad, but cancels out one backer. If you are elected Courier, the delivery
+                  fails. Nobody is told which it was.
+                </div>
+              </button>
+            )}
+            {showHiddenOptions && !retuned && (
               <label className="flex items-center gap-2.5 p-3 rounded-xl bg-rose-950/25 border border-rose-800/60 cursor-pointer">
                 <input
                   type="checkbox"

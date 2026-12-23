@@ -9,6 +9,7 @@ import {
 import { answerMeeting, askToMeet, meetingCap, pairsToday } from '../../../server/src/game/meetings.ts';
 import { isV11Rules, nextShortlistSize } from '../../../server/src/game/rulesV11.ts';
 import { voteReasonsOpen } from '../../../server/src/game/voteReasons.ts';
+import { shortStrawQuota } from '../../../server/src/dilemmaMissions.ts';
 import { splitClueKinds } from '../../../server/src/game/splitClues.ts';
 import { MISSION_CATALOG } from '../../../server/src/missionCatalog.ts';
 
@@ -72,19 +73,24 @@ function passingChoice(sq: any, uid: string, day: number, game: any): string {
 }
 
 /** Team-choice missions need the squad to coordinate, as real players would in the chat. */
-function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: string[], safehouse?: any): Record<string, unknown> | null {
+function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: string[], safehouse?: any, retuned = false): Record<string, unknown> | null {
   const members = [...(sq.memberUids || [])].sort();
   const idx = members.indexOf(uid);
-  const quota = members.length <= 3 ? 4 : members.length === 4 ? 5 : 7;
+  // Retuned Short Straw: aim one point over, so one slip doesn't sink the team
+  const aim = shortStrawQuota(members.length, retuned) + (retuned ? 1 : 0);
   switch (sq.missionId) {
     case 'alibi_lineup':
       return sabotage ? { choice: 'split_ballot' } : { choice: 'team_vote', targetUid: [...livingUids].sort()[0] };
     case 'watch_duty':
       return sabotage ? { choice: 'ghost_shift' } : { choice: idx === 0 ? 'run_supplies' : 'keep_watch' };
     case 'short_straw':
-      return sabotage ? { choice: 'skim' } : { choice: idx < quota - members.length ? 'carry' : 'steady' };
+      return sabotage ? { choice: 'skim' } : { choice: idx < aim - members.length ? 'carry' : 'steady' };
     case 'the_courier':
-      return sabotage ? { choice: 'cut' } : { choice: 'back' };
+      // The team settles on one Courier in the chat; that player votes for someone else
+      return {
+        choice: sabotage ? (retuned ? 'sink_delivery' : 'cut') : 'back',
+        targetUid: idx === 0 ? members[1] : members[0],
+      };
     case 'silent_veto': {
       const needSurrender = members.length <= 3 ? 1 : 2;
       if (sabotage) return { choice: 'phantom_martyr' };
@@ -208,7 +214,7 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
         const dilemma =
           sq.missionId === 'split_clues'
             ? { choice: splitClueGuess(sq, game?.serverMeta?.splitAnswer?.[`day_${day}`], sabotage) }
-            : dilemmaChoice(sq, uid, sabotage, livingUids, game?.serverMeta?.safehouseLayouts?.[`day_${day}`]?.[sq.squadId]);
+            : dilemmaChoice(sq, uid, sabotage, livingUids, game?.serverMeta?.safehouseLayouts?.[`day_${day}`]?.[sq.squadId], Boolean(game?.config?.scaling?.retunedMissions));
         updates[`submissions/day_${day}/mission/${uid}`] = {
           ...(dilemma ?? { choice: passingChoice(sq, uid, day, game) }),
           sabotage,

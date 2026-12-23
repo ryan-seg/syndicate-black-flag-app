@@ -1,6 +1,6 @@
 # Alibi: game synopsis for analysis (Rules v11)
 
-23 December 2026. Describes the code on branch `claude/nifty-mccarthy-csn7at`.
+23 December 2026. Updated the same day after Short Straw and The Courier were retuned.
 
 **How to read the numbers.** Win rates come from bots playing the real game engine. The bots follow clues, votes and results, and make mistakes, but they can't argue, bluff in chat or hold private meetings. The figures show whether the maths is lopsided. They can't show whether the game is fun, and they don't measure meetings, trust picks or persuasion.
 
@@ -109,6 +109,8 @@ Margins here are about ±6-7. The Cutthroat figure for 12 was run with 3 startin
 
 **Cutthroat at 12 or more favours the Traitors too much.** Hidden sides late in the game cost the Allies their best evidence. In small trials, 18 players came down to 44% with two extra days, but one extra day at 12 only reached 61%. This is not fixed.
 
+After the Short Straw and Courier changes (section 6), repeat runs gave 52% at 4 players, 51% at 5, 42% at 6, 49% at 7, 41% at 8, 53% at 12 and 48% at 19, so the balance held.
+
 ## 5. What a 5-player game looks like
 
 From 700 bot games:
@@ -132,12 +134,12 @@ Making the bots sharper, more easily distracted, more trusting of clues or more 
 | Mission | Who plays | What it asks | Fails overall | When sabotaged | Honest failure |
 |---|---|---|---|---|---|
 | Split Clues | Everyone, once | Compare private pieces in WhatsApp and work out the answer | 16% | 32% | - |
-| Short Straw | Team | Enough people must carry the load, at a cost | 56% | 100% | **44%** |
+| Short Straw | Team | Enough people must carry the load, at a cost | 26% | 59% | 17% |
 | Watch Duty | Team | Cover two jobs without too many hiding | 28% | 54% | 21% |
 | Safehouse Drop | Team | Share hints to avoid the trap | 57% | 100% | 21% |
 | Alibi Lineup | Team | Agree on a name, or bet against | 46% | 100% | 19% |
 | Pecking Order | Team | Agree on a pick, or take a side bet | 46% | 100% | 9% |
-| The Courier | Team | Elect a courier and back them, or take a cut | **7%** | **15%** | 3% |
+| The Courier | Team | Elect a courier and back them, or take a cut | 40% | 100% | 6% |
 | Silent Veto | Team | Someone must give up tonight's vote | 28% | 44% | 24% |
 | Blackmail File | Team | Expose two outsiders, or protect one | 16% | 36% | 14% |
 | Scapegoat Pact | Team | At most one may skim | 19% | 27% | 19% |
@@ -152,7 +154,9 @@ Making the bots sharper, more easily distracted, more trusting of clues or more 
 **Fixed during this review**
 - In Watch Duty, a sabotaged result could say nobody kept watch while listing the Traitor as keeping watch, which proved who did it.
 - In Silent Veto, a Traitor's fake surrender could be proved the same way when the mission failed.
-- Short Straw published a total that didn't match the choices shown. The total is now private, though a failure whose shown choices add up to a pass still tells the group that someone who showed "Steady" sabotaged.
+- Short Straw published a total that didn't match the choices shown. The total is now private, and the choices shown always add up to the result.
+- Short Straw failed honest teams 44% of the time and sabotage always worked. It now needs one point per player, so one Carry covers one slip.
+- In The Courier, only an elected Traitor could spoil the delivery, and the result then proved who did it. Any Traitor on the team can now sink it, and the result doesn't say how. The group still learns that a Traitor was on the team.
 
 ## 7. Assessment
 
@@ -162,8 +166,8 @@ Making the bots sharper, more easily distracted, more trusting of clues or more 
 - Silencing keeps most players in the game longer.
 
 **Concerns, most important first**
-1. **Short Straw is too fragile.** One slip fails the team, so honest teams failed 44% of the time and any sabotage always works. It is on Day 2 in half of small games. Needing one less would help.
-2. **The Courier barely matters.** Sabotage worked 15% of the time with 4-5 players, so a Traitor can do little with it.
+1. **Four team missions can't be saved from a Traitor in small games.** Safehouse Drop, Alibi Lineup, Pecking Order and The Courier fail every time they are sabotaged with 4-5 players (The Hand-Off nearly always at 10-11). The cost to the Traitor is showing that one was on the team.
+2. **Short Straw is still harder in bigger groups.** With 8 players, honest teams failed 33% of the time.
 3. **The longer Shortlist changes little.** It came up in a third of 5-player games, and removing it left the win rate about the same (48% against 51%, within the margin). It adds a threat people can feel, not real pressure.
 4. **Day 1 can send someone home early.** 38% of bot games lost a player on Day 1, before much evidence. In a trial of 5 that is one friend out for up to three days.
 5. **Few small games reach the finale.** 14% with 5 players. Reviewing the finale matters more for 6 players (63%), 10-11 (about 68%) and 16 or more (over half).
@@ -184,7 +188,6 @@ Making the bots sharper, more easily distracted, more trusting of clues or more 
 ## 9. Decisions still open
 
 - **Finale:** keep the two-step Fire Pit, use one last vote with everyone revealed together, or repeat until everyone agrees.
-- **Short Straw and The Courier:** retune, or drop from small games.
 - **Day 1:** keep the majority vote, or make it a practice vote at 4-5 players.
 - **Longer Shortlist:** keep as atmosphere, or replace with something stronger.
 - **Cutthroat:** limit to 8-11 players until it is rebalanced.
