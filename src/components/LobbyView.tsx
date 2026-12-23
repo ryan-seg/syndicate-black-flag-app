@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { NEW_GAME_SCHEDULE_TIMES } from '../../server/src/game/schedule.ts';
 import {
   ChevronDown,
   ChevronUp,
@@ -157,10 +158,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   );
   const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const [day0Hours, setDay0Hours] = useState<number>(config.schedule?.day0Hours ?? 24);
-  const [morningTime, setMorningTime] = useState<string>(config.schedule?.morning ?? '07:30');
-  const [middayTime, setMiddayTime] = useState<string>(config.schedule?.midday ?? '08:00');
-  const [eveningTime, setEveningTime] = useState<string>(config.schedule?.evening ?? '13:30');
-  const [nightTime, setNightTime] = useState<string>(config.schedule?.night ?? '19:30');
+  const [morningTime, setMorningTime] = useState<string>(config.schedule?.morning ?? NEW_GAME_SCHEDULE_TIMES.morning);
+  const [middayTime, setMiddayTime] = useState<string>(config.schedule?.midday ?? NEW_GAME_SCHEDULE_TIMES.midday);
+  const [eveningTime, setEveningTime] = useState<string>(config.schedule?.evening ?? NEW_GAME_SCHEDULE_TIMES.evening);
+  const [nightTime, setNightTime] = useState<string>(config.schedule?.night ?? NEW_GAME_SCHEDULE_TIMES.night);
   const [hostTimezone, setHostTimezone] = useState<string>(config.schedule?.timezone || detectedTimezone);
   const hostUtcOffset = -new Date().getTimezoneOffset();
   const [readyCheckMinutes, setReadyCheckMinutes] = useState<number>(config.readyCheckMinutes ?? 30);
@@ -1205,9 +1206,9 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             ].filter((tz, i, arr) => Boolean(tz) && arr.indexOf(tz) === i);
 
             const missionStart = morningTime;
-            const missionDur = diffMins(missionStart, eveningTime, '07:30', '13:30');
-            const eveningDur = diffMins(eveningTime, nightTime, '13:30', '19:30');
-            const nightDur = diffMins(nightTime, morningTime, '19:30', '07:30');
+            const missionDur = diffMins(missionStart, eveningTime, '07:30', '17:00');
+            const eveningDur = diffMins(eveningTime, nightTime, '17:00', '21:00');
+            const nightDur = diffMins(nightTime, morningTime, '21:00', '07:30');
 
             const durationChoices = (current: number, presets: number[]) =>
               [...new Set([current, ...presets])].sort((a, b) => a - b);
@@ -1221,10 +1222,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setMorningTime('07:30');
-                      setMiddayTime('08:00');
-                      setEveningTime('13:30');
-                      setNightTime('19:30');
+                      setMorningTime(NEW_GAME_SCHEDULE_TIMES.morning);
+                      setMiddayTime(NEW_GAME_SCHEDULE_TIMES.midday);
+                      setEveningTime(NEW_GAME_SCHEDULE_TIMES.evening);
+                      setNightTime(NEW_GAME_SCHEDULE_TIMES.night);
                       setHostTimezone(detectedTimezone);
                     }}
                     className="text-[10px] font-mono text-accent-2 hover:underline"
@@ -1268,7 +1269,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       }
                       className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink-muted"
                     >
-                      {durationChoices(missionDur, [120, 180, 240, 300, 330, 360, 420, 480]).map((m) => (
+                      {durationChoices(missionDur, [120, 180, 240, 300, 360, 420, 480, 540, 570, 600]).map((m) => (
                         <option key={m} value={m}>
                           {fmtDur(m)}
                         </option>
@@ -1288,7 +1289,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                       aria-label="Evening (Vote) duration"
                       value={eveningDur}
                       onChange={(e) =>
-                        setNightTime(toHm(parseMins(eveningTime, '13:30') + Number(e.target.value)))
+                        setNightTime(toHm(parseMins(eveningTime, '17:00') + Number(e.target.value)))
                       }
                       className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-ink-muted"
                     >

@@ -190,6 +190,18 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                         .join(', ')}
                     </p>
                   )}
+                  {(d.voteRevealOrder ?? []).some((v) => v.reason) && (
+                    <div className="text-xs text-ink-muted space-y-0.5">
+                      <strong className="text-ink">Vote reasons:</strong>
+                      {d.voteRevealOrder
+                        .filter((v) => v.reason)
+                        .map((v) => (
+                          <p key={v.voterUid} className="break-words">
+                            {v.voterName} → {v.targetName}: “{v.reason}”
+                          </p>
+                        ))}
+                    </div>
+                  )}
                   {d.nightSummary && (
                     <p className="text-xs text-ink-muted">{modernNightText(d.nightSummary)}</p>
                   )}

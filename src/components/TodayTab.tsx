@@ -21,6 +21,7 @@ import {
 import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
+import { VOTE_REASON_MAX, cleanVoteReason, voteReasonsOpen } from '../../server/src/game/voteReasons.ts';
 import { ReadsCard } from './ReadsCard';
 import { getActiveFeatures, isV10 } from '../config/unlocks';
 import { buildClues } from '../services/clues';
@@ -99,6 +100,17 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [selectedVoteUid, setSelectedVoteUid] = useState<string | null | undefined>(
     pub.players[myUid]?.hasSubmittedPhase ? (mySubmissions.voteTargetUid ?? null) : undefined
   );
+  // One line on why, kept with the vote it was written for
+  const canGiveReason = voteReasonsOpen(config, pub);
+  const savedReason = secret?.voteReasons?.[`day_${pub.day}`];
+  const [reasonDraft, setReasonDraft] = useState<{ target: string; text: string } | null>(null);
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const reasonTextFor = (target: string | null) =>
+    [reasonDraft, savedReason].find((r) => r?.target === (target ?? ''))?.text ?? '';
+  useEffect(() => {
+    setReasonDraft(null);
+    setReasonError(null);
+  }, [pub.day, pub.phase]);
   // A new ballot each day (or when a Fire-Pit runoff opens): don't carry earlier picks over
   useEffect(() => {
     setSelectedVoteUid(pub.players[myUid]?.hasSubmittedPhase ? (mySubmissions.voteTargetUid ?? null) : undefined);
@@ -873,24 +885,59 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                               : me.hasSubmittedPhase
                                 ? 'Change vote to: No vote'
                                 : 'Lock in: no vote';
-                  return (
-                    <PressHoldButton
-                      disabled={selectedVoteUid === undefined || isSameAsLocked}
-                      label={buttonLabel}
-                      onConfirm={() =>
-                        selectedVoteUid !== undefined &&
-                        !isSameAsLocked &&
-                        gameService.submitVote(
-                          pub.gameId,
-                          pub.day,
-                          myUid,
-                          selectedVoteUid,
-                          mySubmissions.voteChangesCount,
-                          isFirePitStep2 ? { trustTheRoom: selectedVoteUid === null } : undefined
-                        )
+                  const reason = selectedVoteUid === undefined ? '' : reasonTextFor(selectedVoteUid);
+                  const savedForPick =
+                    selectedVoteUid !== undefined && savedReason?.target === (selectedVoteUid ?? '') ? savedReason.text : '';
+                  const reasonChanged = canGiveReason && cleanVoteReason(reason) !== savedForPick;
+                  const lockIn = async () => {
+                    if (selectedVoteUid === undefined) return;
+                    setReasonError(null);
+                    if (!isSameAsLocked) {
+                      await gameService.submitVote(
+                        pub.gameId,
+                        pub.day,
+                        myUid,
+                        selectedVoteUid,
+                        mySubmissions.voteChangesCount,
+                        isFirePitStep2 ? { trustTheRoom: selectedVoteUid === null } : undefined
+                      );
+                    }
+                    if (reasonChanged) {
+                      try {
+                        await gameService.submitVoteReason(pub.gameId, selectedVoteUid, reason);
+                      } catch {
+                        setReasonError('Your vote is in, but your reason wasn’t saved. Try again.');
                       }
-                      className="w-full"
-                    />
+                    }
+                  };
+                  return (
+                    <div className="space-y-2">
+                      {canGiveReason && selectedVoteUid !== undefined && (
+                        <label className="block space-y-1">
+                          <span className="flex items-center justify-between text-[11px] text-ink-muted">
+                            <span>Why? (optional, everyone sees it with your vote)</span>
+                            <span className="font-mono">
+                              {[...reason].length}/{VOTE_REASON_MAX}
+                            </span>
+                          </span>
+                          <input
+                            type="text"
+                            value={reason}
+                            maxLength={VOTE_REASON_MAX}
+                            placeholder={selectedVoteUid ? 'What gave them away?' : 'Why no vote?'}
+                            onChange={(e) => setReasonDraft({ target: selectedVoteUid ?? '', text: e.target.value })}
+                            className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-base sm:text-sm text-ink"
+                          />
+                        </label>
+                      )}
+                      <PressHoldButton
+                        disabled={selectedVoteUid === undefined || (isSameAsLocked && !reasonChanged)}
+                        label={isSameAsLocked && reasonChanged ? 'Save my reason' : buttonLabel}
+                        onConfirm={() => void lockIn()}
+                        className="w-full"
+                      />
+                      {reasonError && <p className="text-[11px] text-danger">{reasonError}</p>}
+                    </div>
                   );
                 })()}
               </>

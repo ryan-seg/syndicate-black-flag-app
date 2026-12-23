@@ -1,4 +1,5 @@
 // Voting & finale phase handlers: Fire Pit finale, EVENING/FINALE banishment votes, and legacy REVEAL -> NIGHT.
+import { reasonForBallot } from '../voteReasons.ts';
 import { blindEliminationsOn } from '../../setupRules.ts';
 import type * as admin from 'firebase-admin';
 import {
@@ -248,6 +249,11 @@ export async function handleEveningVote(
       tallies[targetUid] = (tallies[targetUid] || 0) + weight;
     }
 
+    // Only beside a ballot that was really cast as they wrote it
+    const why =
+      sub && !p.busyToday && !surrendered && (sub.targetUid ?? null) === targetUid
+        ? reasonForBallot({ config, public: pub, secrets }, p.uid, targetUid)
+        : null;
     revealOrder.push({
       voterUid: p.uid,
       voterName: p.displayName,
@@ -255,6 +261,7 @@ export async function handleEveningVote(
       targetName: targetUid ? pub.players[targetUid]?.displayName || 'Unknown' : 'No vote',
       weight,
       nullified,
+      ...(why ? { reason: why } : {}),
     });
   }
 

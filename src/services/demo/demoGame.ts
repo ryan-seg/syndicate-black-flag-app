@@ -27,6 +27,7 @@ import type {
 } from '../../types/game';
 import { generatePresetAvatar } from '../avatarFilter.ts';
 import { sortStandings } from '../predictionStandings.ts';
+import { voteReasonUpdates } from '../../../server/src/game/voteReasons.ts';
 import { readUpdates } from '../../../server/src/game/reads.ts';
 import { predictionUpdates } from '../../../server/src/game/predictions.ts';
 import { mySubmissionsFor, normalizeConfig, normalizePublicState } from '../bundleShape.ts';
@@ -816,6 +817,12 @@ class DemoGame {
   public submitDyingDeclaration(text: string): void {
     if (this.game().public?.players?.[this.myUid]?.status !== 'ELIMINATED') return;
     this.apply({ [`public/players/${this.myUid}/dyingDeclaration`]: text.trim().slice(0, 140) });
+  }
+
+  public submitVoteReason(targetUid: string | null, text: string): void {
+    const res = voteReasonUpdates(this.game(), this.myUid, { targetUid, text });
+    if ('error' in res) throw new Error(res.error);
+    this.apply(res.updates);
   }
 
   public submitReads(read: { trust: string; suspect: string }): void {

@@ -6,6 +6,7 @@ import {
   SUBMISSION_TYPE_FOR_PHASE,
   wordleTargetFor,
 } from '../../../server/src/engine.ts';
+import { voteReasonsOpen } from '../../../server/src/game/voteReasons.ts';
 import { splitClueKinds } from '../../../server/src/game/splitClues.ts';
 import { MISSION_CATALOG } from '../../../server/src/missionCatalog.ts';
 
@@ -27,6 +28,14 @@ const DEMO_DAY0_ANSWERS = [
   'Secretly loves karaoke',
   'Over-explains every story',
   'Drinks espresso at midnight',
+];
+
+const DEMO_VOTE_REASONS = [
+  'Too quiet today',
+  'Changed their story since this morning',
+  'Defended the wrong person',
+  'Just a hunch',
+  'Their mission answer made no sense',
 ];
 
 /** A finished Day 0 form for a bot seat. */
@@ -220,11 +229,15 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
           updatedAt: Date.now(),
         };
       } else {
+        const target = pick(pool) ?? null;
         updates[`submissions/day_${day}/vote/${uid}`] = {
-          targetUid: pick(pool) ?? null,
+          targetUid: target,
           changesCount: 1,
           updatedAt: Date.now(),
         };
+        if (target && voteReasonsOpen(game?.config, pub) && Math.random() < 0.6) {
+          updates[`secrets/${uid}/voteReasons/day_${day}`] = { target, text: pick(DEMO_VOTE_REASONS) };
+        }
       }
       updates[`public/players/${uid}/hasSubmittedPhase`] = true;
     }

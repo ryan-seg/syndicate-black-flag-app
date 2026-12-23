@@ -11,6 +11,15 @@ export interface ServerScheduleConfig {
   utcOffsetMinutes?: number;
 }
 
+/** What a new game starts with: voting runs 17:00-21:00, so it covers the evening. */
+export const NEW_GAME_SCHEDULE_TIMES = {
+  morning: '07:30',
+  midday: '08:00',
+  evening: '17:00',
+  night: '21:00',
+} as const;
+
+/** Only for older games saved without a time. New games always store all four. */
 export const DEFAULT_SCHEDULE_TIMES: Record<'morning' | 'midday' | 'evening' | 'night', string> = {
   morning: '07:30',
   midday: '08:00',

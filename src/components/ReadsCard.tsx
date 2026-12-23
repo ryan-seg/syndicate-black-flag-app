@@ -29,6 +29,7 @@ export const ReadsCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
     const reads = day?.reads;
     if (!reads) return null;
     const votes = Object.fromEntries((day.voteRevealOrder ?? []).map((v) => [v.voterUid, v.targetUid]));
+    const reasons = Object.fromEntries((day.voteRevealOrder ?? []).map((v) => [v.voterUid, v.reason]));
     const quiet = Object.values(pub.players).filter((p) => inPlay(p.status) && !reads[p.uid]);
     return (
       <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
@@ -47,6 +48,9 @@ export const ReadsCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
                   <span className="block text-[11px] text-accent-2">
                     {voted === r.trust ? 'Then voted for the player they said they trust.' : `Then voted for ${name(voted)}.`}
                   </span>
+                )}
+                {reasons[uid] && (
+                  <span className="block text-[11px] text-ink-muted break-words">Vote reason: “{reasons[uid]}”</span>
                 )}
               </li>
             );
