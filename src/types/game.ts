@@ -312,6 +312,8 @@ export interface VoteRevealEntry {
   targetName: string;
   weight: number;
   nullified?: boolean;
+  /** The voter's own one-line reason */
+  reason?: string;
 }
 
 export interface DayHistory {
@@ -517,6 +519,8 @@ export interface PlayerSecret {
     text: string;
     coverText?: string;
   } | null;
+  /** My one-line vote reasons (key `day_N`); target is '' for no vote */
+  voteReasons?: Record<string, { target: string; text: string }> | null;
   /** Split Clues: my piece of the answer. Traitors are also told the whole answer. */
   splitClue?: SplitClueSecret | null;
   /** Rules v10: my daily trust and suspect picks (key `day_N`) */

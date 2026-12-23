@@ -860,6 +860,15 @@ export class GameService {
     await callBackend('syncSubmissionFlag', { gameId, day, type: 'vote' }).catch(() => undefined);
   }
 
+  /** Why you voted that way; shown beside your ballot at the reveal. An empty line removes it. */
+  public async submitVoteReason(gameId: string, targetUid: string | null, text: string): Promise<void> {
+    if (!db || isLocalGame(gameId)) {
+      localDemoEngine.submitVoteReason(targetUid, text);
+      return;
+    }
+    await callBackend('submitVoteReason', { gameId, targetUid, text });
+  }
+
   public async submitCollectiveVote(
     gameId: string,
     uid: string,

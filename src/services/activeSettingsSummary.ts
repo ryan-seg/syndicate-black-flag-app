@@ -279,6 +279,11 @@ export function describeActiveGameSettings(
     );
     if (v10) {
       activeRules.push({
+        key: 'voteReasons',
+        label: 'Vote reasons',
+        detail: 'You can add one line on why with your evening vote. It appears beside your ballot at the reveal. Not on anonymous-ballot days.',
+      });
+      activeRules.push({
         key: 'reads',
         label: 'Trust and suspect',
         detail: 'Each day everyone names one player they trust and one they suspect. The picks appear together when the vote opens, and stay up beside how each person voted.',

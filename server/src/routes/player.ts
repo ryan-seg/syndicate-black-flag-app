@@ -3,6 +3,7 @@ import { Request, Response } from 'express';
 import * as admin from 'firebase-admin';
 import { everyoneCheckedInTonight, missionLeadSwapServer, SUBMISSION_TYPE_FOR_PHASE } from '../engine';
 import { getVapidPublicKey, parseSubscription, PUSH_SUBS_PATH, subscriptionId } from '../push';
+import { voteReasonUpdates } from '../game/voteReasons.ts';
 import { readUpdates } from '../game/reads.ts';
 import { predictionUpdates } from '../game/predictions.ts';
 import { AuthedRequest, app, isSafeKey, requireAuth } from '../http/common';
@@ -299,6 +300,24 @@ app.post('/api/submitReads', requireAuth, async (req: AuthedRequest, res: Respon
   const gameRef = admin.database().ref(`games/${gameId}`);
   const [config, pub] = await Promise.all([gameRef.child('config').get(), gameRef.child('public').get()]);
   const result = readUpdates({ config: config.val(), public: pub.val() }, req.uid!, { trust, suspect });
+  if ('error' in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  await gameRef.update(result.updates);
+  res.json({ ok: true });
+});
+
+// One line on why you voted that way, shown beside your ballot at the reveal
+app.post('/api/submitVoteReason', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, targetUid, text } = req.body;
+  if (!gameId || typeof gameId !== 'string') {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const gameRef = admin.database().ref(`games/${gameId}`);
+  const [config, pub] = await Promise.all([gameRef.child('config').get(), gameRef.child('public').get()]);
+  const result = voteReasonUpdates({ config: config.val(), public: pub.val() }, req.uid!, { targetUid, text });
   if ('error' in result) {
     res.status(400).json({ error: result.error });
     return;

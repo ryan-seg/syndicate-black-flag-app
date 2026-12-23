@@ -1,5 +1,6 @@
 // Building a new game's database record and the host options that can be switched in the lobby.
 // Shared by the server's createGame endpoint and the offline demo, so both start games the same way.
+import { NEW_GAME_SCHEDULE_TIMES } from './game/schedule.ts';
 import { computeServerScaling } from './scaling.ts';
 import { clampReadyCheckMinutes, normalizeReadyCheckScope } from './readyCheck.ts';
 
@@ -70,10 +71,10 @@ export function buildNewGameRecord(input: any, ctx: NewGameContext): { record: a
   const cleanHm = (val: any, fb: string) =>
     typeof val === 'string' && /^\d{1,2}:\d{2}$/.test(val.trim()) ? val.trim() : fb;
   const resolvedSchedule = {
-    morning: cleanHm(schedule?.morning, '07:30'),
-    midday: cleanHm(schedule?.midday, '08:00'),
-    evening: cleanHm(schedule?.evening, '13:30'),
-    night: cleanHm(schedule?.night, '19:30'),
+    morning: cleanHm(schedule?.morning, NEW_GAME_SCHEDULE_TIMES.morning),
+    midday: cleanHm(schedule?.midday, NEW_GAME_SCHEDULE_TIMES.midday),
+    evening: cleanHm(schedule?.evening, NEW_GAME_SCHEDULE_TIMES.evening),
+    night: cleanHm(schedule?.night, NEW_GAME_SCHEDULE_TIMES.night),
     day0Hours: resolvedDay0Hours,
     ...(typeof schedule?.timezone === 'string' && schedule.timezone
       ? { timezone: schedule.timezone.slice(0, 64) }

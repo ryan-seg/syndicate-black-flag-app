@@ -142,8 +142,9 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
           {ballots.slice(0, revealedCount).map((b, i) => (
             <div
               key={i}
-              className="flex items-center justify-between rounded-lg border border-border bg-surface px-3 py-2 text-xs font-mono"
+              className="rounded-lg border border-border bg-surface px-3 py-2 text-xs font-mono"
             >
+              <div className="flex items-center justify-between gap-2">
               <span className="text-ink-muted">
                 {anonymous ? `Ballot #${i + 1}` : b.voterName}
               </span>
@@ -151,6 +152,8 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
                 → {b.targetName === 'Abstain' ? 'No vote' : b.targetName} {b.weight > 1 ? `(x${b.weight})` : ''}
                 {b.nullified ? ' [VOID]' : ''}
               </span>
+              </div>
+              {b.reason && <p className="mt-1 font-sans text-ink-muted break-words">“{b.reason}”</p>}
             </div>
           ))}
         </div>
