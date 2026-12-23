@@ -1,5 +1,6 @@
 import React from 'react';
 import { Crosshair, Search } from 'lucide-react';
+import { isV11Rules, missionFailedOn, nextShortlistSize } from '../../server/src/game/rulesV11.ts';
 import type { GameBundle, ToolAction } from '../types/game';
 
 const isLiving = (s?: string) => s === 'ACTIVE' || s === 'COMPROMISED';
@@ -20,6 +21,8 @@ export const ShortlistCard: React.FC<{ bundle: GameBundle; hiddenName: string }>
   const { public: pub } = bundle;
   const names = livingShortlist(bundle).map((u) => pub.players[u].displayName);
   if (names.length === 0) return null;
+  const failedYesterday =
+    Boolean(bundle.config.scaling?.failShortlistExtra) && isV11Rules(bundle.config) && missionFailedOn(pub, pub.day - 1);
   return (
     <div className="rounded-xl border border-border bg-surface p-3 space-y-1">
       <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
@@ -28,7 +31,7 @@ export const ShortlistCard: React.FC<{ bundle: GameBundle; hiddenName: string }>
       </div>
       <p className="text-sm font-semibold text-ink">{names.join(', ')}</p>
       <p className="text-[11px] text-ink-muted">
-        Only these players can be {bundle.config.scaling?.silencing ? 'hit' : 'shot'} tonight. {hiddenName} chose them, and one of the names may be one of their own.
+        Only these players can be {bundle.config.scaling?.silencing ? 'hit' : 'shot'} tonight. {hiddenName} chose them, and one of the names may be one of their own.{failedYesterday ? ' A mission failed yesterday, so they got an extra name.' : ''}
         {pub.piercingBulletReady ? ' A Shield-Piercing Bullet is loaded: a Night Shield won’t stop it.' : ''}
       </p>
     </div>
@@ -71,7 +74,8 @@ export const HiddenNightPlan: React.FC<{
   const silencing = Boolean(config.scaling?.silencing);
   const canBluff = silencing && (covertAmmo?.bullets ?? 0) > 0;
   const targets = livingShortlist(bundle).filter((u) => !team.has(u) || (canBluff && !pub.players[u].hitDay));
-  const size = living.length <= 5 ? 2 : 3;
+  const size = isV11Rules(config) ? nextShortlistSize(config, pub, living.length) : living.length <= 5 ? 2 : 3;
+  const extra = size > (living.length <= 5 ? 2 : 3);
   const mates = covertTeam.filter((u) => u !== myUid && isLiving(pub.players[u]?.status));
   const coverPicked = value.shortlist.some((u) => team.has(u));
 
@@ -157,7 +161,7 @@ export const HiddenNightPlan: React.FC<{
         </div>
         <p className="text-[11px] text-ink-muted">
           Everyone sees these names, and only they can be shot tomorrow night. You can include one of your own team as
-          cover. Empty places are filled at random.
+          cover. Empty places are filled at random.{extra ? ' A mission failed today, so you get an extra name.' : ''}
         </p>
         <div className="grid grid-cols-2 gap-2">
           {living.map((p) => {

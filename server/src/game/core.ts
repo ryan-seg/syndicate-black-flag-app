@@ -158,7 +158,7 @@ export function shuffle<T>(arr: T[]): T[] {
  *     players a first normal hit silences (no vote next evening) and a second eliminates.
  *     Everyone names who they trust and suspect each day, revealed together before the vote
  */
-export const CURRENT_RULES_VERSION = 10;
+export const CURRENT_RULES_VERSION = 11;
 
 /**
  * Catch-up help is on: the host's "Catch-up help" switch, which from rules v6 (or once switched

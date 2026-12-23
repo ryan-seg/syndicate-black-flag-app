@@ -114,7 +114,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     assert.ok(['EVENING', 'DEBRIEF'].includes(b.public.phase));
   });
 
-  it('runs a 10-player Mafia game (STANDARD mode, 2 squads, The Envelope)', async () => {
+  it('runs a 10-player Mafia game (STANDARD mode, 2 squads)', async () => {
     memStorage.clear();
     localDemoEngine.createNewGame({
       theme: 'mafia',
@@ -127,7 +127,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 10);
     assert.equal(b.config.scaling.hiddenCount, 2);
-    assert.equal(b.config.scaling.sabotageDelta, 18);
+    assert.equal(b.config.scaling.sabotageDelta, getScalingProfile(10).sabotageDelta);
 
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // DAY_0
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // MIDDAY Day 1
@@ -153,7 +153,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     assert.ok(localDemoEngine.getBundle().public.day >= 1);
   });
 
-  it('runs a 26-player Pirates game (one night hit, rotating Captain, 5 squads)', async () => {
+  it('runs a 26-player Pirates game (5 squads, no Captain)', async () => {
     memStorage.clear();
     localDemoEngine.createNewGame({
       theme: 'pirates',
@@ -167,14 +167,14 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     let b = localDemoEngine.getBundle();
     assert.equal(Object.keys(b.public.players).length, 26);
     assert.equal(b.config.scaling.nightMode, 'escalating');
-    assert.equal(b.config.scaling.sabotageDelta, 10);
+    assert.equal(b.config.scaling.sabotageDelta, getScalingProfile(26).sabotageDelta);
     assert.equal(THEMES.pirates.copy.pg.brandTitle, 'Black Flag');
 
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // DAY_0
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // MIDDAY Day 1
     b = localDemoEngine.getBundle();
     assert.equal(b.public.phase, 'MIDDAY');
-    assert.ok(b.public.captainUid !== null, 'Captain must be assigned at Dawn when progressiveUnlocks is off');
+    assert.ok(!b.public.captainUid, 'the team leader replaced the Captain (rules v11)');
     assert.equal(b.public.currentSquads.length, 5);
     assert.equal(getScalingProfile(26).dailySquads, 5);
   });
@@ -203,13 +203,16 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     const d2 = getActiveFeatures(cfg, 2);
     assert.equal(d2.specialists, false, 'rules v10 has no Specialist powers');
     assert.equal(d2.wildcards, true);
+    // Rules v11: no Gold or auction in new games. Older games keep the ramp
+    assert.equal(d2.signatureMechanic, false);
+    const older = { ...cfg, rulesVersion: 10, signatureMechanicEnabled: true };
     // A 5-day game usually ends around day 3: everything opens on day 2
-    assert.equal(d2.signatureMechanic, true);
+    assert.equal(getActiveFeatures(older, 2).signatureMechanic, true);
     // Anonymous whispers are retired, so new games never switch them on
     assert.equal(d2.gossip, false);
 
     // Longer games (8+ players) keep the slower ramp
-    const longCfg = { ...cfg, scaling: { ...cfg.scaling, targetDays: 6 } };
+    const longCfg = { ...older, scaling: { ...cfg.scaling, targetDays: 6 } };
     assert.equal(getActiveFeatures(longCfg, 2).signatureMechanic, false);
     assert.equal(getActiveFeatures(longCfg, 3).signatureMechanic, true);
   });
@@ -464,7 +467,7 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     }
   });
 
-  it('resets busyToday each Morning and never assigns the same Pirates Captain two days in a row', async () => {
+  it('resets busyToday each morning', async () => {
     memStorage.clear();
     localDemoEngine.createNewGame({
       theme: 'pirates',
@@ -476,22 +479,17 @@ describe('End-to-End Game Simulations & Mechanics Audit', () => {
     });
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // DAY_0
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // MORNING Day 1
-    const cap1 = localDemoEngine.getBundle().public.captainUid;
-    assert.ok(cap1);
     localDemoEngine.toggleBusyToday();
     assert.equal(localDemoEngine.getBundle().public.players['demo_p_1'].busyToday, true);
 
-    localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // MIDDAY
     localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // EVENING
     if (localDemoEngine.getBundle().public.phase === 'EVENING') {
-      localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // REVEAL
       localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // NIGHT
       if (localDemoEngine.getBundle().public.phase === 'NIGHT') {
-        localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // MORNING Day 2
+        localDemoEngine.advancePhase(); await localDemoEngine.whenIdle(); // Day 2
         const b2 = localDemoEngine.getBundle();
-        if (b2.public.phase === 'MORNING') {
-          assert.equal(b2.public.players['demo_p_1'].busyToday, false, 'busyToday must reset on new Morning');
-          assert.notEqual(b2.public.captainUid, cap1, 'Captain must not serve two consecutive days');
+        if (b2.public.phase === 'MIDDAY') {
+          assert.equal(b2.public.players['demo_p_1'].busyToday, false, 'busyToday must reset on a new day');
         }
       }
     }

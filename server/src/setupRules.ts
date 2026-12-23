@@ -162,7 +162,7 @@ export function normalizePreset(raw: unknown): GamePreset {
 export function resolveGameRules(
   requested: GamePreset,
   playerCount: number,
-  opts?: { singleSquadWatchtower?: boolean }
+  opts?: { singleSquadWatchtower?: boolean; rulesVersion?: number }
 ): ResolvedGameRules {
   const n = Math.max(4, Math.min(30, playerCount));
   let effective: GamePreset = requested;
@@ -220,15 +220,17 @@ export function resolveGameRules(
     };
   }
 
+  // Rules v11 dropped Gold and the auction. Games dealt earlier keep them (no version = a new game)
+  const auction = (opts?.rulesVersion ?? 99) < 11;
   // cutthroat (8–30p) — Rules v8.1 Pure Alliances (no recruitment or third-party wildcard)
   return {
     ...core,
-    missionRewardMode: 'gold_for_auction',
+    missionRewardMode: auction ? 'gold_for_auction' : 'direct_perks',
     dailyMissionLead: true,
     // Rules v10: nobody starts with a Specialist power; games dealt earlier keep theirs
       enabledRoles: [],
     lastStandRecruit: false,
-    blackMarketAuction: true,
+    blackMarketAuction: auction,
     blindEliminationsLastTwoDays: true,
     neutralWildcard: false,
     midGameWildcardEvent: true,

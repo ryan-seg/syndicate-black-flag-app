@@ -15,6 +15,10 @@ const NEWEST = 99;
 export const isV8 = (config: GameConfig): boolean => (config.rulesVersion ?? NEWEST) >= 8;
 /** Dealt under rules v10 or later. */
 export const isV10 = (config: GameConfig): boolean => (config.rulesVersion ?? NEWEST) >= 10;
+/** Dealt under rules v11 or later. */
+export const isV11 = (config: GameConfig): boolean => (config.rulesVersion ?? NEWEST) >= 11;
+/** Games of 4-7 dealt under rules v11 have no Danger meter. */
+export const hasDangerMeter = (config: GameConfig): boolean => config.scaling?.dangerMeter !== false;
 
 export function getActiveFeatures(config: GameConfig, day: number): ActiveFeatureFlags {
   const prog = config.progressiveUnlocks ?? true;

@@ -23,7 +23,9 @@ describe('Milestone 3: Presets, Guardrails & Standardized Role Subtitles', () =>
     assert.equal(resolveGameRules('tactical', 7).preset, 'tactical');
 
     const cut8 = resolveGameRules('cutthroat', 8);
-    assert.equal(cut8.missionRewardMode, 'gold_for_auction');
+    assert.equal(cut8.missionRewardMode, 'direct_perks');
+    // Games dealt before rules v11 keep Gold and the auction
+    assert.equal(resolveGameRules('cutthroat', 8, { rulesVersion: 10 }).missionRewardMode, 'gold_for_auction');
     assert.equal(cut8.blindEliminationsLastTwoDays, true);
     assert.equal(cut8.neutralWildcard, false);
 
@@ -120,7 +122,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
   });
 
   it('enforces uniform failDangerDelta on greedy all-Loyal failures and Hidden decoy spoofing', async () => {
-    // Watch Duty: Hidden Ghost Shift displays as Keep Watch while secretly counting as 2nd Barricade
+    // Watch Duty: Hidden Ghost Shift displays as a job somebody else did while secretly counting as 2nd Barricade
     const base = makeBaseCtx(3, 'direct_perks');
     base.factions.p3 = 'HIDDEN';
     const watchRes = resolveDilemmaMission({
@@ -135,7 +137,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     assert.equal(watchRes.passed, false);
     assert.equal(watchRes.dangerDelta, 16);
     assert.equal(watchRes.hiddenCausedFailure, true);
-    assert.equal(watchRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Keep Watch');
+    assert.equal(watchRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Run Supplies'); // nobody else kept watch, so that would name them
 
     // Short Straw: Hidden Skim displays as Steady (+1) while secretly contributing -1
     const strawRes = resolveDilemmaMission({
@@ -151,7 +153,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
     assert.equal(strawRes.dangerDelta, 16);
     assert.equal(strawRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Steady (+1)');
 
-    // Silent Veto: Phantom Martyr displays as Surrendered Vote but contributes 0 to quota and keeps vote
+    // Silent Veto: Phantom Martyr contributes 0 to quota and keeps vote
     const vetoRes = resolveDilemmaMission({
       ...base,
       missionId: 'silent_veto',
@@ -162,7 +164,7 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
       },
     });
     assert.equal(vetoRes.passed, false);
-    assert.equal(vetoRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Surrendered Vote');
+    assert.equal(vetoRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'Kept Vote'); // on a failure, a fake surrender would name them
     assert.equal(vetoRes.surrenderedVoteUids.includes('p3'), false);
   });
 
@@ -228,10 +230,10 @@ describe('Milestone 5: Full Bot Sandbox Simulations across 4p, 7p, 12p, 20p, and
     });
   }
 
-  it('wires Day 1 alibi_lineup end-to-end with dilemmaReveals and private Blurry Intel', async () => {
+  it('wires the Day 1 team vote end-to-end with dilemmaReveals and private Blurry Intel', async () => {
     localDemoEngine.startBotSandbox({
       theme: 'traitors',
-      playerCount: 6,
+      playerCount: 9,
       simpleMode: true,
       forcedHumanFaction: 'LOYAL',
       skipDay0: true,

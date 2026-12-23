@@ -267,7 +267,8 @@ export function buildHighlights(game: Any, winner: string, winReason: string, no
     const picks: Record<string, number> = {};
     let pickers = 0;
     for (const [uid, sub] of Object.entries<Any>(night)) {
-      if (!sub?.suspectPick || isHidden(uid)) continue;
+      // Rules v11: the night pick is a guess at who gets hit, not a suspect
+      if (Number(game.config?.rulesVersion || 1) >= 11 || !sub?.suspectPick || isHidden(uid)) continue;
       pickers++;
       picks[sub.suspectPick] = (picks[sub.suspectPick] || 0) + 1;
     }
@@ -328,6 +329,7 @@ export function buildAwards(game: Any, winner: string): Award[] {
   const tallies = tallyDays(game);
   const days = pub.history?.days || {};
 
+  const guessGame = Number(game.config?.rulesVersion || 1) >= 11;
   const stat = () => Object.fromEntries(uids.map((u) => [u, 0])) as Record<string, number>;
   const votesAgainst = stat(); // votes received across the game
   const votesSurvived = stat(); // votes received on days they stayed in
@@ -375,7 +377,7 @@ export function buildAwards(game: Any, winner: string): Award[] {
       if (uid in changes) changes[uid] += Math.max(0, Number(sub?.changesCount || 0) - 1);
     }
     for (const [uid, sub] of Object.entries<Any>(subs?.night || {})) {
-      if (uid in sharpPicks && !isHidden(uid) && isHidden(sub?.suspectPick)) sharpPicks[uid]++;
+      if (!guessGame && uid in sharpPicks && !isHidden(uid) && isHidden(sub?.suspectPick)) sharpPicks[uid]++;
     }
     const results = listOf<Any>(dh.squadResults);
     for (const sq of listOf<Any>(dh.squads)) {
@@ -454,6 +456,15 @@ export function buildAwards(game: Any, winner: string): Award[] {
       tone: 'glory',
       score: (u) => sharpPicks[u],
       statText: (u) => `${plural(sharpPicks[u], 'correct night pick')}`,
+    },
+    {
+      id: 'night_reader',
+      title: 'Light Sleeper',
+      subtitle: 'Kept guessing what the night would bring.',
+      tone: 'glory',
+      eligible: (u) => !isHidden(u),
+      score: (u) => Number(game.serverMeta?.nightGuessScores?.[u] || 0),
+      statText: (u) => plural(Number(game.serverMeta?.nightGuessScores?.[u] || 0), 'right night guess', 'right night guesses'),
     },
     {
       id: 'saboteur',

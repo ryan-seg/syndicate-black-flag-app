@@ -28,6 +28,8 @@ import type {
 import { generatePresetAvatar } from '../avatarFilter.ts';
 import { sortStandings } from '../predictionStandings.ts';
 import { voteReasonUpdates } from '../../../server/src/game/voteReasons.ts';
+import { answerMeeting, askToMeet } from '../../../server/src/game/meetings.ts';
+import { teamPickUpdates } from '../../../server/src/game/teamLeader.ts';
 import { readUpdates } from '../../../server/src/game/reads.ts';
 import { predictionUpdates } from '../../../server/src/game/predictions.ts';
 import { mySubmissionsFor, normalizeConfig, normalizePublicState } from '../bundleShape.ts';
@@ -823,6 +825,26 @@ class DemoGame {
     const res = voteReasonUpdates(this.game(), this.myUid, { targetUid, text });
     if ('error' in res) throw new Error(res.error);
     this.apply(res.updates);
+  }
+
+  /** Applies a checked choice, or throws the message to show. */
+  private saveChecked(res: { updates: Record<string, unknown> } | { error: string }): void {
+    if ('error' in res) throw new Error(res.error);
+    this.apply(res.updates);
+  }
+
+  public pickTeam(memberUids: string[]): void {
+    this.saveChecked(teamPickUpdates(this.game(), this.myUid, memberUids));
+  }
+
+  public askToMeet(otherUid: string): void {
+    this.saveChecked(askToMeet(this.game(), this.myUid, otherUid));
+    // Bots always say yes
+    if (this.botUids().includes(otherUid)) this.saveChecked(answerMeeting(this.game(), otherUid, this.myUid, true));
+  }
+
+  public answerMeeting(otherUid: string, accept: boolean): void {
+    this.saveChecked(answerMeeting(this.game(), this.myUid, otherUid, accept));
   }
 
   public submitReads(read: { trust: string; suspect: string }): void {

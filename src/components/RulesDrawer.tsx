@@ -4,7 +4,7 @@ import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
-import { isV8 } from '../config/unlocks';
+import { hasDangerMeter, isV11, isV8 } from '../config/unlocks';
 import { resultsAtDawnOn, discussionAidOn } from '../services/options';
 import {
   describeActiveGameSettings,
@@ -182,7 +182,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <p className="text-ink-muted">
             <strong className="text-ink">{copy.hiddenFaction}:</strong>{' '}
             {v8
-              ? `Match everyone else in number, or have at least one of you survive the finale. A full ${copy.dangerMeterName} doesn't win the game, but it earns a Bullet that beats Night Shields${config.scaling?.silencing ? ' and takes a player out at once' : ''}.`
+              ? `Match everyone else in number, or have at least one of you survive the finale.${hasDangerMeter(config) ? ` A full ${copy.dangerMeterName} doesn't win the game, but it earns a Bullet that beats Night Shields${config.scaling?.silencing ? ' and takes a player out at once' : ''}.` : ''}`
               : `Fill ${copy.dangerMeterName} to 100% and survive that evening's vote, reach numerical parity, or survive the Final Tribunal.`}
           </p>
         </section>
@@ -193,7 +193,9 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </h3>
           <p className="text-ink-muted">
             {v8
-              ? `If the evening vote ties, nobody goes and ${copy.dangerMeterName} rises ${config.scaling.tieVoteDangerDelta ?? 5}%. A tie in the Fire Pit goes to a revote between the tied players.`
+              ? isV11(config)
+                ? 'If the evening vote ties, there is a one-hour revote between the tied players. If that ties too, nobody goes. A tie in the Fire Pit also goes to a revote.'
+                : `If the evening vote ties, nobody goes and ${copy.dangerMeterName} rises ${config.scaling.tieVoteDangerDelta ?? 5}%. A tie in the Fire Pit goes to a revote between the tied players.`
               : config.theme === 'pirates' && config.signatureMechanicEnabled
               ? 'At The Parley, the current Captain breaks any tied vote (if the Captain is tied, no one walks the plank and Navy Pursuit rises +10%).'
               : config.theme === 'pirates'
@@ -226,7 +228,10 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             <div>Hidden: {config.scaling.hiddenCount}</div>
             <div>Squads: {squadFormatLabel(config, playerCount)}</div>
             <div>Planned Days: {config.scaling.targetDays}</div>
-            <div>Failed Mission: +{config.scaling.sabotageDelta}% {copy.dangerMeterName}</div>
+            <div>
+              Failed Mission:{' '}
+              {hasDangerMeter(config) ? `+${config.scaling.sabotageDelta}% ${copy.dangerMeterName}` : '+1 name on the Shortlist'}
+            </div>
             <div>
               Nights:{' '}
               {v8

@@ -36,25 +36,22 @@ function dynamicPresetBullets(
   n: number,
   singleSquadWatchtower?: boolean
 ): string[] {
-  const rules = resolveGameRules(presetId, n, { singleSquadWatchtower });
   const scaling = computeScalingProfile(n, { singleSquadWatchtower });
   const bullets: string[] = [];
 
   if (presetId === 'classic') {
     bullets.push('Earned Tools: Night Shield & Extra Ballot + private Blurry Intel');
     bullets.push(
-      `${scaling.dailySquads === 1 ? '1 Squad + Watchtower' : `${scaling.dailySquads} squads`} · ${scaling.targetDays}-day pace · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'} · +${scaling.failDangerDelta}% fail Δ`
+      `${scaling.dailySquads === 1 ? '1 Squad + Watchtower' : `${scaling.dailySquads} squads`} · ${scaling.targetDays}-day pace · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'} · ${scaling.dangerMeter === false ? 'no Danger meter' : `failed missions add ${scaling.failDangerDelta}% Danger`}`
     );
-    bullets.push('No Auction, no Blind Eliminations, no Twists · Pure Alliances');
+    bullets.push('Sides revealed each morning · no twists');
     return bullets;
   }
 
   if (presetId === 'tactical') {
     bullets.push('Full 4-Tool Kit: Night Shield, Extra Ballot, The Audit & The Ledger');
     bullets.push(
-      rules.dailyMissionLead
-        ? `Daily Mission Lead active (8+p) · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'} · ${scaling.targetDays}-day pace`
-        : `Daily Mission Lead unlocks at 8+ players · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'}`
+      `${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'} · ${scaling.targetDays}-day pace`
     );
     bullets.push('Direct earned Tools (max 1 investigative tool held) · Pure Alliances');
     return bullets;
@@ -62,12 +59,10 @@ function dynamicPresetBullets(
 
   // cutthroat
   bullets.push(
-    `All 4 Tools via Bonus Gold & Black Market Auction · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'}`
+    `All 4 Tools, earned in missions · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'}`
   );
   bullets.push('Blind Eliminations on final 2 days + a balanced set of 1-day Twists');
-  bullets.push(
-    `Daily Mission Lead ${rules.dailyMissionLead ? 'active' : 'unlocks at 8+ players'} · Pure Alliances (no recruitment or wildcard)`
-  );
+  bullets.push(`${scaling.targetDays}-day pace · no recruiting: sides never change`);
   return bullets;
 }
 
@@ -89,8 +84,6 @@ export const GameSetupCard: React.FC<Props> = ({
   const selectedPreset = inferPreset(setup, preset);
   const resolved = resolveGameRules(selectedPreset, n, { singleSquadWatchtower });
   const effectiveWatchtower = resolved.singleSquadWatchtower;
-  const twoSquads = computeScalingProfile(n, { singleSquadWatchtower: false });
-  const oneSquad = computeScalingProfile(n, { singleSquadWatchtower: true });
 
   const handleSelectPreset = (p: GamePreset) => {
     onPreset?.(p);
@@ -170,7 +163,7 @@ export const GameSetupCard: React.FC<Props> = ({
               <div className="text-xs font-bold">
                 2 Squads of 3{n === 7 ? ' + 1 Observer' : ''} (Default)
               </div>
-              <div className="text-[10px] opacity-80">+{twoSquads.failDangerDelta}% fail Δ ({twoSquads.dailyMissionDangerCap}% cap)</div>
+              <div className="text-[10px] opacity-80">Almost everyone plays each day</div>
             </button>
             <button
               type="button"
@@ -184,7 +177,7 @@ export const GameSetupCard: React.FC<Props> = ({
               <div className="text-xs font-bold">
                 1 Squad + Watchtower
               </div>
-              <div className="text-[10px] opacity-80">+{oneSquad.failDangerDelta}% fail Δ (1 squad of 3)</div>
+              <div className="text-[10px] opacity-80">1 squad of 3 plays and the rest watch</div>
             </button>
           </div>
         </div>

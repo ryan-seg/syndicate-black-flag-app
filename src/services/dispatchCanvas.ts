@@ -130,7 +130,7 @@ export function renderDispatchCanvas(
   ctx.font = `bold 18px ${MONO}`;
   ctx.fillStyle = look.meta;
   ctx.fillText(
-    `${look.dayWord} ${game.day}  •  ${themeCopy.dangerMeterName.toUpperCase()}: ${game.dangerMeter}%`,
+    `${look.dayWord} ${game.day}${payload.hideMeter ? '' : `  •  ${themeCopy.dangerMeterName.toUpperCase()}: ${game.dangerMeter}%`}`,
     W / 2,
     190
   );
@@ -226,7 +226,7 @@ export function formatWhatsAppText(
   return [
     `*${plain(copy.dispatchHeader)}*`,
     `*${plain(payload.headline)}*`,
-    `Day ${game.day} | ${copy.dangerMeterName}: ${game.dangerMeter}%`,
+    payload.hideMeter ? `Day ${game.day}` : `Day ${game.day} | ${copy.dangerMeterName}: ${game.dangerMeter}%`,
     '',
     ...payload.bodyLines.map((l) => `• ${l}`),
     '',

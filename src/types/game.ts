@@ -101,6 +101,9 @@ export interface ScalingProfile {
   missedGoalDanger: number;
   /** Rules v8 starting Bullet count for Traitors */
   startingBullets?: number;
+  /** Rules v11: false at 4-7 players, where failed missions lengthen the Shortlist instead */
+  dangerMeter?: boolean;
+  failShortlistExtra?: number;
   /** Rules v8 max Bullets fired per night */
   maxBulletsPerNight?: number;
   /** Rules v8 night number from which 2 Bullets/night unlock */
@@ -231,6 +234,8 @@ export interface PublicPlayer {
   hitDay?: number | null;
   dirtyCash: number;
   afkMisses: number;
+  /** Rules v11: a stand-in took over this seat from the player named here */
+  standInFor?: string | null;
   day0Completed: boolean;
   dyingDeclaration?: string;
   hasPin?: boolean;
@@ -326,6 +331,11 @@ export interface DayHistory {
   eventId: string | null;
   /** Rules v10: who each player said they trust and suspect, shown when the vote opened */
   reads?: Record<string, { trust: string; suspect: string }>;
+  /** Rules v11: who chose the first team, and whether they chose before the deadline */
+  leaderUid?: string | null;
+  leaderPicked?: boolean;
+  /** Rules v11: pairs who met privately that day */
+  meetings?: string[][];
   /** Rules v10: every mission passed, so Danger didn't rise that night */
   cleanDay?: boolean;
   captainUid: string | null;
@@ -388,6 +398,10 @@ export interface PublicGameState {
   piercingBulletReady?: boolean;
   /** Rules v9, Tactical/Cutthroat 8+: today's Mission Lead, and who they swapped */
   missionLead?: { uid: string; day: number; cutoffMs?: number; swapped?: [string, string] | null } | null;
+  /** Rules v11: who picks tomorrow's first team (null uid = a mission for everyone) */
+  teamLeader?: { uid?: string | null; forDay: number; size: number; pick?: string[] | null } | null;
+  /** Rules v11: today's private meetings */
+  meetings?: { day: number; pairs: string[][] } | null;
   /** Rules v8: true when Danger hit 100% on the Final Day (no Nights left), granting Traitors the tiebreak edge */
   finalDayTraitorEdge?: boolean;
   /** Rules v8 Hybrid Endgame mode selected on FINALE entry */
@@ -525,6 +539,9 @@ export interface PlayerSecret {
   splitClue?: SplitClueSecret | null;
   /** Rules v10: my daily trust and suspect picks (key `day_N`) */
   reads?: Record<string, { trust: string; suspect: string }> | null;
+  /** Rules v11: who I asked to meet today, and who asked me (uid -> day) */
+  meetingAsked?: { day: number; to: string } | null;
+  meetingRequests?: Record<string, number> | null;
   /** Rules v10: a player who is out predicts each day's results (key `day_N`) */
   predictions?: Record<
     string,

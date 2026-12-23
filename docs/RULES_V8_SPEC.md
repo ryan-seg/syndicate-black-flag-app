@@ -1,4 +1,17 @@
-# Alibi — Design Spec (Rules v8.1, updated for v9 and v10)
+# Alibi — Design Spec (Rules v8.1, updated for v9, v10 and v11)
+
+**Rules v11 (23 December 2026)** changes these parts of the spec. Games already dealt keep their rules. Where v11 differs from anything below, v11 wins. `GAME_SYNOPSIS_V11.md` describes the whole game.
+
+- **No Danger meter at 4-7 players:** a day with a failed mission adds one name to that night's Shortlist (`scaling.failShortlistExtra`), always leaving someone off it.
+- **Team leader:** named when the vote opens, picks the next day's first team in public, random if they don't. Replaces the draft and Mission Lead. Nobody leads twice until everyone has.
+- **Private meetings:** one per player per day while the mission or vote is open (4p 1 pair, 5-7p 2, 8-10p 3, 11+ 4). Requests are private; accepted meetings are public.
+- **Split Clues:** once a game with 4-12 left. Day 1 for 4-7 players, Day 3 for 8+.
+- **Reveals:** votes unlock at the deadline even if everyone is in. The banished side is published in the morning, and the game never ends before that.
+- **Ties (Day 2+):** a one-hour revote between the tied players, once. Still tied: nobody goes.
+- **Night guess:** Allies guess the first Shortlist (Night 1) or who gets hit. Award only.
+- **Stand-ins:** after two missed votes in a row the host can hand over the seat with a one-time link.
+- **Cutthroat:** no Gold, auction or prize pot. Tools are earned directly.
+- **Finale:** unchanged from v10.
 
 **Rules v10 (22 December 2026)** changes these parts of the spec. Games already dealt keep their rules. Where v10 differs from anything below, v10 wins, including the size table in section 4.
 

@@ -44,34 +44,39 @@ export interface ScalingProfile {
   splitClues?: boolean;
 }
 
-const V10_DANGER: Record<number, [number, number, number, number]> = {
-  4: [1, 35, 35, 10],
-  5: [2, 38, 38, 12],
-  6: [2, 22, 38, 12],
-  7: [1, 20, 34, 8],
-  8: [1, 20, 36, 12],
-  9: [1, 20, 36, 12],
-  10: [2, 18, 34, 11],
-  11: [3, 18, 34, 10],
-  12: [1, 16, 30, 10],
-  13: [2, 16, 30, 10],
-  14: [3, 14, 28, 10],
-  15: [3, 14, 28, 10],
-  16: [3, 14, 28, 10],
-  17: [4, 12, 28, 9],
-  18: [4, 12, 28, 9],
-  19: [4, 11, 26, 9],
-  20: [4, 11, 26, 9],
-  21: [4, 11, 26, 9],
-  22: [5, 11, 26, 9],
-  23: [5, 11, 26, 9],
-  24: [5, 10, 26, 8],
-  25: [5, 10, 26, 8],
-  26: [5, 10, 26, 8],
-  27: [3, 9, 26, 8],
-  28: [3, 9, 26, 8],
-  29: [3, 9, 26, 8],
-  30: [3, 9, 26, 8],
+/**
+ * Rules v11, one row per size: [starting Bullets, Danger per clear failure, daily cap, Danger per
+ * night, planned days]. Tuned with scripts/simulate-balance.ts; near misses add half, and clean days
+ * skip the night rise. 4–7 players have no Danger meter: a failed mission lengthens the Shortlist.
+ */
+const V11_SIZES: Record<number, [number, number, number, number, number]> = {
+  4: [1, 0, 0, 0, 3],
+  5: [2, 0, 0, 0, 4],
+  6: [2, 0, 0, 0, 3],
+  7: [1, 0, 0, 0, 5],
+  8: [2, 28, 48, 15, 5],
+  9: [2, 28, 48, 15, 5],
+  10: [3, 26, 46, 15, 5],
+  11: [3, 26, 46, 15, 5],
+  12: [2, 22, 40, 14, 6],
+  13: [3, 22, 40, 14, 6],
+  14: [4, 20, 38, 13, 7],
+  15: [4, 20, 38, 13, 7],
+  16: [3, 20, 38, 13, 6],
+  17: [5, 18, 36, 13, 6],
+  18: [5, 18, 36, 13, 6],
+  19: [5, 14, 34, 12, 8],
+  20: [5, 14, 34, 12, 8],
+  21: [5, 14, 34, 12, 8],
+  22: [5, 14, 34, 12, 8],
+  23: [5, 14, 34, 12, 8],
+  24: [7, 13, 34, 12, 8],
+  25: [7, 13, 34, 12, 8],
+  26: [7, 13, 34, 12, 8],
+  27: [7, 13, 34, 12, 8],
+  28: [8, 12, 34, 12, 8],
+  29: [8, 12, 34, 12, 8],
+  30: [8, 12, 34, 12, 8],
 };
 
 /** Legacy export kept for backwards compatibility with older tests/switches */
@@ -91,11 +96,10 @@ export function computeServerScaling(
 
   const base = {
     eliminatedCollectiveVoteWeight: 0,
-    tieVoteDangerDelta: 5,
     redAlertResetTo: 40,
     day1Mercy: true,
     maxBulletsPerNight: 1,
-    doubleBulletFromNight: 4,
+    doubleBulletFromNight: n >= 19 ? 3 : 4,
     /** Rules v10: nobody starts with a Specialist power */
     loyalSpecialists: 0,
     /** Final Dossier: arrests beyond the number of Traitors left */
@@ -104,14 +108,17 @@ export function computeServerScaling(
     splitClues: true,
   };
 
-  // One row per size: [starting Bullets, Danger per clear failure, daily cap, Danger per night].
-  // Tuned with scripts/simulate-balance.ts; near misses add half, and clean days skip the night rise.
-  const [startingBullets, failDelta, cap, night] = V10_DANGER[n];
+  const [startingBullets, failDangerDelta, dailyMissionDangerCap, passiveNightDanger, targetDays] = V11_SIZES[n];
+  const dangerMeter = n > 7;
   const danger = {
     startingBullets,
-    failDangerDelta: singleSquad && (n === 6 || n === 7) ? cap : failDelta,
-    dailyMissionDangerCap: cap,
-    passiveNightDanger: night,
+    failDangerDelta,
+    dailyMissionDangerCap,
+    passiveNightDanger,
+    targetDays,
+    tieVoteDangerDelta: dangerMeter ? 5 : 0,
+    dangerMeter,
+    failShortlistExtra: dangerMeter ? 0 : 1,
   };
   const aliases = { sabotageDelta: danger.failDangerDelta, missedGoalDanger: danger.failDangerDelta };
 
@@ -120,7 +127,6 @@ export function computeServerScaling(
       ...base,
       bracketLabel: '4–5 Players',
       hiddenCount: 1,
-      targetDays: n === 4 ? 3 : 4,
       dailySquads: 1,
       baseSquads: 1,
       nightMode: 'paced',
@@ -136,7 +142,6 @@ export function computeServerScaling(
       ...base,
       bracketLabel: '6–7 Players',
       hiddenCount: n === 6 ? 1 : 2,
-      targetDays: n === 6 ? 3 : 5,
       dailySquads: squads,
       baseSquads: squads,
       nightMode: 'paced',
@@ -151,7 +156,6 @@ export function computeServerScaling(
       ...base,
       bracketLabel: '8–11 Players',
       hiddenCount: 2,
-      targetDays: 6,
       dailySquads: 2,
       baseSquads: 2,
       nightMode: n <= 9 ? 'paced' : 'standard',
@@ -165,9 +169,9 @@ export function computeServerScaling(
     const squads = n <= 16 ? 3 : 4;
     return {
       ...base,
+      maxBulletsPerNight: n >= 17 ? 2 : 1,
       bracketLabel: '12–18 Players',
       hiddenCount: 3,
-      targetDays: n === 12 ? 7 : 8,
       dailySquads: squads,
       baseSquads: squads,
       nightMode: 'standard',
@@ -184,7 +188,6 @@ export function computeServerScaling(
       ...large,
       bracketLabel: '19–23 Players',
       hiddenCount: 4,
-      targetDays: 9,
       dailySquads: 4,
       baseSquads: 4,
       ...danger,
@@ -198,7 +201,6 @@ export function computeServerScaling(
     ...large,
     bracketLabel: '24–30 Players',
     hiddenCount: 4,
-    targetDays: n >= 28 ? 10 : 9,
     dailySquads: sixSquads ? 6 : 5,
     baseSquads: sixSquads ? 6 : 5,
     ...danger,

@@ -1,6 +1,8 @@
 // "What we know": the public facts of the game turned into plain clues, each with what it means,
 // plus a question to get the group chat talking. Uses only what the app already shows everyone.
 import type { ThemeCopy } from '../config/themes';
+import { isV11 } from '../config/unlocks.ts';
+import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import type { DayHistory, GameConfig, PublicGameState } from '../types/game';
 
 export interface Clue {
@@ -175,14 +177,16 @@ function missionClues(h: DayHistory | undefined, pub: PublicGameState, copy: The
   return clues;
 }
 
-function voteClue(h: DayHistory | undefined, pub: PublicGameState, copy: ThemeCopy, when: string): Clue[] {
+function voteClue(h: DayHistory | undefined, pub: PublicGameState, config: GameConfig, copy: ThemeCopy, when: string): Clue[] {
   if (!h?.eliminatedReason) return [];
   const out = h.eliminatedUid ? pub.players?.[h.eliminatedUid] : undefined;
   const warned = h.warnedUid ? pub.players?.[h.warnedUid] : undefined;
   let meaning: string;
   if (out?.revealedFaction === 'HIDDEN') meaning = `Caught one of the ${side(copy)}! Check who voted for them, and who didn't.`;
   else if (out?.revealedFaction) meaning = `They were innocent. Whoever pushed hardest for that vote is worth a second look.`;
-  else if (out) meaning = `Their side stays secret. If the sabotage stops, they may have been one of the ${side(copy)}.`;
+  else if (out && when === 'today' && isV11(config) && !blindEliminationsOn(config, h.day)) {
+    meaning = 'Their side is revealed in the morning. Until then, look at who voted for them and who held back.';
+  } else if (out) meaning = `Their side stays secret. If the sabotage stops, they may have been one of the ${side(copy)}.`;
   else if (warned) meaning = `${warned.displayName} stays in but is on notice as the top suspect.`;
   else meaning = 'Nobody went. Look at who split the vote.';
   return [{ id: `vote_${h.day}`, tone: out ? 'alert' : 'normal', fact: `${when === 'today' ? 'Today' : 'Yesterday'}'s vote: ${h.eliminatedReason}`, meaning }];
@@ -207,11 +211,11 @@ export function buildClues(pub: PublicGameState, config: GameConfig, copy: Theme
   // Newest first, at most three
   let clues: Clue[] = [];
   if (phase === 'NIGHT' || phase === 'FINALE') {
-    clues = [...voteClue(today, pub, copy, 'today'), ...missionClues(today, pub, copy, 'today'), ...nightClues(prev, pub, copy)];
+    clues = [...voteClue(today, pub, config, copy, 'today'), ...missionClues(today, pub, copy, 'today'), ...nightClues(prev, pub, copy)];
   } else if (phase === 'EVENING' || phase === 'REVEAL') {
-    clues = [...missionClues(today, pub, copy, 'today'), ...nightClues(prev, pub, copy), ...voteClue(prev, pub, copy, 'yesterday')];
+    clues = [...missionClues(today, pub, copy, 'today'), ...nightClues(prev, pub, copy), ...voteClue(prev, pub, config, copy, 'yesterday')];
   } else if (phase === 'MORNING' || phase === 'MIDDAY') {
-    clues = [...nightClues(prev, pub, copy), ...missionClues(prev, pub, copy, 'yesterday'), ...voteClue(prev, pub, copy, 'yesterday')];
+    clues = [...nightClues(prev, pub, copy), ...missionClues(prev, pub, copy, 'yesterday'), ...voteClue(prev, pub, config, copy, 'yesterday')];
   }
   clues = clues.slice(0, 3);
 

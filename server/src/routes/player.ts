@@ -6,6 +6,9 @@ import { getVapidPublicKey, parseSubscription, PUSH_SUBS_PATH, subscriptionId } 
 import { voteReasonUpdates } from '../game/voteReasons.ts';
 import { readUpdates } from '../game/reads.ts';
 import { predictionUpdates } from '../game/predictions.ts';
+import { answerMeeting, askToMeet } from '../game/meetings.ts';
+import { teamPickUpdates } from '../game/teamLeader.ts';
+import { withPhaseLock } from '../game/core.ts';
 import { AuthedRequest, app, isSafeKey, requireAuth } from '../http/common';
 
 // ---- Push alerts ----
@@ -307,6 +310,40 @@ app.post('/api/submitReads', requireAuth, async (req: AuthedRequest, res: Respon
   await gameRef.update(result.updates);
   res.json({ ok: true });
 });
+
+/** Checks and saves a choice that must not race with another player's, or with the phase changing. */
+async function saveLocked(
+  gameId: unknown,
+  res: Response,
+  build: (game: any) => { updates: Record<string, unknown> } | { error: string }
+): Promise<void> {
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'gameId is required' });
+    return;
+  }
+  const result = await withPhaseLock(gameId as string, async () => {
+    const gameRef = admin.database().ref(`games/${gameId}`);
+    const built = build((await gameRef.get()).val());
+    if ('updates' in built) await gameRef.update(built.updates);
+    return built;
+  });
+  if (!result) res.status(409).json({ error: 'The game is busy. Try again in a moment' });
+  else if ('error' in result) res.status(400).json({ error: result.error });
+  else res.json({ ok: true });
+}
+
+// Tomorrow's leader picks the team, in public
+app.post('/api/pickTeam', requireAuth, (req: AuthedRequest, res: Response) =>
+  saveLocked(req.body.gameId, res, (game) => teamPickUpdates(game, req.uid!, req.body.memberUids))
+);
+
+// Private meetings: ask someone, or answer a request
+app.post('/api/askToMeet', requireAuth, (req: AuthedRequest, res: Response) =>
+  saveLocked(req.body.gameId, res, (game) => askToMeet(game, req.uid!, req.body.otherUid))
+);
+app.post('/api/answerMeeting', requireAuth, (req: AuthedRequest, res: Response) =>
+  saveLocked(req.body.gameId, res, (game) => answerMeeting(game, req.uid!, req.body.otherUid, req.body.accept === true))
+);
 
 // One line on why you voted that way, shown beside your ballot at the reveal
 app.post('/api/submitVoteReason', requireAuth, async (req: AuthedRequest, res: Response) => {

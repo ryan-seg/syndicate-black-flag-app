@@ -1,7 +1,7 @@
 // Builds a single high-signal "What Just Happened" popup whenever a notable public event occurs
 // (banishment/elimination, overnight attack/injury, mission sabotage/clean sweep, Tide/Wildcard,
 // or entering the Finale) so players immediately see it on opening the app.
-import { isV10 } from '../config/unlocks.ts';
+import { isV10, isV11 } from '../config/unlocks.ts';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import { WILDCARD_EVENTS } from '../config/events.ts';
 import type { ThemeCopy } from '../config/themes';
@@ -128,6 +128,8 @@ export function buildNotableEvent(
         lines.push(`${elimName} was one of ${factionName}.`);
       } else if (blind) {
         lines.push('Their true allegiance stays hidden until the end of the game.');
+      } else if (isV11(config)) {
+        lines.push('Their side is revealed in the morning.');
       }
       if (today.eliminatedReason) lines.push(today.eliminatedReason);
       lines.push(`${stillIn} players still in play.`);
@@ -252,6 +254,17 @@ export function buildNotableEvent(
       tone = 'good';
       title = 'A quiet night — nobody was attacked';
       if (yesterday?.nightSummary) lines.push(modernNightText(yesterday.nightSummary));
+    }
+
+    // Rules v11: yesterday's banished player's side comes out this morning
+    const out = isV11(config) ? pub.players?.[yesterday?.eliminatedUid ?? ''] : undefined;
+    if (out?.revealedFaction) {
+      const caught = out.revealedFaction === 'HIDDEN';
+      const side = `${out.displayName} was ${caught ? `one of ${copy.hiddenFaction}` : 'innocent'}`;
+      if (title.startsWith('A quiet night')) {
+        title = `${side}!`;
+        tone = caught ? 'good' : 'danger';
+      } else lines.unshift(`Voted out yesterday: ${side}.`);
     }
 
     if (dawnSab.length > 0 && (killed.length > 0 || injured.length > 0 || protectedEvt.length > 0)) {

@@ -48,8 +48,9 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     () =>
       resolveGameRules(normalizePreset(config.preset), Object.keys(pub.players).length, {
         singleSquadWatchtower: Boolean(config.singleSquadWatchtower),
+        rulesVersion: config.rulesVersion,
       }),
-    [config.preset, config.singleSquadWatchtower, pub.players]
+    [config.preset, config.singleSquadWatchtower, config.rulesVersion, pub.players]
   );
   const goldMode = rules.missionRewardMode === 'gold_for_auction';
 
@@ -618,7 +619,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 Phantom Martyr (Hidden Decoy)
               </div>
               <div className="text-[11px] text-rose-300/80">
-                Displays as Surrendered Vote, adds 0 to quota, and still lets you vote tonight.
+                Shows as Surrendered Vote (or Kept Vote if the mission fails), adds 0 to quota, and still lets you vote tonight.
               </div>
             </button>
           )}

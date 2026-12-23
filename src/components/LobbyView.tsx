@@ -997,17 +997,20 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             Hidden: <span className="text-ink">{liveScaling.hiddenCount}</span>
             <InfoTip
               title="Hidden Team"
-              text="Secret traitors working together to sabotage missions, push the Danger Meter to 100%, or eliminate the Loyal team."
+              text="Secret traitors working together to sabotage missions, and take out the Loyal team before they are found."
             />
           </div>
           <div>
             Squads/Day: <span className="text-ink">{liveScaling.dailySquads}</span>
           </div>
           <div>
-            Failed mission: <span className="text-ink">+{liveScaling.sabotageDelta}%</span>
+            Failed mission:{' '}
+            <span className="text-ink">
+              {liveScaling.dangerMeter === false ? '+1 Shortlist name' : `+${liveScaling.sabotageDelta}%`}
+            </span>
             <InfoTip
               title="Sabotage"
-              text="During daily missions, Hidden players can secretly sabotage their squad to spike the Danger Meter without revealing who did it."
+              text="During daily missions, Hidden players can secretly sabotage their squad. With 4–7 players a failure adds a name to that night's Shortlist; in bigger games it raises the Danger meter."
             />
           </div>
           <div className="col-span-2 text-[11px] text-accent-2 mt-1">

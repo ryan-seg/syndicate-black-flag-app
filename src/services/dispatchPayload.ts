@@ -7,6 +7,8 @@ export interface DispatchPayload {
   headline: string;
   bodyLines: string[];
   stampText: string;
+  /** Rules v11: games of 4-7 have no Danger meter to report */
+  hideMeter?: boolean;
 }
 
 /** Longest body line kept, so one long squad summary can't push the rest off the card. */
@@ -111,6 +113,10 @@ export function buildDispatchPayload(
   const overnight =
     pub.day <= 1 ? "First dawn — everyone's still standing." : yesterday?.nightSummary ? modernNightText(yesterday.nightSummary) : yesterday?.nightSummary;
   if (overnight) lines.push(`Overnight: ${overnight}`);
+  const out = pub.players?.[yesterday?.eliminatedUid ?? ''];
+  if (out?.revealedFaction) {
+    lines.push(`Voted out yesterday: ${out.displayName} was ${out.revealedFaction === 'HIDDEN' ? `one of ${copy.hiddenFaction}` : 'innocent'}.`);
+  }
   if (yesterday?.resultsAtDawn) {
     // "Results at dawn": yesterday's team results arrive with the morning news
     const failedRes = Object.values(yesterday.squadResults ?? {}).filter((r) => r.outcome === 'SABOTAGED');

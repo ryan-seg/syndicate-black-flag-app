@@ -3,7 +3,7 @@
 // so it reads the same whoever you are.
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import type { ThemeCopy } from '../config/themes';
-import { getActiveFeatures, isV10, isV8 } from '../config/unlocks.ts';
+import { getActiveFeatures, isV10, isV11, isV8 } from '../config/unlocks.ts';
 import type { GameBundle } from '../types/game';
 import { extraOptionOn, resultsAtDawnOn } from './options.ts';
 
@@ -44,6 +44,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const dawn = resultsAtDawnOn(config, total);
   const v8 = isV8(config);
   const v10 = isV10(config);
+  const v11 = isV11(config);
   const finaleName = v8 ? 'the finale' : config.firePitFinale ? 'the Fire Pit finale' : 'the final vote';
 
   // Headline: where we are, publicly
@@ -68,17 +69,17 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     ? [
         {
           name: `${copy.morningPhase} & ${copy.middayPhase}`,
-          when: `${t('morning', '07:30')}–${t('evening', '13:30')}`,
+          when: `${t('morning', '07:30')}–${t('evening', '17:00')}`,
           what: "Read the overnight news, discuss in WhatsApp, and lock in today's mission.",
         },
         {
           name: copy.eveningPhase,
-          when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
+          when: `${t('evening', '17:00')}–${t('night', '21:00')}`,
           what: 'See the mission results & who picked what, discuss, then vote.',
         },
         {
           name: copy.nightPhase,
-          when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
+          when: `${t('night', '21:00')}–${t('morning', '07:30')}`,
           what: 'Watch the vote reveal and do your quick private night check-in.',
         },
       ]
@@ -92,20 +93,20 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
         },
         {
           name: copy.middayPhase,
-          when: `${t('midday', '08:00')}–${t('evening', '13:30')}`,
+          when: `${t('midday', '08:00')}–${t('evening', '17:00')}`,
           what: 'Do your team’s mission and lock it in. Talk it over with your team in the group chat.',
         },
         {
           name: copy.eveningPhase,
-          when: `${t('evening', '13:30')}–${t('night', '19:30')}`,
+          when: `${t('evening', '17:00')}–${t('night', '21:00')}`,
           what: dawn
             ? 'Discuss, then vote for who should go (or skip). Today’s team results come at dawn.'
             : 'See the mission results, discuss, then vote for who should go (or skip).',
         },
         {
           name: copy.nightPhase,
-          when: `${t('night', '19:30')}–${t('morning', '07:30')}`,
-          what: 'Everyone checks in and marks a top suspect. Takes a few seconds.',
+          when: `${t('night', '21:00')}–${t('morning', '07:30')}`,
+          what: v11 ? 'Everyone checks in and guesses who gets hit. Takes a few seconds.' : 'Everyone checks in and marks a top suspect. Takes a few seconds.',
         },
       ];
   const STEP_OF: Record<string, number> = fastDay
@@ -124,7 +125,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const nightNote = (d: number): string | null => {
     if (v8) {
       if (d === 1) return `${copy.nightPhase} 1: no shots. ${copy.hiddenFaction} name the first public Shortlist.`;
-      if (d === 2) return `From ${copy.nightPhase} 2: they can spend a Bullet on someone on the Shortlist.${config.scaling?.silencing ? ' A first hit costs a vote, a second takes the player out.' : ''}`;
+      if (d === 2) return `${v11 ? 'From today, a tied vote goes to a one-hour revote. ' : ''}From ${copy.nightPhase} 2: they can spend a Bullet on someone on the Shortlist.${config.scaling?.silencing ? ' A first hit costs a vote, a second takes the player out.' : ''}`;
       if (Number(config.scaling?.maxBulletsPerNight ?? 1) >= 2 && d === Number(config.scaling?.doubleBulletFromNight ?? 4))
         return `From ${copy.nightPhase} ${d}: up to two shots a night.`;
       return null;
@@ -151,7 +152,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   for (let d = 1; d <= targetDays; d++) {
     const notes: string[] = [];
     if (d === 1)
-      notes.push(v8 ? 'First vote: someone only goes if more than half of you agree.' : 'First vote: the top suspect is out.');
+      notes.push(v8 ? 'First vote: someone only goes if more than half of you agree.' + (v11 ? ' Sides are always revealed the next morning.' : '') : 'First vote: the top suspect is out.');
     const unlocked = getActiveFeatures(config, d).newlyUnlockedToday;
     if (unlocked.length) notes.push(`New today: ${unlocked.join(', ')}.`);
     const nn = nightNote(d);
@@ -186,12 +187,16 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const features = getActiveFeatures(config, Math.max(1, day));
   const everyone = [
     config.missionSquad && total >= 4 && total <= 7
-      ? 'Lock in today’s mission if picked for the squad of 3, or watch as an Observer (Watchtower call, play along, and Daily Draft).'
+      ? 'Lock in today’s mission if picked for the squad of 3, or watch as an Observer (Watchtower call and play along).'
       : 'Lock in your team’s mission each day.',
     'Vote for a suspect, or skip.',
-    'Check in each night and mark a top suspect (private).',
+    v11 ? 'Check in each night and guess who gets hit (private, for an award).' : 'Check in each night and mark a top suspect (private).',
   ];
   if (v10) everyone.push('Name one player you trust and one you suspect each day. Everyone’s picks are shown when the vote opens.');
+  if (v11) {
+    everyone.push('Take a turn as leader and pick the team for the next mission, in public.');
+    everyone.push('Ask one player a day to a private meeting. Everyone sees who met, not what was said.');
+  }
   if (v10) everyone.push('Earn Tools in missions, such as a Night Shield or an Extra Ballot.');
   if ((config.maxBusyUses ?? 2) > 0) everyone.push(`Mark yourself away for a day (up to ${config.maxBusyUses ?? 2} times).`);
   if (features.signatureMechanic) {

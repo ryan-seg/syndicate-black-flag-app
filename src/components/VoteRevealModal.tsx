@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { FastForward, RotateCcw, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
+import { isV11 } from '../config/unlocks';
+import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import { soundFX } from '../services/soundEffects';
 import { DayHistory, GameBundle } from '../types/game';
 
@@ -65,6 +67,12 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
 
   const isDone = revealedCount >= ballots.length;
   const elimPlayer = dayHistory.eliminatedUid ? pub.players[dayHistory.eliminatedUid] : null;
+  const sideAtDawn =
+    isV11(config) &&
+    pub.phase !== 'FINALE' &&
+    pub.phase !== 'DEBRIEF' &&
+    Boolean(elimPlayer && !elimPlayer.revealedFaction) &&
+    !blindEliminationsOn(config, dayHistory.day);
   const anonymous =
     dayHistory.eventId === 'citywide_blackout' ||
     dayHistory.eventId === 'thick_fog' ||
@@ -169,6 +177,7 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
                 True Allegiance: {elimPlayer.revealedFaction}
               </p>
             )}
+            {sideAtDawn && <p className="text-xs text-ink-muted">Their side is revealed in the morning.</p>}
           </div>
         )}
       </div>

@@ -140,7 +140,7 @@ describe('Rules v9 — clues at small tables', () => {
     assert.equal(buildDiscreetClue(['a', 'b', 'c', 't'], eight, sides(eight, ['t', 'u']), names(eight)), null);
   });
 
-  it('holds clues back on Day 1 with 6 players only', async () => {
+  it('holds clues back on Day 1 with 6 players (and 7 play Split Clues that day, which gives none)', async () => {
     const day1Clues: Record<number, number> = { 6: 0, 7: 0 };
     let later = 0;
     for (const n of [6, 7]) {
@@ -156,7 +156,7 @@ describe('Rules v9 — clues at small tables', () => {
       }
     }
     assert.equal(day1Clues[6], 0);
-    assert.ok(day1Clues[7] > 0 && later > 0);
+    assert.ok(later > 0);
   });
 });
 
@@ -218,11 +218,13 @@ describe('Rules v9 — blind eliminations', () => {
   it('shows sides until the last two days of a Cutthroat game, then hides them', async () => {
     let shown = 0;
     let hidden = 0;
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 25; i++) {
       await playGame(10, 'cutthroat', (g, before) => {
         if (g.public.phase === 'DEBRIEF' || before.public.phase === 'FINALE') return;
+        // Rules v11: sides come out in the morning, so look when the night ends
+        if (before.public.phase !== 'NIGHT') return;
         for (const p of Object.values<any>(g.public.players)) {
-          if (p.status !== 'ELIMINATED' || before.public.players[p.uid].status === 'ELIMINATED') continue;
+          if (p.status !== 'ELIMINATED' || p.eliminatedDay !== before.public.day) continue;
           if (p.eliminatedDay <= g.config.scaling.targetDays - 2) {
             assert.equal(p.revealedFaction, g.secrets[p.uid].faction);
             shown++;

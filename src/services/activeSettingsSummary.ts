@@ -2,7 +2,7 @@
 // Phase Guide, and Ledger. Always reflects ONLY what is active in this game.
 import { ROLES, type RoleDefinition } from '../config/roles.ts';
 import { resolveGameRules, ruleFor, setupFromConfig } from '../config/gameSetup.ts';
-import { isV10, isV8 } from '../config/unlocks.ts';
+import { hasDangerMeter, isV10, isV11, isV8 } from '../config/unlocks.ts';
 import type { ThemeCopy } from '../config/themes';
 import type { GameConfig, PublicGameState } from '../types/game';
 import {
@@ -137,6 +137,7 @@ export function describeActiveGameSettings(
 
   const v8 = isV8(config);
   const v10 = isV10(config);
+  const v11 = isV11(config);
   const nightMode = config.scaling?.nightMode;
   if (v8) {
     const bullets = Number(config.scaling?.startingBullets ?? 0);
@@ -147,11 +148,17 @@ export function describeActiveGameSettings(
         label: 'Shortlist & Bullets',
         detail: `Each night ${copy.hiddenFaction} name a public Shortlist for the next night, and can only hit someone on it. They start with ${bullets} Bullet${bullets === 1 ? '' : 's'}. Night 1 only sets the Shortlist; from Night 2 they can fire ${twoShots ? `one a night, or two from Night ${config.scaling?.doubleBulletFromNight ?? 4}` : 'one a night'}. A Night Shield blocks a normal Bullet.${config.scaling?.silencing ? ` A first hit only silences: that player can't vote the next evening. A second hit takes them out. ${copy.hiddenFaction} can silence one of their own as a bluff, so it proves nothing.` : ''}`,
       },
-      {
-        key: 'danger',
-        label: copy.dangerMeterName,
-        detail: `Failed missions add ${config.scaling?.failDangerDelta}%${v10 ? ', or half if the team was one choice short' : ''}, up to ${config.scaling?.dailyMissionDangerCap}% a day. Each night adds ${config.scaling?.passiveNightDanger}%${v10 ? ', unless every mission passed that day' : ''}. A tied vote adds ${config.scaling?.tieVoteDangerDelta ?? 5}%. At 100% ${copy.hiddenFaction} earn a Bullet that beats Night Shields, and it drops to 40%.`,
-      }
+      hasDangerMeter(config)
+        ? {
+            key: 'danger',
+            label: copy.dangerMeterName,
+            detail: `Failed missions add ${config.scaling?.failDangerDelta}%${v10 ? ', or half if the team was one choice short' : ''}, up to ${config.scaling?.dailyMissionDangerCap}% a day. Each night adds ${config.scaling?.passiveNightDanger}%${v10 ? ', unless every mission passed that day' : ''}. A tied vote adds ${config.scaling?.tieVoteDangerDelta ?? 5}%. At 100% ${copy.hiddenFaction} earn a Bullet that beats Night Shields, and it drops to 40%.`,
+          }
+        : {
+            key: 'longerShortlist',
+            label: 'Failed missions',
+            detail: `If any mission fails, ${copy.hiddenFaction} put one extra name on that night's Shortlist. Small games have no ${copy.dangerMeterName} meter.`,
+          }
     );
   } else if (nightMode === 'paced') {
     rhythm.push({
@@ -223,7 +230,7 @@ export function describeActiveGameSettings(
       key: 'missionSquad',
       label: 'Mission squad of 3',
       detail: hasObservers
-        ? `Each day ${oneSquad ? 'one squad of 3 plays' : 'two squads of 3 play'} the mission while the rest watch as Observers. Sabotage narrows suspects to 3 and clears Observers. Observers call clean or sabotaged in the Watchtower${config.signatureMechanicEnabled ? ` for ${copy.currencyName}` : Number(config.rulesVersion ?? 9) >= 9 ? ' for a chance at an Extra Ballot' : ''}, can play along, and everyone votes in the Daily Draft for tomorrow’s squad.`
+        ? `Each day ${oneSquad ? 'one squad of 3 plays' : 'two squads of 3 play'} the mission while the rest watch as Observers. Sabotage narrows suspects to 3 and clears Observers. Observers call clean or sabotaged in the Watchtower${config.signatureMechanicEnabled ? ` for ${copy.currencyName}` : Number(config.rulesVersion ?? 9) >= 9 ? ' for a chance at an Extra Ballot' : ''}, can play along${v11 ? '' : ', and everyone votes in the Daily Draft for tomorrow’s squad'}.`
         : 'Each day two squads of 3 play the mission, so any sabotage narrows suspects down to 3.',
     });
   }
@@ -267,7 +274,7 @@ export function describeActiveGameSettings(
       {
         key: 'day1Majority',
         label: 'Day 1 majority',
-        detail: 'On Day 1 someone only goes if more than half of all living players vote for them. After that, the most votes is enough and a tie sends nobody out.',
+        detail: 'On Day 1 someone only goes if more than half of all living players vote for them. After that, the most votes is enough' + (v11 ? '. A tie goes to a one-hour revote between the tied players, and if that ties too, nobody goes.' : ' and a tie sends nobody out.'),
       },
       {
         key: 'hybridEndgame',
@@ -277,6 +284,40 @@ export function describeActiveGameSettings(
           : `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: up to two banishments. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`,
       }
     );
+    if (v11) {
+      activeRules.push(
+        {
+          key: 'teamLeader',
+          label: 'Team leader',
+          detail: `Each evening someone new is named leader and picks tomorrow's ${playerCount > 5 ? 'first team' : 'mission team'}. Everyone sees the picks. If they don't choose, it's random.`,
+        },
+        {
+          key: 'splitClues',
+          label: 'Split Clues',
+          detail: 'Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp.',
+        },
+        {
+          key: 'meetings',
+          label: 'Private meetings',
+          detail: 'A few pairs a day may talk privately on WhatsApp, one meeting each. Both must agree in the app. Everyone sees who met, but not what was said.',
+        },
+        {
+          key: 'revealTimes',
+          label: 'Reveals',
+          detail: `Votes unlock for everyone when voting closes, even if everyone is in early. The banished player's side comes out the next morning, so they keep it secret overnight. The game never ends before then.`,
+        },
+        {
+          key: 'nightGuess',
+          label: 'Night guess',
+          detail: 'At night, guess who gets hit from the Shortlist. Right guesses count toward an award at the end.',
+        },
+        {
+          key: 'standIn',
+          label: 'Stand-ins',
+          detail: 'After two missed votes in a row, the host can hand the seat to someone new, who takes over the same secret side. A third miss removes the player.',
+        }
+      );
+    }
     if (v10) {
       activeRules.push({
         key: 'voteReasons',
@@ -303,7 +344,7 @@ export function describeActiveGameSettings(
     });
   }
 
-  if (setup.prizePot && meetsMin('prizePot')) {
+  if (setup.prizePot && !v11 && meetsMin('prizePot')) {
     activeRules.push({
       key: 'prizePot',
       label: 'Shared Prize Pot',

@@ -22,8 +22,9 @@ import { WILDCARD_EVENTS } from '../config/events';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { VOTE_REASON_MAX, cleanVoteReason, voteReasonsOpen } from '../../server/src/game/voteReasons.ts';
+import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import { ReadsCard } from './ReadsCard';
-import { getActiveFeatures, isV10 } from '../config/unlocks';
+import { getActiveFeatures, hasDangerMeter, isV10, isV11 } from '../config/unlocks';
 import { buildClues } from '../services/clues';
 import { buildDispatchPayload } from '../services/dispatchPayload';
 import { gameService } from '../services/gameService';
@@ -38,10 +39,12 @@ import { checkInStatus } from '../services/checkIns';
 import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
+import { MeetingCard } from './MeetingCard';
 import { MissionLeadCard } from './MissionLeadCard';
+import { TeamLeaderCard } from './TeamLeaderCard';
 import { MissionRunner } from './MissionRunner';
 import { ModalSheet } from './ModalSheet';
-import { HiddenNightPlan, type HiddenPlan, readyToolAction, ShortlistCard, ToolPicker } from './NightActions';
+import { HiddenNightPlan, type HiddenPlan, livingShortlist, readyToolAction, ShortlistCard, ToolPicker } from './NightActions';
 import { NotableEventModal } from './NotableEventModal';
 import { OrganiserPanel } from './OrganiserPanel';
 import { PressHoldButton } from './PressHoldButton';
@@ -168,6 +171,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       // ignore storage errors
     }
   }, [pub.gameId, pub.day, pub.phase, dayHist]);
+  // Rules v11: yesterday's banished player's side comes out this morning
+  const banished = pub.players[pub.history.days[String(pub.day - 1)]?.eliminatedUid ?? ''];
+  const dawnReveal =
+    isV11(config) && banished?.revealedFaction && ['MORNING', 'MIDDAY'].includes(pub.phase)
+      ? `${banished.displayName}, voted out yesterday, was ${
+          banished.revealedFaction === 'HIDDEN' ? `one of the ${copy.hiddenFaction}` : `innocent (${copy.loyalFaction})`
+        }.`
+      : null;
   const closesAt = new Date(pub.phaseEndsAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   const mySquad = pub.currentSquads.find((sq) => sq.memberUids.includes(myUid));
@@ -184,13 +195,42 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const isAlive = me?.status === 'ACTIVE' || me?.status === 'COMPROMISED';
 
   const dispatchPayload = useMemo(
-    () => buildDispatchPayload(pub, copy, activeEvent?.title ?? null),
-    [pub, copy, activeEvent]
+    () => ({ ...buildDispatchPayload(pub, copy, activeEvent?.title ?? null), hideMeter: !hasDangerMeter(config) }),
+    [pub, copy, activeEvent, config]
   );
 
   // The private suspect pick: the same on every screen, so it gives nothing away. Tomorrow
   // morning an anonymous count of everyone's picks goes on the suspicion board.
-  const suspectSelect = (
+  const v11 = isV11(config);
+  // Rules v11: guess the night instead. Night 1 has no shots, so guess who gets named
+  const firstNight = pub.day <= 1;
+  const guessTargets = firstNight
+    ? Object.values(pub.players).filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
+    : livingShortlist(bundle).map((u) => pub.players[u]);
+  const suspectSelect = v11 ? (
+    <div>
+      <label htmlFor="night-guess" className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
+        {firstNight ? 'Who will be on the first Shortlist?' : 'Who gets hit tonight?'}
+        <InfoTip
+          title="Night guess"
+          text="Just for fun: right guesses count toward an award when the game ends. Your result appears in your Ledger in the morning, and nobody else sees it."
+        />
+      </label>
+      <select
+        id="night-guess"
+        value={suspectPick ?? ''}
+        onChange={(e) => setSuspectPick(e.target.value || null)}
+        className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
+      >
+        <option value="">{firstNight ? 'Pick a name...' : 'Nobody'}</option>
+        {guessTargets.map((p) => (
+          <option key={p.uid} value={p.uid}>
+            {p.uid === myUid ? 'You' : p.displayName}
+          </option>
+        ))}
+      </select>
+    </div>
+  ) : (
     <div>
       <label className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
         Who seems most suspicious?
@@ -343,6 +383,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     });
   }
 
+  if (dawnReveal) {
+    news.unshift({ id: 'dawn-reveal', icon: icon(Eye), title: 'Side revealed', preview: dawnReveal });
+  }
+
   if (activeEvent) {
     news.push({
       id: 'wildcard',
@@ -423,7 +467,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   // locked screen left open on the table looks the same whichever side you're on.
   const night = mySubmissions.night;
   const nightLines: string[] = [];
-  if (night?.suspectPick) nightLines.push(`Most suspicious: ${name(night.suspectPick)}`);
+  if (v11 && !isHiddenView && night && (night.suspectPick || !firstNight)) {
+    nightLines.push(`Your guess: ${night.suspectPick ? name(night.suspectPick) : 'nobody gets hit'}`);
+  } else if (!v11 && night?.suspectPick) nightLines.push(`Most suspicious: ${name(night.suspectPick)}`);
   if (night?.auctionPerk && night.auctionAmount) nightLines.push(`Bid: ${night.auctionAmount} ${copy.currencyName}`);
 
   const cluePack = useMemo(() => buildClues(pub, config, copy), [pub, config, copy]);
@@ -453,7 +499,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         onShareDispatch={() => setShowDispatch(true)}
       />
 
-      <DangerMeter
+      {hasDangerMeter(config) && <DangerMeter
         compact
         value={pub.dangerMeter}
         theme={config.theme}
@@ -463,7 +509,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             ? { amount: pub.prizePot ?? 0, currency: copy.currencyName }
             : null
         }
-      />
+        reloads={isV10(config)}
+      />}
 
       <TopActionBanner bundle={bundle} onOpenGuide={onOpenGuide}>
         {showProgress ? (
@@ -571,6 +618,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <ObserverCard bundle={bundle} coverIdActive={coverIdActive} />
         )}
 
+        {dawnReveal && (
+          <div className="rounded-xl border border-accent-2 bg-surface-alt p-4 text-sm font-semibold text-ink">{dawnReveal}</div>
+        )}
+        <TeamLeaderCard key={`leader_${pub.day}_${myUid}`} bundle={bundle} />
+        <MeetingCard key={`meet_${pub.day}_${myUid}`} bundle={bundle} />
+
         {isV10(config) && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (
           <ReadsCard key={`${pub.day}_${myUid}`} bundle={bundle} />
         )}
@@ -635,7 +688,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                             : 'Vote to Trust the Room (>50% reveals roles immediately) or name 1 Final Suspect to banish before roles reveal.'
                           : pub.phase === 'FINALE' && config.firePitFinale
                             ? 'Vote to End Game if you believe all Hidden players are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any Hidden player remains, they win. Tied Banish votes trigger a revote runoff.'
-                            : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.'
+                            : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.' + (v11 ? ' A tie goes to a one-hour revote. Their side is revealed in the morning.' : '')
                   }
                 />
               </h2>
@@ -688,7 +741,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
             {eveningRunoffUids && (
               <p className="rounded-lg border border-danger bg-danger/10 px-2.5 py-2 text-[11px] text-danger font-medium">
-                <strong>Runoff:</strong> nobody had more than half the votes. Vote again between{' '}
+                <strong>Revote (one hour):</strong> the first vote didn&apos;t settle it. Vote again between{' '}
                 {eveningRunoffUids.map((u) => pub.players[u]?.displayName || 'Player').join(', ')}. If it ties,
                 nobody goes.
               </p>
@@ -959,6 +1012,17 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </div>
         )}
 
+        {v11 && pub.phase === 'NIGHT' && dayHist?.eliminatedUid === myUid && (
+          <div className="rounded-xl border border-danger bg-danger/10 p-4 space-y-1 text-sm">
+            <strong className="text-danger">You&apos;ve been voted out. Keep your side secret.</strong>
+            <p className="text-xs text-ink">
+              {blindEliminationsOn(config, pub.day)
+                ? 'Nobody learns which side you were on until the game ends, so don’t say in WhatsApp.'
+                : 'The group finds out in the morning, so say nothing about it in WhatsApp tonight.'}
+            </p>
+          </div>
+        )}
+
         {pub.phase === 'NIGHT' && isAlive && (
           <div className="rounded-xl border border-border bg-surface p-3 space-y-2">
             <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
@@ -1022,6 +1086,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 </div>
                 <p className="text-xs text-ink mt-0.5">
                   {dayHist?.eliminatedReason || 'The ballots are in.'}
+                  {v11 && dayHist?.eliminatedUid && !blindEliminationsOn(config, pub.day) && ' Their side is revealed in the morning.'}
                 </p>
               </div>
               <button
@@ -1094,7 +1159,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 {isHiddenView && rulesV >= 8 ? (
                   <div className="space-y-4">
                     <HiddenNightPlan bundle={bundle} value={hiddenPlan} onChange={setHiddenPlan} />
-                    {suspectSelect}
+                    {!v11 && suspectSelect}
                   </div>
                 ) : isHiddenView ? (
                   <div className="space-y-2.5">
@@ -1491,6 +1556,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               ? modernNightText(prevHist.nightSummary)
               : 'The night passed quietly. Today’s squads are ready.'}
           </p>
+          {dawnReveal && <p className="rounded-lg border border-accent-2/50 bg-surface-alt p-3">{dawnReveal}</p>}
           {secret?.marked && !coverIdActive && (
             <div className="rounded-lg border border-danger/60 bg-danger/10 p-3 text-danger">
               <strong>Private Notice:</strong> You were Marked in the night. One more strike will eliminate you unless shielded.
@@ -1524,7 +1590,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         subtitle="Who picked what before Evening banishment voting begins"
       >
         <div className="space-y-3 text-xs text-ink">
-          {dayHist?.cleanDay && (
+          {dayHist?.cleanDay && hasDangerMeter(config) && (
             <p className="rounded-xl border border-success/50 bg-success/10 p-3">
               <strong>Clean day:</strong> every mission passed, so the {copy.dangerMeterName} won&apos;t rise tonight.
             </p>

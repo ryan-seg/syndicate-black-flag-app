@@ -75,6 +75,9 @@ export async function dealRolesServer(gameRef: admin.database.Reference, game: a
     'public/finalDayTraitorEdge': false,
     // Rules v10: nobody is dealt a Specialist power; Tools are earned in missions
     'config/specialistsEnabled': false,
+    // Rules v11: no Gold or auction, even for a lobby opened before they were dropped
+    'config/signatureMechanicEnabled': false,
+    'config/prizePot': false,
     'public/manifestRoleIds': [],
     'public/flipUnlocked': orderedUids.length === 6,
   });

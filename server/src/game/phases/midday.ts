@@ -33,6 +33,8 @@ import { publishReads } from '../reads.ts';
 import { applyDangerReload, isV8Rules } from '../shortlist.ts';
 import { scorePredictions } from '../predictions.ts';
 import { isV10Rules, missionFailDanger } from '../rulesV10.ts';
+import { isV11Rules } from '../rulesV11.ts';
+import { nameTeamLeader } from '../teamLeader.ts';
 import { V8_MISSION_META, resolveV8Mission, type V8MissionId } from '../socialMissions.ts';
 import {
   applyToolGrantToUpdates,
@@ -191,6 +193,9 @@ export async function handleMiddayResolution(
     config.scaling?.dailyMissionDangerCap ?? MAX_DAILY_SABOTAGE_DANGER
   );
 
+  /** What a failure cost, for games that have a Danger meter */
+  const dangerTag = (delta: number, near = false): string =>
+    config.scaling?.dangerMeter === false ? '' : ` (${near ? 'Near miss: ' : ''}+${delta}% Danger)`;
   const claimMissionFailDanger = (mult = 1, nearMiss = false): number => {
     const raw = missionFailDanger(Math.round(uniformFailDelta * mult), nearMiss, config);
     const remaining = Math.max(0, dailyMissionCap - dailySabotageDangerAdded);
@@ -206,7 +211,7 @@ export async function handleMiddayResolution(
   const resolvedRules = resolveGameRules(
     normalizePreset(config.preset),
     Object.keys(pub.players || {}).length,
-    { singleSquadWatchtower: config.singleSquadWatchtower }
+    { singleSquadWatchtower: config.singleSquadWatchtower, rulesVersion: rulesVersionOf(config) }
   );
   const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
   const playerNamesMap: Record<string, string> = {};
@@ -418,7 +423,7 @@ export async function handleMiddayResolution(
             uid,
             res.passed
               ? `${sq.name}: mission passed.`
-              : `${sq.name}: mission failed (+${appliedDelta}% Danger).`
+              : `${sq.name}: mission failed${dangerTag(appliedDelta)}.`
           );
         }
       }
@@ -432,7 +437,7 @@ export async function handleMiddayResolution(
         potDelta: potDeltaForSquad(res.passed ? 'CLEAN' : 'SABOTAGED'),
         summary: res.passed
           ? `${sq.name}: ${res.publicSummary}`
-          : `${sq.name}: ${res.publicSummary} (${v10 && res.nearMiss ? 'Near miss: ' : ''}+${appliedDelta}% Danger).`,
+          : `${sq.name}: ${res.publicSummary}${dangerTag(appliedDelta, v10 && res.nearMiss)}.`,
         dilemmaReveals: res.publicReveals,
         choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
       };
@@ -541,7 +546,7 @@ export async function handleMiddayResolution(
             uid,
             res.passed
               ? `${sq.name}: mission passed.`
-              : `${sq.name}: mission failed (+${appliedDelta}% Danger).`
+              : `${sq.name}: mission failed${dangerTag(appliedDelta)}.`
           );
         }
       }
@@ -555,7 +560,7 @@ export async function handleMiddayResolution(
         potDelta: potDeltaForSquad(res.passed ? 'CLEAN' : 'SABOTAGED'),
         summary: res.passed
           ? `${sq.name}: ${res.publicSummary}`
-          : `${sq.name}: ${res.publicSummary} (${v10 && res.nearMiss ? 'Near miss: ' : ''}+${appliedDelta}% Danger).`,
+          : `${sq.name}: ${res.publicSummary}${dangerTag(appliedDelta, v10 && res.nearMiss)}.`,
         dilemmaReveals: res.publicReveals,
         choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
       };
@@ -614,7 +619,7 @@ export async function handleMiddayResolution(
           if (!receipts[uid]) {
             addReceipt(
               uid,
-              `${sq.name}: mission failed (+${delta}% Danger).`
+              `${sq.name}: mission failed${dangerTag(delta)}.`
             );
           }
         }
@@ -625,7 +630,7 @@ export async function handleMiddayResolution(
           outcome: 'SABOTAGED',
           dangerDelta: delta,
           potDelta: potDeltaForSquad('SABOTAGED'),
-          summary: `${sq.name} failed (+${delta}% Danger).${leakNote}`,
+          summary: `${sq.name} failed${dangerTag(delta)}.${leakNote}`,
         };
       }
     } else {
@@ -831,6 +836,7 @@ export async function handleMiddayResolution(
   });
 
   if (isV10Rules(config)) Object.assign(updates, publishReads({ public: pub, secrets }));
+  if (isV11Rules(config)) updates['public/teamLeader'] = nameTeamLeader(config, pub);
 
   // A full meter no longer ends the game here: the evening vote is the last chance.
   const eveningDeadline = computePhaseDeadline(config?.schedule, 'EVENING', now);

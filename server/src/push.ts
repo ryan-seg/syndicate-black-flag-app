@@ -151,7 +151,7 @@ export function phaseMessage(
           : make('Red Alert runoff vote is underway.');
       }
       if (Array.isArray(pub?.eveningRunoffUids) && pub.eveningRunoffUids.length > 1) {
-        return alive ? make('Runoff vote (1 hour): nobody had a majority. Vote again.') : null;
+        return alive ? make('Revote (1 hour): the first vote didn’t settle it. Vote again.') : null;
       }
       if (pub?.redAlert) {
         return alive
