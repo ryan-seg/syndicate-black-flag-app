@@ -7,7 +7,7 @@ import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { PredictionCard } from './PredictionCard';
-import { isV10 } from '../config/unlocks';
+import { awaitingSideReveal, isV10 } from '../config/unlocks';
 import { ledgerEmptyHint } from '../services/activeSettingsSummary';
 
 interface BackroomTabProps {
@@ -52,6 +52,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
   const isEliminated = me?.status === 'ELIMINATED';
   const needsDyingDeclaration =
     isEliminated && config.dyingDeclarationsEnabled && !me?.dyingDeclaration;
+  const awaitingReveal = awaitingSideReveal(config, pub, myUid);
   const isTrueHidden = secret?.faction === 'HIDDEN' && !coverIdActive && !isEliminated;
   const activePlayers = Object.values(pub.players).filter(
     (p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED'
@@ -100,6 +101,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
             </div>
             <p className="text-xs text-ink-muted">
               Lock your final words before entering {copy.eliminatedZone} chat.
+              {awaitingReveal && ' Everyone sees them, so don’t say which side you were on.'}
             </p>
             <textarea
               rows={2}
@@ -121,6 +123,10 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               Lock {copy.finalWordsName}
             </button>
           </div>
+        ) : awaitingReveal ? (
+          <div className="rounded-xl border border-border bg-surface p-4 text-xs text-ink-muted">
+            This opens in the morning. Until then, keep your side to yourself.
+          </div>
         ) : (
           <>
             {isV10(config) && pub.phase !== 'FINALE' && pub.phase !== 'DEBRIEF' && <PredictionCard bundle={bundle} />}
@@ -130,7 +136,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                 Ghost Detective Prediction
               </div>
               <p className="text-[11px] text-ink-muted">
-                Lock in who you think is on the {copy.hiddenFaction} team for the Ghost Detective
+                Lock in who you think is one of {copy.hiddenFaction} for the Ghost Detective
                 award on the Debrief screen.
               </p>
               <div className="flex gap-2">
@@ -326,6 +332,8 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
             </div>
           </div>
 
+          {/* Current missions never use this trick, so games dealt since rules v10 don't offer it */}
+          {!isV10(config) && (
           <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-danger uppercase font-bold">
@@ -393,6 +401,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               </>
             )}
           </div>
+          )}
         </>
       )}
 
@@ -405,7 +414,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               if (coverIdActive) {
                 return (
                   <p className="text-xs text-ink-muted">
-                    No active perks yet. Earn Tools or Bonus Gold from daily missions.
+                    No active perks yet. Earn Tools from daily missions.
                   </p>
                 );
               }
@@ -436,7 +445,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               if (perks.length === 0) {
                 return (
                   <p className="text-xs text-ink-muted">
-                    No active perks yet. Earn Tools or Bonus Gold from daily missions.
+                    No active perks yet. Earn Tools from daily missions.
                   </p>
                 );
               }

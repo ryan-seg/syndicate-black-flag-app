@@ -1,4 +1,4 @@
-import type { GameConfig } from '../types/game';
+import type { GameConfig, PublicGameState } from '../types/game';
 
 export interface ActiveFeatureFlags {
   specialists: boolean;
@@ -19,6 +19,18 @@ export const isV10 = (config: GameConfig): boolean => (config.rulesVersion ?? NE
 export const isV11 = (config: GameConfig): boolean => (config.rulesVersion ?? NEWEST) >= 11;
 /** Games of 4-7 dealt under rules v11 have no Danger meter. */
 export const hasDangerMeter = (config: GameConfig): boolean => config.scaling?.dangerMeter !== false;
+
+/** Rules v11: voted out this evening, so nothing opens for them until the morning news. */
+export const awaitingSideReveal = (config: GameConfig, pub: PublicGameState, uid: string): boolean => {
+  const p = pub.players?.[uid];
+  return (
+    isV11(config) &&
+    (pub.phase === 'NIGHT' || pub.phase === 'REVEAL') &&
+    p?.status === 'ELIMINATED' &&
+    p.eliminatedBy === 'vote' &&
+    p.eliminatedDay === pub.day
+  );
+};
 
 export function getActiveFeatures(config: GameConfig, day: number): ActiveFeatureFlags {
   const prog = config.progressiveUnlocks ?? true;

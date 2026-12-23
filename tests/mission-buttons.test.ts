@@ -129,12 +129,29 @@ describe('Mission reveals never give a Hidden player away', () => {
           a: { choice: 'rig_crate', targetUid },
           b: { choice: 'back_teammate', targetUid: 'a' },
           c: { choice: 'back_teammate', targetUid: 'a' },
-          d: { choice: 'back_teammate', targetUid: 'b' },
+          d: { choice: 'back_teammate', targetUid: 'a' },
         },
         { hidden: ['a'] }
       );
+      assert.equal(r.passed, true);
       assert.equal(shownFor(r, 'a'), 'Backed b');
     }
+  });
+
+  it('seals every Hand-Off vote after a failure, so the count never proves it was rigged', () => {
+    const r = resolve(
+      'the_hand_off',
+      {
+        a: { choice: 'rig_crate', targetUid: 'b' },
+        b: { choice: 'back_teammate', targetUid: 'a' },
+        c: { choice: 'back_teammate', targetUid: 'a' },
+        d: { choice: 'back_teammate', targetUid: 'b' },
+      },
+      { hidden: ['a'] }
+    );
+    assert.equal(r.passed, false);
+    assert.deepEqual(r.publicReveals.map((x) => x.display), ['Sealed', 'Sealed', 'Sealed', 'Sealed']);
+    assert.doesNotMatch(r.publicSummary, /got|top/);
   });
 
   it('only shows a spoiled ballot on another real nominee', () => {

@@ -181,7 +181,8 @@ describe('Rules v8 Phase 4 — Missions M9–M14 & Math Guardrails', () => {
     });
     assert.equal(res.passed, false);
     const spoof = res.publicReveals.find((r) => r.uid === 'p3');
-    assert.equal(spoof?.display, 'P5 (Team Vote)');
+    // Names only after a failure: who bet stays unsaid, or two shown votes would prove sabotage
+    assert.equal(spoof?.display, 'P5');
   });
 
   it('M9 The Pecking Order awards Side Bet draw on pass and spoofs 3p spoiler', () => {
@@ -225,7 +226,7 @@ describe('Rules v8 Phase 4 — Missions M9–M14 & Math Guardrails', () => {
     });
     assert.equal(failRes.passed, false);
     assert.equal(failRes.hiddenCausedFailure, true);
-    assert.equal(failRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'P5 (Group Pick)');
+    assert.equal(failRes.publicReveals.find((r) => r.uid === 'p3')?.display, 'P5');
   });
 
   it('M10 The Hand-Off grants Crate Tool and Skim Extra Ballot on 4p pass', () => {

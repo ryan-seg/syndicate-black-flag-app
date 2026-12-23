@@ -1,5 +1,6 @@
 // "What we know": the public facts of the game turned into plain clues, each with what it means,
 // plus a question to get the group chat talking. Uses only what the app already shows everyone.
+import { causeUnknown } from './missionResult.ts';
 import type { ThemeCopy } from '../config/themes';
 import { isV11 } from '../config/unlocks.ts';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
@@ -140,6 +141,20 @@ function missionClues(h: DayHistory | undefined, pub: PublicGameState, copy: The
       });
       continue;
     }
+    if (causeUnknown(r)) {
+      const watching = h.observers ?? [];
+      clues.push({
+        id: `sab_${h.day}_${r.squadId}`,
+        tone: 'alert',
+        fact: `${r.name}${who.length ? ` (${list(who)})` : ''} failed ${when}.`,
+        meaning: `It could be an honest slip or one of the ${side(copy)}. Compare what each of them chose.${
+          watching.length > 0
+            ? ` ${list(watching.map(name))} ${watching.length === 1 ? 'was' : 'were'} watching, so couldn't have caused it.`
+            : ''
+        }`,
+      });
+      continue;
+    }
     if (r.missedGoal) {
       clues.push({
         id: `sab_${h.day}_${r.squadId}`,
@@ -170,7 +185,9 @@ function missionClues(h: DayHistory | undefined, pub: PublicGameState, copy: The
       fact: `${list(clean.map((r) => r.name))} came back clean ${when}.`,
       meaning:
         clues.length === 0
-          ? `No sabotage at all. The ${side(copy)} may be lying low: watch the votes and the chat instead.`
+          ? clean.some(causeUnknown)
+            ? `Nothing went wrong, but the ${side(copy)} may be lying low: watch the votes and the chat instead.`
+            : `No sabotage at all. The ${side(copy)} may be lying low: watch the votes and the chat instead.`
           : `Clean doesn't clear anyone: one of the ${side(copy)} can play it clean to blend in.`,
     });
   }
@@ -321,6 +338,7 @@ export function dailyQuestion(pub: PublicGameState, copy: ThemeCopy): string {
   if (sab) {
     const sq = (missionDay?.squads || []).find((s) => s.squadId === sab.squadId);
     const who = sq ? list(sq.memberUids.map(name)) : sab.name;
+    if (causeUnknown(sab)) return `${who}: your mission failed. What did you each choose?`;
     return sab.tempted
       ? `${who}: your mission came back dirty. Did anyone grab the extra Gold?`
       : `${who}: your mission was sabotaged. What did you each answer?`;

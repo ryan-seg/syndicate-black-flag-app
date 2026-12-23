@@ -34,7 +34,7 @@ The rules are identical in every theme.
 | Subtitle | Faithful vs. Traitors | 1975 New York Dossier | Golden Age Privateer Log |
 | Allies are called | The Faithful | The Family | The Crew |
 | One Ally | Faithful | Made Member | Buccaneer |
-| Traitors are called | The Traitors | The Feds | Crown Spies |
+| Traitors are called | The Traitors | The Feds | The Crown Spies |
 | One Traitor | Traitor | Undercover Agent | Royal Navy Mole |
 | Danger meter (8+ players) | Traitor Control | FBI Heat | Navy Pursuit |
 | Morning | Breakfast | The Morning Paper | The Captain's Log |
@@ -102,7 +102,7 @@ One of each kind is drawn per game.
 
 | Where | Text |
 |---|---|
-| Tag beside the title | Async Dilemma |
+| Tag beside the title | Answer any time today |
 | Goal line | Pass goal: {goal} |
 | Team line | Squad ({number}): {names} |
 | Six players, Day 1 only | With 6 players, squads start earning Blurry Intel on Day 2. Tools and danger work as normal today. |
@@ -113,33 +113,54 @@ One of each kind is drawn per game.
 | Edit button | Change |
 
 ### 2.1 The Alibi Lineup
-- **Summary:** Pick a nominee together or place a Dark Horse Bet for a Spyglass.
-- **Goal:** Need {half the team, rounded up}+ matching Team Votes on one nominee to pass
+- **Summary:** Pick a nominee together or place a Dark Horse Bet for an Extra Ballot.
+- **Goal:** At least {half the team, rounded up} matching Team Votes on one player
 - **Step 1:** Pick a nominee (majority Team Votes on the same nominee passes):
 - **Step 2:** Choose your stance:
 
 | Button | Text |
 |---|---|
 | Team Vote | Counts toward squad consensus to pass. |
-| Dark Horse Bet | Doesn't count toward consensus, but if squad passes you earn Spyglass tomorrow. |
-| **Traitor only:** Split Ballot (Hidden Decoy) | Displays as Team Vote on your chosen nominee, but secretly votes against consensus. |
+| Dark Horse Bet | Doesn't count toward consensus, but if squad passes you earn an Extra Ballot tomorrow. |
+| **Traitor only:** Split Ballot (decoy) | Cancels out one matching Team Vote. You are shown picking a name like everyone else, and if the team fails nobody sees who bet. |
 
 ### 2.2 The Pecking Order
-- **Summary:** Agree on a superlative pick (or Two Truths lie) — or take a Side Bet for a Tool draw.
-- **Goal:** Need {half the team, rounded up}+ matching Group Picks to pass
-- **Step 1:** Pick 1 living outsider:
+- **Summary:** Answer a playful question together, or take a Side Bet for a Tool draw.
+- **Goal:** At least {half the team, rounded up} matching Group Picks
+- **Step 1:** Today's question (below), answered with the name of someone not on the team:
 
 | Button | Text |
 |---|---|
 | Lock Group Pick | Counts toward squad pass · Earns private Blurry Intel. |
-| Take a Side Bet | Doesn’t count toward pass · If squad passes, enter draw for The Audit. |
-| **Traitor only:** Spoil Ballot (Hidden) | Applies −1 to the leading tally while displaying as a plausible Group Pick. |
+| Take a Side Bet | Doesn’t count toward pass · If squad passes, you may win The Audit if your pick was different. (Classic: an Extra Ballot) |
+| **Traitor only:** Spoil Ballot (decoy) | Cancels out one matching Group Pick. You are shown picking a name like everyone else. |
 
-The app shows no question for this mission (see section 12).
+The 20 questions. Everyone sees the same one, and none repeats in a game:
+
+1. Who here would survive longest on a desert island?
+2. Who here would accidentally join a cult out of pure politeness?
+3. Who here is most likely to arrive 20 minutes early to the wrong venue?
+4. Who here would talk their way out of a speeding ticket?
+5. Who here could actually pull off winning The Traitors?
+6. Who here packs three extra outfits for a two-day trip?
+7. Who here would win an unexpected pub quiz tie-breaker?
+8. Who here is most likely to forget why they walked into a room?
+9. Who here would get befriended by a stray dog within five minutes?
+10. Who here gives the most trustworthy-sounding completely wrong directions?
+11. Who here is most likely to run out of phone battery at the worst moment?
+12. Who here would calmly survive a zombie apocalypse by building a spreadsheet?
+13. Who here takes the longest to pick something on Netflix?
+14. Who here would accidentally reply-all to a company-wide email?
+15. Who here is most likely to strike up a 20-minute chat with a stranger on a train?
+16. Who here makes the boldest takeaway order without checking the menu?
+17. Who here would be first to suggest getting a pet everyone definitely doesn’t need?
+18. Who here could keep a straight face after telling a terrible joke?
+19. Who here is most likely to buy something ridiculous online past 11 PM?
+20. Who here would somehow come back from a quiet weekend away with a dramatic story?
 
 ### 2.3 The Short Straw
 - **Summary:** Carry (+2, no protection tonight), Steady (+1), or Pocket a Ticket (0, Shield draw).
-- **Goal:** Need {target}+ points to pass: everyone Steady is just enough, and each Carry covers one slip
+- **Goal:** At least {target} points: everyone Steady is just enough, and each Carry covers one slip
 - **Line above the buttons:** Target total: {target}.
 
 | Button | Tag | Text |
@@ -147,24 +168,24 @@ The app shows no question for this mission (see section 12).
 | Carry (+2) | No Night Shield tonight | Heavy lift for the squad, but you cannot be protected by a Night Shield tonight. |
 | Steady (+1) | Safe +1, no downside | Reliable contribution with no downside. |
 | Pocket a Ticket (0) | 0 pts · Night Shield draw | Contributes 0, but enters the Night Shield draw if the squad passes. |
-| **Traitor only:** Skim (Hidden Decoy · 0) | | Secretly adds nothing. Shows as Steady (+1), or as Pocket a Ticket if the team fails and Steady would give you away. |
+| **Traitor only:** Skim (decoy · 0) | | Secretly adds nothing. Shows as Steady (+1), or as Pocket a Ticket if the team fails and Steady would give you away. |
 
 ### 2.4 Watch Duty
 - **Summary:** Cover Keep Watch & Run Supplies with at most 1 Barricade Self.
-- **Goal:** Need ≥1 Keep Watch, ≥1 Run Supplies, and ≤1 Barricade to pass
+- **Goal:** At least one Keep Watch, at least one Run Supplies, and no more than one Barricade
 
 | Button | Text |
 |---|---|
 | Keep Watch | At least 1 Keep Watch is required to pass. |
 | Run Supplies | At least 1 Run Supplies is required to pass. |
 | Barricade Self | Guaranteed Night Shield if squad passes, but 2+ Barricades fail the mission. |
-| **Traitor only:** Ghost Shift (Hidden Decoy) | Counts secretly as Barricade Self while displaying as Keep Watch or Run Supplies. |
+| **Traitor only:** Ghost Shift (decoy) | Counts secretly as Barricade Self while displaying as Keep Watch or Run Supplies. If that would give you away, you are shown as Barricade Self. |
 
 After choosing Ghost Shift: "Display publicly as:" with the buttons Keep Watch and Run Supplies.
 
 ### 2.5 The Safehouse Drop
-- **Summary:** Avoid the Trap and claim the Secret Stash alone using asymmetric private hints.
-- **Goal:** Avoid the Trap and have ≤1 player on the Secret Stash to pass
+- **Summary:** Avoid the Trap and claim the Secret Stash alone, using private hints.
+- **Goal:** Nobody in the Trap, and no more than one player in the Secret Stash
 - **Line above the buttons:** Avoid the Trap (instant fail). Sole player in the Secret Stash on a passing squad earns Extra Ballot tomorrow.
 - **Buttons:** Docks, Clocktower, Cellar, Greenhouse
 
@@ -179,7 +200,7 @@ Private hints:
 
 ### 2.6 The Courier
 - **Summary:** Elect a squadmate as Courier while deciding whether to Back the Squad or Take a Cut.
-- **Goal:** Need {team size − 2, at least 1}+ non-Couriers to Back the Squad to pass
+- **Goal:** At least {team size − 2, at least 1} of the others must Back the Squad
 - **Step 1:** Elect a Courier (not yourself):
 - **Step 2:** Choose your stance:
 
@@ -187,35 +208,35 @@ Private hints:
 |---|---|
 | Back the Squad | Helps the squad pass (and delivers cleanly if elected). |
 | Take a Cut | If non-Courier & pass: private clue. If elected Courier: steals Night Shield. |
-| **Traitor only:** Sink the Delivery (Hidden) | Shows as Back the Squad, but cancels out one backer. If you are elected Courier, the delivery fails. Nobody is told which it was. |
+| **Traitor only:** Sink the Delivery (decoy) | Shows as Back the Squad, but cancels out one backer. If you are elected Courier, the delivery fails. Nobody is told which it was. |
 
 ### 2.7 The Hand-Off
-- **Summary:** Vote which teammate wins a Crate Tool — or Skim the Crate for an Extra Ballot (4p+ squads).
-- **Goal:** Need {half the team, rounded up}+ votes on one teammate to award the Crate Tool
+- **Summary:** Vote which teammate wins a Crate Tool — or Skim the Crate for an Extra Ballot.
+- **Goal:** At least {half the team, rounded up} votes for one teammate, who wins the Crate Tool
 - **Picker:** Pick a teammate (cannot pick yourself):
 
 | Button | Text |
 |---|---|
 | Back a Teammate | Majority pick wins the Crate Tool (Shield or Ledger). |
 | Skim the Crate | Withholds your vote · If squad still passes, pocket Extra Ballot. |
-| **Traitor only:** Rig the Crate (Hidden) | Applies −1 to the leading recipient while displaying as a normal Back vote. |
+| **Traitor only:** Rig the Crate (decoy) | Applies −1 to the leading recipient while displaying as a normal Back vote. |
 
 ### 2.8 The Silent Veto
 - **Summary:** Enough squadmates must Surrender Tonight’s Vote (earning a Shield) to pass.
-- **Goal:** Need {1 for teams of 3 or fewer, otherwise 2}+ genuine vote surrender(s) to pass
+- **Goal:** At least {one player for teams of 3 or fewer, otherwise 2 players} must really surrender tonight’s vote
 - **Line above the buttons:** Quota: {number} genuine vote surrender(s) required to pass.
 
 | Button | Text |
 |---|---|
 | Surrender Tonight's Vote | Counts toward pass quota and earns Night Shield if the squad passes. |
 | Keep My Vote | Keep your Evening ballot intact. |
-| **Traitor only:** Phantom Martyr (Hidden Decoy) | Shows as Surrendered Vote (or Kept Vote if the mission fails), adds 0 to quota, and still lets you vote tonight. |
+| **Traitor only:** Phantom Martyr (decoy) | Shows as Surrendered Vote (or Kept Vote if the mission fails), adds 0 to quota, and still lets you vote tonight. |
 
 After surrendering: "Vote surrendered for tonight. Your choice is sealed."
 
 ### 2.9 The Blackmail File
 - **Summary:** Expose both spotlighted outsiders or secretly Shield one for an Extra Ballot.
-- **Goal:** Need {team size − 1}+ Expose Both picks to pass
+- **Goal:** At least {team size − 1} Expose Both picks
 - **Line above the buttons:** Spotlighted outsiders: {name} & {name}.
 
 | Button | Text |
@@ -227,7 +248,7 @@ There is no Traitor-only button: a Traitor shields someone.
 
 ### 2.10 The Scapegoat Pact
 - **Summary:** Play Clean or Skim Protection while calling out who you think is skimming.
-- **Goal:** At most 1 player may Skim Protection to pass
+- **Goal:** No more than one player may Skim Protection
 - **Step 1:** Choose your play:
 - **Step 2:** Call out 1 squadmate you suspect might skim:
 
@@ -240,42 +261,42 @@ There is no Traitor-only button: a Traitor skims.
 
 ### 2.11 The Stash (everyone plays)
 - **Summary:** Whole-room greed chicken: hold under the Greed Limit so Reach players win the Stash.
-- **Goal:** Keep total Greed ≤ {limit} (+1 per Guard) so {number} Reach player(s) win
+- **Goal:** No more than {limit} Greed in total, plus 1 for each Guard. Then {number} players who Reached win
 
 | Button | Text |
 |---|---|
 | Hold Back | Safe play · Adds 0 to the room Greed Count. |
 | Reach for the Stash | Adds +1 Greed · If room holds, winners draw Stash Tools. |
 | Guard the Door | Raises Greed Limit by +1 · 1 random Guard gets private Blurry Intel if room holds. |
-| **Traitor only:** Double-Dip (Hidden) | Displays as Hold Back while secretly adding +1 to the Greed Count. |
+| **Traitor only:** Double-Dip (decoy) | Secretly adds +1 to the Greed Count. Shows as Hold Back, or as Reach if the room busts and Hold Back would give you away. |
 
 ### 2.12 The Hot Seat (everyone plays)
 - **Summary:** Match the room on 1 anonymous Day 0 Q+A — or Snipe the true author for a Tool.
-- **Goal:** Need {40% of living players, at least 2}+ Crowd votes matching #1 pick to pass
+- **Goal:** At least {40% of living players, at least 2} Crowd votes for the same player
 - **Card:** "Anonymous Day 0 Answer", then the question and the answer in quotes. The question is one of the 30 in section 4.
 - **Step 1:** Pick a nominee:
 
 | Button | Text |
 |---|---|
-| Vote With the Crowd | Counts toward the 40% Room Pass · No Snipers? 1 random Crowd voter wins Extra Ballot. |
-| Snipe the Truth | Bet on the true author for Extra Ballot or Ledger (1 random Sniper wins even on Fail). |
-| **Traitor only:** Muddy the Waters (Hidden) | Displays as a Crowd vote while applying −1 (−2 at 14+p) room-wide. |
+| Vote With the Crowd | Counts toward the pass goal · If nobody snipes it right, 1 random Crowd voter wins Extra Ballot. |
+| Snipe the Truth | Bet on the true author for Extra Ballot or Ledger (1 correct Sniper wins even if the room fails). |
+| **Traitor only:** Muddy the Waters (decoy) | Cancels out 1 Crowd vote (2 from 14 players) while you look like a Crowd voter. |
 
 ### 2.13 The Dragnet (everyone plays)
-- **Summary:** Whole room tags suspects to trap a Traitor in the Top K and freeze tonight’s Danger.
-- **Goal:** Trap ≥1 Hidden player inside the Top {net size} tagged suspects
-- **Picker:** Tag 1 suspect for today’s Top {net size} Dragnet:
-- **Note under the names:** Hit reveals the Top {net size} names publicly & freezes tonight’s Danger. Miss keeps tags completely sealed.
+- **Summary:** Everyone tags a suspect. Trap a Traitor among the most-tagged and someone secretly wins a Tool.
+- **Goal:** At least one {Traitor} must be among the {net size} most-tagged players
+- **Picker:** Tag one suspect:
+- **Note under the names:** A hit shows everyone the {net size} most-tagged names, stops tonight’s {Danger} rise, and one player who tagged them secretly wins a Tool. A miss keeps every tag sealed. (4–7 players: no {Danger} part. Classic: an Extra Ballot)
 
 There is no Traitor-only button: a Traitor tags an innocent player.
 
 ### 2.14 The Safe Harbour (everyone plays)
 - **Summary:** Spread across Safe Houses to dodge the Traitor Raid and shrink tonight’s Shortlist.
-- **Goal:** Keep ≥{60%, 65% or 55%, by size}% of Allies out of {raids} Raided House(s)
+- **Goal:** At least {60, 65 or 55, by size}% of {Allies} must avoid the raided house (12 or more players: 2 raided houses)
 - **Allies see:** Pick a Safe House to shelter in ({raids} will be raided):
 - **Buttons:** House A, House B, House C, and so on
 - **Traitor only, step 1:** Pick your public dummy shelter:
-- **Traitor only, step 2:** Vote which Safe House to RAID (Hidden): with the buttons Raid House A, Raid House B, and so on
+- **Traitor only, step 2:** Vote which Safe House to RAID (secret): with the buttons Raid House A, Raid House B, and so on
 
 ### 2.15 Split Clues (everyone plays, once a game)
 - **Summary:** Everyone holds one piece of the answer. Compare pieces in WhatsApp, decide who to believe, then lock in your answer.
@@ -327,21 +348,21 @@ Each starts with the team name. In games with a danger meter, a failure ends wit
 
 | Mission | Pass | Fail |
 |---|---|---|
-| Alibi Lineup | Passed ({n}/{team} matched on {name}). | Failed: needed {n} matching Team Votes (highest was {n}). |
-| Pecking Order | Passed ({n}/{team} matched on {name}). | Failed: needed {n} matching Group Picks (highest was {n}). |
+| Alibi Lineup | Passed: enough Team Votes matched on {name}. | Failed: needed {n} matching Team Votes. |
+| Pecking Order | Passed: enough Group Picks matched on {name}. | Failed: needed {n} matching Group Picks. |
 | Short Straw | Passed: the team carried enough (needed {n}). | Failed: the team didn't carry enough (needed {n}). |
-| Watch Duty | Passed: Watch Duty covered. | Failed: {0 Keep Watch, 0 Run Supplies, too few on duty}. |
+| Watch Duty | Passed: Watch Duty covered. | Failed: Watch Duty wasn't covered. |
 | Safehouse Drop | Passed: Safehouse drop succeeded. | Failed: Safehouse compromised. |
 | Courier | Passed: {name} delivered cleanly. | Failed: the delivery didn't arrive (it needed {n} backing the Courier). |
-| Hand-Off | Passed: {name} received the Crate Tool ({n}/{team} votes). | Failed: Crate lost (top recipient got {n}/{needed}). |
+| Hand-Off | Passed: {name} received the Crate Tool. | Failed: Crate lost (needed {n} votes for one teammate). |
 | Silent Veto | Passed: {n} surrendered tonight's vote. | Failed: needed {n} genuine vote surrenders (got {n}). |
 | Blackmail File | Passed: {n}/{team} exposed both dossiers. | Failed: needed {n} Expose Both (got {n}). |
 | Scapegoat Pact, nobody skimmed | Passed: All players played Clean. | Failed: {n} players skimmed protection. |
 | Scapegoat Pact, one skimmer | Passed: 1 player skimmed protection (no squad Intel). | |
 | Scapegoat Pact, skimmer caught | Passed: {name} skimmed, but was called out — Shield cancelled! | |
-| Stash | Room Held! ({n} Reached, Limit {n}). | Stash Busted! Public Reach: {n} · Limit: {n}. |
-| Hot Seat | Room Passed ({n}/{needed} matched #1). Author: {name}. | Room Failed ({n}/{needed} matched #1). Author: {name}. |
-| Dragnet | DRAGNET HIT: At least 1 Hidden player sits among [{names}]! One player whose tag landed in the net secretly won a Tool. | DRAGNET MISSED — Trail went cold. Tags remain sealed. |
+| Stash | Room Held! ({n} Reached, Limit {n}). | Stash Busted! {n} Reached, Limit {n}. |
+| Hot Seat | Room Passed: enough of you agreed. Author: {name}. | Room Failed: needed {n} matching Crowd votes. Author: {name}. |
+| Dragnet | DRAGNET HIT: At least one Traitor is among [{names}]! One player whose tag landed in the net secretly won a Tool. | DRAGNET MISSED — Trail went cold. Tags remain sealed. |
 | Safe Harbour | Passed! Enough Allies dodged the raid. Tonight’s Shortlist shrinks by 1! | Safe Harbour breached! Too many Allies were caught in the raid. |
 | Split Clues | Solved! The answer was {answer}. Who told you something different? One player who got it right secretly won a reward. | Not solved: too few right answers. The real answer stays sealed. |
 
@@ -350,6 +371,8 @@ If The Safe Harbour can't shrink the Shortlist, it says: "Passed! Enough Allies 
 ### How each choice is shown to the group
 
 Decoys always appear as an ordinary choice.
+
+**After a failure**, the Alibi Lineup, Pecking Order and Hot Seat show only the names picked, not who bet or sniped, and the Hand-Off shows "Sealed" for everyone. Otherwise the shown votes could add up to a pass, which would prove sabotage.
 
 | Mission | Labels |
 |---|---|
@@ -474,8 +497,8 @@ Each player gets two: one from the first two groups and one from the last two. "
 | Theme | Ally | Traitor |
 |---|---|---|
 | The Castle | YOU ARE FAITHFUL: Find the Traitors and banish them before it is too late. | YOU ARE A TRAITOR!: Work in the shadows and avoid getting banished. |
-| The Syndicate | YOU ARE AN ALLY: Work together, spot the Moles, and vote them out. | YOU ARE A MOLE!: Stay undercover and outlast the Allies. |
-| Black Flag | YOU ARE LOYAL CREW: Keep the ship clean and uncover the Mutineers. | YOU ARE A MUTINEER!: Sabotage the voyage and avoid the plank. |
+| The Syndicate | YOU ARE FAMILY: Work together, spot the Feds, and vote them out. | YOU ARE A FED!: Stay undercover and outlast the Family. |
+| Black Flag | YOU ARE LOYAL CREW: Keep the ship clean and uncover the Crown Spies. | YOU ARE A CROWN SPY!: Sabotage the voyage and avoid the plank. |
 
 **Ally tips**
 - Play clean: Complete your daily missions and watch which teams get sabotaged.
@@ -558,7 +581,7 @@ With more than one team, "mission" becomes "first team".
 
 The app shows the first one that fits, with a button to share it.
 
-1. {names}: your mission was sabotaged. What did you each answer?
+1. {names}: your mission failed. What did you each choose?
 2. {name} was attacked last night. Why do we think the {Traitors} went for {name}?
 3. {name}, you voted for {name}. What made you suspicious?
 4. Day 1: First impressions: who do you trust least so far, and why?
@@ -570,8 +593,8 @@ The app shows the first one that fits, with a button to share it.
 |---|---|
 | Title | Eliminated Lounge |
 | Text | Lock your Ghost Detective pick, leave your final words, or chat with other eliminated players. |
-| Last words | Lock your final words before entering {area} chat. Box: Leave your parting clue or bluff... |
-| Ghost Detective | Lock in who you think is on the {Traitors} team for the Ghost Detective award on the Debrief screen. |
+| Last words | Lock your final words before entering {area} chat. Everyone sees them, so don’t say which side you were on. (second sentence only on the night after a vote) Box: Leave your parting clue or bluff... |
+| Ghost Detective | Lock in who you think is one of {Traitors} for the Ghost Detective award on the Debrief screen. |
 | Predictions title | Day {n} predictions |
 | Predictions text | Call each result before it comes in. Missions score 1 point, the vote scores 2. The best score wins The Oracle award. It never affects the game, so keep your calls out of the group chat. |
 | Mission choices | All pass, At least one fails |
@@ -755,16 +778,15 @@ For anyone who wins none of these:
 | No shot, text | A quiet night — a fresh Shortlist has been posted. |
 | After Night 1 | The Shortlist has been posted for Day 2. |
 | After a shot | A fresh Shortlist has been posted for tomorrow. |
-| Side revealed | Voted out yesterday: {name} was innocent. (or one of {Traitors}) |
+| Side revealed | Voted out yesterday: {name} was one of {Allies}. (or one of {Traitors}) |
 
 ### Evening news (everyone)
 
 | Event | Title |
 |---|---|
 | All passed | Clean sweep — all missions succeeded! |
-| Failed honestly | {team} missed the mission goal |
-| Failed otherwise | {team} was sabotaged! |
-| Watchers | Observers ({names}) watched from outside and are cleared of this sabotage. |
+| Failed, whatever the cause | {team} failed {mission}. (two or more: {teams} failed their missions) |
+| Watchers | Observers ({names}) watched, so they weren’t part of it. |
 | Voted out | {name} was {voted-out word}! · Their side is revealed in the morning. |
 | Nobody out | No one was {voted-out word} today |
 
@@ -842,30 +864,31 @@ They never mention sides, roles or who was hit.
 | Cutthroat (8+) | All 4 Tools, earned in missions. / Blind Eliminations on the final 2 days + a balanced set of 1-day Twists. / For groups who know the game. No recruiting: sides never change. |
 
 ### WhatsApp message for interested players
-> It's a social deduction game (like *The Traitors* / *Mafia*) that runs over a few days alongside our WhatsApp group — no app store download needed, just a quick mobile web app.
->
-> • Everyone gets a secret role: most are *{Allies}*, while a hidden group of *{Traitors}* try to sabotage missions and blend in.
->
-> • *All chatting, accusations, and theories happen in our WhatsApp group* whenever you're free.
 
-The full message goes on to list the four parts of the day, but parts of that are out of date (see section 12).
+> 🕵️ *Fancy playing Alibi?*
+>
+> It's a social deduction game (like *The Traitors* / *Mafia*) played over a few days alongside our WhatsApp group. No app store download, just a quick mobile web app.
+>
+> • Everyone gets a secret side: most are *{Allies}*, while a hidden few are *{Traitors}*, who try to blend in, spoil missions and strike at night.
+>
+> • *All the chatting, theories and accusations happen in our WhatsApp group*, whenever you're free.
+>
+> *How a day works (a few minutes in the app):*
+>
+> 1. *Morning ({time}):* Overnight news arrives and today's mission opens. Most are quick choices, plus one Split Clues puzzle where everyone holds a piece and compares notes in the chat.
+> 2. *Vote ({time}–{time}):* See the mission results, argue it out in WhatsApp, then cast a secret vote. Results unlock for everyone at {time}. The banished player's side comes out the next morning.
+> 3. *Night ({time}–{time}):* Everyone does a quick private check-in while *{Traitors}* choose who to strike.
+>
+> Muting the group is fine: turn on notifications in the app and it will remind you before deadlines.
+>
+> Reply if you're in!
 
 ## 12. Wording to fix when rebuilding
 
-These lines are in the app today but are wrong, out of date or confusing. The app itself hasn't been changed.
+The other problems listed here earlier are now fixed in the app. These remain:
 
 | Where | Problem | What to do |
 |---|---|---|
-| The Pecking Order | The summary promises a "superlative pick (or Two Truths lie)", but the screen shows no question. It only says "Pick 1 living outsider:". | Write a set of short prompts, such as "Who would last longest on a desert island?", and show one each time. |
-| The Alibi Lineup | Offers a "Spyglass", which no longer exists. The player gets an Extra Ballot. | Say Extra Ballot. |
-| The Dragnet | Says a hit "freezes tonight’s Danger", but games of 4–7 have no danger meter. The secret Tool a hit can win isn't mentioned. | Mention the Tool, and the meter only from 8 players. |
-| Role reveal | The Syndicate says Ally and Mole, and Black Flag says Mutineer. Everywhere else uses The Family, The Feds and Crown Spies. | Use one name per side in each theme. |
-| Morning side reveal and "Work out who the…" | The theme names already start with "The", so they read "one of the The Traitors". The role tips and the Ghost Detective text do the same. | Store the names without "The". |
-| Notice to players who are out | Says "Players who are out vote together as a group, so you still have a small say." The screen has no such vote. | Remove it. |
-| Traitors' Ledger tab | Offers a one-time trick to delay a danger rise after sabotage. Current missions never use it, so it does nothing. | Remove it. |
-| Empty Tools list | Says "Earn Tools or Bonus Gold from daily missions." Gold has gone. | Say Tools only. |
+| Clues | Use "Hidden" and "Loyal", while the rest of the app uses the theme's names. | Use the theme's names in every clue. |
 | Theme descriptions of The Envelope, The Armoury and The Helm | They describe Gold and auctions, which new games don't have. | Leave them out. |
-| WhatsApp message for interested players | Mentions word puzzles, a daily twist and voting followed by a live reveal. | Rewrite it around choices, one Split Clues puzzle and the evening vote. |
-| Mission goals and clues | Mix "Hidden", "Traitor", "Loyal" and "Allies", and use shorthand such as "Top K", "4p+" and "≤". | Use one name per side and plain sentences. |
-| "Mission" tags | "Async Dilemma" and "asymmetric private hints" mean little to players. | Say "Answer any time today" and "private hints". |
-
+| The Blackmail File | "Shield {name}" sounds like a Night Shield, but it only pays an Extra Ballot if they survive the night. | Call it "Back {name}" and add "Does not block a Bullet." |

@@ -138,7 +138,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     if (nightMode === 'private_mark')
       return d === 1 ? `${copy.nightPhase}: an attack marks a player; a second attack on them takes them out.` : null;
     if (nightMode === 'COMPROMISE') return d === 1 ? `${copy.nightPhase}: an attack injures; a second attack takes a player out.` : null;
-    if (nightMode === 'TWIN_HITS') return d === 1 ? `${copy.nightPhase}: up to two attacks a night while the ${copy.hiddenFaction} are at full strength.` : null;
+    if (nightMode === 'TWIN_HITS') return d === 1 ? `${copy.nightPhase}: up to two attacks a night while ${copy.hiddenFaction} are at full strength.` : null;
     if (d === 1 && day1Mercy) return `${copy.nightPhase} 1: an attack only injures.`;
     if (d === 2 && day1Mercy) return `From ${copy.nightPhase} 2: an attack takes a player out.`;
     if (d === 1 && !day1Mercy) return `${copy.nightPhase}: an attack takes a player out.`;
@@ -210,7 +210,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     );
   }
   if (features.gossip) everyone.push('Send an anonymous whisper.');
-  const loyal = [`Work out who the ${copy.hiddenFaction} are from mission results, votes and behaviour.`];
+  const loyal = [`Work out who ${copy.hiddenFaction} are from mission results, votes and behaviour.`];
   if (getActiveFeatures(config, 99).specialists && Number(config.scaling?.loyalSpecialists || 0) > 0) {
     loyal.push('Some have a special role with a one-off power.');
   }

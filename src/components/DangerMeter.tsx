@@ -23,7 +23,7 @@ export const DangerMeter: React.FC<DangerMeterProps> = ({ value, theme, tone, co
   const levelLabel = isCritical ? 'CRITICAL' : isRising ? 'RISING' : 'LOW';
   const meterHelp = reloads
     ? `Failed missions and nights raise ${copy.dangerMeterName}. A day when every mission passes stops the night's rise. At 100% the ${copy.hiddenFaction.replace(/^the\s+/i, '')} earn a Bullet that beats Night Shields, and it drops to 40%.`
-    : `${copy.dangerMeterName} tracks how close the ${copy.hiddenFaction} are to winning. Missions completed without sabotage (clean missions) lower it; sabotaged missions raise it. If it hits 100%, it stays full and that evening's vote is the last chance: catch the last of the ${copy.hiddenFaction} or they win.`;
+    : `${copy.dangerMeterName} tracks how close ${copy.hiddenFaction} are to winning. Missions completed without sabotage (clean missions) lower it; sabotaged missions raise it. If it hits 100%, it stays full and that evening's vote is the last chance: catch the last of ${copy.hiddenFaction} or they win.`;
 
   if (compact) {
     const color = isCritical ? 'text-danger' : isRising ? 'text-accent-2' : 'text-success';

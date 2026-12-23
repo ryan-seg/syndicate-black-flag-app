@@ -59,7 +59,7 @@
 | M4 | At 4-7 players, those not on a team watch and predict "clean or sabotaged". On half of the days when someone is right, one of the right callers wins an Extra Ballot. | S |
 | M5 | A Traitor on a team gets an extra secret sabotage option. | M |
 | M6 | Results show each player's name and choice. A sabotage is shown as a harmless choice. | M |
-| M7 | **The result must never prove who sabotaged.** Shown choices must add up to the published outcome. Withhold any total or reason that would contradict them. | M |
+| M7 | **The result must never prove who sabotaged.** Shown choices must add up to the published outcome. Withhold any total or reason that would contradict them. The test: an all-honest team could have published exactly the same result. News calls every failure "failed", never "sabotaged". | M |
 | M8 | A player who doesn't answer gets a neutral default, never a greedy one. | M |
 | M9 | A passed team mission normally gives the whole team one private clue, Traitors included. Players decide whether to share it. | M |
 | M10 | Each mission button states the pass target and the consequence in one line. | S |
@@ -263,7 +263,7 @@ These numbers are the result of tuning by simulation. Copy them exactly and chan
 | S2 | The server decides every outcome. A client can only submit its own choice, in the right phase, before the deadline. | M |
 | S3 | Nothing public may depend on someone's side: text, timing, counts, ordering, errors, notifications or unread dots. | M |
 | S4 | Phone alerts are worded identically for both sides. Traitor chat never triggers one. | M |
-| S5 | Traitor chat is readable only by Traitors in play. The "out" chat only by those who are out. | M |
+| S5 | Traitor chat is readable only by Traitors in play. The "out" chat only by those who are out, and not until the morning after a vote, so nobody learns a side early. | M |
 | S6 | PINs are salted and hashed. Lock a seat for 15 minutes after 4 wrong tries, and limit each network address to 12 failures in 15 minutes for PINs and game codes. | M |
 | S7 | Anonymous-vote days never publish who voted for whom. | C |
 
@@ -324,3 +324,11 @@ Opinions, based on what caused trouble in this version.
 2. Is the longer Shortlist enough of a penalty in small games? It barely changed who won.
 3. Which maximum size is really needed? Stopping at 12 would remove a lot of work.
 4. Do real groups enjoy it? Simulated games can't measure that, so the 5-player trial should come before any rebuild.
+
+## 17. Leaks and balance to fix after the first trial
+
+None of these can come up in a 4-day, 5-player Classic game.
+
+- **Silent Veto:** a Traitor who fakes a surrender still votes, and the vote list names every voter. Drop their vote secretly, or hide who voted that day.
+- **Cutthroat with 12 or more players:** Traitors win about two thirds of bot games. Keep it for 8 to 11 until it is retuned.
+- **6 players** get 3 days, one fewer than 5 players. Check that this feels long enough.

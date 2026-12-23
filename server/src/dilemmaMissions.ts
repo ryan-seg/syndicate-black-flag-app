@@ -29,7 +29,7 @@ export const DILEMMA_MISSIONS: DilemmaMissionMeta[] = [
     id: 'alibi_lineup',
     title: 'The Alibi Lineup',
     stage: 'day1',
-    summary: 'Pick a nominee together or place a Dark Horse Bet for a Spyglass.',
+    summary: 'Pick a nominee together or place a Dark Horse Bet for an Extra Ballot.',
   },
   {
     id: 'short_straw',
@@ -47,7 +47,7 @@ export const DILEMMA_MISSIONS: DilemmaMissionMeta[] = [
     id: 'safehouse_drop',
     title: 'The Safehouse Drop',
     stage: 'mid',
-    summary: 'Avoid the Trap and claim the Secret Stash alone using asymmetric private hints.',
+    summary: 'Avoid the Trap and claim the Secret Stash alone, using private hints.',
   },
   {
     id: 'the_courier',
@@ -387,12 +387,16 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     if (!passed) {
       hiddenCausedFailure = splitters.length > 0;
       nearMiss = topCount > 0 && needed - topCount === 1;
-      failureReason = `Failed: needed ${needed} matching Team Votes (highest was ${topCount}).`;
+      // Never the count: against the names shown it would prove someone split the vote
+      failureReason = `Failed: needed ${needed} matching Team Votes.`;
     }
 
     for (const uid of squadUids) {
       const sub = submissions[uid];
       const choice = sub?.choice || 'team_vote';
+      // After a failure the names are shown but not who bet: two matching Team Votes in a team of
+      // three would otherwise be enough to pass, so the failure would prove sabotage.
+      const tag = (label: string) => (passed ? ` (${label})` : '');
       if (choice === 'split_ballot' && isHidden(uid)) {
         // Hidden spoof: in 3p squads, display a runner-up nominee to avoid the unanimity paradox
         const shownUid = pickDecoyNominee({
@@ -407,19 +411,19 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         publicReveals.push({
           uid,
           name: nameOf(uid),
-          display: `${shownUid ? nameOf(shownUid) : 'Consensus'} (Team Vote)`,
+          display: `${shownUid ? nameOf(shownUid) : 'None'}${tag('Team Vote')}`,
         });
       } else if (choice === 'dark_horse') {
         publicReveals.push({
           uid,
           name: nameOf(uid),
-          display: `${sub?.targetUid ? nameOf(sub.targetUid) : 'None'} (Dark Horse Bet)`,
+          display: `${sub?.targetUid ? nameOf(sub.targetUid) : 'None'}${tag('Dark Horse Bet')}`,
         });
       } else {
         publicReveals.push({
           uid,
           name: nameOf(uid),
-          display: `${sub?.targetUid ? nameOf(sub.targetUid) : 'None'} (Team Vote)`,
+          display: `${sub?.targetUid ? nameOf(sub.targetUid) : 'None'}${tag('Team Vote')}`,
         });
       }
     }
@@ -437,7 +441,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
           ? `Blurry Intel: Between ${nameOf(top2[0])} and ${nameOf(top2[1])}, at least one is Loyal.`
           : fallbackClue();
       deliverSquadIntel(clue);
-      publicSummary = `Passed (${topCount}/${squadSize} matched on ${nameOf(consensusNominee)}).`;
+      publicSummary = `Passed: enough Team Votes matched on ${nameOf(consensusNominee)}.`;
     } else {
       publicSummary = failureReason!;
     }
@@ -562,20 +566,26 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       else if (runSupplies < 1 && keepWatch > 0) revealsByUid[uid] = 'Keep Watch';
     }
 
+    passed = keepWatch >= 1 && runSupplies >= 1 && barricades <= 1;
+    // If the shifts shown would have passed, the failure would prove a fake one: show it as it counted
+    const shownCount = (label: string) => squadUids.filter((u) => revealsByUid[u] === label).length;
+    for (const uid of passed ? [] : ghosts) {
+      if (shownCount('Keep Watch') < 1 || shownCount('Run Supplies') < 1 || shownCount('Barricade Self') > 1) break;
+      revealsByUid[uid] = 'Barricade Self';
+    }
+
     for (const uid of squadUids) {
       publicReveals.push({ uid, name: nameOf(uid), display: revealsByUid[uid] || 'Keep Watch' });
     }
 
-    const reasons: string[] = [];
-    if (keepWatch < 1) reasons.push('0 Keep Watch');
-    if (runSupplies < 1) reasons.push('0 Run Supplies');
-    if (barricades > 1) reasons.push('too few on duty');
-    passed = reasons.length === 0;
     if (!passed) {
       hiddenCausedFailure = ghostShifts > 0;
-      // One different shift would have covered everything
-      nearMiss = barricades <= 2 && (keepWatch < 1 ? 1 : 0) + (runSupplies < 1 ? 1 : 0) <= 1;
-      failureReason = `Failed: ${reasons.join(', ')}.`;
+      // One different shift would have covered everything. Judged on the shifts shown, like the rest.
+      nearMiss =
+        shownCount('Barricade Self') <= 2 &&
+        (shownCount('Keep Watch') < 1 ? 1 : 0) + (shownCount('Run Supplies') < 1 ? 1 : 0) <= 1;
+      // Never the reason: it could contradict the shift a Traitor is shown working
+      failureReason = "Failed: Watch Duty wasn't covered.";
       publicSummary = failureReason;
     } else {
       publicSummary = 'Passed: Watch Duty covered.';

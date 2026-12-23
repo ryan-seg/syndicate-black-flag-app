@@ -1,3 +1,4 @@
+import { causeUnknown } from './missionResult.ts';
 import type { ThemeCopy } from '../config/themes';
 import type { DayHistory, PublicGameState } from '../types/game';
 import { dailyQuestion } from './clues.ts';
@@ -99,12 +100,13 @@ export function buildDispatchPayload(
     }
     lines.push(`Question of the day: ${dailyQuestion(pub, copy)}`);
     lines.push(`${copy.eveningPhase} voting is open — lock your vote in the app.`);
+    const failedToday = Object.values(today?.squadResults ?? {}).filter((r) => r.outcome === 'SABOTAGED');
     const anySab = Object.values(today?.squadResults ?? {}).some((r) => r.outcome === 'SABOTAGED') ||
       Number(today?.resultsPending?.dangerChange || 0) > 0;
     return {
       headline: `Day ${pub.day} — ${copy.eveningPhase}`,
       bodyLines: lines.map(clip).slice(0, 5),
-      stampText: highAlert ? 'HIGH ALERT' : anySab ? 'SABOTAGE' : copy.clearedStamp,
+      stampText: highAlert ? 'HIGH ALERT' : anySab ? (failedToday.some(causeUnknown) ? 'MISSION FAILED' : 'SABOTAGE') : copy.clearedStamp,
     };
   }
 
@@ -115,7 +117,7 @@ export function buildDispatchPayload(
   if (overnight) lines.push(`Overnight: ${overnight}`);
   const out = pub.players?.[yesterday?.eliminatedUid ?? ''];
   if (out?.revealedFaction) {
-    lines.push(`Voted out yesterday: ${out.displayName} was ${out.revealedFaction === 'HIDDEN' ? `one of ${copy.hiddenFaction}` : 'innocent'}.`);
+    lines.push(`Voted out yesterday: ${out.displayName} was ${out.revealedFaction === 'HIDDEN' ? `one of ${copy.hiddenFaction}` : `one of ${copy.loyalFaction}`}.`);
   }
   if (yesterday?.resultsAtDawn) {
     // "Results at dawn": yesterday's team results arrive with the morning news

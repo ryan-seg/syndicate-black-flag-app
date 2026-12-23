@@ -469,13 +469,13 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
   const factionLabel = (faction: 'LOYAL' | 'HIDDEN' | 'NEUTRAL') => {
     if (faction === 'HIDDEN') {
       if (config.theme === 'traitors') return 'TRAITOR';
-      if (config.theme === 'pirates') return 'MUTINEER';
-      return 'MOLE';
+      if (config.theme === 'pirates') return 'CROWN SPY';
+      return 'FED';
     }
     if (faction === 'NEUTRAL') return 'WILDCARD';
     if (config.theme === 'traitors') return 'FAITHFUL';
     if (config.theme === 'pirates') return 'LOYAL CREW';
-    return 'ALLY';
+    return 'FAMILY';
   };
 
   if (revealPhase !== 'done') {
