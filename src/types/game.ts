@@ -1,3 +1,4 @@
+import type { SplitClueSecret } from '../../server/src/game/splitClues.ts';
 export type ThemeId = 'mafia' | 'pirates' | 'traitors';
 export type PresetId =
   | 'classic'
@@ -92,6 +93,8 @@ export interface ScalingProfile {
   dossierSpareArrests?: number;
   /** Rules v10, 4-11 players: a first normal hit silences; a second takes the player out */
   silencing?: boolean;
+  /** This game can be given the Split Clues mission */
+  splitClues?: boolean;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
@@ -514,6 +517,8 @@ export interface PlayerSecret {
     text: string;
     coverText?: string;
   } | null;
+  /** Split Clues: my piece of the answer. Traitors are also told the whole answer. */
+  splitClue?: SplitClueSecret | null;
   /** Rules v10: my daily trust and suspect picks (key `day_N`) */
   reads?: Record<string, { trust: string; suspect: string }> | null;
   /** Rules v10: a player who is out predicts each day's results (key `day_N`) */

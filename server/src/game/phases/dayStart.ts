@@ -22,6 +22,7 @@ import { PHASE_TIMING, computeNextScheduledTimeMs, computePhaseDeadline } from '
 import { evaluateWinConditions } from '../winConditions.ts';
 import { isV8Rules } from '../shortlist.ts';
 import { drawTwistPlan, isV10Rules } from '../rulesV10.ts';
+import { dealSplitClues } from '../splitClues.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV8MissionForDay } from '../socialMissions.ts';
 import { dossierArrestCount, dossierArrestCountV10, selectEndgameMode } from '../hybridEndgame.ts';
 import { pickHotSeatCard, shouldEnableTwoTruths } from '../../day0Prompts.ts';
@@ -189,7 +190,8 @@ export async function handleDayStart(
         nextDay,
         Number(latest.config?.scaling?.targetDays || 5),
         activeUids.length,
-        recentMissions
+        recentMissions,
+        Boolean(latest.config?.scaling?.splitClues)
       )
     : (pickDilemmaMissionId(nextDay, recentMissions, activeUids.length) as DilemmaMissionId);
 
@@ -254,6 +256,7 @@ export async function handleDayStart(
   const safehouseLayouts: Record<string, any> = {};
   const dilemmaSecrets: Record<string, any> = {};
   let hotSeatAuthorUid: string | null = null;
+  let splitAnswer: string | null = null;
   const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
   for (const [uid, sec] of Object.entries<any>(latest.secrets || {})) {
     factionsMap[uid] = sec?.faction === 'HIDDEN' ? 'HIDDEN' : sec?.faction === 'NEUTRAL' ? 'NEUTRAL' : 'LOYAL';
@@ -261,6 +264,7 @@ export async function handleDayStart(
   // Clear stale Safehouse hints from previous days
   for (const uid of Object.keys(latest.secrets || {})) {
     dilemmaSecrets[`secrets/${uid}/safehouseHint`] = null;
+    dilemmaSecrets[`secrets/${uid}/splitClue`] = null;
   }
 
   for (const sq of squads) {
@@ -279,6 +283,10 @@ export async function handleDayStart(
       } else {
         sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
       }
+    } else if (sq.missionId === 'split_clues') {
+      const dealt = dealSplitClues(sq.memberUids, factionsMap, nextDay);
+      splitAnswer = dealt.answer;
+      for (const [uid, clue] of Object.entries(dealt.clues)) dilemmaSecrets[`secrets/${uid}/splitClue`] = clue;
     } else {
       const t = buildSquadTargets(sq.missionId, sq.memberUids, activeUids, factionsMap, nextDay);
       sq.dilemmaNominees = t.dilemmaNominees;
@@ -376,6 +384,7 @@ export async function handleDayStart(
     [`serverMeta/safehouseLayouts/day_${nextDay}`]:
       Object.keys(safehouseLayouts).length > 0 ? safehouseLayouts : null,
     [`serverMeta/hotSeatAuthor/day_${nextDay}`]: hotSeatAuthorUid,
+    [`serverMeta/splitAnswer/day_${nextDay}`]: splitAnswer,
     'public/recentMissionIds': recentMissions,
     'public/lastMissionBucket': pickedBucket,
     'serverMeta/delayedDangerPending': 0,

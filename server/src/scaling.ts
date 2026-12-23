@@ -40,6 +40,8 @@ export interface ScalingProfile {
   dossierSpareArrests?: number;
   /** Rules v10, 4-11 players: a first normal hit silences (no vote next evening); a second takes out */
   silencing?: boolean;
+  /** This game can be given the Split Clues mission (stamped at the deal) */
+  splitClues?: boolean;
 }
 
 const V10_DANGER: Record<number, [number, number, number, number]> = {
@@ -99,6 +101,7 @@ export function computeServerScaling(
     /** Final Dossier: arrests beyond the number of Traitors left */
     dossierSpareArrests: n >= 12 && n <= 16 ? 3 : 2,
     silencing: n <= 11,
+    splitClues: true,
   };
 
   // One row per size: [starting Bullets, Danger per clear failure, daily cap, Danger per night].

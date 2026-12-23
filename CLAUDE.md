@@ -23,6 +23,7 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 | Player-count table (Traitors, days, night mode, danger) | `server/src/scaling.ts`; client copy in `src/config/scaling.ts` must match |
 | Rules v10 helpers (near miss, twists, runoff), prediction game | `server/src/game/rulesV10.ts`, `predictions.ts`; daily trust/suspect picks `reads.ts`; silencing in `shortlist.ts` |
 | Balance simulator (`npm run sim -- <sizes> <games> <preset>`) | `scripts/simulate-balance.ts` |
+| Split Clues mission (pieces shared in WhatsApp) | `server/src/game/splitClues.ts`, UI `src/components/SplitClues.tsx` |
 | Dilemma (team-choice) missions | `server/src/dilemmaMissions.ts`, UI `src/components/DilemmaMissionRunner.tsx` |
 | End screen, awards | `server/src/debrief.ts`, `src/components/DebriefView.tsx` |
 | Host setup recommendations | `server/src/setupRules.ts`, `src/config/gameSetup.ts` |

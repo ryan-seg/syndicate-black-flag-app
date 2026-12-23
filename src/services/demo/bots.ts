@@ -6,6 +6,7 @@ import {
   SUBMISSION_TYPE_FOR_PHASE,
   wordleTargetFor,
 } from '../../../server/src/engine.ts';
+import { splitClueKinds } from '../../../server/src/game/splitClues.ts';
 import { MISSION_CATALOG } from '../../../server/src/missionCatalog.ts';
 
 const pick = <T,>(a: T[]): T | undefined => a[Math.floor(Math.random() * a.length)];
@@ -119,6 +120,14 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
   }
 }
 
+/** Bots can't chat, so an Ally bot simply gets it right most of the time. */
+function splitClueGuess(sq: any, answer: string | undefined, sabotage: boolean): string {
+  if (answer && !sabotage && Math.random() < 0.85) return answer;
+  const [first, ...rest] = String(answer || '').split('_');
+  const kind = splitClueKinds((sq.memberUids || []).length)[0];
+  return [pick(kind.options.filter((o) => o.id !== first))!.id, ...rest].join('_');
+}
+
 /**
  * Multi-path updates (relative to `games/{gameId}`) that submit for every listed bot that
  * hasn't acted yet in the current phase.
@@ -161,7 +170,10 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
         };
       } else {
         const sabotage = isHidden(uid) && Math.random() < SABOTAGE_RATE;
-        const dilemma = dilemmaChoice(sq, uid, sabotage, livingUids);
+        const dilemma =
+          sq.missionId === 'split_clues'
+            ? { choice: splitClueGuess(sq, game?.serverMeta?.splitAnswer?.[`day_${day}`], sabotage) }
+            : dilemmaChoice(sq, uid, sabotage, livingUids);
         updates[`submissions/day_${day}/mission/${uid}`] = {
           ...(dilemma ?? { choice: passingChoice(sq, uid, day, game) }),
           sabotage,

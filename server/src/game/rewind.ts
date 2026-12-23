@@ -38,6 +38,7 @@ export const SNAPSHOT_META_KEYS = [
   'freezeTonightDanger',
   'shrinkNextShortlist',
   'hotSeatAuthor',
+  'splitAnswer',
 ] as const;
 /** Per-player fields that belong to the device/player rather than to the game clock. */
 export const LIVE_PLAYER_FIELDS = ['avatarUrl', 'hasPin', 'newDeviceAlert', 'dyingDeclaration', 'ghostPredictionUid'];
