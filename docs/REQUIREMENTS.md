@@ -98,7 +98,7 @@
 
 **Split Clues detail:** the questions are where, when and (from 9 players) what was taken, with three options each. If at least three players hold the same piece type, one of them may be given a wrong piece by chance, never based on side. If the group fails, the answer stays sealed.
 
-**Still missing from this table:** the exact on-screen wording, descriptions and prompts. Those live in the app's content files.
+**On-screen wording:** every mission's title, instructions, buttons, prompts and result messages are in [REQUIREMENTS_WORDING.md](REQUIREMENTS_WORDING.md), along with the wording for the rest of the app.
 
 ### 4.4 Calendar
 
