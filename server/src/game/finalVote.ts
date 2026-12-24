@@ -42,7 +42,7 @@ export function namesPerBallot(pub: any): number {
 
 export type FinalVoteOutcome =
   | { kind: 'runoff'; runoff: FinaleRunoff; tallies: Record<string, number> }
-  | { kind: 'done'; outUids: string[]; tallies: Record<string, number> };
+  | { kind: 'done'; outUids: string[]; tallies: Record<string, number>; /** The last places tied again and were drawn at random */ draw?: { uids: string[]; winners: string[] } };
 
 export function countFinalVote(opts: {
   livingUids: string[];
@@ -80,7 +80,12 @@ export function countFinalVote(opts: {
       runoff: { tiedUids: named.filter((u) => votes(u) === cutoff).sort(), certainUids: above, slots: places - above.length },
     };
   }
-  return { kind: 'done', tallies, outUids: [...certain, ...named.slice(0, places)] };
+  const out = named.slice(0, places);
+  const done = { kind: 'done' as const, tallies, outUids: [...certain, ...out] };
+  // A draw that spares some of them first isn't an even one, so it never goes on the wheel
+  if (spared.size > 0 || named.length <= places || votes(named[places - 1]) !== votes(named[places])) return done;
+  const level = (u: string) => votes(u) === votes(named[places]);
+  return { ...done, draw: { uids: named.filter(level), winners: out.filter(level) } };
 }
 
 // ---- Final pleas ----

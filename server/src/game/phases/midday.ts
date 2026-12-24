@@ -34,7 +34,8 @@ import { applyDangerReload, isV8Rules } from '../shortlist.ts';
 import { scorePredictions } from '../predictions.ts';
 import { isV10Rules, missionFailDanger } from '../rulesV10.ts';
 import { isV11Rules } from '../rulesV11.ts';
-import { nameTeamLeader } from '../teamLeader.ts';
+import { teamLeaderUpdates } from '../teamLeader.ts';
+import { nameWheelOn, spinPath } from '../wheel.ts';
 import { V8_MISSION_META, resolveV8Mission, type V8MissionId } from '../socialMissions.ts';
 import {
   applyToolGrantToUpdates,
@@ -333,6 +334,9 @@ export async function handleMiddayResolution(
         nominees: sq.dilemmaNominees ?? null,
         currentShortlistSize: Array.isArray(pub.shortlistUids) ? pub.shortlistUids.length : 3,
         v10,
+        // Everyone still in: with Split Clues that is the whole group
+        mysteryPrizeUids: nameWheelOn(config) ? livingUidsList : null,
+        now,
         buildBlurryIntel: () => {
           const clue = buildAlternatingBlurryIntel(
             members,
@@ -379,6 +383,9 @@ export async function handleMiddayResolution(
             Number(pub.day || 1),
             r.bonusGold
           );
+          // Nobody can be shot on Night 1, so a Shield won on Day 1 lasts until Night 2
+          const expires = `secrets/${r.uid}/activePerks/alibiExpiresDay`;
+          if (r.mystery && updates[expires] === 1) updates[expires] = 2;
         } else if (r.bonusGold && r.bonusGold > 0) {
           const cur = Number(updates[`secrets/${r.uid}/bonusGold`] ?? secrets[r.uid]?.bonusGold ?? 0);
           updates[`secrets/${r.uid}/bonusGold`] = cur + r.bonusGold;
@@ -406,6 +413,7 @@ export async function handleMiddayResolution(
       if (res.shrinkNextShortlist) {
         updates['serverMeta/shrinkNextShortlist'] = true;
       }
+      if (res.prizeSpin) updates[spinPath(Number(pub.day || 1), 'prize')] = res.prizeSpin;
       if (res.publicRoomClue) {
         updates[`public/history/days/${pub.day}/publicRoomClue`] = res.publicRoomClue;
       }
@@ -844,7 +852,7 @@ export async function handleMiddayResolution(
   });
 
   if (isV10Rules(config)) Object.assign(updates, publishReads({ public: pub, secrets }));
-  if (isV11Rules(config)) updates['public/teamLeader'] = nameTeamLeader(config, pub);
+  if (isV11Rules(config)) Object.assign(updates, teamLeaderUpdates(config, pub, now));
 
   // A full meter no longer ends the game here: the evening vote is the last chance.
   const eveningDeadline = computePhaseDeadline(config?.schedule, 'EVENING', now);

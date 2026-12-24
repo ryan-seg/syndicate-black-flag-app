@@ -95,13 +95,20 @@ export const LIVE_SUSPENSE_MS = 4_000;
 export const LIVE_VERDICT_MS = 5_000;
 
 export interface RevealStep {
-  phase: 'intro' | 'revealing' | 'suspense' | 'verdict' | 'done';
+  phase: 'intro' | 'wheel' | 'revealing' | 'suspense' | 'verdict' | 'done';
   count: number;
 }
 
-export function liveRevealStep(order: Array<Pick<FinaleRevealEntry, 'dramaticPauseBefore'>>, elapsedMs: number): RevealStep {
+/** `wheelMs`: how long the tie-break wheel takes, between the countdown and the first side. */
+export function liveRevealStep(
+  order: Array<Pick<FinaleRevealEntry, 'dramaticPauseBefore'>>,
+  elapsedMs: number,
+  wheelMs = 0
+): RevealStep {
   let t = elapsedMs - LIVE_INTRO_MS;
   if (t < 0) return { phase: 'intro', count: 0 };
+  if (t < wheelMs) return { phase: 'wheel', count: 0 };
+  t -= wheelMs;
   for (let i = 0; i < order.length; i++) {
     if (order[i].dramaticPauseBefore) {
       if (t < LIVE_SUSPENSE_MS) return { phase: 'suspense', count: i };

@@ -5,6 +5,7 @@ import { missionSquadPlan, SQUAD_SIZE } from '../missionSquad.ts';
 import { shuffle } from './core.ts';
 import { isV11Rules } from './rulesV11.ts';
 import { isWholeGroupDay } from './socialMissions.ts';
+import { nameWheelOn, spinPath, wheelSpin } from './wheel.ts';
 
 export interface TeamLeader {
   /** Null when tomorrow's mission is for the whole group, so there is no team to pick. */
@@ -28,17 +29,33 @@ export function leaderTeamSize(config: any, startingPlayers: number, living: num
 
 /** Names tomorrow's leader: someone still in who hasn't led yet, if there is anyone. */
 export function nameTeamLeader(config: any, pub: any, leaving: string[] = []): TeamLeader | null {
+  return drawTeamLeader(config, pub, leaving).leader;
+}
+
+/** Updates that announce tomorrow's leader, with the wheel spin that chose them. */
+export function teamLeaderUpdates(config: any, pub: any, now: number, leaving: string[] = []): Record<string, unknown> {
+  const { leader, pool } = drawTeamLeader(config, pub, leaving);
+  return {
+    'public/teamLeader': leader,
+    ...(nameWheelOn(config)
+      ? { [spinPath(Number(pub?.day || 0), 'leader')]: leader?.uid ? wheelSpin('leader', pool, [leader.uid], now) : null }
+      : {}),
+  };
+}
+
+function drawTeamLeader(config: any, pub: any, leaving: string[]): { leader: TeamLeader | null; pool: string[] } {
   const day = Number(pub?.day || 0);
-  if (!isV11Rules(config) || day >= Number(config?.scaling?.targetDays || 5)) return null;
+  if (!isV11Rules(config) || day >= Number(config?.scaling?.targetDays || 5)) return { leader: null, pool: [] };
   const starting = Object.keys(pub?.players || {}).length;
   const living = livingOf(pub).filter((u) => !leaving.includes(u));
   const forDay = day + 1;
   const size = leaderTeamSize(config, starting, living.length);
   // With everyone on the team there is nothing to choose
-  if (isWholeGroupDay(forDay, starting) || size >= living.length) return { uid: null, forDay, size: 0 };
+  if (isWholeGroupDay(forDay, starting) || size >= living.length) return { leader: { uid: null, forDay, size: 0 }, pool: [] };
   const past = Object.values<any>(pub?.history?.days || {}).map((d) => d?.leaderUid);
   const fresh = living.filter((u) => !past.includes(u));
-  return { uid: shuffle(fresh.length > 0 ? fresh : living)[0] ?? null, forDay, size, pick: null };
+  const pool = fresh.length > 0 ? fresh : living;
+  return { leader: { uid: shuffle(pool)[0] ?? null, forDay, size, pick: null }, pool };
 }
 
 /** Checks the leader's choice. Returns database updates relative to the game, or an error to show. */
@@ -70,10 +87,13 @@ export function teamPickUpdates(
 export function seatLeaderTeam(leader: TeamLeader | null | undefined, day: number, activeUids: string[], size: number): {
   team: string[];
   rest: string[];
+  /** Team places filled by chance, and everyone who could have had one */
+  drawn: string[];
+  pool: string[];
 } {
   const picked =
     leader?.forDay === day && Array.isArray(leader.pick) ? leader.pick.filter((u) => activeUids.includes(u)) : [];
   const others = shuffle(activeUids.filter((u) => !picked.includes(u)));
   const team = [...picked, ...others].slice(0, size);
-  return { team, rest: others.filter((u) => !team.includes(u)).concat(picked.filter((u) => !team.includes(u))) };
+  return { team, drawn: team.filter((u) => !picked.includes(u)), pool: others, rest: others.filter((u) => !team.includes(u)).concat(picked.filter((u) => !team.includes(u))) };
 }

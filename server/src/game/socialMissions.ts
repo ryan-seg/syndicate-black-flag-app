@@ -2,6 +2,7 @@
 // and the multi-day sequencing arc across 3–9 day matches. Pure module (no Firebase).
 import type { MissionRewardMode } from '../setupRules.ts';
 import { pickDecoyNominee } from './decoyNominee.ts';
+import { wheelSpin, type WheelSpin } from './wheel.ts';
 import { SPLIT_CLUES_MAX, SPLIT_CLUES_MIN, splitAnswerLabel, splitCluesNeeded } from './splitClues.ts';
 
 export type V8MissionId =
@@ -271,6 +272,9 @@ export interface V8MissionInput {
   /** Today's public nominees (Pecking Order), so a spoofed reveal only names someone pickable. */
   nominees?: string[] | null;
   currentShortlistSize?: number;
+  /** Split Clues with the name wheel: everyone who can win the Mystery Prize */
+  mysteryPrizeUids?: string[] | null;
+  now?: number;
   /** Optional random clue helper supplied by dilemmaMissions.ts */
   buildBlurryIntel: () => string;
 }
@@ -280,6 +284,8 @@ export interface V8Reward {
   perk?: 'night_shield' | 'extra_ballot' | 'audit' | 'ledger';
   bonusGold?: number;
   note: string;
+  /** Won on the wheel in front of everyone; only the winner knows what it is */
+  mystery?: boolean;
 }
 
 export interface V8MissionOutput {
@@ -297,6 +303,7 @@ export interface V8MissionOutput {
   shrinkNextShortlist?: boolean;
   publicRoomClue?: string;
   caughtUids?: string[];
+  prizeSpin?: WheelSpin | null;
 }
 
 /** One choice short of the target, with at least one choice that counted towards it. */
@@ -757,15 +764,27 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       publicReveals.push({ uid: u, name: nameOf(u), display: label(u) ?? 'No answer' });
     }
     if (passed) {
-      const lucky = shuffle(right)[0];
-      rewards.push(makeReward(lucky, 'night_shield', rewardMode, 'Split Clues'));
+      const answer = splitAnswerLabel(ctx.splitAnswer, dealt, ctx.splitPackId);
+      // The Mystery Prize: everyone still in is on the wheel, whatever they answered
+      const onWheel = ctx.mysteryPrizeUids || [];
+      const lucky = shuffle(onWheel.length > 0 ? onWheel : right)[0];
+      const prize = onWheel.length > 0 && Math.random() < 0.5 ? 'extra_ballot' : 'night_shield';
+      rewards.push({
+        ...makeReward(lucky, prize, rewardMode, onWheel.length > 0 ? 'Mystery Prize' : 'Split Clues'),
+        ...(onWheel.length > 0 ? { mystery: true } : {}),
+      });
       return {
         passed: true,
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `Solved! The answer was ${splitAnswerLabel(ctx.splitAnswer, dealt, ctx.splitPackId)}. Who told you something different? One player who got it right secretly won a reward.`,
+        publicSummary: `Solved! The answer was ${answer}. Who told you something different? ${
+          onWheel.length > 0
+            ? 'The wheel has spun for a Mystery Prize.'
+            : 'One player who got it right secretly won a reward.'
+        }`,
         rewards,
+        prizeSpin: onWheel.length > 0 ? wheelSpin('prize', onWheel, [lucky], Number(ctx.now || 0)) : null,
         privateIntelByUid,
         hiddenCausedFailure: false,
       };

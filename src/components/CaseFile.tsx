@@ -84,6 +84,12 @@ export const CaseFile: React.FC<{ pub: PublicGameState; nightName: string }> = (
                 )}
               </div>
             ))}
+            {d.mysteryPrize && (
+              <div>
+                <span className="text-ink font-semibold">Mystery Prize:</span>{' '}
+                <span className="text-ink-muted">{d.mysteryPrize} won it on the wheel</span>
+              </div>
+            )}
             {d.observers && d.observers.length > 0 && (
               <div>
                 <span className="text-ink font-semibold">Observers:</span>{' '}

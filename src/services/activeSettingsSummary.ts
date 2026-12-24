@@ -281,7 +281,7 @@ export function describeActiveGameSettings(
         key: 'hybridEndgame',
         label: 'The finale',
         detail: isOneVoteFinale(config)
-          ? `One last vote. Everyone names as many suspects as there are ${copy.hiddenFaction} left, and the most-named go together${(config.scaling?.dossierSpareArrests ?? 0) > 0 ? ' (with room for a wrong name or two)' : ''}. ${copy.loyalFaction} win only if every one is caught. A tie gets a one-hour revote, then a random draw. An hour before it closes, everyone’s one-line plea appears. The host can pick the closing time so you can all watch the reveal live.`
+          ? `One last vote. Everyone names as many suspects as there are ${copy.hiddenFaction} left, and the most-named go together${(config.scaling?.dossierSpareArrests ?? 0) > 0 ? ' (with room for a wrong name or two)' : ''}. ${copy.loyalFaction} win only if every one is caught. A tie gets a one-hour revote, then ${config.scaling?.nameWheel ? 'the wheel decides' : 'a random draw'}. An hour before it closes, everyone’s one-line plea appears. The host can pick the closing time so you can all watch the reveal live.`
           : v10
           ? `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: banish one player, and their side stays secret. Then trust the room or banish once more. If all of ${copy.hiddenFaction} are gone, trusting wins and banishing an innocent player loses. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`
           : `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: up to two banishments. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`,
@@ -292,12 +292,13 @@ export function describeActiveGameSettings(
         {
           key: 'teamLeader',
           label: 'Team leader',
-          detail: `Each evening someone new is named leader and picks tomorrow's ${playerCount > 5 ? 'first team' : 'mission team'}. Everyone sees the picks. If they don't choose, it's random.`,
+          detail: `Each evening someone new is named leader and picks tomorrow's ${playerCount > 5 ? 'first team' : 'mission team'}. Everyone sees the picks. If they don't choose, ${config.scaling?.nameWheel ? 'the wheel does' : "it's random"}.`,
         },
         {
           key: 'splitClues',
           label: 'Split Clues',
-          detail: 'Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp.',
+          detail: 'Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp.' +
+            (config.scaling?.nameWheel ? ' Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is.' : ''),
         },
         {
           key: 'meetings',

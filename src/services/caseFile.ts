@@ -8,6 +8,7 @@ export interface CaseFileDay {
   day: number;
   eventTitle?: string;
   captain?: string;
+  mysteryPrize?: string;
   tideNote?: string;
   resultsPending?: string;
   squads: Array<{
@@ -107,6 +108,7 @@ export function buildCaseFile(pub: PublicGameState): CaseFileDay[] {
         day: d.day,
         ...(eventTitle ? { eventTitle } : {}),
         ...(captain ? { captain } : {}),
+        ...(d.spins?.prize ? { mysteryPrize: d.spins.prize.winners.map(nameOf).join(', ') } : {}),
         ...(tideNote ? { tideNote } : {}),
         ...(resultsPending ? { resultsPending } : {}),
         squads: (d.squads ?? []).map((sq) => {
