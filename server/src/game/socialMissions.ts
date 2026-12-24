@@ -113,7 +113,7 @@ export function peckingOrderPrompt(gameId: string, day: number): string {
 }
 
 export function dragnetNetSize(livingCount: number): number {
-  if (livingCount <= 4) return 1;
+  // Never 1: a hit would name a Traitor outright
   if (livingCount <= 11) return 2;
   if (livingCount <= 19) return 3;
   return 4;
@@ -229,7 +229,13 @@ export function pickV11MissionForDay(
       return 'split_clues';
     }
     // The Safe Harbour's prize is a shorter Shortlist, which is already as short as it gets
-    return pickFresh(['the_stash', 'the_hot_seat', 'the_dragnet', ...(small ? [] : ['the_safe_harbour'])]);
+    // The Dragnet's two names would be half the room or more with fewer than 5 left
+    return pickFresh([
+      'the_stash',
+      'the_hot_seat',
+      ...(livingCount >= 5 ? ['the_dragnet'] : []),
+      ...(small ? [] : ['the_safe_harbour']),
+    ]);
   }
   if (small) {
     if (day === 2) return pickFresh(['short_straw', 'watch_duty']);
@@ -601,7 +607,8 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
           display: `${pick ? nameOf(pick) : '—'} (Crowd)`,
         });
       } else if (ch === 'snipe') {
-        if (ctx.hotSeatAuthorUid && pick === ctx.hotSeatAuthorUid) correctSnipers.push(u);
+        // The author knows the answer, so betting on themselves wins nothing
+        if (ctx.hotSeatAuthorUid && pick === ctx.hotSeatAuthorUid && u !== pick) correctSnipers.push(u);
         publicReveals.push({
           uid: u,
           name: nameOf(u),
@@ -697,7 +704,9 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     const hiddenLivingCount = livingUids.filter(isHidden).length;
 
     if (hit) {
-      const names = topK.map(nameOf).sort().join(', ');
+      // If the tags all landed on fewer players, random names fill the net
+      const others = shuffle(livingUids.filter((u) => !topK.includes(u)));
+      const names = [...topK, ...others].slice(0, k).map(nameOf).sort().join(', ');
       const omitFreeze = livingUids.length <= 5 && hiddenLivingCount === 1;
       if (ctx.v10) {
         // Private to the winner, who may be on either side

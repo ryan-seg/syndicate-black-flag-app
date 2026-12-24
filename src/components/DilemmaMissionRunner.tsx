@@ -1062,7 +1062,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Snipe the Truth</div>
               <div className="text-[11px] text-slate-400">
-                Bet on the true author for {rewardHint(classic ? 'an Extra Ballot' : 'an Extra Ballot or The Ledger', 2)} (1 correct Sniper wins even if the room fails).
+                Bet on the true author for {rewardHint(classic ? 'an Extra Ballot' : 'an Extra Ballot or The Ledger', 2)} (1 correct Sniper wins even if the room fails). If you wrote the answer, betting on yourself wins nothing.
               </div>
             </button>
             {showHiddenOptions && (

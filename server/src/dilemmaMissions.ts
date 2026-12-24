@@ -660,7 +660,9 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         courierSpoiled ||
         sinkers.length > 0 ||
         nonCouriers.some((u) => isHidden(u) && tookCut(submissions[u]?.choice));
-      nearMiss = (courierSpoiled ? 1 : 0) + Math.max(0, neededBack - backCount) === 1;
+      // Counted as an honest team could have fallen short, so the tag can't point to a decoy
+      const shortBy = Math.max(1, neededBack - Math.max(0, backCount));
+      nearMiss = shortBy === 1;
       // Never say why: "spoiled" would name the Courier, and the count would expose a fake backer
       failureReason = `Failed: the delivery didn't arrive (it needed ${neededBack} backing the Courier).`;
       publicSummary = failureReason;
@@ -691,7 +693,14 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
 
     for (const uid of squadUids) {
       const pick = submissions[uid]?.targetUid;
-      if (uid === courierUid) {
+      if (!passed) {
+        // Shown backers could add up to a pass, which would prove sabotage: keep every stance sealed
+        publicReveals.push({
+          uid,
+          name: nameOf(uid),
+          display: `${uid === courierUid ? 'Courier' : 'Sealed'} · voted ${pick ? nameOf(pick) : '—'}`,
+        });
+      } else if (uid === courierUid) {
         publicReveals.push({
           uid,
           name: nameOf(uid),
@@ -737,7 +746,8 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       failureReason = `Failed: needed ${quota} genuine vote surrenders (got ${genuineSurrenders.length}).`;
       publicSummary = failureReason;
     } else {
-      publicSummary = `Passed: ${genuineSurrenders.length} surrendered tonight's vote.`;
+      // No count: a fake surrender is listed too, so the number would give it away
+      publicSummary = `Passed: enough of the team surrendered tonight's vote.`;
       for (const uid of genuineSurrenders) {
         rewards.push(grantReward(uid, 'night_shield', rewardMode, 'Silent Veto'));
       }
