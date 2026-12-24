@@ -230,7 +230,7 @@ Private hints:
 |---|---|
 | Surrender Tonight's Vote | Counts toward pass quota and earns Night Shield if the squad passes. |
 | Keep My Vote | Keep your Evening ballot intact. |
-| **Traitor only:** Phantom Martyr (decoy) | Shows as Surrendered Vote (or Kept Vote if the mission fails), adds 0 to quota, and still lets you vote tonight. |
+| **Traitor only:** Phantom Martyr (decoy) | Shows as Surrendered Vote and adds 0 to quota. If the mission fails, it shows as Kept Vote and you can still vote. If it passes anyway, you lose tonight’s vote too, so nobody can tell. |
 
 After surrendering: "Vote surrendered for tonight. Your choice is sealed."
 

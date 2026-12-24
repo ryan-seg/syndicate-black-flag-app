@@ -652,7 +652,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 Phantom Martyr (decoy)
               </div>
               <div className="text-[11px] text-rose-300/80">
-                Shows as Surrendered Vote (or Kept Vote if the mission fails), adds 0 to quota, and still lets you vote tonight.
+                Shows as Surrendered Vote and adds 0 to quota. If the mission fails, it shows as Kept Vote and you can still vote. If it passes anyway, you lose tonight’s vote too, so nobody can tell.
               </div>
             </button>
           )}

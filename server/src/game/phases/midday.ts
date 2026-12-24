@@ -2,7 +2,7 @@
 import type * as admin from 'firebase-admin';
 import { optionOn, potDeltaForSquad } from '../../moleTasks.ts';
 import { missionGold, normalizePreset, resolveGameRules } from '../../setupRules.ts';
-import { DILEMMA_MISSIONS, resolveDilemmaMission, type DilemmaMissionId } from '../../dilemmaMissions.ts';
+import { DILEMMA_MISSIONS, resolveDilemmaMission, silentVetoQuota, type DilemmaMissionId } from '../../dilemmaMissions.ts';
 import { parseWatchCall, WATCH_BALLOT_CHANCE, WATCH_GOLD } from '../../missionSquad.ts';
 import { discussionAidOn } from '../../extras.ts';
 import {
@@ -264,9 +264,13 @@ export async function handleMiddayResolution(
   const keptVoteUidsAllSquads: string[] = [];
   for (const sq of pub.currentSquads || []) {
     if (String(sq.missionId) !== 'silent_veto') continue;
-    for (const uid of sq.memberUids || []) {
-      const ch = missionSubs[uid]?.choice || 'keep';
-      if (ch !== 'surrender' && ch !== 'surrender_vote') keptVoteUidsAllSquads.push(uid);
+    const team: string[] = sq.memberUids || [];
+    const gaveUp = (uid: string) => ['surrender', 'surrender_vote'].includes(missionSubs[uid]?.choice);
+    const passes = team.filter(gaveUp).length >= silentVetoQuota(team.length);
+    for (const uid of team) {
+      // On a pass a fake surrender costs the vote too, so the clue counts them as shown
+      const faked = passes && missionSubs[uid]?.choice === 'phantom_martyr' && factionsMap[uid] === 'HIDDEN';
+      if (!gaveUp(uid) && !faked) keptVoteUidsAllSquads.push(uid);
     }
   }
   // Pre-detect which dilemma squads suffered a Hidden-caused failure so The Courier can report on other squads

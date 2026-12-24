@@ -75,6 +75,9 @@ export const DILEMMA_MISSIONS: DilemmaMissionMeta[] = [
   },
 ];
 
+/** Real surrenders The Silent Veto needs. */
+export const silentVetoQuota = (teamSize: number) => (teamSize <= 3 ? 1 : 2);
+
 export function pickDilemmaMissionId(
   day: number,
   recentIds: string[] = [],
@@ -716,15 +719,15 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       }
     }
   } else if (missionId === 'silent_veto') {
-    const quota = squadSize <= 3 ? 1 : 2;
+    const quota = silentVetoQuota(squadSize);
     const genuineSurrenders: string[] = [];
-    let phantoms = 0;
+    const phantoms: string[] = [];
 
     for (const uid of squadUids) {
       const choice = submissions[uid]?.choice || 'keep';
       if (choice === 'phantom_martyr' && isHidden(uid)) {
-        phantoms++;
-        // Displays as Surrendered Vote, contributes 0 to quota, still allows voting tonight!
+        phantoms.push(uid);
+        // Displays as Surrendered Vote, contributes 0 to quota
         publicReveals.push({ uid, name: nameOf(uid), display: 'Surrendered Vote' });
       } else if (choice === 'surrender' || choice === 'surrender_vote') {
         genuineSurrenders.push(uid);
@@ -741,11 +744,13 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       for (const r of publicReveals) {
         if (submissions[r.uid]?.choice === 'phantom_martyr' && isHidden(r.uid)) r.display = 'Kept Vote';
       }
-      hiddenCausedFailure = phantoms > 0;
+      hiddenCausedFailure = phantoms.length > 0;
       nearMiss = genuineSurrenders.length > 0 && quota - genuineSurrenders.length === 1;
       failureReason = `Failed: needed ${quota} genuine vote surrenders (got ${genuineSurrenders.length}).`;
       publicSummary = failureReason;
     } else {
+      // Listed as surrendered, so their vote really goes: voting tonight would expose the fake
+      surrenderedVoteUids.push(...phantoms);
       // No count: a fake surrender is listed too, so the number would give it away
       publicSummary = `Passed: enough of the team surrendered tonight's vote.`;
       for (const uid of genuineSurrenders) {

@@ -88,7 +88,7 @@
 | **The Stash** (M) | All | Hold Back, Reach, Guard the Door | Reaches ≤ limit (22% of n, minimum 1, set to 2 at 7-9) + guards | Secretly adds 1 | Tools for lucky reachers: 1 to 6 players, 2 to 14, then 3. One guard gets a clue |
 | **The Hot Seat** (M) | All | Guess who wrote an anonymous Day 0 answer: with the crowd, or as a snipe | 40% of n agree (minimum 2) | Removes 1 vote (2 from 14 players) | Up to 2 right snipers win a Tool (never the author), or one crowd voter an Extra Ballot |
 | **The Dragnet** (M) | All | Tag a suspect | A Traitor is among the most-tagged 2 (up to 11 players), 3 (12-19) or 4. Not dealt with fewer than 5 left. Random names fill any gap, so a hit never shows just one | Tag Allies | One right tagger wins an investigation* |
-| **Silent Veto** (S) | Team | Give up tonight's vote, or keep it | 1 gives it up (2 if n > 3) | Fake surrender | Shield for each who gave it up |
+| **Silent Veto** (S) | Team | Give up tonight's vote, or keep it | 1 gives it up (2 if n > 3) | Fake surrender. If the team passes anyway, their vote is lost too | Shield for each who gave it up |
 | **Blackmail File** (S) | Team | Expose two outsiders, or protect one | n − 1 expose | Protect one | Clue: are the two on the same side? Protector wins an Extra Ballot if their pick survives the night |
 | **Scapegoat Pact** (S) | Team | Play clean or skim, and call someone out | At most 1 skims | Skim | An uncaught lone skimmer wins a Shield. Catching them wins a clue |
 | **The Hand-Off** (S) | Team, 8+ | Give a crate to a teammate, or skim it | Half agree | Removes 1 vote | Recipient wins a Tool, skimmers an Extra Ballot |
@@ -325,10 +325,9 @@ Opinions, based on what caused trouble in this version.
 3. Which maximum size is really needed? Stopping at 12 would remove a lot of work.
 4. Do real groups enjoy it? Simulated games can't measure that, so the 5-player trial should come before any rebuild.
 
-## 17. Leaks and balance to fix after the first trial
+## 17. Balance to fix after the first trial
 
 None of these can come up in a 4-day, 5-player Classic game.
 
-- **Silent Veto:** a Traitor who fakes a surrender still votes, and the vote list names every voter. Drop their vote secretly, or hide who voted that day.
 - **Cutthroat with 12 or more players:** Traitors win about two thirds of bot games. Keep it for 8 to 11 until it is retuned.
 - **6 players** get 3 days, one fewer than 5 players. Check that this feels long enough.
