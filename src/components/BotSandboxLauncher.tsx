@@ -8,6 +8,8 @@ interface BotSandboxLauncherProps {
   defaultName?: string;
   onBeforeLaunch?: () => void;
   inLiveLobby?: boolean;
+  /** Render controls directly without an outer accordion card (for use inside a ModalSheet). */
+  bare?: boolean;
 }
 
 export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
@@ -15,8 +17,9 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
   defaultName,
   onBeforeLaunch,
   inLiveLobby = false,
+  bare = false,
 }) => {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [playerCount, setPlayerCount] = useState(5);
   const [theme, setTheme] = useState<ThemeId>(defaultTheme);
   const [role, setRole] = useState<'RANDOM' | 'LOYAL' | 'HIDDEN'>('RANDOM');
@@ -33,33 +36,8 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
     });
   };
 
-  return (
-    <div className="rounded-xl border border-border bg-surface p-3.5 space-y-3">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between gap-2 text-left"
-      >
-        <div className="flex items-center gap-2 min-w-0">
-          <Bot className="w-4 h-4 text-accent-2 shrink-0" />
-          <div className="min-w-0">
-            <div className="font-display text-sm font-bold text-ink">
-              Try Solo vs Bots
-            </div>
-            <div className="text-[11px] text-ink-muted truncate">
-              Local Sandbox — test phases, roles &amp; settings without affecting live games
-            </div>
-          </div>
-        </div>
-        {open ? (
-          <ChevronUp className="w-4 h-4 text-ink-muted shrink-0" />
-        ) : (
-          <ChevronDown className="w-4 h-4 text-ink-muted shrink-0" />
-        )}
-      </button>
-
-      {open && (
-        <div className="space-y-3 pt-2 border-t border-border text-xs">
+  const body = (
+    <div className={bare ? 'space-y-3 text-xs' : 'space-y-3 pt-2 border-t border-border text-xs'}>
           <div className="space-y-1.5">
             <div className="font-mono text-[10px] uppercase text-ink-muted">
               Players (You + {playerCount - 1} bots)
@@ -176,8 +154,37 @@ export const BotSandboxLauncher: React.FC<BotSandboxLauncherProps> = ({
               ' Your live lobby stays open; keep its join link or 3-word code to return anytime.'}{' '}
             Use the top Bot Sandbox bar to advance phases, peek roles, or switch to any bot&apos;s phone view.
           </p>
+    </div>
+  );
+
+  if (bare) return body;
+
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3.5 space-y-3">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="w-full flex items-center justify-between gap-2 text-left"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Bot className="w-4 h-4 text-accent-2 shrink-0" />
+          <div className="min-w-0">
+            <div className="font-display text-sm font-bold text-ink">
+              Try Solo vs Bots
+            </div>
+            <div className="text-[11px] text-ink-muted truncate">
+              Local Sandbox — test phases, roles &amp; settings without affecting live games
+            </div>
+          </div>
         </div>
-      )}
+        {open ? (
+          <ChevronUp className="w-4 h-4 text-ink-muted shrink-0" />
+        ) : (
+          <ChevronDown className="w-4 h-4 text-ink-muted shrink-0" />
+        )}
+      </button>
+
+      {open && body}
     </div>
   );
 };
