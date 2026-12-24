@@ -33,6 +33,7 @@ import { InfoTip } from './InfoTip';
 import { HallOfFameBoard } from './HallOfFame';
 import { BotSandboxLauncher } from './BotSandboxLauncher';
 import { GameSetupCard } from './GameSetupCard';
+import { ModalSheet } from './ModalSheet';
 import { EARLY_FINISH_HELP } from '../services/options';
 
 const NO_PIN_RECLAIM_MESSAGE =
@@ -168,7 +169,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [readyCheckScope, setReadyCheckScope] = useState<'actors' | 'living' | 'all'>(
     config.readyCheckScope ?? 'living'
   );
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [setupSheet, setSetupSheet] = useState<'theme' | 'preset' | 'clock' | 'more' | null>(null);
   const [customPromptsText, setCustomPromptsText] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedPitch, setCopiedPitch] = useState(false);
@@ -732,72 +733,79 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </>
         )}
 
-        <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-ink-muted">
-              Gauging interest first? Copy a ready-to-send WhatsApp explainer.
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowPitchPreview((v) => !v)}
-              className="shrink-0 text-[11px] font-mono text-accent-2 underline"
-            >
-              {showPitchPreview ? 'Hide' : 'Preview'}
-            </button>
-          </div>
-          {showPitchPreview && (
-            <pre className="whitespace-pre-wrap font-sans text-[11px] text-ink-muted bg-surface rounded p-2.5 border border-border max-h-48 overflow-y-auto">
-              {whatsAppPitchText}
-            </pre>
-          )}
-          <button
-            type="button"
-            onClick={handleCopyPitch}
-            className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-alt py-2 px-3 text-xs font-semibold text-ink hover:opacity-90"
-          >
-            <Copy className="w-3.5 h-3.5" />
-            {copiedPitch
-              ? 'Copied Game Explanation for WhatsApp!'
-              : 'Copy Game Explanation for WhatsApp'}
-          </button>
-        </div>
-
-        {isOrganiser && (
-          <div className="space-y-1.5 pt-1 border-t border-border">
-            <div className="text-[11px] font-mono uppercase text-ink-muted">
-              Signup Window (closes automatically)
-            </div>
-            <div className="grid grid-cols-5 gap-1">
-              {DEADLINE_OPTIONS.map((opt) => (
+        <details className="rounded-lg border border-border bg-bg p-2.5 text-xs">
+          <summary className="cursor-pointer font-mono text-[11px] uppercase text-ink-muted">
+            WhatsApp Explainer &amp; Signup Window
+          </summary>
+          <div className="space-y-2.5 pt-2.5">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-ink-muted">
+                  Gauging interest first? Copy a ready-to-send WhatsApp explainer.
+                </span>
                 <button
-                  key={opt.hours}
                   type="button"
-                  onClick={() => handleUpdateDeadlineNow(opt.hours)}
-                  className={`rounded border py-1.5 text-[11px] font-mono ${
-                    joinHours === opt.hours && !customDeadline
-                      ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
-                      : 'border-border bg-bg text-ink-muted'
-                  }`}
+                  onClick={() => setShowPitchPreview((v) => !v)}
+                  className="shrink-0 text-[11px] font-mono text-accent-2 underline"
                 >
-                  {opt.label}
+                  {showPitchPreview ? 'Hide' : 'Preview'}
                 </button>
-              ))}
+              </div>
+              {showPitchPreview && (
+                <pre className="whitespace-pre-wrap font-sans text-[11px] text-ink-muted bg-surface rounded p-2.5 border border-border max-h-48 overflow-y-auto">
+                  {whatsAppPitchText}
+                </pre>
+              )}
+              <button
+                type="button"
+                onClick={handleCopyPitch}
+                className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-alt py-2 px-3 text-xs font-semibold text-ink hover:opacity-90"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                {copiedPitch
+                  ? 'Copied Game Explanation for WhatsApp!'
+                  : 'Copy Game Explanation for WhatsApp'}
+              </button>
             </div>
-            <input
-              type="datetime-local"
-              value={customDeadline}
-              onChange={(e) => {
-                setCustomDeadline(e.target.value);
-                const ts = new Date(e.target.value).getTime();
-                if (!Number.isNaN(ts) && ts > Date.now() + 60_000) {
-                  gameService.setJoinDeadline(pub.gameId, ts);
-                }
-              }}
-              aria-label="Custom signup close date and time"
-              className="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono text-ink"
-            />
+
+            {isOrganiser && (
+              <div className="space-y-1.5 pt-2 border-t border-border">
+                <div className="text-[11px] font-mono uppercase text-ink-muted">
+                  Signup Window (closes automatically)
+                </div>
+                <div className="grid grid-cols-5 gap-1">
+                  {DEADLINE_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.hours}
+                      type="button"
+                      onClick={() => handleUpdateDeadlineNow(opt.hours)}
+                      className={`rounded border py-1.5 text-[11px] font-mono ${
+                        joinHours === opt.hours && !customDeadline
+                          ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
+                          : 'border-border bg-surface text-ink-muted'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="datetime-local"
+                  value={customDeadline}
+                  onChange={(e) => {
+                    setCustomDeadline(e.target.value);
+                    const ts = new Date(e.target.value).getTime();
+                    if (!Number.isNaN(ts) && ts > Date.now() + 60_000) {
+                      gameService.setJoinDeadline(pub.gameId, ts);
+                    }
+                  }}
+                  aria-label="Custom signup close date and time"
+                  className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono text-ink"
+                />
+              </div>
+            )}
           </div>
-        )}
+        </details>
       </div>
 
       {!isDemoMode && (
@@ -1048,177 +1056,321 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
         </div>
       )}
 
-      {isOrganiser && (
-        <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold flex items-center gap-2">
-              <Settings2 className="w-4 h-4 text-accent-2" />
-              Game Settings
-            </h2>
-            <span className="text-[10px] font-mono uppercase text-ink-muted">
-              Editable until start
-            </span>
-          </div>
+      {isOrganiser && (() => {
+        const themeLabel =
+          theme === 'traitors' ? 'The Castle' : theme === 'mafia' ? 'The Syndicate' : 'Black Flag';
+        const presetLabel =
+          gamePreset === 'cutthroat' ? 'Cutthroat' : gamePreset === 'tactical' ? 'Tactical' : 'Classic';
+        const clockSummary = `${morningTime} · ${eveningTime} · ${nightTime}`;
+        const parseMins = (hm: string, fb: string) => {
+          const s = /^\d{1,2}:\d{2}$/.test(hm) ? hm : fb;
+          const [h, m] = s.split(':').map(Number);
+          return (h % 24) * 60 + (m % 60);
+        };
+        const toHm = (totalMins: number) => {
+          const norm = ((totalMins % 1440) + 1440) % 1440;
+          return `${String(Math.floor(norm / 60)).padStart(2, '0')}:${String(norm % 60).padStart(2, '0')}`;
+        };
+        const diffMins = (startHm: string, endHm: string, fbStart: string, fbEnd: string) => {
+          const a = parseMins(startHm, fbStart);
+          const b = parseMins(endHm, fbEnd);
+          return b > a ? b - a : 1440 - a + b;
+        };
+        const fmtDur = (mins: number) => {
+          const h = Math.floor(mins / 60);
+          const m = mins % 60;
+          if (h === 0) return `${m}m`;
+          return m === 0 ? `${h}h` : `${h}h ${m}m`;
+        };
+        const COMMON_TZS = [
+          detectedTimezone,
+          'Europe/London',
+          'Europe/Dublin',
+          'Europe/Paris',
+          'Europe/Berlin',
+          'America/New_York',
+          'America/Chicago',
+          'America/Denver',
+          'America/Los_Angeles',
+          'America/Toronto',
+          'Australia/Sydney',
+          'Pacific/Auckland',
+          'Asia/Singapore',
+          'Asia/Tokyo',
+          'UTC',
+        ].filter((tz, i, arr) => Boolean(tz) && arr.indexOf(tz) === i);
+        const missionStart = morningTime;
+        const missionDur = diffMins(missionStart, eveningTime, '07:30', '17:00');
+        const eveningDur = diffMins(eveningTime, nightTime, '17:00', '21:00');
+        const nightDur = diffMins(nightTime, morningTime, '21:00', '07:30');
+        const durationChoices = (current: number, presets: number[]) =>
+          [...new Set([current, ...presets])].sort((a, b) => a - b);
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-1">
-              <label className="text-xs font-mono uppercase text-ink-muted">Game Title</label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
-              />
+        return (
+          <div className="rounded-xl border border-border bg-surface p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-base font-bold flex items-center gap-2">
+                <Settings2 className="w-4 h-4 text-accent-2" />
+                Host Setup
+              </h2>
+              <span className="text-[10px] font-mono uppercase text-ink-muted">
+                Tap a card to edit
+              </span>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-mono uppercase text-ink-muted">Your Name</label>
-              <div className="flex gap-1.5">
-                <input
-                  type="text"
-                  maxLength={24}
-                  value={organiserName}
-                  onChange={(e) => setOrganiserName(e.target.value)}
-                  className="w-full min-w-0 rounded-lg border border-border bg-bg px-2.5 py-2 text-sm text-ink"
-                />
-                <button
-                  type="button"
-                  disabled={profileNameBusy || !organiserName.trim()}
-                  onClick={handleSaveProfileName}
-                  title="Save name to your profile"
-                  className="shrink-0 rounded-lg border border-border bg-surface-alt px-2.5 py-2 text-[11px] font-semibold text-ink hover:opacity-90 disabled:opacity-50"
-                >
-                  {profileNameBusy ? '…' : 'Save'}
-                </button>
-              </div>
-              {profileNameSaved && (
-                <div className="text-[10px] text-success">Saved to your profile.</div>
-              )}
-              {profileNameError && (
-                <div className="text-[10px] text-danger">{profileNameError}</div>
-              )}
-            </div>
-          </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            {(['traitors', 'mafia', 'pirates'] as ThemeId[]).map((t) => (
+            <div className="grid grid-cols-2 gap-2">
               <button
-                key={t}
                 type="button"
-                onClick={() => setTheme(t)}
-                className={`rounded-lg border p-2.5 text-left transition ${
-                  theme === t ? 'border-accent bg-surface-alt' : 'border-border bg-bg opacity-75'
-                }`}
+                onClick={() => setSetupSheet('theme')}
+                className="rounded-xl border border-border bg-bg p-2.5 text-left hover:border-accent-2/60 transition"
               >
-                <div className="font-display font-bold text-xs">
-                  {t === 'traitors' ? 'The Castle' : t === 'mafia' ? 'The Syndicate' : 'Black Flag'}
-                </div>
-                <div className="text-[10px] text-ink-muted leading-tight mt-0.5">
-                  {t === 'traitors'
-                    ? 'Faithful & Traitors'
-                    : t === 'mafia'
-                    ? '1970s NY Mafia'
-                    : 'Golden Age Pirates'}
+                <div className="text-[10px] font-mono uppercase text-ink-muted">1. Theme &amp; Title</div>
+                <div className="text-xs font-bold text-ink truncate mt-0.5">{themeLabel}</div>
+                <div className="text-[10px] text-ink-muted truncate">
+                  {tone === 'pg' ? 'PG / Light' : 'Gritty'} · {title || 'Alibi'}
                 </div>
               </button>
-            ))}
-          </div>
 
-          <GameSetupCard
-            theme={theme}
-            players={joinedCount}
-            experience={experience}
-            setup={setup}
-            preset={gamePreset}
-            singleSquadWatchtower={singleSquadWatchtower}
-            onPreset={setGamePreset}
-            onSingleSquadWatchtower={setSingleSquadWatchtower}
-            onExperience={setExperience}
-            onSetup={setSetup}
-          />
+              <button
+                type="button"
+                onClick={() => setSetupSheet('preset')}
+                className="rounded-xl border border-border bg-bg p-2.5 text-left hover:border-accent-2/60 transition"
+              >
+                <div className="text-[10px] font-mono uppercase text-ink-muted">2. Preset</div>
+                <div className="text-xs font-bold text-accent-2 truncate mt-0.5">{presetLabel}</div>
+                <div className="text-[10px] text-ink-muted truncate">
+                  {joinedCount}p · {liveScaling.targetDays} days · {liveScaling.startingBullets} Bullets
+                </div>
+              </button>
 
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-mono uppercase text-ink-muted">Copy Tone</span>
-            <select
-              value={tone}
-              onChange={(e) => setTone(e.target.value as ToneId)}
-              className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono"
+              <button
+                type="button"
+                onClick={() => setSetupSheet('clock')}
+                className="rounded-xl border border-border bg-bg p-2.5 text-left hover:border-accent-2/60 transition"
+              >
+                <div className="text-[10px] font-mono uppercase text-ink-muted">3. Daily Clock</div>
+                <div className="text-xs font-bold text-ink font-mono truncate mt-0.5">{clockSummary}</div>
+                <div className="text-[10px] text-ink-muted truncate">Day 0: {day0Hours}h · {hostTimezone}</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSetupSheet('more')}
+                className="rounded-xl border border-border bg-bg p-2.5 text-left hover:border-accent-2/60 transition"
+              >
+                <div className="text-[10px] font-mono uppercase text-ink-muted">More Settings</div>
+                <div className="text-xs font-bold text-ink truncate mt-0.5">
+                  {earlyAutoAdvance ? 'Early finish ON' : 'Fixed clock'}
+                </div>
+                <div className="text-[10px] text-ink-muted truncate">
+                  Ready {readyCheckMinutes}m · {winRateHandicapsEnabled ? 'Handicaps ON' : 'No handicaps'}
+                </div>
+              </button>
+            </div>
+
+            {liveError && <div className="text-xs text-danger font-medium">{liveError}</div>}
+            {settingsSaved && (
+              <div className="text-xs text-success font-medium">
+                Settings updated! You can keep adjusting them anytime before signups close.
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={creatingLive}
+                  onClick={handleSaveSettings}
+                  className="rounded-lg border border-border bg-surface-alt py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                >
+                  {creatingLive ? 'Saving...' : 'Save Settings'}
+                </button>
+                {canCreateLive ? (
+                  <button
+                    type="button"
+                    disabled={creatingLive}
+                    onClick={handleCreateLiveGame}
+                    className="rounded-lg bg-accent-2 text-white py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                  >
+                    {creatingLive ? 'Creating...' : 'Create Live Game'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!canStart || creatingLive}
+                    onClick={async () => {
+                      await handleSaveSettings();
+                      await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
+                    }}
+                    className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    {canStart ? 'Close & Start Now' : `Need ${4 - joinedCount} More`}
+                  </button>
+                )}
+              </div>
+              {canCreateLive && (
+                <button
+                  type="button"
+                  disabled={!canStart || creatingLive}
+                  onClick={async () => {
+                    await handleSaveSettings();
+                    await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
+                  }}
+                  className="w-full rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  {canStart ? 'Close & Start Local Demo' : `Need ${4 - joinedCount} More (Local Demo)`}
+                </button>
+              )}
+            </div>
+
+            <ModalSheet
+              open={setupSheet === 'theme'}
+              onClose={() => setSetupSheet(null)}
+              title="Theme, Tone & Title"
+              subtitle="All three themes share identical rules — only names and art change."
             >
-              <option value="pg">PG / Light</option>
-              <option value="gritty">Gritty</option>
-            </select>
-          </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-xs font-mono uppercase text-ink-muted">Game Title</label>
+                  <input
+                    type="text"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-mono uppercase text-ink-muted">Your Name</label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      maxLength={24}
+                      value={organiserName}
+                      onChange={(e) => setOrganiserName(e.target.value)}
+                      className="w-full min-w-0 rounded-lg border border-border bg-bg px-2.5 py-2 text-sm text-ink"
+                    />
+                    <button
+                      type="button"
+                      disabled={profileNameBusy || !organiserName.trim()}
+                      onClick={handleSaveProfileName}
+                      title="Save name to your profile"
+                      className="shrink-0 rounded-lg border border-border bg-surface-alt px-2.5 py-2 text-[11px] font-semibold text-ink hover:opacity-90 disabled:opacity-50"
+                    >
+                      {profileNameBusy ? '…' : 'Save'}
+                    </button>
+                  </div>
+                  {profileNameSaved && (
+                    <div className="text-[10px] text-success">Saved to your profile.</div>
+                  )}
+                  {profileNameError && (
+                    <div className="text-[10px] text-danger">{profileNameError}</div>
+                  )}
+                </div>
+              </div>
 
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-mono uppercase text-ink-muted">
-              Day 0 Prep Window
-              <InfoTip
-                title="Day 0 Prep Window"
-                text="How long players have to fill in their Day 0 answers before Day 1 automatically begins. Default is 24 hours so you can start Day 0 today and begin Day 1 tomorrow."
+              <div className="grid grid-cols-3 gap-2">
+                {(['traitors', 'mafia', 'pirates'] as ThemeId[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTheme(t)}
+                    className={`rounded-lg border p-2.5 text-left transition ${
+                      theme === t ? 'border-accent bg-surface-alt' : 'border-border bg-bg opacity-75'
+                    }`}
+                  >
+                    <div className="font-display font-bold text-xs">
+                      {t === 'traitors' ? 'The Castle' : t === 'mafia' ? 'The Syndicate' : 'Black Flag'}
+                    </div>
+                    <div className="text-[10px] text-ink-muted leading-tight mt-0.5">
+                      {t === 'traitors'
+                        ? 'Faithful & Traitors'
+                        : t === 'mafia'
+                        ? '1970s NY Mafia'
+                        : 'Golden Age Pirates'}
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-mono uppercase text-ink-muted">Copy Tone</span>
+                <select
+                  value={tone}
+                  onChange={(e) => setTone(e.target.value as ToneId)}
+                  className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono"
+                >
+                  <option value="pg">PG / Light</option>
+                  <option value="gritty">Gritty</option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSetupSheet(null)}
+                className="w-full rounded-lg bg-accent text-white py-2 text-xs font-semibold"
+              >
+                Done
+              </button>
+            </ModalSheet>
+
+            <ModalSheet
+              open={setupSheet === 'preset'}
+              onClose={() => setSetupSheet(null)}
+              title="Game Preset & Squad Format"
+              subtitle="Scales automatically when Day 1 begins."
+            >
+              <GameSetupCard
+                theme={theme}
+                players={joinedCount}
+                experience={experience}
+                setup={setup}
+                preset={gamePreset}
+                singleSquadWatchtower={singleSquadWatchtower}
+                onPreset={setGamePreset}
+                onSingleSquadWatchtower={setSingleSquadWatchtower}
+                onExperience={setExperience}
+                onSetup={setSetup}
               />
-            </span>
-            <select
-              value={day0Hours}
-              onChange={(e) => setDay0Hours(Number(e.target.value))}
-              className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono"
+              <button
+                type="button"
+                onClick={() => setSetupSheet(null)}
+                className="w-full rounded-lg bg-accent text-white py-2 text-xs font-semibold"
+              >
+                Done
+              </button>
+            </ModalSheet>
+
+            <ModalSheet
+              open={setupSheet === 'clock'}
+              onClose={() => setSetupSheet(null)}
+              title="Daily Clock & Time Zone"
+              subtitle="Set each phase's start time or duration — the next phase shifts automatically."
             >
-              <option value={24}>24 Hours (Start Day 1 tomorrow)</option>
-              <option value={12}>12 Hours</option>
-              <option value={2}>2 Hours (Quick)</option>
-            </select>
-          </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-xs font-mono uppercase text-ink-muted">
+                  Day 0 Prep Window
+                  <InfoTip
+                    title="Day 0 Prep Window"
+                    text="How long players have to fill in their Day 0 answers before Day 1 automatically begins. Default is 24 hours so you can start Day 0 today and begin Day 1 tomorrow."
+                  />
+                </span>
+                <select
+                  value={day0Hours}
+                  onChange={(e) => setDay0Hours(Number(e.target.value))}
+                  className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono"
+                >
+                  <option value={24}>24 Hours (Tomorrow)</option>
+                  <option value={12}>12 Hours</option>
+                  <option value={2}>2 Hours (Quick)</option>
+                </select>
+              </div>
 
-          {(() => {
-            const parseMins = (hm: string, fb: string) => {
-              const s = /^\d{1,2}:\d{2}$/.test(hm) ? hm : fb;
-              const [h, m] = s.split(':').map(Number);
-              return (h % 24) * 60 + (m % 60);
-            };
-            const toHm = (totalMins: number) => {
-              const norm = ((totalMins % 1440) + 1440) % 1440;
-              return `${String(Math.floor(norm / 60)).padStart(2, '0')}:${String(norm % 60).padStart(2, '0')}`;
-            };
-            const diffMins = (startHm: string, endHm: string, fbStart: string, fbEnd: string) => {
-              const a = parseMins(startHm, fbStart);
-              const b = parseMins(endHm, fbEnd);
-              return b > a ? b - a : 1440 - a + b;
-            };
-            const fmtDur = (mins: number) => {
-              const h = Math.floor(mins / 60);
-              const m = mins % 60;
-              if (h === 0) return `${m}m`;
-              return m === 0 ? `${h}h` : `${h}h ${m}m`;
-            };
-            const COMMON_TZS = [
-              detectedTimezone,
-              'Europe/London',
-              'Europe/Dublin',
-              'Europe/Paris',
-              'Europe/Berlin',
-              'America/New_York',
-              'America/Chicago',
-              'America/Denver',
-              'America/Los_Angeles',
-              'America/Toronto',
-              'Australia/Sydney',
-              'Pacific/Auckland',
-              'Asia/Singapore',
-              'Asia/Tokyo',
-              'UTC',
-            ].filter((tz, i, arr) => Boolean(tz) && arr.indexOf(tz) === i);
-
-            const missionStart = morningTime;
-            const missionDur = diffMins(missionStart, eveningTime, '07:30', '17:00');
-            const eveningDur = diffMins(eveningTime, nightTime, '17:00', '21:00');
-            const nightDur = diffMins(nightTime, morningTime, '21:00', '07:30');
-
-            const durationChoices = (current: number, presets: number[]) =>
-              [...new Set([current, ...presets])].sort((a, b) => a - b);
-
-            return (
               <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-mono uppercase text-ink-muted">
-                    Daily Phase Schedule &amp; Time Zone
+                    Daily Phase Schedule
                   </span>
                   <button
                     type="button"
@@ -1315,25 +1467,24 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     </span>
                   </div>
                 </div>
-                <p className="text-[11px] text-ink-muted">
-                  Set each phase&apos;s start time or duration — the next phase shifts automatically.
-                </p>
               </div>
-            );
-          })()}
 
-          <button
-            type="button"
-            onClick={() => setShowAdvanced(!showAdvanced)}
-            className="flex items-center justify-between w-full text-xs font-mono uppercase text-ink-muted py-1"
-          >
-            <span>More settings & prompts</span>
-            {showAdvanced ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-          </button>
+              <button
+                type="button"
+                onClick={() => setSetupSheet(null)}
+                className="w-full rounded-lg bg-accent text-white py-2 text-xs font-semibold"
+              >
+                Done
+              </button>
+            </ModalSheet>
 
-          {showAdvanced && (
-            <div className="space-y-3 border-t border-border pt-3 text-xs">
-              <div className="space-y-2">
+            <ModalSheet
+              open={setupSheet === 'more'}
+              onClose={() => setSetupSheet(null)}
+              title="More Settings & Prompts"
+              subtitle="Optional host tuning before the game begins."
+            >
+              <div className="space-y-3 text-xs">
                 <div className="rounded-lg border border-border bg-bg p-2.5 space-y-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-ink-muted">Ready Check timer</span>
@@ -1362,9 +1513,10 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                     </select>
                   </div>
                 </div>
+
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
-                    Move on early when everyone's in
+                    Move on early when everyone&apos;s in
                     <InfoTip title="Move on early" text={EARLY_FINISH_HELP} />
                   </span>
                   <input
@@ -1391,81 +1543,30 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                   />
                 </label>
 
+                <div>
+                  <label className="font-mono uppercase text-ink-muted block mb-1">
+                    Host Bonus Question (Optional)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={customPromptsText}
+                    onChange={(e) => setCustomPromptsText(e.target.value)}
+                    placeholder="Optional group-specific question (1 per line, max 120 chars)..."
+                    className="w-full rounded-lg border border-border bg-bg p-2 text-xs text-ink"
+                  />
+                </div>
               </div>
-
-              <div>
-                <label className="font-mono uppercase text-ink-muted block mb-1">
-                  Host Bonus Question (Optional — replaces 1 of 4 rotating prompts)
-                </label>
-                <textarea
-                  rows={2}
-                  value={customPromptsText}
-                  onChange={(e) => setCustomPromptsText(e.target.value)}
-                  placeholder="Optional group-specific question (1 per line, max 120 chars)..."
-                  className="w-full rounded-lg border border-border bg-bg p-2 text-xs text-ink"
-                />
-              </div>
-            </div>
-          )}
-
-          {liveError && <div className="text-xs text-danger font-medium">{liveError}</div>}
-          {settingsSaved && (
-            <div className="text-xs text-success font-medium">
-              Settings updated! You can keep adjusting them anytime before signups close.
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <div className={`grid gap-2 ${canCreateLive ? 'grid-cols-2' : 'grid-cols-2'}`}>
               <button
                 type="button"
-                disabled={creatingLive}
-                onClick={handleSaveSettings}
-                className="rounded-lg border border-border bg-surface-alt py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+                onClick={() => setSetupSheet(null)}
+                className="w-full rounded-lg bg-accent text-white py-2 text-xs font-semibold"
               >
-                {creatingLive ? 'Saving...' : 'Save Settings'}
+                Done
               </button>
-              {canCreateLive ? (
-                <button
-                  type="button"
-                  disabled={creatingLive}
-                  onClick={handleCreateLiveGame}
-                  className="rounded-lg bg-accent-2 text-white py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-                >
-                  {creatingLive ? 'Creating...' : 'Create Live Game'}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={!canStart || creatingLive}
-                  onClick={async () => {
-                    await handleSaveSettings();
-                    await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
-                  }}
-                  className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  {canStart ? 'Close & Start Now' : `Need ${4 - joinedCount} More`}
-                </button>
-              )}
-            </div>
-            {canCreateLive && (
-              <button
-                type="button"
-                disabled={!canStart || creatingLive}
-                onClick={async () => {
-                  await handleSaveSettings();
-                  await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
-                }}
-                className="w-full rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
-              >
-                <Play className="w-3.5 h-3.5" />
-                {canStart ? 'Close & Start Local Demo' : `Need ${4 - joinedCount} More (Local Demo)`}
-              </button>
-            )}
+            </ModalSheet>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

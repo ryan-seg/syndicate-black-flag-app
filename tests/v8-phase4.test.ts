@@ -385,7 +385,9 @@ describe('Rules v8 Phase 4 — Missions M9–M14 & Math Guardrails', () => {
 
   it('M14 The Safe Harbour swaps Shortlist shrink for Danger freeze when shortlist is already 2', () => {
     assert.deepEqual(safeHarbourConfig(5), { houses: 3, raids: 1, threshold: 0.6 });
-    assert.deepEqual(safeHarbourConfig(12), { houses: 5, raids: 2, threshold: 0.55 });
+    assert.deepEqual(safeHarbourConfig(9), { houses: 4, raids: 1, threshold: 0.7 });
+    assert.deepEqual(safeHarbourConfig(10), { houses: 4, raids: 2, threshold: 0.65 });
+    assert.deepEqual(safeHarbourConfig(12), { houses: 5, raids: 2, threshold: 0.65 });
 
     const f = makeFixture(6, [5]);
     const passShrink = resolveV8Mission({

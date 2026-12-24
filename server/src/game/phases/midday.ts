@@ -465,7 +465,8 @@ export async function handleMiddayResolution(
         yesterdayVotersForTop,
         yesterdayWasAnonymousBallot,
         neverFailedUids,
-        otherSquadsHiddenFailed,
+        otherSquadsHiddenFailed:
+          (pub.currentSquads || []).length > 1 ? otherSquadsHiddenFailed : undefined,
         keptVoteUidsAllSquads,
         discreetClues: rulesVersionOf(config) >= 9,
         retunedMissions: Boolean(config.scaling?.retunedMissions),

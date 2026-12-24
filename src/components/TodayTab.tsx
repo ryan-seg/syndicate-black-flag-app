@@ -145,7 +145,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [showReveal, setShowReveal] = useState(false);
   const [showDispatch, setShowDispatch] = useState(false);
   const [questionCopied, setQuestionCopied] = useState(false);
-  const [activeSheet, setActiveSheet] = useState<'news' | 'plan' | 'host' | null>(null);
+  const [activeSheet, setActiveSheet] = useState<
+    'news' | 'plan' | 'host' | 'leader' | 'meetings' | 'reads' | 'intel' | null
+  >(null);
   const [phaseBriefModal, setPhaseBriefModal] = useState<'day' | 'evening' | null>(null);
   // Night check-ins can be changed until the phase ends
   const [editingNight, setEditingNight] = useState(false);
@@ -543,24 +545,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         </div>
       )}
 
-      {/* Private Blurry Intel Card (role-blind, stays visible under Cover ID) */}
-      {Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
-        <div className="rounded-xl border border-accent-2/50 bg-surface p-3 space-y-1.5">
-          <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
-            <Sparkles className="w-3.5 h-3.5" />
-            Private Blurry Intel (Squad Eyes Only)
-          </div>
-          <div className="space-y-1">
-            {secret.blurryIntel.slice(-3).map((item, idx) => (
-              <p key={idx} className="text-xs text-ink">
-                <span className="font-mono text-[10px] text-ink-muted mr-1.5">D{item.day}</span>
-                {item.text}
-              </p>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Primary Phase Action Card — always immediately visible without scrolling */}
       <div id="phase-action-card" className="space-y-3">
         {pub.phase === 'MORNING' && (
@@ -631,14 +615,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         {dawnReveal && (
           <div className="rounded-xl border border-accent-2 bg-surface-alt p-4 text-sm font-semibold text-ink">{dawnReveal}</div>
         )}
-        <TeamLeaderCard key={`leader_${pub.day}_${myUid}`} bundle={bundle} />
         <FinaleCard key={`finale_${myUid}`} bundle={bundle} />
-
-        <MeetingCard key={`meet_${pub.day}_${myUid}`} bundle={bundle} />
-
-        {isV10(config) && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (
-          <ReadsCard key={`${pub.day}_${myUid}`} bundle={bundle} />
-        )}
 
         {votelessToday && (
           <div className="rounded-xl border border-danger bg-danger/10 p-4 space-y-1 text-sm">
@@ -1499,6 +1476,125 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
       {/* Compact Quick-Access Info Bar — 1 tap opens clean popup modals */}
       <div className="grid grid-cols-2 gap-2 pt-0.5">
+        {Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveSheet('intel')}
+            className="flex items-center gap-2 rounded-xl border border-accent-2/60 bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+          >
+            <Sparkles className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <span>Blurry Intel</span>
+                <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2/15 text-accent-2">
+                  {secret.blurryIntel.length}
+                </span>
+              </span>
+              <span className="block text-[10px] text-ink-muted truncate">Private squad clues</span>
+            </span>
+          </button>
+        )}
+
+        {v11 && pub.teamLeader?.uid && (
+          <button
+            type="button"
+            onClick={() => setActiveSheet('leader')}
+            className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
+              pub.teamLeader.uid === myUid && !pub.teamLeader.pick
+                ? 'border-accent-2 bg-surface-alt'
+                : 'border-border'
+            }`}
+          >
+            <Users className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <span>Team Leader</span>
+                {pub.teamLeader.uid === myUid && !pub.teamLeader.pick && (
+                  <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
+                    Pick
+                  </span>
+                )}
+              </span>
+              <span className="block text-[10px] text-ink-muted truncate">
+                {pub.teamLeader.pick
+                  ? 'Tomorrow’s team set'
+                  : name(pub.teamLeader.uid)}
+              </span>
+            </span>
+          </button>
+        )}
+
+        {v11 && ['MORNING', 'MIDDAY', 'EVENING', 'NIGHT'].includes(pub.phase) && (() => {
+          const openReqs = Object.entries(secret?.meetingRequests || {}).filter(
+            ([, d]) => Number(d) === Number(pub.day)
+          ).length;
+          const metCount =
+            pub.meetings && Number(pub.meetings.day) === Number(pub.day)
+              ? Object.keys(pub.meetings.pairs || {}).length
+              : 0;
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveSheet('meetings')}
+              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
+                openReqs > 0 ? 'border-accent-2 bg-surface-alt' : 'border-border'
+              }`}
+            >
+              <MessageCircleQuestion className="w-4 h-4 text-accent-2 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <span>Meetings</span>
+                  {openReqs > 0 ? (
+                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
+                      {openReqs}
+                    </span>
+                  ) : metCount > 0 ? (
+                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-surface-alt text-ink-muted">
+                      {metCount}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="block text-[10px] text-ink-muted truncate">
+                  {openReqs > 0 ? 'Request waiting' : '1-on-1 WhatsApp chat'}
+                </span>
+              </span>
+            </button>
+          );
+        })()}
+
+        {isV10(config) && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (() => {
+          const hasRead = Boolean(secret?.reads?.[`day_${pub.day}`]);
+          const needsPick = isAlive && (pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && !hasRead;
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveSheet('reads')}
+              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
+                needsPick ? 'border-accent-2/70' : 'border-border'
+              }`}
+            >
+              <Target className="w-4 h-4 text-accent-2 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <span>Daily Reads</span>
+                  {needsPick && (
+                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2/15 text-accent-2">
+                      Optional
+                    </span>
+                  )}
+                </span>
+                <span className="block text-[10px] text-ink-muted truncate">
+                  {pub.phase === 'MORNING' || pub.phase === 'MIDDAY'
+                    ? hasRead
+                      ? 'Trust & suspect saved'
+                      : '1 trust, 1 suspect'
+                    : 'View everyone’s picks'}
+                </span>
+              </span>
+            </button>
+          );
+        })()}
+
         <button
           type="button"
           onClick={() => setActiveSheet('news')}
@@ -1682,6 +1778,49 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               </div>
             )}
         </div>
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'intel'}
+        onClose={() => setActiveSheet(null)}
+        title="Private Blurry Intel"
+        subtitle="Shared only with your passing squad (stays visible under Cover ID)"
+      >
+        <div className="space-y-2">
+          {(secret?.blurryIntel || []).slice(-5).map((item, idx) => (
+            <p key={idx} className="text-xs text-ink rounded-lg border border-accent-2/40 bg-surface-alt/50 p-2.5">
+              <span className="font-mono text-[10px] text-accent-2 font-bold mr-1.5">D{item.day}</span>
+              {item.text}
+            </p>
+          ))}
+        </div>
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'leader'}
+        onClose={() => setActiveSheet(null)}
+        title="Team Leader"
+        subtitle="Publicly pick tomorrow’s first team"
+      >
+        <TeamLeaderCard key={`leader_${pub.day}_${myUid}`} bundle={bundle} />
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'meetings'}
+        onClose={() => setActiveSheet(null)}
+        title="Private Meetings"
+        subtitle="Request or accept a 1-on-1 WhatsApp chat — everyone sees who met, never what was said"
+      >
+        <MeetingCard key={`meet_${pub.day}_${myUid}`} bundle={bundle} />
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'reads'}
+        onClose={() => setActiveSheet(null)}
+        title="Daily Reads"
+        subtitle="Private trust & suspect picks published together when voting opens"
+      >
+        <ReadsCard key={`${pub.day}_${myUid}`} bundle={bundle} />
       </ModalSheet>
 
       <ModalSheet

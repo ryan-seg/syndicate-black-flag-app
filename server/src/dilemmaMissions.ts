@@ -81,7 +81,7 @@ export function pickDilemmaMissionId(
   playerCount?: number
 ): DilemmaMissionId {
   if (day <= 1) return 'alibi_lineup';
-  const excludeBlackmail = typeof playerCount === 'number' && playerCount <= 4;
+  const excludeBlackmail = typeof playerCount === 'number' && playerCount <= 5;
   const stagePool: DilemmaMissionId[] = (
     day === 2
       ? (['short_straw', 'watch_duty'] as DilemmaMissionId[])
@@ -141,7 +141,7 @@ export function generateSafehouseHints(
   layout: SafehouseLayout
 ): Record<string, string> {
   const hints: Record<string, string> = {};
-  const loyals = squadUids.filter((u) => factions[u] !== 'HIDDEN');
+  const loyals = shuffleList(squadUids.filter((u) => factions[u] !== 'HIDDEN'));
   const hiddens = squadUids.filter((u) => factions[u] === 'HIDDEN');
 
   loyals.forEach((uid, idx) => {
@@ -494,7 +494,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       // No total here either: a Traitor shown as Steady may not have added theirs
       publicSummary = `Passed: the team carried enough (needed ${quota}).`;
       if (ticketPickers.length > 0) {
-        const winner = ticketPickers[0];
+        const winner = shuffleList(ticketPickers)[0];
         rewards.push(grantReward(winner, 'night_shield', rewardMode, 'Short Straw Ticket'));
       }
       const nonVoters =
@@ -742,7 +742,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         rewards.push(grantReward(uid, 'night_shield', rewardMode, 'Silent Veto'));
       }
       const keptAll = ctx.keptVoteUidsAllSquads || [];
-      if (keptAll.length >= 2) {
+      if (ctx.otherSquadsHiddenFailed !== undefined && keptAll.length >= 4) {
         const hiddenKept = keptAll.filter((u) => isHidden(u)).length;
         deliverSquadIntel(
           `Blurry Intel: Among players who kept their vote across all squads today, ${hiddenKept} ${
