@@ -335,7 +335,7 @@ describe('Rules v8 Phase 4 — Missions M9–M14 & Math Guardrails', () => {
   });
 
   it('M13 The Dragnet seals tags on miss and omits freeze at <=5p with 1 Traitor', () => {
-    assert.equal(dragnetNetSize(4), 1);
+    assert.equal(dragnetNetSize(4), 2);
     assert.equal(dragnetNetSize(8), 2);
     assert.equal(dragnetNetSize(14), 3);
     assert.equal(dragnetNetSize(24), 4);

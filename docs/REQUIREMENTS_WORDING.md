@@ -279,7 +279,7 @@ There is no Traitor-only button: a Traitor skims.
 | Button | Text |
 |---|---|
 | Vote With the Crowd | Counts toward the pass goal · If nobody snipes it right, 1 random Crowd voter wins Extra Ballot. |
-| Snipe the Truth | Bet on the true author for Extra Ballot or Ledger (1 correct Sniper wins even if the room fails). |
+| Snipe the Truth | Bet on the true author for Extra Ballot or Ledger (1 correct Sniper wins even if the room fails). If you wrote the answer, betting on yourself wins nothing. |
 | **Traitor only:** Muddy the Waters (decoy) | Cancels out 1 Crowd vote (2 from 14 players) while you look like a Crowd voter. |
 
 ### 2.13 The Dragnet (everyone plays)
@@ -355,7 +355,7 @@ Each starts with the team name. In games with a danger meter, a failure ends wit
 | Safehouse Drop | Passed: Safehouse drop succeeded. | Failed: Safehouse compromised. |
 | Courier | Passed: {name} delivered cleanly. | Failed: the delivery didn't arrive (it needed {n} backing the Courier). |
 | Hand-Off | Passed: {name} received the Crate Tool. | Failed: Crate lost (needed {n} votes for one teammate). |
-| Silent Veto | Passed: {n} surrendered tonight's vote. | Failed: needed {n} genuine vote surrenders (got {n}). |
+| Silent Veto | Passed: enough of the team surrendered tonight's vote. | Failed: needed {n} genuine vote surrenders (got {n}). |
 | Blackmail File | Passed: {n}/{team} exposed both dossiers. | Failed: needed {n} Expose Both (got {n}). |
 | Scapegoat Pact, nobody skimmed | Passed: All players played Clean. | Failed: {n} players skimmed protection. |
 | Scapegoat Pact, one skimmer | Passed: 1 player skimmed protection (no squad Intel). | |
@@ -379,7 +379,7 @@ Decoys always appear as an ordinary choice.
 | Alibi Lineup | {name} (Team Vote), {name} (Dark Horse Bet) |
 | Pecking Order | {name} (Group Pick), {name} (Side Bet) |
 | Short Straw | Carry (+2), Steady (+1), Pocket a Ticket (0) |
-| Courier | {stance} · voted {name}; for the Courier: Courier (Sealed) · voted {name} |
+| Courier | {stance} · voted {name}; for the Courier: Courier (Sealed) · voted {name}. After a failure: Sealed · voted {name}, and Courier · voted {name} |
 | Hand-Off | Backed {name}, Skim the Crate |
 | Silent Veto | Surrendered Vote, Kept Vote |
 | Blackmail File | Expose Both, Shield {name} |

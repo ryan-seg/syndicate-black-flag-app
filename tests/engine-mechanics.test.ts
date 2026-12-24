@@ -389,7 +389,8 @@ describe('Organiser Back button', () => {
     assert.equal(g.public.dangerMeter, 20);
     assert.ok(g.public.phaseEndsAt > Date.now(), 'fresh deadline');
 
-    await advance();
+    // force: close to a deadline the rewound night can start paused
+    await advance({ force: true });
     g = await readGame();
     assert.equal(g.public.day, 3);
     const dead = Object.values<any>(g.public.players).filter((p) => p.status === 'ELIMINATED');

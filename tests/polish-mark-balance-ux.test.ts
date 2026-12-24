@@ -110,7 +110,8 @@ describe('Polish pass: Mark payoff, balance scaling, Wildcard, dilemmas & tick.t
       p2: { targetUid: 'p3' },
     });
 
-    await advanceGamePhaseServer(gid);
+    // force: close to a deadline the new day can start paused
+    await advanceGamePhaseServer(gid, { force: true });
     const afterN2 = (await db.ref(`games/${gid}`).get()).val();
     assert.equal(afterN2.public.players.p3.status, 'ELIMINATED');
     assert.equal(afterN2.public.players.p3.eliminatedBy, 'night');

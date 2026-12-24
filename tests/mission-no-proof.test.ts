@@ -3,7 +3,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveDilemmaMission } from '../server/src/dilemmaMissions.ts';
-import { peckingOrderPrompt, resolveV8Mission } from '../server/src/game/socialMissions.ts';
+import { peckingOrderPrompt, pickV11MissionForDay, resolveV8Mission } from '../server/src/game/socialMissions.ts';
 import { awaitingSideReveal } from '../src/config/unlocks.ts';
 import { causeUnknown, failureHeadline } from '../src/services/missionResult.ts';
 
@@ -67,12 +67,67 @@ describe('a mission result never proves sabotage (5 players)', () => {
         ['keep_watch', 'run_supplies'].map((spoofDisplay) => ({ choice: 'ghost_shift', spoofDisplay }))
       ));
   }
+  it('The Courier', () => {
+    const mates = (n: number) => LIVING.slice(0, n);
+    for (const size of [3, 4]) {
+      check('the_courier', mates(size), withTargets(['back_squad', 'take_cut'], mates(size)), withTargets(['sink_delivery', 'take_cut'], mates(size)));
+    }
+  });
+  for (const size of [3, 4]) {
+    it(`The Silent Veto with a team of ${size}`, () =>
+      check('silent_veto', LIVING.slice(0, size), [{ choice: 'surrender_vote' }, { choice: 'keep' }], [{ choice: 'phantom_martyr' }]));
+  }
   it('The Short Straw', () =>
     check('short_straw', team, ['carry', 'steady', 'pocket_ticket'].map((choice) => ({ choice })), [{ choice: 'skim' }]));
   it('The Stash', () =>
     check('the_stash', LIVING, ['hold_back', 'reach', 'guard'].map((choice) => ({ choice })), [{ choice: 'double_dip' }]));
   it('The Hot Seat', () =>
     check('the_hot_seat', LIVING, withTargets(['crowd', 'snipe'], ['a', 'b']), withTargets(['muddy'], ['a', 'b'])));
+});
+
+describe('whole-group missions with one Traitor', () => {
+  const play = (missionId: string, living: string[], submissions: Record<string, Play>, traitor: string) =>
+    resolveV8Mission({
+      missionId: missionId as never,
+      squadUids: living,
+      submissions,
+      factions: Object.fromEntries(living.map((u) => [u, u === traitor ? 'HIDDEN' : 'LOYAL'])) as never,
+      playerNames: names,
+      rewardMode: 'direct_perks',
+      failDangerDelta: 0,
+      dailyMissionCap: 0,
+      livingUids: living,
+      hotSeatAuthorUid: 'a',
+      v10: true,
+      buildBlurryIntel: () => '',
+    });
+  it('a Dragnet hit always names two players, even if every tag lands on the Traitor', () => {
+    for (const living of [LIVING.slice(0, 3), LIVING.slice(0, 4), LIVING]) {
+      const subs = Object.fromEntries(living.slice(1).map((u) => [u, { choice: 'tag', targetUid: 'a' }]));
+      const r = play('the_dragnet', living, subs, 'a');
+      assert.equal(r.passed, true);
+      const shown = r.publicReveals[0].display.match(/\[(.*)\]/)![1].split(', ');
+      assert.equal(new Set(shown).size, 2);
+      assert.ok(shown.includes('A'));
+    }
+  });
+  it('deals no Dragnet with fewer than 5 left, and still can with 5', () => {
+    const drawn = (left: number) =>
+      new Set(Array.from({ length: 200 }, () => pickV11MissionForDay(4, 5, left, ['split_clues'])));
+    assert.equal(drawn(4).has('the_dragnet'), false);
+    assert.equal(drawn(3).has('the_dragnet'), false);
+    assert.equal(drawn(5).has('the_dragnet'), true);
+  });
+  it('the Hot Seat author wins nothing by betting on themselves, pass or fail', () => {
+    const crowd = (targetUid: string) => ({ choice: 'crowd', targetUid });
+    const snipe = { choice: 'snipe', targetUid: 'a' };
+    const pass = play('the_hot_seat', LIVING, { a: snipe, b: crowd('c'), c: crowd('c'), d: crowd('b'), e: crowd('b') }, 'e');
+    assert.equal(pass.passed, true);
+    assert.ok(pass.rewards.every((r) => r.uid !== 'a'));
+    const fail = play('the_hot_seat', LIVING, { a: snipe, b: snipe, c: snipe, d: snipe, e: crowd('b') }, 'e');
+    assert.equal(fail.passed, false);
+    assert.ok(fail.rewards.length === 1 && fail.rewards[0].uid !== 'a');
+  });
 });
 
 describe('wording around a failed mission', () => {

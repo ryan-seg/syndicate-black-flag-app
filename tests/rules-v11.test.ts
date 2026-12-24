@@ -366,8 +366,8 @@ describe('Mission results never single out the saboteur', () => {
     assert.equal(backer.passed, false);
     assert.equal(elected.publicSummary, backer.publicSummary);
     assert.equal(elected.nearMiss, backer.nearMiss);
-    assert.match(shown(elected, 't'), /^Courier \(Sealed\)/);
-    assert.match(shown(backer, 't'), /^Back the Squad/);
+    assert.match(shown(elected, 't'), /^Courier · voted/);
+    assert.match(shown(backer, 't'), /^Sealed · voted/);
     // Games dealt earlier keep their rules
     assert.equal(play('a', false).passed, true);
   });
