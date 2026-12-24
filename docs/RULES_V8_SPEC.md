@@ -1,6 +1,6 @@
 # Alibi — Design Spec (Rules v8.1, updated for v9, v10 and v11)
 
-**Rules v11 (23 December 2026)** changes these parts of the spec. Games already dealt keep their rules. Where v11 differs from anything below, v11 wins. `GAME_SYNOPSIS_V11.md` describes the whole game.
+**Rules v11 (23 December 2026)** changes these parts of the spec. Games already dealt keep their rules. Where v11 differs from anything below, v11 wins. `GAME_BREAKDOWN.md` describes the whole game.
 
 - **No Danger meter at 4-7 players:** a day with a failed mission adds one name to that night's Shortlist (`scaling.failShortlistExtra`), always leaving someone off it.
 - **Team leader:** named when the vote opens, picks the next day's first team in public, random if they don't. Replaces the draft and Mission Lead. Nobody leads twice until everyone has.
