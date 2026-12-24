@@ -1,12 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NEW_GAME_SCHEDULE_TIMES } from '../../server/src/game/schedule.ts';
 import {
-  ChevronDown,
-  ChevronUp,
+  Bot,
   Clock,
   Copy,
+  KeyRound,
   Link2,
+  MessageSquare,
   Play,
+  RotateCcw,
   Settings2,
   Share2,
   Trophy,
@@ -169,7 +171,19 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [readyCheckScope, setReadyCheckScope] = useState<'actors' | 'living' | 'all'>(
     config.readyCheckScope ?? 'living'
   );
-  const [setupSheet, setSetupSheet] = useState<'theme' | 'preset' | 'clock' | 'more' | null>(null);
+  const [setupSheet, setSetupSheet] = useState<
+    | 'theme'
+    | 'preset'
+    | 'clock'
+    | 'more'
+    | 'players'
+    | 'sandbox'
+    | 'rejoin'
+    | 'pitch'
+    | 'hof'
+    | 'pin'
+    | null
+  >(null);
   const [customPromptsText, setCustomPromptsText] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedPitch, setCopiedPitch] = useState(false);
@@ -183,7 +197,6 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const [pinSaved, setPinSaved] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const [leavingLobby, setLeavingLobby] = useState(false);
-  const [rejoinOpen, setRejoinOpen] = useState(false);
   const [rejoinGameInput, setRejoinGameInput] = useState('');
   const [rejoinName, setRejoinName] = useState('');
   const [rejoinPin, setRejoinPin] = useState('');
@@ -431,618 +444,195 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
   const canStart = joinedCount >= 4;
 
   return (
-    <div className="space-y-4 pb-8">
-      <div className="rounded-xl border border-border bg-surface p-4 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <img
-              src="./icons/alibi-192-v4.png"
-              alt="Alibi"
-              className="w-12 h-12 rounded-xl border border-border object-cover shrink-0"
-            />
-            <div>
-              <h1 className="font-display text-2xl font-bold leading-none">Alibi</h1>
-              <div className="text-xs font-mono text-accent-2 mt-1">
-                {copy.brandTitle} • {isDemoMode ? 'Staging Lobby' : 'Live Lobby'}
-              </div>
+    <div className="space-y-2.5 pb-4">
+      {/* Compact Header Row */}
+      <div className="rounded-xl border border-border bg-surface px-3 py-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="./icons/alibi-192-v4.png"
+            alt="Alibi"
+            className="w-9 h-9 rounded-lg border border-border object-cover shrink-0"
+          />
+          <div className="min-w-0">
+            <h1 className="font-display text-lg font-bold leading-none flex items-center gap-1">
+              <span>Alibi</span>
+              <InfoTip title={copy.brandTitle} text={copy.omertaReminder} />
+            </h1>
+            <div className="text-[11px] font-mono text-accent-2 truncate mt-0.5">
+              {copy.brandTitle} • {isDemoMode ? 'Staging' : 'Live Lobby'}
             </div>
           </div>
-          <span className="ink-stamp text-accent-2 shrink-0">{liveScaling.bracketLabel}</span>
         </div>
-        <p className="text-xs text-ink-muted">{copy.omertaReminder}</p>
+        <span className="ink-stamp text-accent-2 shrink-0 text-[10px]">{liveScaling.bracketLabel}</span>
       </div>
 
-      {canCreateLive && (
-        <div className="rounded-xl border border-accent-2/60 bg-surface p-3.5 space-y-2.5">
-          <button
-            type="button"
-            onClick={() => setRejoinOpen((v) => !v)}
-            className="w-full flex items-center justify-between text-left"
-          >
-            <div>
-              <div className="font-display text-sm font-bold text-ink">
-                Game Already Playing? Rejoin Here
-              </div>
-              <div className="text-[11px] text-ink-muted">
-                Enter your 3-word game code (e.g. amber-castle-fox) or paste a link to pick your name &amp; PIN.
-              </div>
-            </div>
-            {rejoinOpen ? (
-              <ChevronUp className="w-4 h-4 text-accent-2 shrink-0" />
-            ) : (
-              <ChevronDown className="w-4 h-4 text-accent-2 shrink-0" />
-            )}
-          </button>
-          {rejoinOpen && (
-            <div className="space-y-2.5 pt-2 border-t border-border">
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={rejoinGameInput}
-                  onChange={(e) => {
-                    setRejoinGameInput(e.target.value);
-                    setFoundGame(null);
-                    setRejoinError(null);
-                  }}
-                  placeholder="3-word code (e.g. amber-castle-fox) or link..."
-                  className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
-                />
-                <button
-                  type="button"
-                  disabled={rejoining || !rejoinGameInput.trim()}
-                  onClick={async () => {
-                    setRejoinError(null);
-                    const raw = rejoinGameInput.trim();
-                    let targetCodeOrId = raw;
-                    let transferToken = '';
-                    try {
-                      if (raw.includes('?')) {
-                        const parsed = new URL(raw.startsWith('http') ? raw : `https://x.com/${raw}`);
-                        targetCodeOrId = parsed.searchParams.get('game') || raw;
-                        transferToken = parsed.searchParams.get('transfer') || '';
-                      }
-                    } catch {
-                      const match = raw.match(/game=([^&\s]+)/);
-                      if (match) targetCodeOrId = decodeURIComponent(match[1]);
-                      const tMatch = raw.match(/transfer=([^&\s]+)/);
-                      if (tMatch) transferToken = decodeURIComponent(tMatch[1]);
-                    }
-                    if (transferToken && targetCodeOrId) {
-                      setRejoining(true);
-                      try {
-                        await gameService.claimSeatTransfer(targetCodeOrId, transferToken);
-                        setRejoining(false);
-                        onGameCreated?.(targetCodeOrId);
-                      } catch (err) {
-                        setRejoining(false);
-                        setRejoinError(
-                          err instanceof Error ? err.message : 'Could not claim transfer link.'
-                        );
-                      }
-                      return;
-                    }
-                    setRejoining(true);
-                    try {
-                      const info = await gameService.lookupGameByCode(targetCodeOrId);
-                      setFoundGame(info);
-                      setRejoinName('');
-                      setRejoinPin('');
-                    } catch (err) {
-                      setRejoinError(
-                        err instanceof Error ? err.message : 'Could not find that game.'
-                      );
-                    } finally {
-                      setRejoining(false);
-                    }
-                  }}
-                  className="shrink-0 rounded-lg bg-surface-alt border border-accent-2/60 px-3 py-2 text-xs font-semibold text-accent-2 disabled:opacity-50"
-                >
-                  {rejoining ? '...' : rejoinGameInput.includes('transfer=') ? 'Claim' : 'Find Game'}
-                </button>
-              </div>
-
-              {foundGame && (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    setRejoinError(null);
-                    const selected = foundGame.players.find(
-                      (p) => p.displayName.toLowerCase() === rejoinName.trim().toLowerCase()
-                    );
-                    if (!selected) {
-                      setRejoinError('Tap your name from the list above.');
-                      return;
-                    }
-                    if (!selected.hasPin && !selected.pinResetOpen) {
-                      setRejoinError(NO_PIN_RECLAIM_MESSAGE);
-                      return;
-                    }
-                    if (!selected.hasPin) {
-                      const check = validateHardenedPin(rejoinPin);
-                      if (!check.valid) {
-                        setRejoinError(check.reason || 'Choose a stronger 4-digit PIN.');
-                        return;
-                      }
-                    }
-                    setRejoining(true);
-                    const res = await gameService.reclaimSeatByPin(
-                      foundGame.gameId,
-                      selected.displayName,
-                      rejoinPin
-                    );
-                    setRejoining(false);
-                    if (!res.ok) {
-                      setRejoinError(res.error || 'Could not reconnect your seat.');
-                      return;
-                    }
-                    onGameCreated?.(foundGame.gameId);
-                  }}
-                  className="space-y-2.5 rounded-lg border border-border bg-bg p-3"
-                >
-                  <div className="flex items-center justify-between text-xs">
-                    <strong className="text-ink">{foundGame.title}</strong>
-                    <span className="font-mono text-[10px] text-accent-2">{foundGame.roomCode}</span>
-                  </div>
-                  <div className="text-[11px] text-ink-muted">Tap your name:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {foundGame.players.map((p) => {
-                      const isSel = rejoinName.toLowerCase() === p.displayName.toLowerCase();
-                      return (
-                        <button
-                          key={p.uid}
-                          type="button"
-                          onClick={() => {
-                            setRejoinName(p.displayName);
-                            setRejoinPin('');
-                            setRejoinError(null);
-                          }}
-                          className={`rounded-full border px-2.5 py-1 text-xs transition ${
-                            isSel
-                              ? 'border-accent-2 bg-surface-alt text-accent-2 font-semibold'
-                              : 'border-border bg-surface text-ink hover:border-accent-2/60'
-                          }`}
-                        >
-                          {p.displayName}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {rejoinName && (() => {
-                    const selected = foundGame.players.find(
-                      (p) => p.displayName.toLowerCase() === rejoinName.toLowerCase()
-                    );
-                    const needsNewPin = selected && !selected.hasPin;
-                    if (needsNewPin && !selected.pinResetOpen) {
-                      return (
-                        <div className="pt-1 border-t border-border text-[11px] text-ink-muted">
-                          {NO_PIN_RECLAIM_MESSAGE}
-                        </div>
-                      );
-                    }
-                    return (
-                      <div className="space-y-1.5 pt-1 border-t border-border">
-                        <label className="text-[11px] font-mono text-ink-muted block">
-                          {needsNewPin
-                            ? `No PIN set for ${selected.displayName} — set a 4-digit PIN to join:`
-                            : `Enter ${selected?.displayName}'s 4-digit PIN:`}
-                        </label>
-                        <input
-                          type="password"
-                          inputMode="numeric"
-                          maxLength={4}
-                          value={rejoinPin}
-                          onChange={(e) => setRejoinPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                          placeholder="••••"
-                          className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-mono tracking-widest text-ink"
-                        />
-                        <button
-                          type="submit"
-                          disabled={rejoining || rejoinPin.length !== 4}
-                          className="w-full rounded-lg bg-accent-2 text-bg font-semibold py-2 text-xs disabled:opacity-50"
-                        >
-                          {rejoining
-                            ? 'Connecting...'
-                            : needsNewPin
-                            ? 'Set PIN & Join Game'
-                            : 'Reconnect My Seat Here'}
-                        </button>
-                      </div>
-                    );
-                  })()}
-                </form>
-              )}
-
-              {rejoinError && <div className="text-xs text-danger font-medium">{rejoinError}</div>}
-            </div>
-          )}
-        </div>
-      )}
-
-      <BotSandboxLauncher
-        defaultTheme={theme}
-        defaultName={organiserName}
-        inLiveLobby={!isDemoMode}
-        onBeforeLaunch={!isDemoMode ? onLeaveLobby : undefined}
-      />
-
-      {/* Shareable WhatsApp Join Link & Deadline */}
-      <div className="rounded-xl border border-accent-2/60 bg-surface p-4 space-y-3">
+      {/* Shareable WhatsApp Join Link (compact above-the-fold card) */}
+      <div className="rounded-xl border border-accent-2/60 bg-surface p-3 space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-base font-bold flex items-center gap-1.5">
-            <Link2 className="w-4 h-4 text-accent-2" />
+          <h2 className="font-display text-sm font-bold flex items-center gap-1.5">
+            <Link2 className="w-3.5 h-3.5 text-accent-2" />
             <span>Group Join Link</span>
             <InfoTip
               title="Open Group Join Link"
               text="Drop this single link into your WhatsApp group. Anyone who opens it before the deadline enters their name to join—once signups close, player count, roles, and squads scale automatically."
             />
           </h2>
-          {!canCreateLive && (
-            <span className="flex items-center gap-1 text-xs font-mono text-accent-2 font-bold">
-              <Clock className="w-3.5 h-3.5" />
-              {countdown}
-            </span>
-          )}
+          <div className="flex items-center gap-2">
+            {!canCreateLive && (
+              <span className="flex items-center gap-1 text-[11px] font-mono text-accent-2 font-bold">
+                <Clock className="w-3 h-3" />
+                {countdown}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSetupSheet('pitch')}
+              className="rounded-md border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-ink-muted hover:text-ink hover:border-accent-2/60 transition flex items-center gap-1"
+            >
+              <MessageSquare className="w-3 h-3" />
+              {isOrganiser ? 'Pitch & Window' : 'Pitch'}
+            </button>
+          </div>
         </div>
 
         {canCreateLive ? (
-          <div className="space-y-2.5">
-            <p className="text-xs text-ink-muted">
-              Choose your theme, game title, and name below, then create the live lobby to generate a real shareable WhatsApp join link for your group.
-            </p>
+          <div className="space-y-1.5">
             <button
               type="button"
               disabled={creatingLive}
               onClick={handleCreateLiveGame}
-              className="w-full rounded-lg bg-accent text-white font-semibold py-2.5 px-4 text-sm disabled:opacity-50"
+              className="w-full rounded-lg bg-accent text-white font-semibold py-2 px-3 text-xs disabled:opacity-50"
             >
               {creatingLive ? 'Creating Live Lobby...' : 'Create Live Game & Get Link'}
             </button>
-            {liveError && <div className="text-xs text-danger font-medium">{liveError}</div>}
+            {liveError && <div className="text-[11px] text-danger font-medium">{liveError}</div>}
           </div>
         ) : (
-          <>
+          <div className="space-y-2">
             {isOfflineDemoOnly && (
-              <div className="rounded-lg border border-accent-2/50 bg-bg px-3 py-2 text-[11px] text-accent-2">
-                Local Demo Mode (Firebase/Oracle env vars not connected to this build yet) — links only work on this device until connected.
+              <div className="rounded-md border border-accent-2/50 bg-bg px-2 py-1 text-[10px] text-accent-2 truncate">
+                Local Demo Mode — link works on this device only.
               </div>
             )}
-
-            <div className="text-[11px] font-mono text-ink-muted break-all rounded-lg border border-border bg-bg px-3 py-2">
+            <div className="text-[10px] font-mono text-ink-muted truncate rounded-md border border-border bg-bg px-2.5 py-1.5">
               {joinUrl}
             </div>
-
             <div className="grid grid-cols-2 gap-2 text-xs font-semibold">
               <button
                 type="button"
                 onClick={handleShareWhatsApp}
-                className="flex items-center justify-center gap-1.5 rounded-lg bg-accent text-white py-2.5 px-3"
+                className="flex items-center justify-center gap-1.5 rounded-lg bg-accent text-white py-2 px-3"
               >
                 <Share2 className="w-3.5 h-3.5" />
-                Share to Group
+                Share
               </button>
               <button
                 type="button"
                 onClick={handleCopyJoinLink}
-                className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2.5 px-3 text-ink"
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2 px-3 text-ink"
               >
                 <Copy className="w-3.5 h-3.5" />
                 {copiedLink ? 'Copied!' : 'Copy Link'}
               </button>
             </div>
-          </>
-        )}
-
-        <details className="rounded-lg border border-border bg-bg p-2.5 text-xs">
-          <summary className="cursor-pointer font-mono text-[11px] uppercase text-ink-muted">
-            WhatsApp Explainer &amp; Signup Window
-          </summary>
-          <div className="space-y-2.5 pt-2.5">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-ink-muted">
-                  Gauging interest first? Copy a ready-to-send WhatsApp explainer.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowPitchPreview((v) => !v)}
-                  className="shrink-0 text-[11px] font-mono text-accent-2 underline"
-                >
-                  {showPitchPreview ? 'Hide' : 'Preview'}
-                </button>
-              </div>
-              {showPitchPreview && (
-                <pre className="whitespace-pre-wrap font-sans text-[11px] text-ink-muted bg-surface rounded p-2.5 border border-border max-h-48 overflow-y-auto">
-                  {whatsAppPitchText}
-                </pre>
-              )}
-              <button
-                type="button"
-                onClick={handleCopyPitch}
-                className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-alt py-2 px-3 text-xs font-semibold text-ink hover:opacity-90"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                {copiedPitch
-                  ? 'Copied Game Explanation for WhatsApp!'
-                  : 'Copy Game Explanation for WhatsApp'}
-              </button>
-            </div>
-
-            {isOrganiser && (
-              <div className="space-y-1.5 pt-2 border-t border-border">
-                <div className="text-[11px] font-mono uppercase text-ink-muted">
-                  Signup Window (closes automatically)
-                </div>
-                <div className="grid grid-cols-5 gap-1">
-                  {DEADLINE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.hours}
-                      type="button"
-                      onClick={() => handleUpdateDeadlineNow(opt.hours)}
-                      className={`rounded border py-1.5 text-[11px] font-mono ${
-                        joinHours === opt.hours && !customDeadline
-                          ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
-                          : 'border-border bg-surface text-ink-muted'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-                <input
-                  type="datetime-local"
-                  value={customDeadline}
-                  onChange={(e) => {
-                    setCustomDeadline(e.target.value);
-                    const ts = new Date(e.target.value).getTime();
-                    if (!Number.isNaN(ts) && ts > Date.now() + 60_000) {
-                      gameService.setJoinDeadline(pub.gameId, ts);
-                    }
-                  }}
-                  aria-label="Custom signup close date and time"
-                  className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono text-ink"
-                />
-              </div>
-            )}
           </div>
-        </details>
+        )}
       </div>
 
-      {!isDemoMode && (
-        <details className="rounded-xl border border-border bg-surface p-4">
-          <summary className="cursor-pointer font-display font-bold flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-accent-2" />
-            Hall of Fame: scores to beat
-          </summary>
-          <div className="pt-3">
-            <HallOfFameBoard initialSize={Math.max(4, joinedCount)} currency={copy.currencyName} />
-          </div>
-        </details>
-      )}
-
-      {/* Joined Players Roster (Auto-scales rules) */}
-      <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h3 className="font-display font-bold text-base flex items-center gap-2">
-            <Users className="w-4 h-4 text-accent-2" />
-            Players Joined ({joinedCount} / 30)
-          </h3>
-          <span className="text-[11px] font-mono text-ink-muted">
-            {joinedCount < 4 ? `Need ${4 - joinedCount} more` : `Auto: ${liveScaling.bracketLabel}`}
+      {/* Compact Utility Button Grid — all secondary tools open in ModalSheets */}
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => setSetupSheet('players')}
+          className="rounded-xl border border-border bg-surface px-3 py-2 text-left hover:border-accent-2/60 transition flex items-center gap-2"
+        >
+          <Users className="w-4 h-4 text-accent-2 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center justify-between gap-1 text-xs font-bold text-ink">
+              <span className="truncate">Players</span>
+              <span className="font-mono text-[10px] text-accent-2">{joinedCount}/30</span>
+            </span>
+            <span className="block text-[10px] text-ink-muted truncate">
+              {joinedCount < 4 ? `Need ${4 - joinedCount} more` : `Auto: ${liveScaling.hiddenCount}H · ${liveScaling.dailySquads} Sq`}
+            </span>
           </span>
-        </div>
+        </button>
 
-        <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
-          {(() => {
-            const resolvedHostUid = pub.hostUid || (isOrganiser ? myUid : undefined);
-            const sortedPlayers = [...joinedPlayers].sort((a, b) => {
-              if (resolvedHostUid) {
-                if (a.uid === resolvedHostUid) return -1;
-                if (b.uid === resolvedHostUid) return 1;
-              }
-              return a.displayName.localeCompare(b.displayName);
-            });
-            return sortedPlayers.map((p, idx) => {
-              const isHostSeat = resolvedHostUid
-                ? p.uid === resolvedHostUid
-                : isDemoMode && idx === 0;
-              return (
-                <span
-                  key={p.uid}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-2.5 py-1 text-xs"
-                >
-                  <span>{p.displayName}</span>
-                  {isHostSeat ? (
-                    <span className="text-[10px] font-mono text-accent-2 uppercase">Host</span>
-                  ) : (
-                    isOrganiser &&
-                    p.uid !== myUid && (
-                      <button
-                        type="button"
-                        onClick={() => gameService.removeLobbyPlayer(pub.gameId, p.uid)}
-                        aria-label={`Remove ${p.displayName}`}
-                        title={`Remove ${p.displayName}`}
-                        className="rounded-full p-0.5 text-ink-muted hover:text-danger hover:bg-surface-alt transition"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )
-                  )}
-                </span>
-              );
-            });
-          })()}
-        </div>
+        <button
+          type="button"
+          onClick={() => setSetupSheet('sandbox')}
+          className="rounded-xl border border-border bg-surface px-3 py-2 text-left hover:border-accent-2/60 transition flex items-center gap-2"
+        >
+          <Bot className="w-4 h-4 text-accent-2 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold text-ink truncate">Bot Sandbox</span>
+            <span className="block text-[10px] text-ink-muted truncate">Try solo vs bots</span>
+          </span>
+        </button>
+
+        {canCreateLive && (
+          <button
+            type="button"
+            onClick={() => setSetupSheet('rejoin')}
+            className="rounded-xl border border-accent-2/50 bg-surface px-3 py-2 text-left hover:border-accent-2 transition flex items-center gap-2"
+          >
+            <RotateCcw className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold text-ink truncate">Rejoin Game</span>
+              <span className="block text-[10px] text-ink-muted truncate">3-word code or PIN</span>
+            </span>
+          </button>
+        )}
 
         {!isDemoMode && pub.players[myUid] && (
-          <div className="rounded-lg border border-border bg-bg p-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="text-xs">
-                <span className="text-ink-muted">Seated as </span>
-                <strong className="text-ink">{pub.players[myUid].displayName}</strong>
-              </div>
-              {!isOrganiser && (
-                <button
-                  type="button"
-                  disabled={leavingLobby}
-                  onClick={async () => {
-                    const ok = window.confirm(
-                      'Leave this lobby and remove your seat before the game starts?'
-                    );
-                    if (!ok) return;
-                    setLeavingLobby(true);
-                    try {
-                      await gameService.leaveLobby(pub.gameId);
-                      onLeaveLobby?.();
-                    } catch (err) {
-                      setPinError(
-                        err instanceof Error ? err.message : 'Could not leave lobby.'
-                      );
-                    } finally {
-                      setLeavingLobby(false);
-                    }
-                  }}
-                  className="rounded-lg border border-danger/60 bg-danger/10 px-2.5 py-1 text-[11px] font-semibold text-danger hover:opacity-90 disabled:opacity-50"
-                >
-                  {leavingLobby ? 'Leaving...' : 'Leave Lobby'}
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-1.5 pt-2 border-t border-border">
-              <div className="text-[11px] text-ink-muted">
-                Set a 4-digit PIN so you can switch browsers (e.g. WhatsApp → Chrome/Safari or the installed app) without joining again:
-              </div>
-              <div className="flex gap-2">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={4}
-                  value={pinInput}
-                  onChange={(e) => {
-                    setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
-                    setPinSaved(false);
-                    setPinError(null);
-                  }}
-                  placeholder="4-digit PIN"
-                  className="w-28 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs font-mono tracking-widest text-ink"
-                />
-                <button
-                  type="button"
-                  disabled={pinInput.length !== 4}
-                  onClick={async () => {
-                    setPinError(null);
-                    setPinSaved(false);
-                    try {
-                      await gameService.setPlayerPin(pub.gameId, pinInput);
-                      setPinSaved(true);
-                      setPinInput('');
-                    } catch (err) {
-                      setPinError(
-                        err instanceof Error ? err.message : 'Could not save PIN.'
-                      );
-                    }
-                  }}
-                  className="rounded-lg border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold text-ink hover:opacity-90 disabled:opacity-45"
-                >
-                  Save PIN
-                </button>
-              </div>
-              {pinSaved && (
-                <div className="text-[11px] text-success font-medium">
-                  PIN saved! You can now tap &ldquo;Already Joined?&rdquo; in any browser to switch your seat over.
-                </div>
-              )}
-              {pinError && <div className="text-[11px] text-danger">{pinError}</div>}
-            </div>
-          </div>
-        )}
-
-        {isDemoMode && (
-          <div className="space-y-2 pt-1">
-            <form onSubmit={handleSimulateJoin} className="flex gap-2">
-              <input
-                type="text"
-                maxLength={24}
-                value={simPlayerName}
-                onChange={(e) => setSimPlayerName(e.target.value)}
-                placeholder="Add a player by name..."
-                className="flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-ink"
-              />
-              <button
-                type="submit"
-                className="rounded-lg border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold flex items-center gap-1"
-              >
-                <UserPlus className="w-3.5 h-3.5" /> Add
-              </button>
-            </form>
-            <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
-              <button
-                type="button"
-                onClick={() => gameService.addDemoBots(8)}
-                className="rounded-lg border border-border bg-bg px-2.5 py-1 text-accent-2 hover:bg-surface-alt"
-              >
-                + Fill 8 Test Players
-              </button>
-              {joinedCount > 1 && (
-                <button
-                  type="button"
-                  onClick={() => gameService.clearDemoBots()}
-                  className="rounded-lg border border-border bg-bg px-2.5 py-1 text-ink-muted hover:text-danger"
-                >
-                  Clear to Host Only
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-        {simError && <div className="text-xs text-danger">{simError}</div>}
-
-        <div className="rounded-lg border border-border bg-bg p-3 text-xs font-mono grid grid-cols-2 gap-1.5 text-ink-muted">
-          <div>
-            Hidden: <span className="text-ink">{liveScaling.hiddenCount}</span>
-            <InfoTip
-              title="Hidden Team"
-              text="Secret traitors working together to sabotage missions, and take out the Loyal team before they are found."
-            />
-          </div>
-          <div>
-            Squads/Day: <span className="text-ink">{liveScaling.dailySquads}</span>
-          </div>
-          <div>
-            Failed mission:{' '}
-            <span className="text-ink">
-              {liveScaling.dangerMeter === false ? '+1 Shortlist name' : `+${liveScaling.sabotageDelta}%`}
+          <button
+            type="button"
+            onClick={() => setSetupSheet('pin')}
+            className="rounded-xl border border-border bg-surface px-3 py-2 text-left hover:border-accent-2/60 transition flex items-center gap-2"
+          >
+            <KeyRound className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold text-ink truncate">Seat &amp; PIN</span>
+              <span className="block text-[10px] text-ink-muted truncate">
+                {pub.players[myUid].displayName}{!isOrganiser ? ' · Leave' : ''}
+              </span>
             </span>
-            <InfoTip
-              title="Sabotage"
-              text="During daily missions, Hidden players can secretly sabotage their squad. With 4–7 players a failure adds a name to that night's Shortlist; in bigger games it raises the Danger meter."
-            />
-          </div>
-          <div className="col-span-2 text-[11px] text-accent-2 mt-1">
-            {progressiveUnlocks
-              ? 'Progressive mode: Day 1 starts with core roles, missions, and voting; enabled extras unlock on Days 2–3.'
-              : 'All enabled features active from Day 1.'}
-          </div>
-        </div>
+          </button>
+        )}
+
+        {!isDemoMode && (
+          <button
+            type="button"
+            onClick={() => setSetupSheet('hof')}
+            className={`rounded-xl border border-border bg-surface px-3 py-2 text-left hover:border-accent-2/60 transition flex items-center gap-2 ${
+              !canCreateLive && !pub.players[myUid] ? 'col-span-2' : ''
+            }`}
+          >
+            <Trophy className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs font-bold text-ink truncate">Hall of Fame</span>
+              <span className="block text-[10px] text-ink-muted truncate">Scores to beat</span>
+            </span>
+          </button>
+        )}
       </div>
 
       {!isOrganiser && pub.players[myUid] && (
-        <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-          <div className="text-xs font-mono uppercase text-ink-muted">Your Profile Name</div>
+        <div className="rounded-xl border border-border bg-surface p-3 space-y-1.5">
+          <div className="text-[10px] font-mono uppercase text-ink-muted">Your Profile Name</div>
           <div className="flex gap-2">
             <input
               type="text"
               maxLength={24}
               value={organiserName}
               onChange={(e) => setOrganiserName(e.target.value)}
-              className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-sm text-ink"
+              className="flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-ink"
             />
             <button
               type="button"
               disabled={profileNameBusy || !organiserName.trim()}
               onClick={handleSaveProfileName}
-              className="rounded-lg bg-accent-2 text-bg px-3 py-2 text-xs font-semibold disabled:opacity-50"
+              className="rounded-lg bg-accent-2 text-bg px-3 py-1.5 text-xs font-semibold disabled:opacity-50"
             >
               {profileNameBusy ? 'Saving...' : 'Save'}
             </button>
@@ -1175,54 +765,31 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
               </div>
             )}
 
-            <div className="space-y-2">
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={creatingLive}
-                  onClick={handleSaveSettings}
-                  className="rounded-lg border border-border bg-surface-alt py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-                >
-                  {creatingLive ? 'Saving...' : 'Save Settings'}
-                </button>
-                {canCreateLive ? (
-                  <button
-                    type="button"
-                    disabled={creatingLive}
-                    onClick={handleCreateLiveGame}
-                    className="rounded-lg bg-accent-2 text-white py-2.5 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-                  >
-                    {creatingLive ? 'Creating...' : 'Create Live Game'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!canStart || creatingLive}
-                    onClick={async () => {
-                      await handleSaveSettings();
-                      await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
-                    }}
-                    className="rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    {canStart ? 'Close & Start Now' : `Need ${4 - joinedCount} More`}
-                  </button>
-                )}
-              </div>
-              {canCreateLive && (
-                <button
-                  type="button"
-                  disabled={!canStart || creatingLive}
-                  onClick={async () => {
-                    await handleSaveSettings();
-                    await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
-                  }}
-                  className="w-full rounded-lg bg-accent text-white py-2.5 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
-                >
-                  <Play className="w-3.5 h-3.5" />
-                  {canStart ? 'Close & Start Local Demo' : `Need ${4 - joinedCount} More (Local Demo)`}
-                </button>
-              )}
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={creatingLive}
+                onClick={handleSaveSettings}
+                className="rounded-lg border border-border bg-surface-alt py-2 px-3 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+              >
+                {creatingLive ? 'Saving...' : 'Save Settings'}
+              </button>
+              <button
+                type="button"
+                disabled={!canStart || creatingLive}
+                onClick={async () => {
+                  await handleSaveSettings();
+                  await gameService.advancePhase(pub.gameId, { phase: pub.phase, day: pub.day });
+                }}
+                className="rounded-lg bg-accent text-white py-2 px-3 text-xs font-semibold flex items-center justify-center gap-1.5 hover:opacity-95 disabled:opacity-45"
+              >
+                <Play className="w-3.5 h-3.5" />
+                {canStart
+                  ? canCreateLive
+                    ? 'Start Demo'
+                    : 'Close & Start'
+                  : `Need ${4 - joinedCount} More`}
+              </button>
             </div>
 
             <ModalSheet
@@ -1567,6 +1134,523 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           </div>
         );
       })()}
+
+      {/* Players & Auto-Scaling Modal */}
+      <ModalSheet
+        open={setupSheet === 'players'}
+        onClose={() => setSetupSheet(null)}
+        title={`Players Joined (${joinedCount} / 30)`}
+        subtitle={joinedCount < 4 ? `Need ${4 - joinedCount} more to start` : `Auto-scaling: ${liveScaling.bracketLabel}`}
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto">
+            {(() => {
+              const resolvedHostUid = pub.hostUid || (isOrganiser ? myUid : undefined);
+              const sortedPlayers = [...joinedPlayers].sort((a, b) => {
+                if (resolvedHostUid) {
+                  if (a.uid === resolvedHostUid) return -1;
+                  if (b.uid === resolvedHostUid) return 1;
+                }
+                return a.displayName.localeCompare(b.displayName);
+              });
+              return sortedPlayers.map((p, idx) => {
+                const isHostSeat = resolvedHostUid
+                  ? p.uid === resolvedHostUid
+                  : isDemoMode && idx === 0;
+                return (
+                  <span
+                    key={p.uid}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-border bg-bg px-2.5 py-1 text-xs"
+                  >
+                    <span>{p.displayName}</span>
+                    {isHostSeat ? (
+                      <span className="text-[10px] font-mono text-accent-2 uppercase">Host</span>
+                    ) : (
+                      isOrganiser &&
+                      p.uid !== myUid && (
+                        <button
+                          type="button"
+                          onClick={() => gameService.removeLobbyPlayer(pub.gameId, p.uid)}
+                          aria-label={`Remove ${p.displayName}`}
+                          title={`Remove ${p.displayName}`}
+                          className="rounded-full p-0.5 text-ink-muted hover:text-danger hover:bg-surface-alt transition"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )
+                    )}
+                  </span>
+                );
+              });
+            })()}
+          </div>
+
+          {isDemoMode && (
+            <div className="space-y-2 pt-2 border-t border-border">
+              <form onSubmit={handleSimulateJoin} className="flex gap-2">
+                <input
+                  type="text"
+                  maxLength={24}
+                  value={simPlayerName}
+                  onChange={(e) => setSimPlayerName(e.target.value)}
+                  placeholder="Add a player by name..."
+                  className="flex-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs text-ink"
+                />
+                <button
+                  type="submit"
+                  className="rounded-lg border border-border bg-surface-alt px-3 py-1.5 text-xs font-semibold flex items-center gap-1"
+                >
+                  <UserPlus className="w-3.5 h-3.5" /> Add
+                </button>
+              </form>
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                <button
+                  type="button"
+                  onClick={() => gameService.addDemoBots(8)}
+                  className="rounded-lg border border-border bg-bg px-2.5 py-1 text-accent-2 hover:bg-surface-alt"
+                >
+                  + Fill 8 Test Players
+                </button>
+                {joinedCount > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => gameService.clearDemoBots()}
+                    className="rounded-lg border border-border bg-bg px-2.5 py-1 text-ink-muted hover:text-danger"
+                  >
+                    Clear to Host Only
+                  </button>
+                )}
+              </div>
+              {simError && <div className="text-xs text-danger">{simError}</div>}
+            </div>
+          )}
+
+          <div className="rounded-lg border border-border bg-bg p-3 text-xs font-mono grid grid-cols-2 gap-1.5 text-ink-muted">
+            <div>
+              Hidden: <span className="text-ink">{liveScaling.hiddenCount}</span>
+              <InfoTip
+                title="Hidden Team"
+                text="Secret traitors working together to sabotage missions, and take out the Loyal team before they are found."
+              />
+            </div>
+            <div>
+              Squads/Day: <span className="text-ink">{liveScaling.dailySquads}</span>
+            </div>
+            <div className="col-span-2">
+              Failed mission:{' '}
+              <span className="text-ink">
+                {liveScaling.dangerMeter === false ? '+1 Shortlist name' : `+${liveScaling.sabotageDelta}%`}
+              </span>
+              <InfoTip
+                title="Sabotage"
+                text="During daily missions, Hidden players can secretly sabotage their squad. With 4–7 players a failure adds a name to that night's Shortlist; in bigger games it raises the Danger meter."
+              />
+            </div>
+            <div className="col-span-2 text-[11px] text-accent-2 mt-1">
+              {progressiveUnlocks
+                ? 'Progressive mode: Day 1 starts with core roles, missions, and voting; enabled extras unlock on Days 2–3.'
+                : 'All enabled features active from Day 1.'}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setSetupSheet(null)}
+            className="w-full rounded-lg bg-accent text-white py-2 text-xs font-semibold"
+          >
+            Done
+          </button>
+        </div>
+      </ModalSheet>
+
+      {/* Bot Sandbox Modal */}
+      <ModalSheet
+        open={setupSheet === 'sandbox'}
+        onClose={() => setSetupSheet(null)}
+        title="Try Solo vs Bots"
+        subtitle="Test phases, roles & settings locally without affecting live games"
+      >
+        <BotSandboxLauncher
+          bare
+          defaultTheme={theme}
+          defaultName={organiserName}
+          inLiveLobby={!isDemoMode}
+          onBeforeLaunch={!isDemoMode ? onLeaveLobby : undefined}
+        />
+      </ModalSheet>
+
+      {/* Rejoin Game Modal */}
+      {canCreateLive && (
+        <ModalSheet
+          open={setupSheet === 'rejoin'}
+          onClose={() => setSetupSheet(null)}
+          title="Rejoin Existing Game"
+          subtitle="Enter your 3-word game code (e.g. amber-castle-fox) or paste a link"
+        >
+          <div className="space-y-2.5">
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={rejoinGameInput}
+                onChange={(e) => {
+                  setRejoinGameInput(e.target.value);
+                  setFoundGame(null);
+                  setRejoinError(null);
+                }}
+                placeholder="3-word code (e.g. amber-castle-fox) or link..."
+                className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs text-ink"
+              />
+              <button
+                type="button"
+                disabled={rejoining || !rejoinGameInput.trim()}
+                onClick={async () => {
+                  setRejoinError(null);
+                  const raw = rejoinGameInput.trim();
+                  let targetCodeOrId = raw;
+                  let transferToken = '';
+                  try {
+                    if (raw.includes('?')) {
+                      const parsed = new URL(raw.startsWith('http') ? raw : `https://x.com/${raw}`);
+                      targetCodeOrId = parsed.searchParams.get('game') || raw;
+                      transferToken = parsed.searchParams.get('transfer') || '';
+                    }
+                  } catch {
+                    const match = raw.match(/game=([^&\s]+)/);
+                    if (match) targetCodeOrId = decodeURIComponent(match[1]);
+                    const tMatch = raw.match(/transfer=([^&\s]+)/);
+                    if (tMatch) transferToken = decodeURIComponent(tMatch[1]);
+                  }
+                  if (transferToken && targetCodeOrId) {
+                    setRejoining(true);
+                    try {
+                      await gameService.claimSeatTransfer(targetCodeOrId, transferToken);
+                      setRejoining(false);
+                      onGameCreated?.(targetCodeOrId);
+                    } catch (err) {
+                      setRejoining(false);
+                      setRejoinError(
+                        err instanceof Error ? err.message : 'Could not claim transfer link.'
+                      );
+                    }
+                    return;
+                  }
+                  setRejoining(true);
+                  try {
+                    const info = await gameService.lookupGameByCode(targetCodeOrId);
+                    setFoundGame(info);
+                    setRejoinName('');
+                    setRejoinPin('');
+                  } catch (err) {
+                    setRejoinError(
+                      err instanceof Error ? err.message : 'Could not find that game.'
+                    );
+                  } finally {
+                    setRejoining(false);
+                  }
+                }}
+                className="shrink-0 rounded-lg bg-surface-alt border border-accent-2/60 px-3 py-2 text-xs font-semibold text-accent-2 disabled:opacity-50"
+              >
+                {rejoining ? '...' : rejoinGameInput.includes('transfer=') ? 'Claim' : 'Find Game'}
+              </button>
+            </div>
+
+            {foundGame && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setRejoinError(null);
+                  const selected = foundGame.players.find(
+                    (p) => p.displayName.toLowerCase() === rejoinName.trim().toLowerCase()
+                  );
+                  if (!selected) {
+                    setRejoinError('Tap your name from the list above.');
+                    return;
+                  }
+                  if (!selected.hasPin && !selected.pinResetOpen) {
+                    setRejoinError(NO_PIN_RECLAIM_MESSAGE);
+                    return;
+                  }
+                  if (!selected.hasPin) {
+                    const check = validateHardenedPin(rejoinPin);
+                    if (!check.valid) {
+                      setRejoinError(check.reason || 'Choose a stronger 4-digit PIN.');
+                      return;
+                    }
+                  }
+                  setRejoining(true);
+                  const res = await gameService.reclaimSeatByPin(
+                    foundGame.gameId,
+                    selected.displayName,
+                    rejoinPin
+                  );
+                  setRejoining(false);
+                  if (!res.ok) {
+                    setRejoinError(res.error || 'Could not reconnect your seat.');
+                    return;
+                  }
+                  onGameCreated?.(foundGame.gameId);
+                }}
+                className="space-y-2.5 rounded-lg border border-border bg-bg p-3"
+              >
+                <div className="flex items-center justify-between text-xs">
+                  <strong className="text-ink">{foundGame.title}</strong>
+                  <span className="font-mono text-[10px] text-accent-2">{foundGame.roomCode}</span>
+                </div>
+                <div className="text-[11px] text-ink-muted">Tap your name:</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {foundGame.players.map((p) => {
+                    const isSel = rejoinName.toLowerCase() === p.displayName.toLowerCase();
+                    return (
+                      <button
+                        key={p.uid}
+                        type="button"
+                        onClick={() => {
+                          setRejoinName(p.displayName);
+                          setRejoinPin('');
+                          setRejoinError(null);
+                        }}
+                        className={`rounded-full border px-2.5 py-1 text-xs transition ${
+                          isSel
+                            ? 'border-accent-2 bg-surface-alt text-accent-2 font-semibold'
+                            : 'border-border bg-surface text-ink hover:border-accent-2/60'
+                        }`}
+                      >
+                        {p.displayName}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {rejoinName && (() => {
+                  const selected = foundGame.players.find(
+                    (p) => p.displayName.toLowerCase() === rejoinName.toLowerCase()
+                  );
+                  const needsNewPin = selected && !selected.hasPin;
+                  if (needsNewPin && !selected.pinResetOpen) {
+                    return (
+                      <div className="pt-1 border-t border-border text-[11px] text-ink-muted">
+                        {NO_PIN_RECLAIM_MESSAGE}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="space-y-1.5 pt-1 border-t border-border">
+                      <label className="text-[11px] font-mono text-ink-muted block">
+                        {needsNewPin
+                          ? `No PIN set for ${selected.displayName} — set a 4-digit PIN to join:`
+                          : `Enter ${selected?.displayName}'s 4-digit PIN:`}
+                      </label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        value={rejoinPin}
+                        onChange={(e) => setRejoinPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                        placeholder="••••"
+                        className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm font-mono tracking-widest text-ink"
+                      />
+                      <button
+                        type="submit"
+                        disabled={rejoining || rejoinPin.length !== 4}
+                        className="w-full rounded-lg bg-accent-2 text-bg font-semibold py-2 text-xs disabled:opacity-50"
+                      >
+                        {rejoining
+                          ? 'Connecting...'
+                          : needsNewPin
+                          ? 'Set PIN & Join Game'
+                          : 'Reconnect My Seat Here'}
+                      </button>
+                    </div>
+                  );
+                })()}
+              </form>
+            )}
+
+            {rejoinError && <div className="text-xs text-danger font-medium">{rejoinError}</div>}
+          </div>
+        </ModalSheet>
+      )}
+
+      {/* WhatsApp Pitch & Signup Window Modal */}
+      <ModalSheet
+        open={setupSheet === 'pitch'}
+        onClose={() => setSetupSheet(null)}
+        title={isOrganiser ? 'WhatsApp Pitch & Signup Window' : 'WhatsApp Explainer'}
+        subtitle="Share a quick intro before people join"
+      >
+        <div className="space-y-3 text-xs">
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] text-ink-muted">
+                Gauging interest first? Copy a ready-to-send WhatsApp explainer.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowPitchPreview((v) => !v)}
+                className="shrink-0 text-[11px] font-mono text-accent-2 underline"
+              >
+                {showPitchPreview ? 'Hide' : 'Preview'}
+              </button>
+            </div>
+            {showPitchPreview && (
+              <pre className="whitespace-pre-wrap font-sans text-[11px] text-ink-muted bg-bg rounded p-2.5 border border-border max-h-48 overflow-y-auto">
+                {whatsAppPitchText}
+              </pre>
+            )}
+            <button
+              type="button"
+              onClick={handleCopyPitch}
+              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-alt py-2 px-3 text-xs font-semibold text-ink hover:opacity-90"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              {copiedPitch
+                ? 'Copied Game Explanation for WhatsApp!'
+                : 'Copy Game Explanation for WhatsApp'}
+            </button>
+          </div>
+
+          {isOrganiser && (
+            <div className="space-y-1.5 pt-2.5 border-t border-border">
+              <div className="text-[11px] font-mono uppercase text-ink-muted">
+                Signup Window (closes automatically)
+              </div>
+              <div className="grid grid-cols-5 gap-1">
+                {DEADLINE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.hours}
+                    type="button"
+                    onClick={() => handleUpdateDeadlineNow(opt.hours)}
+                    className={`rounded border py-1.5 text-[11px] font-mono ${
+                      joinHours === opt.hours && !customDeadline
+                        ? 'border-accent-2 bg-surface-alt text-accent-2 font-bold'
+                        : 'border-border bg-bg text-ink-muted'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="datetime-local"
+                value={customDeadline}
+                onChange={(e) => {
+                  setCustomDeadline(e.target.value);
+                  const ts = new Date(e.target.value).getTime();
+                  if (!Number.isNaN(ts) && ts > Date.now() + 60_000) {
+                    gameService.setJoinDeadline(pub.gameId, ts);
+                  }
+                }}
+                aria-label="Custom signup close date and time"
+                className="w-full rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-mono text-ink"
+              />
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSetupSheet(null)}
+            className="w-full rounded-lg bg-accent text-white py-2 text-xs font-semibold"
+          >
+            Done
+          </button>
+        </div>
+      </ModalSheet>
+
+      {/* Seat & PIN Modal */}
+      {!isDemoMode && pub.players[myUid] && (
+        <ModalSheet
+          open={setupSheet === 'pin'}
+          onClose={() => setSetupSheet(null)}
+          title="Your Seat & 4-Digit PIN"
+          subtitle={`Seated as ${pub.players[myUid].displayName}`}
+        >
+          <div className="space-y-3 text-xs">
+            <p className="text-[11px] text-ink-muted">
+              Set a 4-digit PIN so you can switch browsers (e.g. WhatsApp → Safari/Chrome or the installed app) without joining again.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={4}
+                value={pinInput}
+                onChange={(e) => {
+                  setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4));
+                  setPinSaved(false);
+                  setPinError(null);
+                }}
+                placeholder="4-digit PIN"
+                className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-xs font-mono tracking-widest text-ink"
+              />
+              <button
+                type="button"
+                disabled={pinInput.length !== 4}
+                onClick={async () => {
+                  setPinError(null);
+                  setPinSaved(false);
+                  try {
+                    await gameService.setPlayerPin(pub.gameId, pinInput);
+                    setPinSaved(true);
+                    setPinInput('');
+                  } catch (err) {
+                    setPinError(
+                      err instanceof Error ? err.message : 'Could not save PIN.'
+                    );
+                  }
+                }}
+                className="rounded-lg bg-accent-2 text-bg px-4 py-2 text-xs font-semibold hover:opacity-90 disabled:opacity-45"
+              >
+                Save PIN
+              </button>
+            </div>
+            {pinSaved && (
+              <div className="text-[11px] text-success font-medium">
+                PIN saved! You can now tap &ldquo;Rejoin Game&rdquo; in any browser to move your seat over.
+              </div>
+            )}
+            {pinError && <div className="text-[11px] text-danger">{pinError}</div>}
+
+            {!isOrganiser && (
+              <button
+                type="button"
+                disabled={leavingLobby}
+                onClick={async () => {
+                  const ok = window.confirm(
+                    'Leave this lobby and remove your seat before the game starts?'
+                  );
+                  if (!ok) return;
+                  setLeavingLobby(true);
+                  try {
+                    await gameService.leaveLobby(pub.gameId);
+                    onLeaveLobby?.();
+                  } catch (err) {
+                    setPinError(
+                      err instanceof Error ? err.message : 'Could not leave lobby.'
+                    );
+                  } finally {
+                    setLeavingLobby(false);
+                  }
+                }}
+                className="w-full rounded-lg border border-danger/60 bg-danger/10 py-2 text-xs font-semibold text-danger hover:opacity-90 disabled:opacity-50"
+              >
+                {leavingLobby ? 'Leaving...' : 'Leave Lobby'}
+              </button>
+            )}
+          </div>
+        </ModalSheet>
+      )}
+
+      {/* Hall of Fame Modal */}
+      {!isDemoMode && (
+        <ModalSheet
+          open={setupSheet === 'hof'}
+          onClose={() => setSetupSheet(null)}
+          title="Hall of Fame"
+          subtitle="Scores to beat from previous games"
+        >
+          <HallOfFameBoard initialSize={Math.max(4, joinedCount)} currency={copy.currencyName} />
+        </ModalSheet>
+      )}
     </div>
   );
 };
