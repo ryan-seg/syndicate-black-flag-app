@@ -258,6 +258,8 @@ export interface V8MissionInput {
   hotSeatAuthorUid?: string | null;
   /** Split Clues: the whole answer, from serverMeta. */
   splitAnswer?: string | null;
+  /** Split Clues: scenario pack id, from serverMeta. */
+  splitPackId?: string | null;
   /** Rules v10: a Dragnet hit pays a Tool, because every clean day already freezes Danger. */
   v10?: boolean;
   /** Today's public nominees (Pecking Order), so a spoofed reveal only names someone pickable. */
@@ -737,7 +739,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
   if (missionId === 'split_clues') {
     // Labels depend on how many were dealt in, not on who is still here
     const dealt = squadUids.length;
-    const label = (u: string) => splitAnswerLabel(submissions[u]?.choice, dealt);
+    const label = (u: string) => splitAnswerLabel(submissions[u]?.choice, dealt, ctx.splitPackId);
     const answered = squadUids.filter((u) => label(u));
     const right = answered.filter((u) => submissions[u].choice === ctx.splitAnswer);
     const needed = splitCluesNeeded(answered.length);
@@ -753,7 +755,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `Solved! The answer was ${splitAnswerLabel(ctx.splitAnswer, dealt)}. Who told you something different? One player who got it right secretly won a reward.`,
+        publicSummary: `Solved! The answer was ${splitAnswerLabel(ctx.splitAnswer, dealt, ctx.splitPackId)}. Who told you something different? One player who got it right secretly won a reward.`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,

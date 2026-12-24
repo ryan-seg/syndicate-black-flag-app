@@ -17,7 +17,7 @@ export const SplitCluePiece: React.FC<{ clue: SplitClueSecret; players: number; 
   showTruth,
 }) => {
   const [copied, setCopied] = useState(false);
-  const kind = splitClueKinds(players).find((k) => k.id === clue.kind);
+  const kind = splitClueKinds(players, clue.packId).find((k) => k.id === clue.kind);
   const mine = kind?.options.find((o) => o.id === clue.value);
   if (!kind || !mine) return null;
 
@@ -45,13 +45,13 @@ export const SplitCluePiece: React.FC<{ clue: SplitClueSecret; players: number; 
         </span>
       </div>
       <p className="text-[11px] text-slate-300">
-        {mayHaveBadTip(players)
+        {mayHaveBadTip(players, clue.packId)
           ? 'One piece in the group may be wrong through nobody’s fault, so a clash doesn’t prove a lie.'
           : 'Every piece dealt today is right. If two people clash, one of them isn’t telling the truth.'}
       </p>
       {showTruth && clue.answer && (
         <p className="text-[11px] text-rose-200 bg-rose-950/40 border border-rose-800/60 rounded-lg px-2.5 py-2">
-          <strong>Only your side sees this.</strong> The real answer: {splitAnswerLabel(clue.answer, players)}.{' '}
+          <strong>Only your side sees this.</strong> The real answer: {splitAnswerLabel(clue.answer, players, clue.packId)}.{' '}
           {clue.sameKind
             ? `${clue.sameKind} other player${clue.sameKind === 1 ? ' knows' : 's know'} the “${kind.label}” part, so a lie could be spotted.`
             : `Nobody else knows the “${kind.label}” part.`}{' '}
@@ -79,11 +79,12 @@ export const SplitCluePiece: React.FC<{ clue: SplitClueSecret; players: number; 
   );
 };
 
-export const SplitCluesPicker: React.FC<{ players: number; onChange: (answer: string) => void }> = ({
-  players,
-  onChange,
-}) => {
-  const kinds = splitClueKinds(players);
+export const SplitCluesPicker: React.FC<{
+  players: number;
+  packId?: string | null;
+  onChange: (answer: string) => void;
+}> = ({ players, packId, onChange }) => {
+  const kinds = splitClueKinds(players, packId);
   const [parts, setParts] = useState<Record<string, string>>({});
   const set = (kindId: string, optionId: string) => {
     const next = { ...parts, [kindId]: optionId };

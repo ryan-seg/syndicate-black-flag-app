@@ -39,6 +39,7 @@ export const SNAPSHOT_META_KEYS = [
   'shrinkNextShortlist',
   'hotSeatAuthor',
   'splitAnswer',
+  'splitPackId',
   'nightGuessScores',
   'votedBeforeRunoff',
 ] as const;

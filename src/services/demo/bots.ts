@@ -147,10 +147,15 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
 }
 
 /** Bots can't chat, so an Ally bot simply gets it right most of the time. */
-function splitClueGuess(sq: any, answer: string | undefined, sabotage: boolean): string {
+function splitClueGuess(
+  sq: any,
+  answer: string | undefined,
+  sabotage: boolean,
+  packId?: string | null
+): string {
   if (answer && !sabotage && Math.random() < 0.85) return answer;
   const [first, ...rest] = String(answer || '').split('_');
-  const kind = splitClueKinds((sq.memberUids || []).length)[0];
+  const kind = splitClueKinds((sq.memberUids || []).length, packId)[0];
   return [pick(kind.options.filter((o) => o.id !== first))!.id, ...rest].join('_');
 }
 
@@ -220,7 +225,14 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
         const sabotage = isHidden(uid) && Math.random() < SABOTAGE_RATE;
         const dilemma =
           sq.missionId === 'split_clues'
-            ? { choice: splitClueGuess(sq, game?.serverMeta?.splitAnswer?.[`day_${day}`], sabotage) }
+            ? {
+                choice: splitClueGuess(
+                  sq,
+                  game?.serverMeta?.splitAnswer?.[`day_${day}`],
+                  sabotage,
+                  game?.serverMeta?.splitPackId?.[`day_${day}`]
+                ),
+              }
             : dilemmaChoice(sq, uid, sabotage, livingUids, game?.serverMeta?.safehouseLayouts?.[`day_${day}`]?.[sq.squadId], Boolean(game?.config?.scaling?.retunedMissions));
         updates[`submissions/day_${day}/mission/${uid}`] = {
           ...(dilemma ?? { choice: passingChoice(sq, uid, day, game) }),
