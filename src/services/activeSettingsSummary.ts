@@ -300,6 +300,16 @@ export function describeActiveGameSettings(
           detail: 'Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp.' +
             (config.scaling?.nameWheel ? ' Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is.' : ''),
         },
+        ...(config.scaling?.chest
+          ? [
+              {
+                key: 'theChest',
+                label: 'The Chest',
+                detail:
+                  'In some games, everyone secretly adds one of three private cards to a chest: Treasure +1, Dud 0 or Curse −2. You then tell the group what you added, and you can bluff. If the chest is full enough, one player secretly wins the Spyglass and sees up to three of the other cards, without names. Anyone can be dealt only bad cards.',
+              },
+            ]
+          : []),
         {
           key: 'meetings',
           label: 'Private meetings',

@@ -6,6 +6,7 @@
 - **Team leader:** named when the vote opens, picks the next day's first team in public, random if they don't. Replaces the draft and Mission Lead. Nobody leads twice until everyone has.
 - **Private meetings:** one per player per day while the mission or vote is open (4p 1 pair, 5-7p 2, 8-10p 3, 11+ 4). Requests are private; accepted meetings are public.
 - **Split Clues:** once a game with 4-12 left. Day 1 for 4-7 players, Day 3 for 8+.
+- **The Chest** (`scaling.chest`, `game/chest.ts`): everyone adds one of three private cards and claims what it was. In about half of 4-7 player games it is on Day 3 (`scaling.chestDay`, drawn at the deal) and Day 4 becomes a team mission; otherwise it joins the later whole-group draw. Only the claims, the target and pass/fail are public. A pass gives one random player who added a card the Spyglass. It never counts as a near miss, because that would reveal the total.
 - **Reveals:** votes unlock at the deadline even if everyone is in. The banished side is published in the morning, and the game never ends before that.
 - **Ties (Day 2+):** a one-hour revote between the tied players, once. Still tied: nobody goes.
 - **Night guess:** Allies guess the first Shortlist (Night 1) or who gets hit. Award only.

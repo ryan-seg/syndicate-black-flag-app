@@ -25,6 +25,7 @@ import { drawTwistPlan, isV10Rules } from '../rulesV10.ts';
 import { isV11Rules } from '../rulesV11.ts';
 import { seatLeaderTeam } from '../teamLeader.ts';
 import { nameWheelOn, wheelSpin, type WheelSpin } from '../wheel.ts';
+import { dealChestHands } from '../chest.ts';
 import { dealSplitClues } from '../splitClues.ts';
 import { finalVoteOuts, finaleClosesAt, isOneVoteFinale } from '../finalVote.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay } from '../socialMissions.ts';
@@ -221,7 +222,10 @@ export async function handleDayStart(
   const pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL';
   const v11 = isV11Rules(latest.config);
   let pickedDilemmaId: string = v11
-    ? pickV11MissionForDay(nextDay, startingPlayers, activeUids.length, recentMissions)
+    ? pickV11MissionForDay(nextDay, startingPlayers, activeUids.length, recentMissions, {
+        on: Boolean(latest.config?.scaling?.chest),
+        day: latest.config?.scaling?.chestDay ?? null,
+      })
     : v8
     ? pickV8MissionForDay(
         nextDay,
@@ -320,6 +324,7 @@ export async function handleDayStart(
   for (const uid of Object.keys(latest.secrets || {})) {
     dilemmaSecrets[`secrets/${uid}/safehouseHint`] = null;
     dilemmaSecrets[`secrets/${uid}/splitClue`] = null;
+    dilemmaSecrets[`secrets/${uid}/chestHand`] = null;
   }
 
   for (const sq of squads) {
@@ -345,6 +350,10 @@ export async function handleDayStart(
       splitAnswer = dealt.answer;
       splitPackId = dealt.packId;
       for (const [uid, clue] of Object.entries(dealt.clues)) dilemmaSecrets[`secrets/${uid}/splitClue`] = clue;
+    } else if (sq.missionId === 'the_chest') {
+      for (const [uid, hand] of Object.entries(dealChestHands(sq.memberUids, factionsMap, nextDay))) {
+        dilemmaSecrets[`secrets/${uid}/chestHand`] = hand;
+      }
     } else {
       const t = buildSquadTargets(sq.missionId, sq.memberUids, activeUids, factionsMap, nextDay);
       sq.dilemmaNominees = t.dilemmaNominees;

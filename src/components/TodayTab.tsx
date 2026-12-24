@@ -1540,12 +1540,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <Sparkles className="w-4 h-4 text-accent-2 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span>Blurry Intel</span>
+                <span>Private Intel</span>
                 <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2/15 text-accent-2">
                   {secret.blurryIntel.length}
                 </span>
               </span>
-              <span className="block text-[10px] text-ink-muted truncate">Private squad clues</span>
+              <span className="block text-[10px] text-ink-muted truncate">Clues you’ve been given</span>
             </span>
           </button>
         )}
@@ -1821,7 +1821,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             secret.blurryIntel.filter((b) => b.day === pub.day).length > 0 && (
               <div className="rounded-xl border border-accent-2/50 bg-surface-alt/70 p-3 space-y-1">
                 <div className="text-[10px] font-mono uppercase font-bold text-accent-2">
-                  Private Blurry Intel (Squad Eyes Only)
+                  Private intel
                 </div>
                 {secret.blurryIntel
                   .filter((b) => b.day === pub.day)
@@ -1865,8 +1865,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       <ModalSheet
         open={activeSheet === 'intel'}
         onClose={() => setActiveSheet(null)}
-        title="Private Blurry Intel"
-        subtitle="Shared only with your passing squad (stays visible under Cover ID)"
+        title="Private Intel"
+        subtitle="Clues for your team, and anything only you have seen (stays visible under Cover ID)"
       >
         <div className="space-y-2">
           {(secret?.blurryIntel || []).slice(-5).map((item, idx) => (

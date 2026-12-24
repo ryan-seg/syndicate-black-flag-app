@@ -327,7 +327,20 @@ There is no Traitor-only button: a Traitor tags an innocent player.
 
 Everyone gets a message button for every option, true or false, so the buttons give nothing away.
 
-### 2.16 Watching a mission
+### 2.16 The Chest (everyone plays, some games)
+- **Summary:** Secretly add one of your three cards to the chest, then tell the group what it was. You can bluff. Fill it and one player secretly wins the Spyglass, a peek at some of the cards.
+- **Goal:** The cards must add up to at least {number} if all {players} of you add one
+- **Step 1:** Secretly add one of your cards: with three cards, each a Treasure (+1), Dud (0) or Curse (−2)
+- **Note:** Hands are dealt by chance. Anyone can be stuck with bad cards, so a bad card doesn’t prove a side.
+- **Step 2:** Tell the group it was (you can bluff): Treasure (+1), Dud (0), Curse (−2)
+- **Note:** Everyone’s claims appear together when the vote opens.
+- **After locking in:** You’re telling the group: {claim}. Button: Say it in WhatsApp now
+- **Message sent to WhatsApp:** I put a {claim} in the chest. What did you add?
+- **Spyglass, winner only:** Spyglass: you peeked at {n} of the other cards in the chest, in no order: {cards}. Only you know you have it.
+
+Both sides see the same screen.
+
+### 2.17 Watching a mission
 
 Shown to players who aren't on today's team.
 
@@ -365,6 +378,7 @@ Each starts with the team name. In games with a danger meter, a failure ends wit
 | Dragnet | DRAGNET HIT: At least one Traitor is among [{names}]! One player whose tag landed in the net secretly won a Tool. | DRAGNET MISSED — Trail went cold. Tags remain sealed. |
 | Safe Harbour | Passed! Enough Allies dodged the raid. Tonight’s Shortlist shrinks by 1! | Safe Harbour breached! Too many Allies were caught in the raid. |
 | Split Clues | Solved! The answer was {answer}. Who told you something different? The wheel has spun for a Mystery Prize. | Not solved: too few right answers. The real answer stays sealed. |
+| The Chest | The chest was full enough! It needed {n}. One player secretly won the Spyglass and peeked at some of the cards. | The chest wasn’t full enough. It needed {n}. The cards stay sealed. |
 
 If The Safe Harbour can't shrink the Shortlist, it says: "Passed! Enough Allies dodged the raid. Tonight’s passive Night Danger is frozen (+0%)!"
 
@@ -387,10 +401,11 @@ Decoys always appear as an ordinary choice.
 | Stash | Hold Back, Reach for Stash, Guard the Door |
 | Hot Seat | {name} (Crowd), {name} (Snipe) |
 | Dragnet | Hit: [{names}] on a hit; nothing on a miss |
+| The Chest | Says {claim}, Added no card |
 
 ### Private clues
 
-The card is headed "Private Blurry Intel (Squad Eyes Only)".
+The card is headed "Private intel".
 
 | Clue | Used by |
 |---|---|
@@ -859,6 +874,7 @@ They never mention sides, roles or who was hit.
 | The finale | One last vote. Everyone names as many suspects as there are {Traitors} left, and the most-named go together. {Allies} win only if every one is caught. A tie gets a one-hour revote, then the wheel decides. An hour before it closes, everyone’s one-line plea appears. The host can pick the closing time so you can all watch the reveal live. |
 | Team leader | Each evening someone new is named leader and picks tomorrow's mission team. Everyone sees the picks. If they don't choose, the wheel does. |
 | Split Clues | Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp. Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is. |
+| The Chest | In some games, everyone secretly adds one of three private cards to a chest: Treasure +1, Dud 0 or Curse −2. You then tell the group what you added, and you can bluff. If the chest is full enough, one player secretly wins the Spyglass and sees up to three of the other cards, without names. Anyone can be dealt only bad cards. |
 | Private meetings | A few pairs a day may talk privately on WhatsApp, one meeting each. Both must agree in the app. Everyone sees who met, but not what was said. |
 | Reveals | Votes unlock for everyone when voting closes, even if everyone is in early. The banished player's side comes out the next morning, so they keep it secret overnight. The game never ends before then. |
 | Night guess | At night, guess who gets hit from the Shortlist. Right guesses count toward an award at the end. |

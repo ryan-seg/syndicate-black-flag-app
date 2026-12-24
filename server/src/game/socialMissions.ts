@@ -3,6 +3,7 @@
 import type { MissionRewardMode } from '../setupRules.ts';
 import { pickDecoyNominee } from './decoyNominee.ts';
 import { wheelSpin, type WheelSpin } from './wheel.ts';
+import { CHEST_MIN, chestCard, chestCardLabel, chestTarget, readChestChoice, spyglassView, type ChestCard } from './chest.ts';
 import { SPLIT_CLUES_MAX, SPLIT_CLUES_MIN, splitAnswerLabel, splitCluesNeeded } from './splitClues.ts';
 
 export type V8MissionId =
@@ -12,7 +13,8 @@ export type V8MissionId =
   | 'the_hot_seat'
   | 'the_dragnet'
   | 'the_safe_harbour'
-  | 'split_clues';
+  | 'split_clues'
+  | 'the_chest';
 
 export type MissionArrangement = 'squad' | 'all_against_all' | 'everyone_vs_traitors';
 
@@ -22,6 +24,7 @@ export const WHOLE_LOBBY_MISSIONS = new Set<string>([
   'the_dragnet',
   'the_safe_harbour',
   'split_clues',
+  'the_chest',
 ]);
 
 export const V8_MISSION_META: Array<{
@@ -79,6 +82,13 @@ export const V8_MISSION_META: Array<{
     stage: 'mid',
     arrangement: 'everyone_vs_traitors',
     summary: 'Everyone holds one piece of the answer. Compare pieces in WhatsApp, decide who to believe, then lock in your answer.',
+  },
+  {
+    id: 'the_chest',
+    title: 'The Chest',
+    stage: 'mid',
+    arrangement: 'everyone_vs_traitors',
+    summary: 'Secretly add one of your three cards to the chest, then tell the group what it was. You can bluff. Fill it and one player secretly wins the Spyglass, a peek at some of the cards.',
   },
 ];
 
@@ -203,7 +213,9 @@ export function pickV8MissionForDay(
 }
 
 /** Rules v11: days when everyone plays one mission together, so there are no teams to pick. */
-export function isWholeGroupDay(day: number, startingPlayers: number): boolean {
+export function isWholeGroupDay(day: number, startingPlayers: number, chestDay?: number | null): boolean {
+  // The Chest on Day 3 swaps places with Day 4's group mission, so as many leaders get a turn
+  if (startingPlayers <= 7 && chestDay === 3 && (day === 3 || day === 4)) return day === 3;
   if (startingPlayers <= 7) return day === 1 || (day >= 4 && day % 2 === 0);
   return day === 3 || day === 5 || day === 8 || day === 10;
 }
@@ -211,13 +223,15 @@ export function isWholeGroupDay(day: number, startingPlayers: number): boolean {
 /**
  * Rules v11 cadence. Split Clues is played once in every game: on Day 1 with 4-7 players, and with
  * more on the first whole-group day when 12 or fewer are left. Every other day is a team mission,
- * and from Day 2 a leader picks the team.
+ * and from Day 2 a leader picks the team. About half of 4-7 player games play The Chest on Day 3
+ * (`chestDay`, stamped at the deal); otherwise it can come up on a later whole-group day.
  */
 export function pickV11MissionForDay(
   day: number,
   startingPlayers: number,
   livingCount: number,
-  recentIds: string[] = []
+  recentIds: string[] = [],
+  chest: { on?: boolean; day?: number | null } = {}
 ): string {
   const pickFresh = (pool: string[]) => {
     const fresh = pool.filter((id) => !recentIds.includes(id));
@@ -225,7 +239,10 @@ export function pickV11MissionForDay(
     return src[Math.floor(Math.random() * src.length)];
   };
   const small = startingPlayers <= 7;
-  if (isWholeGroupDay(day, startingPlayers)) {
+  // With 3 left, one Curse would sink The Chest every time
+  const chestFits = livingCount >= CHEST_MIN;
+  if (small && chest.day === day && chestFits) return 'the_chest';
+  if (isWholeGroupDay(day, startingPlayers, chest.day) && chest.day !== day) {
     if (!recentIds.includes('split_clues') && livingCount >= SPLIT_CLUES_MIN && livingCount <= SPLIT_CLUES_MAX) {
       return 'split_clues';
     }
@@ -236,11 +253,12 @@ export function pickV11MissionForDay(
       'the_hot_seat',
       ...(livingCount >= 5 ? ['the_dragnet'] : []),
       ...(small ? [] : ['the_safe_harbour']),
+      ...(chest.on && chestFits ? ['the_chest'] : []),
     ]);
   }
   if (small) {
     if (day === 2) return pickFresh(['short_straw', 'watch_duty']);
-    if (day === 3) return pickFresh(['alibi_lineup', 'pecking_order', 'the_courier', 'safehouse_drop']);
+    if (day === 3 || day === 4) return pickFresh(['alibi_lineup', 'pecking_order', 'the_courier', 'safehouse_drop']);
     return pickFresh(
       livingCount <= 5 ? ['silent_veto', 'scapegoat_pact'] : ['silent_veto', 'scapegoat_pact', 'blackmail_file']
     );
@@ -267,6 +285,8 @@ export interface V8MissionInput {
   splitAnswer?: string | null;
   /** Split Clues: scenario pack id, from serverMeta. */
   splitPackId?: string | null;
+  /** The Chest: the cards each player was dealt, from secrets. */
+  chestHands?: Record<string, ChestCard[] | null | undefined>;
   /** Rules v10: a Dragnet hit pays a Tool, because every clean day already freezes Danger. */
   v10?: boolean;
   /** Today's public nominees (Pecking Order), so a spoofed reveal only names someone pickable. */
@@ -800,6 +820,56 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       privateIntelByUid,
       hiddenCausedFailure: answered.some((u) => isHidden(u) && !right.includes(u)),
       nearMiss: isNearMiss(right.length, needed),
+    };
+  }
+
+  if (missionId === 'the_chest') {
+    const played: Array<{ uid: string; card: ChestCard }> = [];
+    for (const u of squadUids) {
+      const put = readChestChoice(submissions[u]?.choice);
+      // Only a card they were really dealt counts; no answer adds nothing
+      const valid = put && ctx.chestHands?.[u]?.includes(put.card);
+      if (valid) played.push({ uid: u, card: put.card });
+      publicReveals.push({
+        uid: u,
+        name: nameOf(u),
+        display: valid ? `Says ${chestCardLabel(put.claim)}` : 'Added no card',
+      });
+    }
+    const total = played.reduce((sum, p) => sum + chestCard(p.card)!.points, 0);
+    const needed = chestTarget(played.length);
+    const passed = played.length > 0 && total >= needed;
+    if (passed) {
+      // Drawn from everyone who added a card, whatever it was, so winning says nothing about a side
+      const winner = shuffle(played)[0].uid;
+      const seen = spyglassView(winner, played).map((c) => chestCardLabel(c));
+      if (seen.length > 0) {
+        addIntel(
+          winner,
+          `Spyglass: you peeked at ${seen.length === 1 ? 'one of the other cards' : `${seen.length} of the other cards`} in the chest, in no order: ${seen.join(', ')}. Only you know you have it.`
+        );
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `The chest was full enough! It needed ${needed}.${seen.length > 0 ? ' One player secretly won the Spyglass and peeked at some of the cards.' : ''}`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+    // The total stays sealed, and so does how close it was: a near miss would give the total away
+    return {
+      passed: false,
+      dangerDelta: failDangerDelta,
+      failureReason: 'The chest was not full enough.',
+      publicReveals,
+      publicSummary: `The chest wasn’t full enough. It needed ${needed}. The cards stay sealed`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: played.some((p) => isHidden(p.uid) && p.card === 'curse'),
     };
   }
 

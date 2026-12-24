@@ -67,8 +67,8 @@ describe('Mission buttons match the server', () => {
   const missions = [...DILEMMA_MISSIONS.map((m) => m.id), ...V8_MISSION_META.map((m) => m.id)];
 
   for (const id of missions) {
-    // Dragnet has one kind of button; houses and locations are built from data
-    if (['the_dragnet', 'the_safe_harbour', 'safehouse_drop', 'split_clues'].includes(id)) continue;
+    // Dragnet has one kind of button; houses, locations and cards are built from data
+    if (['the_dragnet', 'the_safe_harbour', 'safehouse_drop', 'split_clues', 'the_chest'].includes(id)) continue;
     it(`${id}: every Ally button is recognised as its own choice`, () => {
       const ids = buttonsFor(id).filter((c) => id === 'scapegoat_pact' || !HIDDEN_CHOICES.has(c));
       assert.ok(ids.length >= 2, `expected at least 2 buttons, found ${ids.join(', ')}`);

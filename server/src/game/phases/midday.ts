@@ -331,6 +331,9 @@ export async function handleMiddayResolution(
         hotSeatAuthorUid: serverMeta.hotSeatAuthor?.[`day_${pub.day}`] ?? null,
         splitAnswer: serverMeta.splitAnswer?.[`day_${pub.day}`] ?? null,
         splitPackId: serverMeta.splitPackId?.[`day_${pub.day}`] ?? null,
+        chestHands: Object.fromEntries(
+          members.map((u) => [u, secrets[u]?.chestHand?.day === pub.day ? secrets[u].chestHand.cards : null])
+        ),
         nominees: sq.dilemmaNominees ?? null,
         currentShortlistSize: Array.isArray(pub.shortlistUids) ? pub.shortlistUids.length : 3,
         v10,
@@ -404,7 +407,7 @@ export async function handleMiddayResolution(
           ...prev,
           ...clues.map((text) => ({ day: Number(pub.day || 1), text })),
         ];
-        for (const text of clues) addReceipt(uid, `Blurry Intel: ${text}`);
+        for (const text of clues) addReceipt(uid, text.startsWith('Spyglass:') ? text : `Blurry Intel: ${text}`);
       }
 
       if (res.freezeTonightDanger) {

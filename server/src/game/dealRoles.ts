@@ -62,7 +62,9 @@ export async function dealRolesServer(gameRef: admin.database.Reference, game: a
 
   await gameRef.update({
     ...limitUpdates,
-    'config/scaling': scaling,
+    // Half of 4-7 player games play The Chest on Day 3, before most of them end
+    'config/scaling':
+      scaling.chest && orderedUids.length <= 7 && Math.random() < 0.5 ? { ...scaling, chestDay: 3 } : scaling,
     // A game takes the current rules when roles are dealt (it hasn't started yet)
     'config/rulesVersion': CURRENT_RULES_VERSION,
     secrets: dealtSecrets,
