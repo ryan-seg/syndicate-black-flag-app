@@ -34,6 +34,52 @@ function middayGame(missionId: string, members: string[], missionSubs: Record<st
   });
 }
 
+describe('Silent Veto: a fake surrender (u1 is a Traitor)', () => {
+  // u1 fakes, and still sends a ballot with a reason that evening
+  const play = async (choices: Record<string, string>) => {
+    await seed(
+      middayGame(
+        'silent_veto',
+        ['u1', 'u3', 'u4'],
+        Object.fromEntries(Object.entries(choices).map(([u, choice]) => [u, { choice }])),
+        (g) => (g.config.rulesVersion = 11)
+      )
+    );
+    await advance({ force: true });
+    assert.equal((await readGame()).public.phase, 'EVENING');
+    await db.ref(`games/${GAME_ID}/submissions/day_2/vote`).set({
+      u1: { targetUid: 'u5', reason: 'hunch' },
+      u3: { targetUid: 'u5', reason: 'hunch' },
+      u4: { targetUid: 'u6' },
+      u6: { targetUid: 'u4' },
+      u7: { targetUid: 'u5' },
+      u8: { targetUid: 'u5' }, // no tie, so no revote
+    });
+    await advance({ force: true });
+    const g = await readGame();
+    const day = g.public.history.days['2'];
+    const row = (uid: string) => {
+      const { voterUid, voterName, ...rest } = day.voteRevealOrder.find((v: any) => v.voterUid === uid);
+      return rest;
+    };
+    return { g, row };
+  };
+
+  it('looks the same as a real one in the vote list when the team passes', async () => {
+    const { g, row } = await play({ u1: 'phantom_martyr', u3: 'surrender_vote', u4: 'keep_vote' });
+    assert.deepEqual(row('u1'), row('u3'));
+    assert.equal(row('u1').targetUid ?? null, null);
+    assert.equal(row('u4').targetUid, 'u6');
+    assert.equal(g.public.players.u1.afkMisses, g.public.players.u3.afkMisses);
+  });
+
+  it('still lets them vote when the team fails, because they are shown as keeping it', async () => {
+    const { row } = await play({ u1: 'phantom_martyr', u3: 'keep_vote', u4: 'keep_vote' });
+    assert.equal(row('u1').targetUid, 'u5');
+    assert.equal(row('u3').targetUid, 'u5');
+  });
+});
+
 describe('Mission payouts match the mission cards', () => {
   const dilemmaId = 'the_gold_carriage';
   const dilemma = MISSION_CATALOG[dilemmaId].dilemma!;
