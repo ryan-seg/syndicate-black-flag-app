@@ -1,5 +1,5 @@
-const CACHE_NAME = 'alibi-v2.2.0';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest'];
+const CACHE_NAME = 'alibi-v2.3.0';
+const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/alibi-192-v4.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -35,8 +35,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || 'Something new is happening in your game.',
-      icon: './icons/alibi-192.png',
-      badge: './icons/alibi-192.png',
+      icon: './icons/alibi-192-v4.png',
+      badge: './icons/alibi-192-v4.png',
       tag: data.tag || 'alibi-update',
       renotify: true,
       data: { url: data.url || './' },
@@ -76,8 +76,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  const isFreshAsset =
+    url.origin === self.location.origin &&
+    (url.pathname.endsWith('/manifest.webmanifest') ||
+      url.pathname.endsWith('/apple-touch-icon.png') ||
+      url.pathname.includes('/icons/'));
+
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, isFreshAsset ? { cache: 'no-cache' } : undefined)
       .then((res) => {
         if (res.ok && url.origin === self.location.origin) {
           const clone = res.clone();
