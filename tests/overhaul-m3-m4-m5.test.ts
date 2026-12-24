@@ -192,8 +192,9 @@ describe('Milestone 4: All 8 Async Dilemma Missions, Spoofing & Economy Swap', (
       { p1: 'LOYAL', p2: 'LOYAL', p3: 'HIDDEN' },
       layout
     );
-    assert.ok(hints.p1.includes('TRAP'));
-    assert.ok(hints.p2.includes('STASH'));
+    const loyalHints = [hints.p1, hints.p2];
+    assert.equal(loyalHints.filter((h) => h.includes('TRAP')).length, 1);
+    assert.equal(loyalHints.filter((h) => h.includes('STASH')).length, 1);
     assert.ok(hints.p3.includes('STASH') && !hints.p3.includes('TRAP'));
   });
 });

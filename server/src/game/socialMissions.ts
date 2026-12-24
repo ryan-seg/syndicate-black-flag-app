@@ -126,8 +126,9 @@ export function safeHarbourConfig(livingCount: number): {
 } {
   if (livingCount <= 5) return { houses: 3, raids: 1, threshold: 0.6 };
   if (livingCount <= 7) return { houses: 4, raids: 1, threshold: 0.6 };
-  if (livingCount <= 11) return { houses: 4, raids: 1, threshold: 0.65 };
-  return { houses: 5, raids: 2, threshold: 0.55 };
+  if (livingCount <= 9) return { houses: 4, raids: 1, threshold: 0.7 };
+  if (livingCount <= 11) return { houses: 4, raids: 2, threshold: 0.65 };
+  return { houses: 5, raids: 2, threshold: 0.65 };
 }
 
 export function stashConfig(livingCount: number): { toolCount: number; baseLimit: number } {
@@ -233,7 +234,9 @@ export function pickV11MissionForDay(
   if (small) {
     if (day === 2) return pickFresh(['short_straw', 'watch_duty']);
     if (day === 3) return pickFresh(['alibi_lineup', 'pecking_order', 'the_courier', 'safehouse_drop']);
-    return pickFresh(['silent_veto', 'scapegoat_pact', 'blackmail_file']);
+    return pickFresh(
+      livingCount <= 5 ? ['silent_veto', 'scapegoat_pact'] : ['silent_veto', 'scapegoat_pact', 'blackmail_file']
+    );
   }
   if (day <= 1) return pickFresh(['alibi_lineup', 'pecking_order']);
   if (day === 2) return pickFresh(['short_straw', 'watch_duty', 'the_courier']);
@@ -623,7 +626,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
 
     if (passed) {
       if (correctSnipers.length > 0) {
-        for (const s of correctSnipers) {
+        for (const s of shuffle(correctSnipers).slice(0, 2)) {
           rewards.push(
             makeReward(
               s,
