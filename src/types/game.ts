@@ -1,4 +1,5 @@
 import type { SpinKind, WheelSpin } from '../../server/src/game/wheel.ts';
+import type { ChestHand } from '../../server/src/game/chest.ts';
 import type { SplitClueSecret } from '../../server/src/game/splitClues.ts';
 export type ThemeId = 'mafia' | 'pirates' | 'traitors';
 export type PresetId =
@@ -101,6 +102,9 @@ export interface ScalingProfile {
   /** The finale is one vote for all sizes (stamped at the deal; game/finalVote.ts) */
   oneVoteFinale?: boolean;
   nameWheel?: boolean;
+  /** This game can be given The Chest, and the day it is certain to be played (if drawn) */
+  chest?: boolean;
+  chestDay?: number;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
@@ -556,6 +560,8 @@ export interface PlayerSecret {
   finalPlea?: string | null;
   /** Split Clues: my piece of the answer. Traitors are also told the whole answer. */
   splitClue?: SplitClueSecret | null;
+  /** The Chest: the three cards I was dealt */
+  chestHand?: ChestHand | null;
   /** Rules v10: my daily trust and suspect picks (key `day_N`) */
   reads?: Record<string, { trust: string; suspect: string }> | null;
   /** Rules v11: who I asked to meet today, and who asked me (uid -> day) */

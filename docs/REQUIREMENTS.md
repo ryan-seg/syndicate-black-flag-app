@@ -88,6 +88,7 @@
 | **The Stash** (M) | All | Hold Back, Reach, Guard the Door | Reaches ≤ limit (22% of n, minimum 1, set to 2 at 7-9) + guards | Secretly adds 1 | Tools for lucky reachers: 1 to 6 players, 2 to 14, then 3. One guard gets a clue |
 | **The Hot Seat** (M) | All | Guess who wrote an anonymous Day 0 answer: with the crowd, or as a snipe | 40% of n agree (minimum 2) | Removes 1 vote (2 from 14 players) | Up to 2 right snipers win a Tool (never the author), or one crowd voter an Extra Ballot |
 | **The Dragnet** (M) | All | Tag a suspect | A Traitor is among the most-tagged 2 (up to 11 players), 3 (12-19) or 4. Not dealt with fewer than 5 left. Random names fill any gap, so a hit never shows just one | Tag Allies | One right tagger wins an investigation* |
+| **The Chest** (M) | All, 4+ in play | Add 1 of 3 private cards (Treasure +1, Dud 0, Curse −2), then claim publicly what it was | Cards total at least 0.6 × cards added, rounded, minus 1 (minimum 1) | Add a Curse and lie about it | One random player who added a card secretly wins the Spyglass: up to 3 of the other cards, never all, without names. No clue |
 | **Silent Veto** (S) | Team | Give up tonight's vote, or keep it | 1 gives it up (2 if n > 3) | Fake surrender. If the team passes anyway, their vote is lost too | Shield for each who gave it up |
 | **Blackmail File** (S) | Team | Expose two outsiders, or protect one | n − 1 expose | Protect one | Clue: are the two on the same side? Protector wins an Extra Ballot if their pick survives the night |
 | **Scapegoat Pact** (S) | Team | Play clean or skim, and call someone out | At most 1 skims | Skim | An uncaught lone skimmer wins a Shield. Catching them wins a clue |
@@ -97,6 +98,8 @@
 *In Classic, any investigation reward becomes an Extra Ballot, or a Night Shield if they already hold one.*
 
 **Split Clues detail:** the questions are where, when and (from 9 players) what was taken, with three options each. If at least three players hold the same piece type, one of them may be given a wrong piece by chance, never based on side. If the group fails, the answer stays sealed.
+
+**The Chest detail:** a Traitor always holds a Treasure and a Curse. An Ally's best card is a Treasure 75% of the time, a Dud 20% and a Curse 5%, so every Traitor hand is one an Ally could hold. There is no Traitor-only option. The claims and the target are published; the cards, the total and any near miss stay sealed.
 
 **On-screen wording:** every mission's title, instructions, buttons, prompts and result messages are in [REQUIREMENTS_WORDING.md](REQUIREMENTS_WORDING.md), along with the wording for the rest of the app.
 
@@ -113,7 +116,7 @@
 | 7 | As Day 5 | Any late team mission |
 | 8 | Whole group | Whole group |
 
-Avoid repeats while unused missions remain. Split Clues is played at most once.
+Avoid repeats while unused missions remain. Split Clues is played at most once. In about half of 4-7 player games The Chest is played on Day 3, and Day 4 becomes a Day 3-style team mission so that as many players get to lead. Otherwise The Chest can come up on any later whole-group day. It needs at least 4 players left.
 
 ## 5. Daytime talk
 

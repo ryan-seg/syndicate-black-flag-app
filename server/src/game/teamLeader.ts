@@ -51,7 +51,7 @@ function drawTeamLeader(config: any, pub: any, leaving: string[]): { leader: Tea
   const forDay = day + 1;
   const size = leaderTeamSize(config, starting, living.length);
   // With everyone on the team there is nothing to choose
-  if (isWholeGroupDay(forDay, starting) || size >= living.length) return { leader: { uid: null, forDay, size: 0 }, pool: [] };
+  if (isWholeGroupDay(forDay, starting, config?.scaling?.chestDay) || size >= living.length) return { leader: { uid: null, forDay, size: 0 }, pool: [] };
   const past = Object.values<any>(pub?.history?.days || {}).map((d) => d?.leaderUid);
   const fresh = living.filter((u) => !past.includes(u));
   const pool = fresh.length > 0 ? fresh : living;

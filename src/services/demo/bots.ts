@@ -11,6 +11,7 @@ import { isV11Rules, nextShortlistSize } from '../../../server/src/game/rulesV11
 import { voteReasonsOpen } from '../../../server/src/game/voteReasons.ts';
 import { isOneVoteFinale, namesPerBallot } from '../../../server/src/game/finalVote.ts';
 import { shortStrawQuota } from '../../../server/src/dilemmaMissions.ts';
+import { chestChoice, type ChestCard } from '../../../server/src/game/chest.ts';
 import { splitClueKinds } from '../../../server/src/game/splitClues.ts';
 import { MISSION_CATALOG } from '../../../server/src/missionCatalog.ts';
 
@@ -159,6 +160,13 @@ function splitClueGuess(
   return [pick(kind.options.filter((o) => o.id !== first))!.id, ...rest].join('_');
 }
 
+/** Allies add their best card and mostly own up to it; a Traitor out to spoil it adds a Curse and says Treasure. */
+function chestPlay(cards: ChestCard[], sabotage: boolean): string {
+  if (sabotage && cards.includes('curse')) return chestChoice('curse', 'treasure');
+  const best = (['treasure', 'dud', 'curse'] as const).find((c) => cards.includes(c)) ?? 'dud';
+  return chestChoice(best, best === 'curse' && Math.random() < 0.5 ? 'dud' : best);
+}
+
 /**
  * Multi-path updates (relative to `games/{gameId}`) that submit for every listed bot that
  * hasn't acted yet in the current phase.
@@ -233,6 +241,8 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
                   game?.serverMeta?.splitPackId?.[`day_${day}`]
                 ),
               }
+            : sq.missionId === 'the_chest'
+            ? { choice: chestPlay(secrets[uid]?.chestHand?.cards || [], sabotage) }
             : dilemmaChoice(sq, uid, sabotage, livingUids, game?.serverMeta?.safehouseLayouts?.[`day_${day}`]?.[sq.squadId], Boolean(game?.config?.scaling?.retunedMissions));
         updates[`submissions/day_${day}/mission/${uid}`] = {
           ...(dilemma ?? { choice: passingChoice(sq, uid, day, game) }),

@@ -48,6 +48,10 @@ export interface ScalingProfile {
   oneVoteFinale?: boolean;
   /** Public draws are shown as a spinning wheel, and Split Clues pays a Mystery Prize (stamped at the deal; game/wheel.ts) */
   nameWheel?: boolean;
+  /** This game can be given The Chest (stamped at the deal; game/chest.ts) */
+  chest?: boolean;
+  /** The day The Chest is certain to be played, drawn at the deal for about half of 4-7 player games */
+  chestDay?: number;
 }
 
 /**
@@ -115,6 +119,7 @@ export function computeServerScaling(
     retunedMissions: true,
     oneVoteFinale: true,
     nameWheel: true,
+    chest: true,
   };
 
   const [startingBullets, failDangerDelta, dailyMissionDangerCap, passiveNightDanger, targetDays] = V11_SIZES[n];

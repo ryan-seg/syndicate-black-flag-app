@@ -14,6 +14,8 @@ import {
 } from '../../server/src/game/socialMissions.ts';
 import { SplitCluePiece, SplitCluesPicker } from './SplitClues';
 import { shortStrawQuota } from '../../server/src/dilemmaMissions.ts';
+import { chestTarget, readChestChoice } from '../../server/src/game/chest.ts';
+import { ChestClaim, ChestPicker } from './ChestCards';
 import { splitCluesNeeded } from '../../server/src/game/splitClues.ts';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { THEMES } from '../config/themes';
@@ -138,7 +140,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         pub.day,
         myUid,
         choice,
-        showHiddenOptions && isDecoyChoice,
+        (showHiddenOptions && isDecoyChoice) ||
+          (missionId === 'the_chest' && isHidden && readChestChoice(choice)?.card === 'curse'),
         false,
         {
           targetUid: targetUid || null,
@@ -198,6 +201,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       }
       case 'split_clues':
         return `At least ${splitCluesNeeded(size)} right answers if all ${size} of you answer`;
+      case 'the_chest':
+        return `The cards must add up to at least ${chestTarget(size)} if all ${size} of you add one`;
     }
   };
 
@@ -221,7 +226,11 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              // The chest cards are picked afresh, so an old pick can't be sent by mistake
+              if (missionId === 'the_chest') setChoice('');
+              setEditing(true);
+            }}
             className="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
           >
             Change
@@ -237,6 +246,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           </p>
         )}
         {splitPiece}
+        {missionId === 'the_chest' && <ChestClaim choice={choice} />}
       </div>
     );
   }
@@ -1192,6 +1202,11 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             onChange={setChoice}
           />
         </>
+      )}
+
+      {/* 16. The Chest */}
+      {missionId === 'the_chest' && mySecret?.chestHand?.day === pub.day && (
+        <ChestPicker hand={mySecret.chestHand} onChange={setChoice} />
       )}
 
       {error && <p className="text-xs text-rose-400">{error}</p>}

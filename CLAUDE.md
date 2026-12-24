@@ -27,6 +27,7 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 | One-vote finale, pleas, live time (`scaling.oneVoteFinale`) | `server/src/game/finalVote.ts`, UI `src/components/FinaleCards.tsx`; reveal order and timing `src/services/finaleReveal.ts` |
 | Name wheel for public draws, Mystery Prize (`scaling.nameWheel`; never for secret rewards) | `server/src/game/wheel.ts`, `src/services/wheel.ts`, UI `src/components/NameWheel.tsx`, `WheelCard.tsx` |
 | Split Clues mission (pieces shared in WhatsApp) | `server/src/game/splitClues.ts`, UI `src/components/SplitClues.tsx` |
+| The Chest mission and Spyglass (`scaling.chest`) | `server/src/game/chest.ts`, UI `src/components/ChestCards.tsx` |
 | Dilemma (team-choice) missions | `server/src/dilemmaMissions.ts`, UI `src/components/DilemmaMissionRunner.tsx` |
 | End screen, awards | `server/src/debrief.ts`, `src/components/DebriefView.tsx` |
 | Host setup recommendations | `server/src/setupRules.ts`, `src/config/gameSetup.ts` |
