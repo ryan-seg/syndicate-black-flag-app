@@ -8,21 +8,21 @@ import { InfoTip } from './InfoTip';
 import { AnswerReveals, SuspicionBoard } from './Extras';
 import { CaseFile } from './CaseFile';
 import { modernNightText } from '../services/wording';
-import { ledgerEmptyHint } from '../services/activeSettingsSummary';
 
 interface RecordsTabProps {
   bundle: GameBundle;
-  /** Cover ID hides private intel from anyone looking over the player's shoulder. */
+  /** Retained for caller compatibility; Records only displays public facts. */
   coverIdActive?: boolean;
 }
 
-export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = false }) => {
-  const { config, public: pub, secret } = bundle;
+export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
+  const { config, public: pub } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const days = Object.values(pub.history?.days ?? {}).sort((a, b) => b.day - a.day);
   const players = Object.values(pub.players ?? {});
   const usesGold = Boolean(config.signatureMechanicEnabled) && config.theme !== 'pirates';
   const showHandicaps = usesGold || Boolean(config.winRateHandicapsEnabled);
+  const [selectedVoterUid, setSelectedVoterUid] = useState<string | null>(null);
   // Live games use the server's numbers (the ones handicaps are based on); demo games and
   // offline fall back to what this phone has recorded.
   const [serverStats, setServerStats] = useState<PlayerWinStats[] | null>(null);
@@ -40,66 +40,29 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
   }, [pub.gameId, pub.phase]);
   const winStats = serverStats ?? getPlayerWinStats();
   const pastGames = getCompletedGames();
-  const powerResults = Array.isArray(secret?.powerResults) ? secret.powerResults : [];
-  const nightSubmitted = Boolean(bundle.mySubmissions?.nightSubmitted);
 
   return (
-    <div className="space-y-4 pb-24">
-      <h2 className="font-display text-lg font-bold">Records, Ledger &amp; Vote-Audit</h2>
-
-      {/* Private Suspect Ledger & Intel */}
-      <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-xs font-mono uppercase text-accent-2 font-bold">
-            Your Private Ledger
-          </div>
-          {nightSubmitted && (
-            <span className="text-[11px] font-mono text-success">
-              Tonight&apos;s check-in locked
-            </span>
-          )}
-        </div>
-        {coverIdActive ? (
-          <p className="text-xs text-ink-muted">{ledgerEmptyHint(config, copy)}</p>
-        ) : powerResults.length === 0 ? (
-          <p className="text-xs text-ink-muted">
-            {nightSubmitted
-              ? 'Your private suspect pick is locked in for tonight.'
-              : ledgerEmptyHint(config, copy)}
-          </p>
-        ) : (
-          <div className="space-y-1.5">
-            {powerResults
-              .slice()
-              .reverse()
-              .slice(0, 30)
-              .map((item, idx) => (
-                <div
-                  key={`${item.day}-${idx}`}
-                  className="rounded-lg border border-border bg-bg px-2.5 py-2 text-xs text-ink-muted"
-                >
-                  <span className="font-mono text-[10px] uppercase text-accent-2 mr-1.5">
-                    Day {item.day}
-                  </span>
-                  <span className="text-ink">{item.summary}</span>
-                </div>
-              ))}
-          </div>
-        )}
+    <div className="space-y-3 pb-24">
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="font-display text-lg font-bold">Public Records</h2>
+        <span className="text-[11px] text-ink-muted">Private intel lives in Ledger</span>
       </div>
-
-      <CaseFile pub={pub} nightName={copy.nightPhase} />
 
       {days.length === 0 ? (
         <div className="rounded-xl border border-border bg-surface p-4 text-sm text-ink-muted">
-          No current-game logs recorded yet. Check back after Day 1 completes.
+          No completed days yet. Check back after Day 1 closes.
         </div>
       ) : (
         <>
-          {/* Visual Vote-Audit Grid */}
+          {/* Visual Vote-Audit Grid (tap any player row to highlight their vote history) */}
           <div className="rounded-xl border border-border bg-surface p-3 overflow-x-auto">
-            <div className="text-xs font-mono uppercase text-accent-2 mb-2">
-              Vote-Audit Grid
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="text-xs font-mono uppercase text-accent-2 font-bold">
+                Vote-Audit Grid
+              </div>
+              <span className="text-[10px] text-ink-muted">
+                {selectedVoterUid ? 'Tap row again to clear' : 'Tap a name to highlight'}
+              </span>
             </div>
             <table className="w-full text-xs font-mono border-collapse">
               <thead>
@@ -116,30 +79,51 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle, coverIdActive = 
                 </tr>
               </thead>
               <tbody>
-                {players.map((p) => (
-                  <tr key={p.uid} className="border-b border-border/50">
-                    <td className="py-1.5 pr-2 font-semibold">{p.displayName}</td>
-                    {days
-                      .slice()
-                      .reverse()
-                      .map((d) => {
-                        const anonymous =
-                          d.eventId === 'citywide_blackout' ||
-                          d.eventId === 'thick_fog' ||
-                          d.eventId === 'candlelit_table';
-                        const votes = Array.isArray(d.voteRevealOrder) ? d.voteRevealOrder : [];
-                        const entry = votes.find((v) => v.voterUid === p.uid);
-                        return (
-                          <td key={d.day} className="py-1.5 px-2 text-ink-muted">
-                            {anonymous ? 'ANON' : entry ? (entry.targetName === 'Abstain' ? 'No vote' : entry.targetName) : '—'}
-                          </td>
-                        );
-                      })}
-                  </tr>
-                ))}
+                {players.map((p) => {
+                  const isSel = selectedVoterUid === p.uid;
+                  return (
+                    <tr
+                      key={p.uid}
+                      onClick={() => setSelectedVoterUid(isSel ? null : p.uid)}
+                      className={`border-b border-border/50 cursor-pointer transition ${
+                        isSel
+                          ? 'bg-accent-2/15 text-ink'
+                          : selectedVoterUid
+                          ? 'opacity-55'
+                          : 'hover:bg-surface-alt/50'
+                      }`}
+                    >
+                      <td className="py-1.5 pr-2 font-semibold">{p.displayName}</td>
+                      {days
+                        .slice()
+                        .reverse()
+                        .map((d) => {
+                          const anonymous =
+                            d.eventId === 'citywide_blackout' ||
+                            d.eventId === 'thick_fog' ||
+                            d.eventId === 'candlelit_table';
+                          const votes = Array.isArray(d.voteRevealOrder) ? d.voteRevealOrder : [];
+                          const entry = votes.find((v) => v.voterUid === p.uid);
+                          return (
+                            <td key={d.day} className="py-1.5 px-2 text-ink-muted">
+                              {anonymous
+                                ? 'ANON'
+                                : entry
+                                ? entry.targetName === 'Abstain'
+                                  ? 'No vote'
+                                  : entry.targetName
+                                : '—'}
+                            </td>
+                          );
+                        })}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+
+          <CaseFile pub={pub} nightName={copy.nightPhase} />
 
           {/* Squad Mission History */}
           <div className="space-y-3">

@@ -146,7 +146,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [showDispatch, setShowDispatch] = useState(false);
   const [questionCopied, setQuestionCopied] = useState(false);
   const [activeSheet, setActiveSheet] = useState<
-    'news' | 'plan' | 'host' | 'leader' | 'meetings' | 'reads' | 'intel' | null
+    'news' | 'plan' | 'host' | 'leader' | 'meetings' | 'reads' | 'intel' | 'shortlist' | 'lead' | 'draft' | null
   >(null);
   const [phaseBriefModal, setPhaseBriefModal] = useState<'day' | 'evening' | null>(null);
   // Night check-ins can be changed until the phase ends
@@ -598,12 +598,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </div>
         )}
 
-        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (
-          <ShortlistCard bundle={bundle} hiddenName={copy.hiddenFaction} />
-        )}
-
-        <MissionLeadCard bundle={bundle} />
-
         {pub.phase === 'MIDDAY' && isAlive && mySquad && (
           <MissionRunner bundle={bundle} squad={mySquad} coverIdActive={coverIdActive} />
         )}
@@ -624,10 +618,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               You were hit last night. You can still argue your case in WhatsApp, and you can vote next time.
             </p>
           </div>
-        )}
-
-        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle) && (
-          <DraftCard bundle={bundle} />
         )}
 
         {(pub.phase === 'EVENING' || pub.phase === 'FINALE') &&
@@ -1049,96 +1039,74 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </div>
         )}
 
-        {pub.phase === 'NIGHT' && isAlive && (
-          <div className="rounded-xl border border-border bg-surface p-3 space-y-2">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-ink-muted">
-              Night Checklist
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]">
-              {(() => {
-                const hasReveal = (dayHist?.voteRevealOrder?.length ?? 0) > 0;
-                const revealDone = !hasReveal || showReveal;
-                const checkInDone = Boolean(mySubmissions.nightSubmitted);
-                const isCutthroatAuction =
-                  config.preset === 'hardcore' || Boolean(features.signatureMechanic);
-                const auctionDone =
-                  checkInDone &&
-                  Boolean(
-                    mySubmissions.night?.auctionPerk ||
-                      (mySubmissions.night?.auctionAmount ?? 0) > 0
-                  );
-                const steps = [
-                  { num: 1, label: 'Ballot Reveal', done: revealDone },
-                  { num: 2, label: 'Check-In', done: checkInDone },
-                  ...(isCutthroatAuction
-                    ? [{ num: 3, label: 'Auction Bid', done: auctionDone }]
-                    : []),
-                  {
-                    num: isCutthroatAuction ? 4 : 3,
-                    label: 'Powers / Night Action',
-                    done: checkInDone,
-                  },
-                ];
-                return steps.map((step) => (
-                  <div
-                    key={step.num}
-                    className={`flex items-center gap-1.5 rounded-lg border px-2 py-1.5 ${
-                      step.done
-                        ? 'border-success/50 bg-success/10 text-success'
-                        : 'border-border bg-bg text-ink-muted'
-                    }`}
-                  >
-                    {step.done ? (
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" />
-                    ) : (
-                      <span className="w-4 h-4 rounded-full border border-border flex items-center justify-center text-[10px] font-mono shrink-0">
-                        {step.num}
-                      </span>
-                    )}
-                    <span className="truncate font-medium">{step.label}</span>
-                  </div>
-                ));
-              })()}
-            </div>
-          </div>
-        )}
-
         {pub.phase === 'NIGHT' && (dayHist?.voteRevealOrder?.length ?? 0) > 0 && (
-          <div className="rounded-xl border border-accent bg-surface p-3.5 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[11px] font-mono uppercase text-accent-2 font-bold">
-                  {copy.eveningPhase} Result
-                </div>
-                <p className="text-xs text-ink mt-0.5">
-                  {dayHist?.eliminatedReason || 'The ballots are in.'}
-                  {v11 && dayHist?.eliminatedUid && !blindEliminationsOn(config, pub.day) && ' Their side is revealed in the morning.'}
-                </p>
+          <div className="rounded-xl border border-accent bg-surface p-3 flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[10px] font-mono uppercase text-accent-2 font-bold">
+                {copy.eveningPhase} Result
               </div>
-              <button
-                type="button"
-                onClick={() => setShowReveal(true)}
-                className="shrink-0 rounded-lg bg-accent text-white font-semibold px-3 py-2 text-xs flex items-center gap-1.5"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                Watch Reveal
-              </button>
+              <p className="text-xs text-ink truncate mt-0.5">
+                {dayHist?.eliminatedReason || 'The ballots are in.'}
+              </p>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowReveal(true)}
+              className="shrink-0 rounded-lg bg-accent text-white font-semibold px-3 py-1.5 text-xs flex items-center gap-1.5"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              Reveal
+            </button>
           </div>
         )}
 
         {pub.phase === 'NIGHT' && isAlive && (
-          <div className="rounded-xl border border-border bg-surface p-4 space-y-4">
-            <div>
-              <h2 className="font-display text-lg font-bold">
-                {copy.nightPhase} check-in
-                <InfoTip
-                  title="Night check-in"
-                  text="Everyone checks in each night, whichever side they are on, so nobody can tell who is doing what. You can change your check-in until the night ends."
-                />
-              </h2>
+          <div className="rounded-xl border border-border bg-surface p-3.5 space-y-3">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-bold leading-tight">
+                  {copy.nightPhase} check-in
+                  <InfoTip
+                    title="Night check-in"
+                    text="Everyone checks in each night, whichever side they are on, so nobody can tell who is doing what. You can change your check-in until the night ends."
+                  />
+                </h2>
+                <div className="flex items-center gap-1 text-[10px] font-mono">
+                  {(() => {
+                    const hasReveal = (dayHist?.voteRevealOrder?.length ?? 0) > 0;
+                    const revealDone = !hasReveal || showReveal;
+                    const checkInDone = Boolean(mySubmissions.nightSubmitted);
+                    const isCutthroatAuction =
+                      config.preset === 'hardcore' || Boolean(features.signatureMechanic);
+                    const auctionDone =
+                      checkInDone &&
+                      Boolean(
+                        mySubmissions.night?.auctionPerk ||
+                          (mySubmissions.night?.auctionAmount ?? 0) > 0
+                      );
+                    const steps = [
+                      { label: 'Reveal', done: revealDone },
+                      { label: 'Check-In', done: checkInDone },
+                      ...(isCutthroatAuction ? [{ label: 'Bid', done: auctionDone }] : []),
+                    ];
+                    return steps.map((step) => (
+                      <span
+                        key={step.label}
+                        className={`rounded-full px-1.5 py-0.5 border ${
+                          step.done
+                            ? 'border-success/50 bg-success/10 text-success'
+                            : 'border-border bg-bg text-ink-muted'
+                        }`}
+                      >
+                        {step.done ? '✓ ' : ''}
+                        {step.label}
+                      </span>
+                    ));
+                  })()}
+                </div>
+              </div>
               {/* Shown to everyone, so it gives nothing away */}
-              <p className="text-[11px] text-ink-muted">Using Cover ID? Turn it off (tap the logo) before you lock in.</p>
+              <p className="text-[11px] text-ink-muted">Using Cover ID? Turn it off (tap the logo) before locking in.</p>
             </div>
 
             {mySubmissions.nightSubmitted && !editingNight ? (
@@ -1476,6 +1444,73 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
       {/* Compact Quick-Access Info Bar — 1 tap opens clean popup modals */}
       <div className="grid grid-cols-2 gap-2 pt-0.5">
+        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (() => {
+          const slCount = livingShortlist(bundle).length;
+          if (slCount === 0) return null;
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveSheet('shortlist')}
+              className="flex items-center gap-2 rounded-xl border border-danger/50 bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+            >
+              <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <span>Shortlist</span>
+                  <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-danger/15 text-danger">
+                    {slCount}
+                  </span>
+                </span>
+                <span className="block text-[10px] text-ink-muted truncate">Tonight’s targets</span>
+              </span>
+            </button>
+          );
+        })()}
+
+        {pub.phase === 'MIDDAY' && pub.missionLead && pub.missionLead.day === pub.day && (() => {
+          const isMyTurn = pub.missionLead.uid === myUid;
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveSheet('lead')}
+              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
+                isMyTurn ? 'border-accent-2 bg-surface-alt' : 'border-border'
+              }`}
+            >
+              <Users className="w-4 h-4 text-accent-2 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <span>Mission Lead</span>
+                  {isMyTurn && (
+                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
+                      Swap
+                    </span>
+                  )}
+                </span>
+                <span className="block text-[10px] text-ink-muted truncate">
+                  {isMyTurn ? 'Your turn to swap' : name(pub.missionLead.uid)}
+                </span>
+              </span>
+            </button>
+          );
+        })()}
+
+        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle) && (
+          <button
+            type="button"
+            onClick={() => setActiveSheet('draft')}
+            className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+          >
+            <Target className="w-4 h-4 text-accent-2 shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                <span>Squad Draft</span>
+              </span>
+              <span className="block text-[10px] text-ink-muted truncate">Vote tomorrow’s teams</span>
+            </span>
+          </button>
+        )}
+
         {Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
           <button
             type="button"
@@ -1650,13 +1685,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <button
             type="button"
             onClick={onOpenRole}
-            className="col-span-2 flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+            className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
           >
             <Eye className="w-4 h-4 text-accent-2 shrink-0" />
             <span className="min-w-0 flex-1">
-              <span className="block text-xs font-semibold text-ink">My Secret Role</span>
+              <span className="block text-xs font-semibold text-ink">My Role</span>
               <span className="block text-[10px] text-ink-muted truncate">
-                Tap to peek (eyes only — never shown until tapped)
+                Tap to peek (eyes only)
               </span>
             </span>
           </button>
@@ -1778,6 +1813,33 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               </div>
             )}
         </div>
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'shortlist'}
+        onClose={() => setActiveSheet(null)}
+        title="Tonight’s Shortlist"
+        subtitle="Players currently on the shortlist"
+      >
+        <ShortlistCard bundle={bundle} hiddenName={copy.hiddenFaction} />
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'lead'}
+        onClose={() => setActiveSheet(null)}
+        title="Mission Lead"
+        subtitle="Swap two players across today’s squads"
+      >
+        <MissionLeadCard bundle={bundle} />
+      </ModalSheet>
+
+      <ModalSheet
+        open={activeSheet === 'draft'}
+        onClose={() => setActiveSheet(null)}
+        title="Squad Draft"
+        subtitle="Vote on tomorrow’s squad lineup"
+      >
+        <DraftCard bundle={bundle} />
       </ModalSheet>
 
       <ModalSheet
