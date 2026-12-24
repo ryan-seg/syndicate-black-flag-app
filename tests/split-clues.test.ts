@@ -6,7 +6,9 @@ import { FakeRtdb } from './helpers/fakeRtdb.ts';
 import { advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.ts';
 import { buildNewGameRecord } from '../server/src/newGame.ts';
 import {
+  SPLIT_CLUE_PACKS,
   dealSplitClues,
+  getSplitCluePack,
   mayHaveBadTip,
   splitAnswerLabel,
   splitClueKinds,
@@ -46,7 +48,7 @@ describe('Split Clues — dealing', () => {
   it('tells only Traitors the whole answer', () => {
     const { answer, clues } = dealSplitClues(ids(5), { p2: 'HIDDEN' }, 2);
     assert.equal(clues.p2.answer, answer);
-    for (const u of ['p1', 'p3', 'p4', 'p5']) assert.deepEqual(Object.keys(clues[u]).sort(), ['day', 'kind', 'value']);
+    for (const u of ['p1', 'p3', 'p4', 'p5']) assert.deepEqual(Object.keys(clues[u]).sort(), ['day', 'kind', 'packId', 'value']);
   });
 
   it('gives Traitors a wrong piece as often as anyone else', () => {
@@ -180,3 +182,24 @@ describe('Split Clues — how often', () => {
     assert.equal(outcomes.size, 2);
   });
 });
+
+describe('Split Clues — themed packs', () => {
+  it('has 3 distinct themed packs per theme and decodes answers cleanly', () => {
+    for (const theme of ['traitors', 'mafia', 'pirates'] as const) {
+      const themed = SPLIT_CLUE_PACKS.filter((p) => p.theme === theme);
+      assert.equal(themed.length, 3);
+      const seenPackIds = new Set<string>();
+      for (let i = 0; i < 40; i++) {
+        const dealt = dealSplitClues(ids(9), { p1: 'HIDDEN' }, 1, Math.random, { theme });
+        assert.ok(themed.some((p) => p.id === dealt.packId));
+        seenPackIds.add(dealt.packId);
+        const pack = getSplitCluePack(dealt.packId);
+        assert.equal(pack.theme, theme);
+        assert.ok(ids(9).every((u) => dealt.clues[u].packId === dealt.packId));
+        assert.ok(splitAnswerLabel(dealt.answer, 9, dealt.packId)?.includes(', '));
+      }
+      assert.ok(seenPackIds.size >= 2, `Expected rotation across ${theme} packs`);
+    }
+  });
+});
+

@@ -1186,7 +1186,11 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       {missionId === 'split_clues' && (
         <>
           {splitPiece}
-          <SplitCluesPicker players={squad.memberUids.length} onChange={setChoice} />
+          <SplitCluesPicker
+            players={squad.memberUids.length}
+            packId={mySecret?.splitClue?.packId}
+            onChange={setChoice}
+          />
         </>
       )}
 
