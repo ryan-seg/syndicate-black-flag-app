@@ -364,7 +364,7 @@ Each starts with the team name. In games with a danger meter, a failure ends wit
 | Hot Seat | Room Passed: enough of you agreed. Author: {name}. | Room Failed: needed {n} matching Crowd votes. Author: {name}. |
 | Dragnet | DRAGNET HIT: At least one Traitor is among [{names}]! One player whose tag landed in the net secretly won a Tool. | DRAGNET MISSED — Trail went cold. Tags remain sealed. |
 | Safe Harbour | Passed! Enough Allies dodged the raid. Tonight’s Shortlist shrinks by 1! | Safe Harbour breached! Too many Allies were caught in the raid. |
-| Split Clues | Solved! The answer was {answer}. Who told you something different? One player who got it right secretly won a reward. | Not solved: too few right answers. The real answer stays sealed. |
+| Split Clues | Solved! The answer was {answer}. Who told you something different? The wheel has spun for a Mystery Prize. | Not solved: too few right answers. The real answer stays sealed. |
 
 If The Safe Harbour can't shrink the Shortlist, it says: "Passed! Enough Allies dodged the raid. Tonight’s passive Night Danger is frozen (+0%)!"
 
@@ -559,11 +559,27 @@ The line at the top of the Today screen:
 | Title | Tomorrow’s leader: {name} |
 | Leader | Choose {n} players for tomorrow’s mission. You can include yourself. Everyone sees your picks, so be ready to say why. |
 | Leader's button | Pick {n} more, then Announce this team |
-| Others, before | They choose {n} players for tomorrow’s mission, and everyone sees who. If they don’t choose, it’s random. |
+| Others, before | They choose {n} players for tomorrow’s mission, and everyone sees who. If they don’t choose, the wheel does. |
 | Others, after | They can change this until morning. Ask them why they chose these players. |
 | Everyone plays tomorrow | Everyone plays together tomorrow, so there is no team to pick. |
 
 With more than one team, "mission" becomes "first team".
+
+### Name wheel
+
+| Where | Text |
+|---|---|
+| Titles | Tomorrow’s leader / Today’s team / Mystery Prize |
+| Before watching | {title}: the wheel has spun. Button: Watch |
+| Under the title | Everyone sees the same spin |
+| While turning | Spinning… Button: Skip the spin |
+| Leader, you | You pick tomorrow’s team, and everyone sees who you choose. Button: Pick the team |
+| Leader, others | They pick tomorrow’s team, and everyone sees who they choose. |
+| Team | The leader’s team had places to fill, so the wheel chose. |
+| Mystery Prize, you | You won! Find out what it is under My Active Perks in your private tab. Tell the group the truth, lie, or say nothing. |
+| Mystery Prize, others | Only they know what they won. Ask them, but they don’t have to tell the truth. |
+| Final reveal, second tie | Still tied. The wheel decides who goes |
+| Records | Mystery Prize: {name} won it on the wheel |
 
 ### Private meetings
 
@@ -699,7 +715,7 @@ The app shows the first one that fits, with a button to share it.
 | Plea button | Save my plea, then Plea saved |
 | When pleas appear | Everyone's pleas appear together at about {time}. |
 | Nobody wrote one | Nobody wrote a plea. |
-| Vote help | One vote decides the game. The {n} most-named players go together. {Allies} win only if every {Traitor} is caught. A tie for the last place goes to a one-hour revote, then a random draw. Extra Ballots don’t count here. |
+| Vote help | One vote decides the game. The {n} most-named players go together. {Allies} win only if every {Traitor} is caught. A tie for the last place goes to a one-hour revote, then the wheel decides. Extra Ballots don’t count here. |
 | Warning | Miss even one {Traitor} and they win. |
 | Vote button | Select {n} more suspects, then Lock in my final vote |
 | Revote | Tied. Vote again (one hour) between {names}. If it ties again, it’s decided at random. |
@@ -840,9 +856,9 @@ They never mention sides, roles or who was hit.
 | Mission answer reveals | Once missions close, everyone sees what each player answered (never who sabotaged). |
 | Last words | Anyone voted out leaves a short parting message for the group. |
 | Day 1 majority | On Day 1 someone only goes if more than half of all living players vote for them. After that, the most votes is enough. A tie goes to a one-hour revote between the tied players, and if that ties too, nobody goes. |
-| The finale | One last vote. Everyone names as many suspects as there are {Traitors} left, and the most-named go together. {Allies} win only if every one is caught. A tie gets a one-hour revote, then a random draw. An hour before it closes, everyone’s one-line plea appears. The host can pick the closing time so you can all watch the reveal live. |
-| Team leader | Each evening someone new is named leader and picks tomorrow's mission team. Everyone sees the picks. If they don't choose, it's random. |
-| Split Clues | Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp. |
+| The finale | One last vote. Everyone names as many suspects as there are {Traitors} left, and the most-named go together. {Allies} win only if every one is caught. A tie gets a one-hour revote, then the wheel decides. An hour before it closes, everyone’s one-line plea appears. The host can pick the closing time so you can all watch the reveal live. |
+| Team leader | Each evening someone new is named leader and picks tomorrow's mission team. Everyone sees the picks. If they don't choose, the wheel does. |
+| Split Clues | Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp. Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is. |
 | Private meetings | A few pairs a day may talk privately on WhatsApp, one meeting each. Both must agree in the app. Everyone sees who met, but not what was said. |
 | Reveals | Votes unlock for everyone when voting closes, even if everyone is in early. The banished player's side comes out the next morning, so they keep it secret overnight. The game never ends before then. |
 | Night guess | At night, guess who gets hit from the Shortlist. Right guesses count toward an award at the end. |

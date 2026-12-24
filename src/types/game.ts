@@ -1,3 +1,4 @@
+import type { SpinKind, WheelSpin } from '../../server/src/game/wheel.ts';
 import type { SplitClueSecret } from '../../server/src/game/splitClues.ts';
 export type ThemeId = 'mafia' | 'pirates' | 'traitors';
 export type PresetId =
@@ -99,6 +100,7 @@ export interface ScalingProfile {
   retunedMissions?: boolean;
   /** The finale is one vote for all sizes (stamped at the deal; game/finalVote.ts) */
   oneVoteFinale?: boolean;
+  nameWheel?: boolean;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
@@ -338,6 +340,8 @@ export interface DayHistory {
   /** Rules v11: who chose the first team, and whether they chose before the deadline */
   leaderUid?: string | null;
   leaderPicked?: boolean;
+  /** Public draws that day, shown as a spinning wheel */
+  spins?: Partial<Record<SpinKind, WheelSpin>> | null;
   /** Rules v11: pairs who met privately that day */
   meetings?: string[][];
   /** Rules v10: every mission passed, so Danger didn't rise that night */

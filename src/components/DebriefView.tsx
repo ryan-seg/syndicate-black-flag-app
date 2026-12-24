@@ -3,6 +3,8 @@ import { Award, ChevronRight, Eye, FastForward, Flame, PartyPopper, RotateCcw, S
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { useCountdown } from '../hooks/useCountdown';
+import { NameWheel } from './NameWheel';
+import { spinLength, spinOf } from '../services/wheel';
 import { LIVE_INTRO_MS, buildFinaleRevealOrder, liveRevealStep } from '../services/finaleReveal';
 import { gameService } from '../services/gameService';
 import { soundFX } from '../services/soundEffects';
@@ -314,7 +316,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
   );
 
   const revealSeenKey = `alibi_finale_reveal_v2_seen_${pub.gameId}`;
-  const [revealPhase, setRevealPhase] = useState<'intro' | 'revealing' | 'suspense' | 'verdict' | 'done'>(() => {
+  const [revealPhase, setRevealPhase] = useState<'intro' | 'wheel' | 'revealing' | 'suspense' | 'verdict' | 'done'>(() => {
     try {
       return localStorage.getItem(revealSeenKey) === '1' ? 'done' : 'intro';
     } catch {
@@ -329,6 +331,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     () => oneVote && revealPhase !== 'done' && Date.now() - Number(pub.endedAt || 0) < 10 * 60_000
   );
   const [startsIn, setStartsIn] = useState(0);
+  const tieSpin = useMemo(() => (oneVote ? spinOf(pub, pub.day, 'finale') : null), [oneVote, pub]);
 
   const finishReveal = () => {
     setLive(false);
@@ -348,7 +351,11 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
 
   const advanceRevealStep = () => {
     if (!debrief) return;
-    if (revealPhase === 'intro') {
+    if (revealPhase === 'intro' && tieSpin) {
+      setRevealPhase('wheel');
+      return;
+    }
+    if (revealPhase === 'intro' || revealPhase === 'wheel') {
       if (finalists.length === 0) {
         setRevealPhase('verdict');
         return;
@@ -388,7 +395,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     let joined = false;
     const tick = () => {
       const elapsed = Date.now() - Number(pub.endedAt || 0);
-      const step = liveRevealStep(finalists, elapsed);
+      const step = liveRevealStep(finalists, elapsed, spinLength(tieSpin));
       if (step.phase === 'done') {
         setLive(false);
         if (joined) finishReveal();
@@ -403,7 +410,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [live, debrief, finalists, pub.endedAt]);
+  }, [live, debrief, finalists, pub.endedAt, tieSpin]);
 
   useEffect(() => {
     // Wait until debrief data has actually loaded before running or persisting the reveal
@@ -413,7 +420,9 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
       soundFX.playTypewriterClack();
       if (live) return;
       const t = window.setTimeout(() => {
-        if (finalists.length === 0) {
+        if (tieSpin) {
+          setRevealPhase('wheel');
+        } else if (finalists.length === 0) {
           setRevealPhase('verdict');
         } else if (finalists[0]?.dramaticPauseBefore) {
           setRevealPhase('suspense');
@@ -464,7 +473,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
       const t = window.setTimeout(() => finishReveal(), 3800);
       return () => window.clearTimeout(t);
     }
-  }, [debrief, revealPhase, revealedCount, finalists, config.theme, live]);
+  }, [debrief, revealPhase, revealedCount, finalists, config.theme, live, tieSpin]);
 
   const factionLabel = (faction: 'LOYAL' | 'HIDDEN' | 'NEUTRAL') => {
     if (faction === 'HIDDEN') {
@@ -512,6 +521,16 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
                   ? `The reveal starts in ${startsIn}…`
                   : 'Revealing the finalists one by one…'}
               </p>
+            </div>
+          )}
+
+          {revealPhase === 'wheel' && tieSpin && (
+            <div className="space-y-3">
+              <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-accent-2 font-bold">
+                Still tied
+              </div>
+              <h2 className="font-display text-lg font-bold text-ink">The wheel decides who goes</h2>
+              <NameWheel spin={tieSpin} nameOf={(u) => pub.players[u]?.displayName ?? 'Someone'} noSkip />
             </div>
           )}
 

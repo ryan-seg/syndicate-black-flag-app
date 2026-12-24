@@ -78,7 +78,7 @@
 
 | Mission | Who | Choices | Passes when | Sabotage | Reward besides the clue |
 |---|---|---|---|---|---|
-| **Split Clues** (M) | All, 4-12 in play | Each player holds one piece of a hidden answer and compares in WhatsApp | At least 60% of answers are right (minimum 2) | Traitors see the whole answer and can lie | One right player wins a Night Shield. No clue |
+| **Split Clues** (M) | All, 4-12 in play | Each player holds one piece of a hidden answer and compares in WhatsApp | At least 60% of answers are right (minimum 2) | Traitors see the whole answer and can lie | If solved, the wheel gives one player in play a Mystery Prize (T7). No clue |
 | **Short Straw** (M) | Team | Carry +2 (no protection tonight), Steady +1, Pocket a Ticket 0 | Total ≥ n (minimum 3) | Adds 0, shown as Steady | A ticket holder wins a Shield |
 | **Watch Duty** (M) | Team | Keep Watch, Run Supplies, Barricade Self | Both jobs covered, at most 1 barricade | Counts as a barricade, shown as working | Barricader wins a Shield |
 | **Alibi Lineup** (M) | Team | Vote for a nominee, or bet on a dark horse | Half agree | Removes 1 from the leading name | Betters win an Extra Ballot |
@@ -120,10 +120,12 @@ Avoid repeats while unused missions remain. Split Clues is played at most once.
 | ID | Requirement | |
 |---|---|---|
 | T1 | **Trust and suspect:** each day everyone privately names one of each. All picks appear together when voting opens, and the app later points out votes that didn't match. | M |
-| T2 | **Team leader:** when voting opens before a team-mission day, a random player who hasn't led yet is named. They publicly pick the first team and may include themselves. No pick by morning means a random team. | M |
+| T2 | **Team leader:** when voting opens before a team-mission day, a random player who hasn't led yet is named. They publicly pick the first team and may include themselves. No pick by morning means a random team. The draw is shown on the wheel (T8). | M |
 | T3 | **Private meetings:** one player asks and the other accepts. Each player gets one a day. Everyone sees who met, never what was said. | S |
 | T4 | Meeting limit: 1 pair with 4 in play, 2 with 5-7, 3 with 8-10, 4 with 11 or more. Open from the mission until voting ends. | S |
 | T5 | All other private game talk is against the house rules. The app says so but can't enforce it. | M |
+| T7 | **Mystery Prize:** when Split Clues is solved, the wheel picks one player still in play, whatever their side or answer. Everyone sees who won; only the winner sees the prize (Night Shield or Extra Ballot, evenly). A Shield won on Day 1 lasts until Night 2. | S |
+| T8 | **Name wheel:** public draws (leader, empty team places, a second finale tie, Mystery Prize) are decided by the server and replayed identically on every phone, with a skip button and a still version for reduced motion. Never use it for secret rewards or anything that depends on a side. | S |
 | T6 | Ready-made messages and images the player can copy into WhatsApp. They must never contain secrets. | S |
 
 ## 6. Voting and night
@@ -185,7 +187,7 @@ Each is single-use and secret. A player can hold at most one investigation Tool.
 | E2 | Everyone names that many suspects in one vote. The most-named go together. | M |
 | E3 | From 12 starting players, extra people go: up to 2 at 12-18 and 1 at 19 or more. Never more extras than Traitors left, and extras never take the total past half the room. | S |
 | E4 | Allies win only if every Traitor is caught. | M |
-| E5 | A tie for the last place gets a one-hour revote, then a random draw. | M |
+| E5 | A tie for the last place gets a one-hour revote, then a random draw on the wheel (T8). | M |
 | E6 | The host may set a live closing time so the group can be on a call. Otherwise it closes at the usual evening time. | S |
 | E7 | Optional one-line pleas from those in play all appear together one hour before closing. | S |
 | E8 | Sides turn over one at a time, in step on every phone, fewest votes first and the winner last. | S |

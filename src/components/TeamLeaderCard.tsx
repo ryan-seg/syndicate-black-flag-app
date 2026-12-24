@@ -66,7 +66,7 @@ export const TeamLeaderCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => 
             ? mine
               ? 'You can change your picks until morning.'
               : 'They can change this until morning. Ask them why they chose these players.'
-            : `They choose ${lead.size} players for tomorrow’s ${manyTeams ? 'first team' : 'mission'}, and everyone sees who. If they don’t choose, it’s random.`}
+            : `They choose ${lead.size} players for tomorrow’s ${manyTeams ? 'first team' : 'mission'}, and everyone sees who. If they don’t choose, ${bundle.config.scaling?.nameWheel ? 'the wheel does' : 'it’s random'}.`}
       </p>
       {choosing && (
         <>

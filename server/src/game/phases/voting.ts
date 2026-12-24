@@ -16,7 +16,8 @@ import { ANONYMOUS_BALLOT_EVENTS, RUNOFF_EVENTS } from '../missions.ts';
 import { scorePredictions } from '../predictions.ts';
 import { isV10Rules, runoffCandidates } from '../rulesV10.ts';
 import { isV11Rules } from '../rulesV11.ts';
-import { nameTeamLeader } from '../teamLeader.ts';
+import { teamLeaderUpdates } from '../teamLeader.ts';
+import { nameWheelOn, spinPath, wheelSpin } from '../wheel.ts';
 import { buildNightEntryExtras } from '../night.ts';
 import { computePhaseDeadline } from '../schedule.ts';
 import { applyDangerReload, isV8Rules } from '../shortlist.ts';
@@ -555,7 +556,7 @@ export async function handleEveningVote(
   // Tomorrow's leader was voted out, or left: name another
   const leaderUid = pub.teamLeader?.uid;
   const gone = leaderUid && (leaderUid === eliminatedUid || updates[`public/players/${leaderUid}/status`] === 'AFK_REMOVED');
-  if (v11 && !isFinale && gone) updates['public/teamLeader'] = nameTeamLeader(config, pub, [leaderUid]);
+  if (v11 && !isFinale && gone) Object.assign(updates, teamLeaderUpdates(config, pub, now, [leaderUid]));
   const fastNight = threePhaseDayOn(config) && !isFinale;
   const nextPhaseName = fastNight ? 'NIGHT' : 'REVEAL';
   const nextDeadline = fastNight
@@ -678,6 +679,9 @@ async function handleFinalVote(
       oneVote: true,
     },
   };
+  if (nameWheelOn(game.config) && result.draw) {
+    updates[spinPath(Number(pub.day || 1), 'finale')] = wheelSpin('finale', result.draw.uids, result.draw.winners, now);
+  }
   // Sides are published with everyone else's when the game ends, so the reveal isn't spoiled
   for (const uid of result.outUids) {
     updates[`public/players/${uid}/status`] = 'ELIMINATED';

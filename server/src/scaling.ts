@@ -46,6 +46,8 @@ export interface ScalingProfile {
   retunedMissions?: boolean;
   /** The finale is one vote for all sizes (stamped at the deal; game/finalVote.ts) */
   oneVoteFinale?: boolean;
+  /** Public draws are shown as a spinning wheel, and Split Clues pays a Mystery Prize (stamped at the deal; game/wheel.ts) */
+  nameWheel?: boolean;
 }
 
 /**
@@ -112,6 +114,7 @@ export function computeServerScaling(
     splitClues: true,
     retunedMissions: true,
     oneVoteFinale: true,
+    nameWheel: true,
   };
 
   const [startingBullets, failDangerDelta, dailyMissionDangerCap, passiveNightDanger, targetDays] = V11_SIZES[n];

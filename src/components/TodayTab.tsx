@@ -45,6 +45,8 @@ import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
 import { MeetingCard } from './MeetingCard';
 import { MissionLeadCard } from './MissionLeadCard';
 import { TeamLeaderCard } from './TeamLeaderCard';
+import { WheelCard } from './WheelCard';
+import { spinOf, spinSeen } from '../services/wheel';
 import { MissionRunner } from './MissionRunner';
 import { ModalSheet } from './ModalSheet';
 import { HiddenNightPlan, type HiddenPlan, livingShortlist, readyToolAction, ShortlistCard, ToolPicker } from './NightActions';
@@ -148,6 +150,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [activeSheet, setActiveSheet] = useState<
     'news' | 'plan' | 'host' | 'leader' | 'meetings' | 'reads' | 'intel' | 'shortlist' | 'lead' | 'draft' | null
   >(null);
+  // Until this phone has watched the leader's spin, nothing else here gives the name away
+  const [, setWheelsWatched] = useState(0);
+  const leaderSpin = spinOf(pub, pub.day, 'leader');
+  const leaderHidden = Boolean(leaderSpin && !spinSeen(pub.gameId, leaderSpin));
   const [phaseBriefModal, setPhaseBriefModal] = useState<'day' | 'evening' | null>(null);
   // Night check-ins can be changed until the phase ends
   const [editingNight, setEditingNight] = useState(false);
@@ -531,6 +537,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       </TopActionBanner>
 
       <ReadyCheckStartCard bundle={bundle} />
+
+      <WheelCard
+        bundle={bundle}
+        show="new"
+        onSeen={() => setWheelsWatched((n) => n + 1)}
+        onPickTeam={() => setActiveSheet('leader')}
+      />
 
       {/* Private Mark Alert (hidden under Cover ID) */}
       {secret?.marked && !coverIdActive && (
@@ -1442,6 +1455,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         </div>
       )}
 
+      <WheelCard
+        bundle={bundle}
+        show="seen"
+        onSeen={() => setWheelsWatched((n) => n + 1)}
+        onPickTeam={() => setActiveSheet('leader')}
+      />
+
       {/* Compact Quick-Access Info Bar — 1 tap opens clean popup modals */}
       <div className="grid grid-cols-2 gap-2 pt-0.5">
         {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (() => {
@@ -1530,7 +1550,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </button>
         )}
 
-        {v11 && pub.teamLeader?.uid && (
+        {v11 && pub.teamLeader?.uid && !leaderHidden && (
           <button
             type="button"
             onClick={() => setActiveSheet('leader')}

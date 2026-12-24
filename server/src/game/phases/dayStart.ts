@@ -24,6 +24,7 @@ import { isV8Rules } from '../shortlist.ts';
 import { drawTwistPlan, isV10Rules } from '../rulesV10.ts';
 import { isV11Rules } from '../rulesV11.ts';
 import { seatLeaderTeam } from '../teamLeader.ts';
+import { nameWheelOn, wheelSpin, type WheelSpin } from '../wheel.ts';
 import { dealSplitClues } from '../splitClues.ts';
 import { finalVoteOuts, finaleClosesAt, isOneVoteFinale } from '../finalVote.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay } from '../socialMissions.ts';
@@ -276,10 +277,12 @@ export async function handleDayStart(
   let onMissionUids = activeUids;
   const todaysLeader = v11 && !isWholeLobby ? latest.public.teamLeader ?? null : null;
   const leaderTeam: string[] = [];
+  let teamSpin: WheelSpin | null = null;
   if (todaysLeader?.uid && todaysLeader.forDay === nextDay) {
     // The leader's team is Team 1; the rest are shared out at random (small games leave Observers)
     const teamSize = squadPlan ? SQUAD_SIZE : Math.ceil(activeUids.length / squads.length);
-    const { team, rest } = seatLeaderTeam(todaysLeader, nextDay, activeUids, teamSize);
+    const { team, rest, drawn, pool } = seatLeaderTeam(todaysLeader, nextDay, activeUids, teamSize);
+    if (nameWheelOn(latest.config)) teamSpin = wheelSpin('team', pool, drawn, now);
     leaderTeam.push(...team);
     const places = squadPlan ? (squadPlan.squads - 1) * SQUAD_SIZE : rest.length;
     onMissionUids = rest.slice(0, places);
@@ -460,6 +463,7 @@ export async function handleDayStart(
       observers: observers.length > 0 ? observers : null,
       missionLeadUid,
       ...(todaysLeader?.uid ? { leaderUid: todaysLeader.uid, leaderPicked: Array.isArray(todaysLeader.pick) } : {}),
+      ...(teamSpin ? { spins: { team: teamSpin } } : {}),
       squadResults: {},
       voteRevealOrder: [],
       eliminatedUid: null,

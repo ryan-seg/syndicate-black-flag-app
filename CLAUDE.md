@@ -25,6 +25,7 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 | Rules v11: morning reveals, night guess, longer Shortlist `rulesV11.ts`; team leader `teamLeader.ts`; private meetings `meetings.ts`; stand-ins `standIn.ts` + `routes/seats.ts` | `server/src/game/`, UI `src/components/TeamLeaderCard.tsx`, `MeetingCard.tsx`, `StandInForm.tsx` |
 | Balance simulator (`npm run sim -- <sizes> <games> <preset>`) | `scripts/simulate-balance.ts` |
 | One-vote finale, pleas, live time (`scaling.oneVoteFinale`) | `server/src/game/finalVote.ts`, UI `src/components/FinaleCards.tsx`; reveal order and timing `src/services/finaleReveal.ts` |
+| Name wheel for public draws, Mystery Prize (`scaling.nameWheel`; never for secret rewards) | `server/src/game/wheel.ts`, `src/services/wheel.ts`, UI `src/components/NameWheel.tsx`, `WheelCard.tsx` |
 | Split Clues mission (pieces shared in WhatsApp) | `server/src/game/splitClues.ts`, UI `src/components/SplitClues.tsx` |
 | Dilemma (team-choice) missions | `server/src/dilemmaMissions.ts`, UI `src/components/DilemmaMissionRunner.tsx` |
 | End screen, awards | `server/src/debrief.ts`, `src/components/DebriefView.tsx` |
