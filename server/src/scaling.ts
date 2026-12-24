@@ -50,8 +50,11 @@ export interface ScalingProfile {
   nameWheel?: boolean;
   /** This game can be given The Chest (stamped at the deal; game/chest.ts) */
   chest?: boolean;
-  /** The day The Chest is certain to be played, drawn at the deal for about half of 4-7 player games */
+  /** The day The Chest is certain to be played, drawn at the deal for a third of 4-7 player games */
   chestDay?: number;
+  /** This game can be given Hot Spot (stamped at the deal; game/hotSpot.ts), and the day it is certain to be played */
+  hotSpot?: boolean;
+  hotSpotDay?: number;
 }
 
 /**
@@ -120,6 +123,7 @@ export function computeServerScaling(
     oneVoteFinale: true,
     nameWheel: true,
     chest: true,
+    hotSpot: true,
   };
 
   const [startingBullets, failDangerDelta, dailyMissionDangerCap, passiveNightDanger, targetDays] = V11_SIZES[n];

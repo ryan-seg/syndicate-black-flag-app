@@ -167,6 +167,16 @@ function chestPlay(cards: ChestCard[], sabotage: boolean): string {
   return chestChoice(best, best === 'curse' && Math.random() < 0.5 ? 'dud' : best);
 }
 
+/** Bots can't read each other, so a call is a guess that's a bit better than chance, and worse against a Traitor who means to mislead. */
+function hotSpotPlay(sq: any, uid: string, sabotage: boolean, secrets: Record<string, any>): string {
+  const spot = sq.hotSpot?.uid;
+  if (uid === spot) return 'answered';
+  const bluff = Boolean(secrets[spot]?.hotSpotCard?.bluff);
+  const misled = secrets[spot]?.faction === 'HIDDEN';
+  const right = !sabotage && Math.random() < (misled ? 0.45 : 0.62);
+  return right === bluff ? 'doubt' : 'believe';
+}
+
 /**
  * Multi-path updates (relative to `games/{gameId}`) that submit for every listed bot that
  * hasn't acted yet in the current phase.
@@ -241,6 +251,8 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
                   game?.serverMeta?.splitPackId?.[`day_${day}`]
                 ),
               }
+            : sq.missionId === 'hot_spot'
+            ? { choice: hotSpotPlay(sq, uid, sabotage, secrets) }
             : sq.missionId === 'the_chest'
             ? { choice: chestPlay(secrets[uid]?.chestHand?.cards || [], sabotage) }
             : dilemmaChoice(sq, uid, sabotage, livingUids, game?.serverMeta?.safehouseLayouts?.[`day_${day}`]?.[sq.squadId], Boolean(game?.config?.scaling?.retunedMissions));

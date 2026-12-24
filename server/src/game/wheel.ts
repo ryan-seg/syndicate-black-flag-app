@@ -2,7 +2,7 @@
 // The server has already picked; a spin only records who was on the wheel and who it landed on.
 // Only draws that are public and ignore sides may use it. Secret rewards never do: who was on the
 // wheel would show who earned one.
-export type SpinKind = 'leader' | 'team' | 'prize' | 'finale';
+export type SpinKind = 'leader' | 'team' | 'prize' | 'finale' | 'hotspot';
 
 export interface WheelSpin {
   kind: SpinKind;

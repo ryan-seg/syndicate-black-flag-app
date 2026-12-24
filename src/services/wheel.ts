@@ -36,7 +36,7 @@ export function spinOf(pub: PublicGameState, day: number, kind: SpinKind): Wheel
 /** The spins to show on the Today screen now, newest news first. */
 export function todaysSpins(pub: PublicGameState): WheelSpin[] {
   const kinds: SpinKind[] =
-    pub.phase === 'EVENING' || pub.phase === 'NIGHT' ? ['prize', 'leader'] : pub.phase === 'MIDDAY' ? ['team'] : [];
+    pub.phase === 'EVENING' || pub.phase === 'NIGHT' ? ['prize', 'leader'] : pub.phase === 'MIDDAY' ? ['hotspot', 'team'] : [];
   return kinds.map((k) => spinOf(pub, pub.day, k)).filter((s): s is WheelSpin => Boolean(s));
 }
 

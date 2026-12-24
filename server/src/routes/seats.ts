@@ -151,6 +151,7 @@ export function buildSeatMigrationUpdates(
         memberUids: members,
         ...(leadUid !== undefined ? { leadUid } : {}),
         ...(handoff !== undefined ? { handoff } : {}),
+        ...(sq.hotSpot?.uid === fromUid ? { hotSpot: { ...sq.hotSpot, uid: newUid } } : {}),
       };
     });
     if (squadChanged) {

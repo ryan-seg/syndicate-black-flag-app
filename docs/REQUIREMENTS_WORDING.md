@@ -340,7 +340,44 @@ Everyone gets a message button for every option, true or false, so the buttons g
 
 Both sides see the same screen.
 
-### 2.17 Watching a mission
+### 2.17 Hot Spot (everyone plays, some games)
+- **Summary:** The wheel puts one player on the spot. They answer a question in WhatsApp, truthfully or not as their secret card says, and everyone else calls it.
+- **Goal:** At least {number} right calls if all {players} of the others make one
+- **Before watching the wheel:** The wheel has picked who’s on the spot. Tap Watch at the top of this screen to see it spin. Link: Skip the spin and show me
+- **Wheel note:** You’re on the spot. Your question and secret card are in today’s mission. / They’re on the spot. Their question is in today’s mission.
+- **On the spot:** You’re on the Hot Spot: {question}
+  - Truth card: Give a real answer, however odd it sounds.
+  - Bluff card: Make up an answer and sell it.
+  - Note: Only you see this card, and it was dealt by chance. Don’t tell anyone what it says.
+  - Buttons: Answer in WhatsApp, then I’ve answered in WhatsApp (If too few read you right, you win a secret reward. The team only passes if they do.)
+- **Everyone else:** {name} is on the Hot Spot: {question}
+  - A secret card told them to tell the truth or to bluff. They say they’ve answered, so check WhatsApp. / They haven’t marked their answer as sent yet. You can call it now and change it later.
+  - Buttons: Ask them in WhatsApp, True story (They had the Truth card), Bluffing (They made it up)
+
+Questions, one per game day:
+
+1. What’s the strangest thing you’ve ever eaten?
+2. What’s the worst haircut you’ve ever had?
+3. Which famous person have you met or stood next to?
+4. What’s the oddest job or chore you’ve ever done?
+5. What’s the most lost you’ve ever been?
+6. What’s the best thing you’ve ever won?
+7. What’s the worst present you’ve ever been given?
+8. What’s the strangest place you’ve ever fallen asleep?
+9. What’s the silliest thing you were scared of as a child?
+10. What hidden talent do you have?
+11. What’s the worst meal you’ve ever cooked?
+12. What’s the most ridiculous thing you’ve bought online?
+13. What’s the longest you’ve ever queued for something, and why?
+14. What’s your best encounter with a wild animal?
+15. What did you get told off for at school?
+16. What’s the worst thing you’ve ever worn to an event?
+17. What’s the closest you’ve come to missing a flight or train?
+18. What’s the oddest thing you’ve ever found?
+19. What’s the most embarrassing thing you’ve said to a stranger?
+20. What’s the strangest thing a neighbour has ever done?
+
+### 2.18 Watching a mission
 
 Shown to players who aren't on today's team.
 
@@ -379,6 +416,7 @@ Each starts with the team name. In games with a danger meter, a failure ends wit
 | Safe Harbour | Passed! Enough Allies dodged the raid. Tonight’s Shortlist shrinks by 1! | Safe Harbour breached! Too many Allies were caught in the raid. |
 | Split Clues | Solved! The answer was {answer}. Who told you something different? The wheel has spun for a Mystery Prize. | Not solved: too few right answers. The real answer stays sealed. |
 | The Chest | The chest was full enough! It needed {n}. One player secretly won the Spyglass and peeked at some of the cards. | The chest wasn’t full enough. It needed {n}. The cards stay sealed. |
+| Hot Spot | You read them right! {name} had the {Truth or Bluff} card, and {n} of {calls} called it. One of them secretly won a reward. | {name} had the {Truth or Bluff} card, and only {n} of {calls} called it (needed {n}). {name} secretly won a reward for it. / Nobody made a call. {name} had the {Truth or Bluff} card. |
 
 If The Safe Harbour can't shrink the Shortlist, it says: "Passed! Enough Allies dodged the raid. Tonight’s passive Night Danger is frozen (+0%)!"
 
@@ -402,6 +440,7 @@ Decoys always appear as an ordinary choice.
 | Hot Seat | {name} (Crowd), {name} (Snipe) |
 | Dragnet | Hit: [{names}] on a hit; nothing on a miss |
 | The Chest | Says {claim}, Added no card |
+| Hot Spot | On the spot ({Truth or Bluff} card), Called it true, Called a bluff, Made no call |
 
 ### Private clues
 
@@ -584,7 +623,7 @@ With more than one team, "mission" becomes "first team".
 
 | Where | Text |
 |---|---|
-| Titles | Tomorrow’s leader / Today’s team / Mystery Prize |
+| Titles | Tomorrow’s leader / Today’s team / Mystery Prize / Hot Spot |
 | Before watching | {title}: the wheel has spun. Button: Watch |
 | Under the title | Everyone sees the same spin |
 | While turning | Spinning… Button: Skip the spin |
@@ -875,6 +914,7 @@ They never mention sides, roles or who was hit.
 | Team leader | Each evening someone new is named leader and picks tomorrow's mission team. Everyone sees the picks. If they don't choose, the wheel does. |
 | Split Clues | Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp. Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is. |
 | The Chest | In some games, everyone secretly adds one of three private cards to a chest: Treasure +1, Dud 0 or Curse −2. You then tell the group what you added, and you can bluff. If the chest is full enough, one player secretly wins the Spyglass and sees up to three of the other cards, without names. Anyone can be dealt only bad cards. |
+| Hot Spot | In some games, the wheel puts one player on the spot. They answer a question in WhatsApp, and a secret card tells them whether to be truthful or make it up. Everyone else calls it true or a bluff. If at least half are right, one of them secretly wins a reward. If not, the player on the spot does. The card is dealt by chance and shown to everyone afterwards. |
 | Private meetings | A few pairs a day may talk privately on WhatsApp, one meeting each. Both must agree in the app. Everyone sees who met, but not what was said. |
 | Reveals | Votes unlock for everyone when voting closes, even if everyone is in early. The banished player's side comes out the next morning, so they keep it secret overnight. The game never ends before then. |
 | Night guess | At night, guess who gets hit from the Shortlist. Right guesses count toward an award at the end. |

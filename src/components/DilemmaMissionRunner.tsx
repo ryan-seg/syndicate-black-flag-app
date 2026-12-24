@@ -16,6 +16,9 @@ import { SplitCluePiece, SplitCluesPicker } from './SplitClues';
 import { shortStrawQuota } from '../../server/src/dilemmaMissions.ts';
 import { chestTarget, readChestChoice } from '../../server/src/game/chest.ts';
 import { ChestClaim, ChestPicker } from './ChestCards';
+import { hotSpotNeeded } from '../../server/src/game/hotSpot.ts';
+import { HotSpotPanel, HotSpotPicker } from './HotSpotCards';
+import { spinOf, spinSeen } from '../services/wheel';
 import { splitCluesNeeded } from '../../server/src/game/splitClues.ts';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { THEMES } from '../config/themes';
@@ -101,6 +104,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   const [spoofDisplay, setSpoofDisplay] = useState<'keep_watch' | 'run_supplies'>('keep_watch');
   const [submitting, setSubmitting] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [spoilSpin, setSpoilSpin] = useState(false);
   const [error, setError] = useState('');
 
   const playerName = (uid: string) => pub.players[uid]?.displayName || 'Player';
@@ -201,6 +205,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       }
       case 'split_clues':
         return `At least ${splitCluesNeeded(size)} right answers if all ${size} of you answer`;
+      case 'hot_spot':
+        return `At least ${hotSpotNeeded(size - 1)} right calls if all ${size - 1} of the others make one`;
       case 'the_chest':
         return `The cards must add up to at least ${chestTarget(size)} if all ${size} of you add one`;
     }
@@ -210,6 +216,19 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     missionId === 'split_clues' && mySecret?.splitClue?.day === pub.day ? (
       <SplitCluePiece clue={mySecret.splitClue} players={squad.memberUids.length} showTruth={showHiddenOptions} />
     ) : null;
+
+  const hotSpot = missionId === 'hot_spot' ? squad.hotSpot : null;
+  const hotSpotSpin = hotSpot ? spinOf(pub, pub.day, 'hotspot') : null;
+  const spinWaiting = Boolean(hotSpotSpin && !spoilSpin && !spinSeen(pub.gameId, hotSpotSpin));
+  const hotSpotPanel = hotSpot ? (
+    <HotSpotPanel
+      seat={hotSpot}
+      card={mySecret?.hotSpotCard?.day === pub.day ? mySecret.hotSpotCard : null}
+      myUid={myUid}
+      name={playerName(hotSpot.uid)}
+      answered={Boolean(pub.players[hotSpot.uid]?.hasSubmittedPhase)}
+    />
+  ) : null;
 
   if (alreadySubmitted && !editing) {
     const showSurrenderedCover =
@@ -247,6 +266,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         )}
         {splitPiece}
         {missionId === 'the_chest' && <ChestClaim choice={choice} />}
+        {hotSpotPanel}
       </div>
     );
   }
@@ -1201,6 +1221,22 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             packId={mySecret?.splitClue?.packId}
             onChange={setChoice}
           />
+        </>
+      )}
+
+      {/* 17. Hot Spot: the name waits until this phone has watched the wheel */}
+      {hotSpot && spinWaiting && (
+        <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-600/40 text-xs text-amber-100 space-y-2">
+          <p>The wheel has picked who’s on the spot. Tap Watch at the top of this screen to see it spin.</p>
+          <button type="button" onClick={() => setSpoilSpin(true)} className="underline text-slate-300">
+            Skip the spin and show me
+          </button>
+        </div>
+      )}
+      {hotSpot && !spinWaiting && (
+        <>
+          {hotSpotPanel}
+          <HotSpotPicker mine={hotSpot.uid === myUid} choice={choice} onChange={setChoice} />
         </>
       )}
 

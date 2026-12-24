@@ -91,10 +91,10 @@ describe('The Chest', () => {
     const recent = ['split_clues'];
     for (let i = 0; i < 200; i++) {
       for (const [day, n] of [[3, 5], [4, 5], [5, 10]]) assert.notEqual(pickV11MissionForDay(day, n, n, recent), 'the_chest');
-      assert.equal(pickV11MissionForDay(3, 5, 5, recent, { on: true, day: 3 }), 'the_chest');
-      assert.notEqual(pickV11MissionForDay(3, 5, 3, recent, { on: true, day: 3 }), 'the_chest');
-      assert.notEqual(pickV11MissionForDay(6, 5, 3, recent, { on: true }), 'the_chest');
-      assert.notEqual(pickV11MissionForDay(6, 5, 5, [...recent, 'the_chest'], { on: true, day: 3 }), 'the_chest');
+      assert.equal(pickV11MissionForDay(3, 5, 5, recent, { chest: true, chestDay: 3 }), 'the_chest');
+      assert.notEqual(pickV11MissionForDay(3, 5, 3, recent, { chest: true, chestDay: 3 }), 'the_chest');
+      assert.notEqual(pickV11MissionForDay(6, 5, 3, recent, { chest: true }), 'the_chest');
+      assert.notEqual(pickV11MissionForDay(6, 5, 5, [...recent, 'the_chest'], { chest: true, chestDay: 3 }), 'the_chest');
     }
   });
 
@@ -116,7 +116,7 @@ describe('The Chest', () => {
       const game = () => structuredClone(db.peek('games/g'));
       for (let i = 0; i < 40 && game().public.phase !== 'DEBRIEF'; i++) {
         const g = game();
-        if (g.config.scaling) await db.ref('games/g').update({ 'config/scaling/chestDay': 3 });
+        if (g.config.scaling) await db.ref('games/g').update({ 'config/scaling/chestDay': 3, 'config/scaling/hotSpotDay': null });
         await db.ref('games/g').update(botSubmissions(g, ids));
         await advanceGamePhaseServer('g', { force: true });
         const now = game();

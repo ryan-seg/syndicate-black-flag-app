@@ -4,6 +4,11 @@ import { computeServerScaling } from '../scaling.ts';
 import { enforceSetupLimits } from '../setupRules.ts';
 import { CURRENT_RULES_VERSION, pickWeightedHiddenUids, resolveTheme, shuffle } from './core.ts';
 
+function dayThreeDraw(): { chestDay?: number; hotSpotDay?: number } {
+  const roll = Math.random();
+  return roll < 1 / 3 ? { chestDay: 3 } : roll < 2 / 3 ? { hotSpotDay: 3 } : {};
+}
+
 export async function dealRolesServer(gameRef: admin.database.Reference, game: any): Promise<void> {
   const pub = game.public || {};
   const config = game.config || {};
@@ -62,9 +67,9 @@ export async function dealRolesServer(gameRef: admin.database.Reference, game: a
 
   await gameRef.update({
     ...limitUpdates,
-    // Half of 4-7 player games play The Chest on Day 3, before most of them end
-    'config/scaling':
-      scaling.chest && orderedUids.length <= 7 && Math.random() < 0.5 ? { ...scaling, chestDay: 3 } : scaling,
+    // Most 4-7 player games end soon after Day 3, so that's when they get a group mission: a third play
+    // The Chest, a third Hot Spot, and the rest a team mission
+    'config/scaling': orderedUids.length <= 7 ? { ...scaling, ...dayThreeDraw() } : scaling,
     // A game takes the current rules when roles are dealt (it hasn't started yet)
     'config/rulesVersion': CURRENT_RULES_VERSION,
     secrets: dealtSecrets,

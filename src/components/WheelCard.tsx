@@ -11,6 +11,7 @@ const TITLES: Record<SpinKind, string> = {
   team: 'Today’s team',
   prize: 'Mystery Prize',
   finale: 'Final tie-break',
+  hotspot: 'Hot Spot',
 };
 
 /**
@@ -46,6 +47,11 @@ export const WheelCard: React.FC<{
       return mine
         ? 'You pick tomorrow’s team, and everyone sees who you choose.'
         : 'They pick tomorrow’s team, and everyone sees who they choose.';
+    }
+    if (s.kind === 'hotspot') {
+      return mine
+        ? 'You’re on the spot. Your question and secret card are in today’s mission.'
+        : 'They’re on the spot. Their question is in today’s mission.';
     }
     if (s.kind === 'team') return 'The leader’s team had places to fill, so the wheel chose.';
     return mine
