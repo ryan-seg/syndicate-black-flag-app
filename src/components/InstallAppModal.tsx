@@ -55,7 +55,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-3">
             <img
-              src="./icons/alibi-192.png?v=3"
+              src="./icons/alibi-192-v4.png"
               alt="Alibi"
               className="w-12 h-12 rounded-xl border border-border object-cover shrink-0"
             />
