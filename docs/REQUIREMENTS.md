@@ -89,6 +89,7 @@
 | **The Hot Seat** (M) | All | Guess who wrote an anonymous Day 0 answer: with the crowd, or as a snipe | 40% of n agree (minimum 2) | Removes 1 vote (2 from 14 players) | Up to 2 right snipers win a Tool (never the author), or one crowd voter an Extra Ballot |
 | **The Dragnet** (M) | All | Tag a suspect | A Traitor is among the most-tagged 2 (up to 11 players), 3 (12-19) or 4. Not dealt with fewer than 5 left. Random names fill any gap, so a hit never shows just one | Tag Allies | One right tagger wins an investigation* |
 | **The Chest** (M) | All, 4+ in play | Add 1 of 3 private cards (Treasure +1, Dud 0, Curse −2), then claim publicly what it was | Cards total at least 0.6 × cards added, rounded, minus 1 (minimum 1) | Add a Curse and lie about it | One random player who added a card secretly wins the Spyglass: up to 3 of the other cards, never all, without names. No clue |
+| **Hot Spot** (M) | All, 4+ in play | The wheel picks one player, who answers a question in WhatsApp. A secret chance card says Truth or Bluff. Everyone else calls it | Half the calls made are right | Mislead the group, or call it wrong | Pass: one right caller secretly wins a Shield or Extra Ballot. Fail: the player on the spot does, if they marked their answer as sent. No clue |
 | **Silent Veto** (S) | Team | Give up tonight's vote, or keep it | 1 gives it up (2 if n > 3) | Fake surrender. If the team passes anyway, their vote is lost too | Shield for each who gave it up |
 | **Blackmail File** (S) | Team | Expose two outsiders, or protect one | n − 1 expose | Protect one | Clue: are the two on the same side? Protector wins an Extra Ballot if their pick survives the night |
 | **Scapegoat Pact** (S) | Team | Play clean or skim, and call someone out | At most 1 skims | Skim | An uncaught lone skimmer wins a Shield. Catching them wins a clue |
@@ -100,6 +101,8 @@
 **Split Clues detail:** the questions are where, when and (from 9 players) what was taken, with three options each. If at least three players hold the same piece type, one of them may be given a wrong piece by chance, never based on side. If the group fails, the answer stays sealed.
 
 **The Chest detail:** a Traitor always holds a Treasure and a Curse. An Ally's best card is a Treasure 75% of the time, a Dud 20% and a Curse 5%, so every Traitor hand is one an Ally could hold. There is no Traitor-only option. The claims and the target are published; the cards, the total and any near miss stay sealed.
+
+**Hot Spot detail:** the card is dealt 50/50 whatever the player's side, and is shown to everyone with the result, along with who called what. A phone doesn't show the name until its owner watches or skips the spin.
 
 **On-screen wording:** every mission's title, instructions, buttons, prompts and result messages are in [REQUIREMENTS_WORDING.md](REQUIREMENTS_WORDING.md), along with the wording for the rest of the app.
 
@@ -116,7 +119,7 @@
 | 7 | As Day 5 | Any late team mission |
 | 8 | Whole group | Whole group |
 
-Avoid repeats while unused missions remain. Split Clues is played at most once. In about half of 4-7 player games The Chest is played on Day 3, and Day 4 becomes a Day 3-style team mission so that as many players get to lead. Otherwise The Chest can come up on any later whole-group day. It needs at least 4 players left.
+Avoid repeats while unused missions remain. Split Clues is played at most once. 4-7 player games draw at the deal: a third play The Chest on Day 3, a third play Hot Spot on Day 3, and the rest play a team mission. If it's either of the first two, Day 4 becomes a Day 3-style team mission so that as many players get to lead. Both can also come up on later whole-group days. They need at least 4 players left.
 
 ## 5. Daytime talk
 
@@ -128,7 +131,7 @@ Avoid repeats while unused missions remain. Split Clues is played at most once. 
 | T4 | Meeting limit: 1 pair with 4 in play, 2 with 5-7, 3 with 8-10, 4 with 11 or more. Open from the mission until voting ends. | S |
 | T5 | All other private game talk is against the house rules. The app says so but can't enforce it. | M |
 | T7 | **Mystery Prize:** when Split Clues is solved, the wheel picks one player still in play, whatever their side or answer. Everyone sees who won; only the winner sees the prize (Night Shield or Extra Ballot, evenly). A Shield won on Day 1 lasts until Night 2. | S |
-| T8 | **Name wheel:** public draws (leader, empty team places, a second finale tie, Mystery Prize) are decided by the server and replayed identically on every phone, with a skip button and a still version for reduced motion. Never use it for secret rewards or anything that depends on a side. | S |
+| T8 | **Name wheel:** public draws (leader, empty team places, a second finale tie, Mystery Prize, Hot Spot) are decided by the server and replayed identically on every phone, with a skip button and a still version for reduced motion. Never use it for secret rewards or anything that depends on a side. | S |
 | T6 | Ready-made messages and images the player can copy into WhatsApp. They must never contain secrets. | S |
 
 ## 6. Voting and night

@@ -156,10 +156,10 @@ describe('Rules v8 Phase 4 — 4-Tool Kit & Alternating Blurry Intel', () => {
 
 describe('Rules v8 Phase 4 — Missions M9–M14 & Math Guardrails', () => {
   it('registers all 6 new missions and whole-lobby set correctly', () => {
-    assert.equal(V8_MISSION_META.length, 8);
+    assert.equal(V8_MISSION_META.length, 9);
     assert.deepEqual(
       [...WHOLE_LOBBY_MISSIONS].sort(),
-      ['split_clues', 'the_chest', 'the_dragnet', 'the_hot_seat', 'the_safe_harbour', 'the_stash']
+      ['hot_spot', 'split_clues', 'the_chest', 'the_dragnet', 'the_hot_seat', 'the_safe_harbour', 'the_stash']
     );
   });
 

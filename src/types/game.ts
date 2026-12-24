@@ -1,5 +1,6 @@
 import type { SpinKind, WheelSpin } from '../../server/src/game/wheel.ts';
 import type { ChestHand } from '../../server/src/game/chest.ts';
+import type { HotSpotCard, HotSpotSeat } from '../../server/src/game/hotSpot.ts';
 import type { SplitClueSecret } from '../../server/src/game/splitClues.ts';
 export type ThemeId = 'mafia' | 'pirates' | 'traitors';
 export type PresetId =
@@ -105,6 +106,9 @@ export interface ScalingProfile {
   /** This game can be given The Chest, and the day it is certain to be played (if drawn) */
   chest?: boolean;
   chestDay?: number;
+  /** This game can be given Hot Spot, and the day it is certain to be played (if drawn) */
+  hotSpot?: boolean;
+  hotSpotDay?: number;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
@@ -277,6 +281,8 @@ export interface SquadAssignment {
     answer: string;
     nominees: string[];
   } | null;
+  /** Hot Spot: who is on the spot, and the question */
+  hotSpot?: HotSpotSeat | null;
 }
 
 export interface SquadResult {
@@ -562,6 +568,8 @@ export interface PlayerSecret {
   splitClue?: SplitClueSecret | null;
   /** The Chest: the three cards I was dealt */
   chestHand?: ChestHand | null;
+  /** Hot Spot: my Truth or Bluff card, if I'm on the spot */
+  hotSpotCard?: HotSpotCard | null;
   /** Rules v10: my daily trust and suspect picks (key `day_N`) */
   reads?: Record<string, { trust: string; suspect: string }> | null;
   /** Rules v11: who I asked to meet today, and who asked me (uid -> day) */

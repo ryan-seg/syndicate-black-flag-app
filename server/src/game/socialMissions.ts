@@ -4,6 +4,7 @@ import type { MissionRewardMode } from '../setupRules.ts';
 import { pickDecoyNominee } from './decoyNominee.ts';
 import { wheelSpin, type WheelSpin } from './wheel.ts';
 import { CHEST_MIN, chestCard, chestCardLabel, chestTarget, readChestChoice, spyglassView, type ChestCard } from './chest.ts';
+import { HOT_SPOT_MIN, hotSpotNeeded, readHotSpotCall } from './hotSpot.ts';
 import { SPLIT_CLUES_MAX, SPLIT_CLUES_MIN, splitAnswerLabel, splitCluesNeeded } from './splitClues.ts';
 
 export type V8MissionId =
@@ -14,7 +15,8 @@ export type V8MissionId =
   | 'the_dragnet'
   | 'the_safe_harbour'
   | 'split_clues'
-  | 'the_chest';
+  | 'the_chest'
+  | 'hot_spot';
 
 export type MissionArrangement = 'squad' | 'all_against_all' | 'everyone_vs_traitors';
 
@@ -25,6 +27,7 @@ export const WHOLE_LOBBY_MISSIONS = new Set<string>([
   'the_safe_harbour',
   'split_clues',
   'the_chest',
+  'hot_spot',
 ]);
 
 export const V8_MISSION_META: Array<{
@@ -89,6 +92,13 @@ export const V8_MISSION_META: Array<{
     stage: 'mid',
     arrangement: 'everyone_vs_traitors',
     summary: 'Secretly add one of your three cards to the chest, then tell the group what it was. You can bluff. Fill it and one player secretly wins the Spyglass, a peek at some of the cards.',
+  },
+  {
+    id: 'hot_spot',
+    title: 'Hot Spot',
+    stage: 'mid',
+    arrangement: 'everyone_vs_traitors',
+    summary: 'The wheel puts one player on the spot. They answer a question in WhatsApp, truthfully or not as their secret card says, and everyone else calls it.',
   },
 ];
 
@@ -212,10 +222,15 @@ export function pickV8MissionForDay(
   return pickFresh(['the_dragnet', 'the_safe_harbour']);
 }
 
+/** The day a small game was dealt an early group mission, if it was. */
+export function dealtGroupDay(scaling: { chestDay?: number | null; hotSpotDay?: number | null } | null | undefined): number | null {
+  return scaling?.chestDay ?? scaling?.hotSpotDay ?? null;
+}
+
 /** Rules v11: days when everyone plays one mission together, so there are no teams to pick. */
-export function isWholeGroupDay(day: number, startingPlayers: number, chestDay?: number | null): boolean {
-  // The Chest on Day 3 swaps places with Day 4's group mission, so as many leaders get a turn
-  if (startingPlayers <= 7 && chestDay === 3 && (day === 3 || day === 4)) return day === 3;
+export function isWholeGroupDay(day: number, startingPlayers: number, groupDay?: number | null): boolean {
+  // The Chest or Hot Spot on Day 3 swaps places with Day 4's group mission, so as many leaders get a turn
+  if (startingPlayers <= 7 && groupDay === 3 && (day === 3 || day === 4)) return day === 3;
   if (startingPlayers <= 7) return day === 1 || (day >= 4 && day % 2 === 0);
   return day === 3 || day === 5 || day === 8 || day === 10;
 }
@@ -223,15 +238,15 @@ export function isWholeGroupDay(day: number, startingPlayers: number, chestDay?:
 /**
  * Rules v11 cadence. Split Clues is played once in every game: on Day 1 with 4-7 players, and with
  * more on the first whole-group day when 12 or fewer are left. Every other day is a team mission,
- * and from Day 2 a leader picks the team. About half of 4-7 player games play The Chest on Day 3
- * (`chestDay`, stamped at the deal); otherwise it can come up on a later whole-group day.
+ * and from Day 2 a leader picks the team. 4-7 player games may be dealt The Chest or Hot Spot on
+ * Day 3 (`chestDay`, `hotSpotDay`); otherwise either can come up on a later whole-group day.
  */
 export function pickV11MissionForDay(
   day: number,
   startingPlayers: number,
   livingCount: number,
   recentIds: string[] = [],
-  chest: { on?: boolean; day?: number | null } = {}
+  extras: { chest?: boolean; chestDay?: number | null; hotSpot?: boolean; hotSpotDay?: number | null } = {}
 ): string {
   const pickFresh = (pool: string[]) => {
     const fresh = pool.filter((id) => !recentIds.includes(id));
@@ -241,8 +256,11 @@ export function pickV11MissionForDay(
   const small = startingPlayers <= 7;
   // With 3 left, one Curse would sink The Chest every time
   const chestFits = livingCount >= CHEST_MIN;
-  if (small && chest.day === day && chestFits) return 'the_chest';
-  if (isWholeGroupDay(day, startingPlayers, chest.day) && chest.day !== day) {
+  const hotSpotFits = livingCount >= HOT_SPOT_MIN;
+  if (small && extras.chestDay === day && chestFits) return 'the_chest';
+  if (small && extras.hotSpotDay === day && hotSpotFits) return 'hot_spot';
+  const groupDay = dealtGroupDay(extras);
+  if (isWholeGroupDay(day, startingPlayers, groupDay) && groupDay !== day) {
     if (!recentIds.includes('split_clues') && livingCount >= SPLIT_CLUES_MIN && livingCount <= SPLIT_CLUES_MAX) {
       return 'split_clues';
     }
@@ -253,7 +271,8 @@ export function pickV11MissionForDay(
       'the_hot_seat',
       ...(livingCount >= 5 ? ['the_dragnet'] : []),
       ...(small ? [] : ['the_safe_harbour']),
-      ...(chest.on && chestFits ? ['the_chest'] : []),
+      ...(extras.chest && chestFits ? ['the_chest'] : []),
+      ...(extras.hotSpot && hotSpotFits ? ['hot_spot'] : []),
     ]);
   }
   if (small) {
@@ -287,6 +306,8 @@ export interface V8MissionInput {
   splitPackId?: string | null;
   /** The Chest: the cards each player was dealt, from secrets. */
   chestHands?: Record<string, ChestCard[] | null | undefined>;
+  /** Hot Spot: who is on the spot, and whether their card said to bluff. */
+  hotSpot?: { uid: string; bluff: boolean } | null;
   /** Rules v10: a Dragnet hit pays a Tool, because every clean day already freezes Danger. */
   v10?: boolean;
   /** Today's public nominees (Pecking Order), so a spoofed reveal only names someone pickable. */
@@ -819,6 +840,62 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: answered.some((u) => isHidden(u) && !right.includes(u)),
+      nearMiss: isNearMiss(right.length, needed),
+    };
+  }
+
+  if (missionId === 'hot_spot') {
+    const spot = ctx.hotSpot;
+    const calls = squadUids.flatMap((u) => {
+      const call = u === spot?.uid ? null : readHotSpotCall(submissions[u]?.choice);
+      return call ? [{ uid: u, call }] : [];
+    });
+    const right = calls.filter((c) => (c.call === 'doubt') === Boolean(spot?.bluff));
+    const needed = hotSpotNeeded(calls.length);
+    const passed = Boolean(spot) && right.length >= needed;
+    const callOf = new Map(calls.map((c) => [c.uid, c.call]));
+    for (const u of squadUids) {
+      const call = callOf.get(u);
+      publicReveals.push({
+        uid: u,
+        name: nameOf(u),
+        display:
+          u === spot?.uid
+            ? `On the spot (${spot.bluff ? 'Bluff' : 'Truth'} card)`
+            : call === 'believe' ? 'Called it true' : call === 'doubt' ? 'Called a bluff' : 'Made no call',
+      });
+    }
+    const who = spot ? nameOf(spot.uid) : 'Nobody';
+    const card = `${who} had the ${spot?.bluff ? 'Bluff' : 'Truth'} card`;
+    const prize = () => (Math.random() < 0.5 ? 'extra_ballot' : 'night_shield');
+    if (passed) {
+      rewards.push(makeReward(shuffle(right)[0].uid, prize(), rewardMode, 'Hot Spot right call'));
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `You read them right! ${card}, and ${right.length} of ${calls.length} called it. One of them secretly won a reward.`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+    // Fooling the room only pays if they really took the spot
+    const fooled = Boolean(spot) && calls.length > 0 && submissions[spot!.uid]?.choice === 'answered';
+    if (fooled) rewards.push(makeReward(spot!.uid, prize(), rewardMode, 'Hot Spot: you fooled the room'));
+    return {
+      passed: false,
+      dangerDelta: failDangerDelta,
+      failureReason: 'Too few right calls.',
+      publicReveals,
+      publicSummary:
+        calls.length === 0
+          ? `Nobody made a call. ${card}`
+          : `${card}, and only ${right.length} of ${calls.length} called it (needed ${needed})${fooled ? `. ${who} secretly won a reward for it` : ''}`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: calls.some((c) => isHidden(c.uid) && !right.includes(c)),
       nearMiss: isNearMiss(right.length, needed),
     };
   }

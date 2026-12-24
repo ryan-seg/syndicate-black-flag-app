@@ -26,6 +26,7 @@ import { isV11Rules } from '../rulesV11.ts';
 import { seatLeaderTeam } from '../teamLeader.ts';
 import { nameWheelOn, wheelSpin, type WheelSpin } from '../wheel.ts';
 import { dealChestHands } from '../chest.ts';
+import { hotSpotQuestion, type HotSpotSeat } from '../hotSpot.ts';
 import { dealSplitClues } from '../splitClues.ts';
 import { finalVoteOuts, finaleClosesAt, isOneVoteFinale } from '../finalVote.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay } from '../socialMissions.ts';
@@ -223,8 +224,10 @@ export async function handleDayStart(
   const v11 = isV11Rules(latest.config);
   let pickedDilemmaId: string = v11
     ? pickV11MissionForDay(nextDay, startingPlayers, activeUids.length, recentMissions, {
-        on: Boolean(latest.config?.scaling?.chest),
-        day: latest.config?.scaling?.chestDay ?? null,
+        chest: latest.config?.scaling?.chest,
+        chestDay: latest.config?.scaling?.chestDay,
+        hotSpot: latest.config?.scaling?.hotSpot,
+        hotSpotDay: latest.config?.scaling?.hotSpotDay,
       })
     : v8
     ? pickV8MissionForDay(
@@ -275,6 +278,7 @@ export async function handleDayStart(
       answer: string;
       nominees: string[];
     } | null,
+    hotSpot: null as HotSpotSeat | null,
   }));
 
   let observers: string[] = [];
@@ -282,6 +286,7 @@ export async function handleDayStart(
   const todaysLeader = v11 && !isWholeLobby ? latest.public.teamLeader ?? null : null;
   const leaderTeam: string[] = [];
   let teamSpin: WheelSpin | null = null;
+  let hotSpotSpin: WheelSpin | null = null;
   if (todaysLeader?.uid && todaysLeader.forDay === nextDay) {
     // The leader's team is Team 1; the rest are shared out at random (small games leave Observers)
     const teamSize = squadPlan ? SQUAD_SIZE : Math.ceil(activeUids.length / squads.length);
@@ -325,6 +330,7 @@ export async function handleDayStart(
     dilemmaSecrets[`secrets/${uid}/safehouseHint`] = null;
     dilemmaSecrets[`secrets/${uid}/splitClue`] = null;
     dilemmaSecrets[`secrets/${uid}/chestHand`] = null;
+    dilemmaSecrets[`secrets/${uid}/hotSpotCard`] = null;
   }
 
   for (const sq of squads) {
@@ -350,6 +356,12 @@ export async function handleDayStart(
       splitAnswer = dealt.answer;
       splitPackId = dealt.packId;
       for (const [uid, clue] of Object.entries(dealt.clues)) dilemmaSecrets[`secrets/${uid}/splitClue`] = clue;
+    } else if (sq.missionId === 'hot_spot') {
+      const uid = shuffle(sq.memberUids)[0];
+      sq.hotSpot = { uid, question: hotSpotQuestion(String(latest.public.gameId || ''), nextDay) };
+      // Dealt by chance, whichever side they're on
+      dilemmaSecrets[`secrets/${uid}/hotSpotCard`] = { day: nextDay, bluff: Math.random() < 0.5 };
+      hotSpotSpin = wheelSpin('hotspot', sq.memberUids, [uid], now);
     } else if (sq.missionId === 'the_chest') {
       for (const [uid, hand] of Object.entries(dealChestHands(sq.memberUids, factionsMap, nextDay))) {
         dilemmaSecrets[`secrets/${uid}/chestHand`] = hand;
@@ -472,7 +484,7 @@ export async function handleDayStart(
       observers: observers.length > 0 ? observers : null,
       missionLeadUid,
       ...(todaysLeader?.uid ? { leaderUid: todaysLeader.uid, leaderPicked: Array.isArray(todaysLeader.pick) } : {}),
-      ...(teamSpin ? { spins: { team: teamSpin } } : {}),
+      ...(teamSpin ? { spins: { team: teamSpin } } : hotSpotSpin ? { spins: { hotspot: hotSpotSpin } } : {}),
       squadResults: {},
       voteRevealOrder: [],
       eliminatedUid: null,

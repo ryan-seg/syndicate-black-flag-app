@@ -310,6 +310,16 @@ export function describeActiveGameSettings(
               },
             ]
           : []),
+        ...(config.scaling?.hotSpot
+          ? [
+              {
+                key: 'hotSpot',
+                label: 'Hot Spot',
+                detail:
+                  'In some games, the wheel puts one player on the spot. They answer a question in WhatsApp, and a secret card tells them whether to be truthful or make it up. Everyone else calls it true or a bluff. If at least half are right, one of them secretly wins a reward. If not, the player on the spot does. The card is dealt by chance and shown to everyone afterwards.',
+              },
+            ]
+          : []),
         {
           key: 'meetings',
           label: 'Private meetings',

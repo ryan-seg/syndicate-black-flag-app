@@ -334,6 +334,9 @@ export async function handleMiddayResolution(
         chestHands: Object.fromEntries(
           members.map((u) => [u, secrets[u]?.chestHand?.day === pub.day ? secrets[u].chestHand.cards : null])
         ),
+        hotSpot: sq.hotSpot
+          ? { uid: sq.hotSpot.uid, bluff: Boolean(secrets[sq.hotSpot.uid]?.hotSpotCard?.bluff) }
+          : null,
         nominees: sq.dilemmaNominees ?? null,
         currentShortlistSize: Array.isArray(pub.shortlistUids) ? pub.shortlistUids.length : 3,
         v10,
