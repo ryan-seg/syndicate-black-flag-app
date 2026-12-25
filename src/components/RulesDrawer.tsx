@@ -1,12 +1,12 @@
 import { wordList } from '../services/plainWords';
 import React, { useState } from 'react';
-import { Bot, Copy, Share2, Smartphone, X } from 'lucide-react';
+import { Bot, ChevronDown, Copy, Share2, Smartphone, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
 import { hasDangerMeter, isV11, isV8 } from '../config/unlocks';
-import { resultsAtDawnOn, discussionAidOn } from '../services/options';
+import { resultsAtDawnOn } from '../services/options';
 import {
   describeActiveGameSettings,
   getActiveRolesForGame,
@@ -30,6 +30,21 @@ interface RulesDrawerProps {
   onApplyUpdate?: () => void;
   onLaunchPracticeSandbox?: () => void;
 }
+
+const AccordionSection: React.FC<{ title: string; children: React.ReactNode }> = ({
+  title,
+  children,
+}) => (
+  <details className="group rounded-lg border border-border bg-surface">
+    <summary className="flex cursor-pointer list-none items-center justify-between px-3 py-2.5 font-mono text-xs uppercase tracking-wider text-accent-2">
+      <span>{title}</span>
+      <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+    </summary>
+    <div className="border-t border-border px-3 py-3 text-xs text-ink-muted space-y-2">
+      {children}
+    </div>
+  </details>
+);
 
 export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   open,
@@ -60,7 +75,9 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   const specialistsOn =
     Boolean(config.specialistsEnabled) && Number(config.scaling?.loyalSpecialists || 0) > 0;
   const v8 = isV8(config);
+  const v11 = isV11(config);
   const resultsAtDawn = resultsAtDawnOn(config, playerCount);
+  const hasDanger = hasDangerMeter(config);
 
   const handleGenerateTransfer = async () => {
     setTransferBusy(true);
@@ -98,339 +115,311 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
     }
   };
 
+  const rulesList = [...settingsSummary.rhythm, ...settingsSummary.activeRules];
+
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex justify-end">
-      <div className="w-full max-w-md bg-bg border-l border-border h-full overflow-y-auto p-5 space-y-5">
-        <div className="flex items-center justify-between border-b border-border pb-3">
-          <h2 className="font-display text-xl font-bold">Field Manual & Roles</h2>
+      <div className="w-full max-w-md bg-bg border-l border-border h-full overflow-y-auto p-4 space-y-4">
+        <div className="flex items-center justify-between border-b border-border pb-2.5">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="font-display text-xl font-bold">Field Manual</h2>
+            <span className="rounded-full border border-accent-2/50 bg-surface px-2 py-0.5 text-[10px] font-mono text-accent-2 shrink-0">
+              {settingsSummary.modeLabel}
+            </span>
+          </div>
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close Field Manual"
             className="p-1.5 rounded-lg border border-border bg-surface text-ink-muted hover:text-ink"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {onChangeDisplayMode && (
-          <section className="space-y-2 text-sm">
-            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-              Display Theme
-            </h3>
-            <div className="grid grid-cols-3 gap-1.5">
-              {(
-                [
-                  { id: 'theme', label: 'Game Theme' },
-                  { id: 'light', label: 'Black on White' },
-                  { id: 'high_contrast', label: 'High Contrast' },
-                ] as const
-              ).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeDisplayMode(opt.id)}
-                  className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${
-                    displayMode === opt.id
-                      ? 'border-accent bg-accent text-white'
-                      : 'border-border bg-surface text-ink hover:bg-surface-alt'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
+        {/* 3-step quick loop */}
+        <section className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
+          <div className="rounded-lg border border-border bg-surface px-2 py-2">
+            <div className="font-mono font-bold text-accent-2">1. Mission</div>
+            <div className="text-ink-muted leading-tight mt-0.5">Daytime challenge &amp; clues</div>
+          </div>
+          <div className="rounded-lg border border-border bg-surface px-2 py-2">
+            <div className="font-mono font-bold text-accent-2">2. Vote</div>
+            <div className="text-ink-muted leading-tight mt-0.5">
+              {v11 ? 'Blind ballot · 1h tie revote' : 'Talk in chat, then vote'}
             </div>
-          </section>
-        )}
-
-        <section className="space-y-2.5 text-sm">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-              Active Rules in This Game
-            </h3>
-            <span className="rounded-full border border-accent-2/50 bg-surface px-2 py-0.5 text-[10px] font-mono text-accent-2">
-              {settingsSummary.modeLabel}
-            </span>
           </div>
-          <div className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
-            {settingsSummary.rhythm.map((item) => (
-              <p key={item.key} className="text-ink-muted">
-                <strong className="text-ink">{item.label}:</strong> {item.detail}
-              </p>
-            ))}
+          <div className="rounded-lg border border-border bg-surface px-2 py-2">
+            <div className="font-mono font-bold text-accent-2">3. Night</div>
+            <div className="text-ink-muted leading-tight mt-0.5">Quick check-in &amp; actions</div>
           </div>
-          {settingsSummary.activeRules.length > 0 ? (
-            <ul className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
-              {settingsSummary.activeRules.map((rule) => (
-                <li key={rule.key} className="text-ink-muted">
-                  <strong className="text-ink">{rule.label}:</strong> {rule.detail}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-xs text-ink-muted">
-              Core game only — no extra modules are switched on for this game.
-            </p>
-          )}
         </section>
 
-        <section className="space-y-2 text-sm">
-          <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Win Conditions</h3>
-          <p className="text-ink-muted">
-            <strong className="text-ink">{copy.loyalFaction}:</strong> Eliminate all {copy.hiddenFaction}{' '}
-            before they match everyone else in number, or catch the last of them at the finale.
-            {!v8 && ` If ${copy.dangerMeterName} hits 100%, it stays full and that evening’s vote is your last chance.`}
-          </p>
-          <p className="text-ink-muted">
-            <strong className="text-ink">{copy.hiddenFaction}:</strong>{' '}
-            {v8
-              ? `Match everyone else in number, or have at least one of you survive the finale.${hasDangerMeter(config) ? ` A full ${copy.dangerMeterName} doesn't win the game, but it earns an attack that beats shields (Shield-Piercing Bullet)${config.scaling?.silencing ? ' and takes a player out at once' : ''}.` : ''}`
-              : `Fill ${copy.dangerMeterName} to 100% and survive that evening's vote, reach numerical parity, or survive the Final Tribunal.`}
-          </p>
-        </section>
-
-        <section className="space-y-2 text-sm">
-          <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-            {config.signatureMechanicEnabled ? 'Tie-Breakers & Signature Mechanic' : 'Tie-Breakers'}
+        {/* How you win — 2 crisp bullets */}
+        <section className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
+          <h3 className="font-mono text-[11px] uppercase tracking-wider text-accent-2">
+            How You Win
           </h3>
           <p className="text-ink-muted">
-            {v8
-              ? isV11(config)
-                ? 'If the evening vote ties, there is a one-hour revote between the tied players. If that ties too, nobody goes. A tie in the Fire Pit also goes to a revote.'
-                : `If the evening vote ties, nobody goes and ${copy.dangerMeterName} rises ${config.scaling.tieVoteDangerDelta ?? 5}%. A tie in the Fire Pit goes to a revote between the tied players.`
-              : config.theme === 'pirates' && config.signatureMechanicEnabled
-              ? 'At The Parley, the current Captain breaks any tied vote (if the Captain is tied, no one walks the plank and Navy Pursuit rises +10%).'
-              : config.theme === 'pirates'
-              ? 'At The Parley, ties result in no elimination and Navy Pursuit rises +10%.'
-              : config.theme === 'traitors'
-              ? 'At The Round Table, ties result in a Deadlocked Table (no banishment and +10% Castle Suspicion).'
-              : 'At The Sit-Down, ties result in a Hung Sit-Down (no elimination and +10% FBI Heat).'}
+            <strong className="text-ink">{copy.loyalFaction}:</strong> Eliminate every{' '}
+            {copy.hiddenRank} before they match your numbers, or catch the last at the finale.
+            {!v8 && hasDanger && ` If ${copy.dangerMeterName} hits 100%, that evening’s vote is your last chance.`}
           </p>
-          {config.signatureMechanicEnabled && (
-            <p className="text-ink-muted">
-              <strong className="text-ink">{copy.signatureMechanicName}:</strong> {copy.signatureMechanicDesc}
-            </p>
-          )}
-        </section>
-
-        <section className="space-y-2 text-sm">
-          <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Cover ID</h3>
           <p className="text-ink-muted">
-            Cover ID is a privacy mask for <strong>all</strong> players, whichever side they are on. Tap the logo at the top-left whenever
-            someone might glance at your phone to hide sensitive role details while keeping shared
-            clues visible.
+            <strong className="text-ink">{copy.hiddenFaction}:</strong> Match {copy.loyalFaction} in
+            number, or have at least one survive the finale.
+            {v8 && hasDanger
+              ? ` Hitting 100% ${copy.dangerMeterName} grants an attack that beats shields (Shield-Piercing Bullet).`
+              : !v8 && hasDanger
+                ? ` Or survive the vote at 100% ${copy.dangerMeterName}.`
+                : ''}
           </p>
         </section>
 
-        {v8 && (
-          <section className="space-y-2">
-            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">What the words mean</h3>
-            <ul className="space-y-1 rounded-lg border border-border bg-surface p-3 text-xs text-ink-muted">
-              {wordList(config, playerCount).map((w) => (
-                <li key={w.name}>
-                  {w.meaning} <strong className="text-ink">({w.name})</strong>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <section className="space-y-2.5">
-          <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-            Game Format ({config.scaling.bracketLabel})
+        {/* Compact At a Glance grid */}
+        <section className="space-y-1.5">
+          <h3 className="font-mono text-[11px] uppercase tracking-wider text-accent-2">
+            At a Glance ({config.scaling.bracketLabel})
           </h3>
-          <div className="grid grid-cols-2 gap-2 text-xs font-mono bg-surface p-3 rounded-lg border border-border">
-            <div>Hidden: {config.scaling.hiddenCount}</div>
-            <div>Squads: {squadFormatLabel(config, playerCount)}</div>
-            <div>Planned Days: {config.scaling.targetDays}</div>
+          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
             <div>
-              Failed Mission:{' '}
-              {hasDangerMeter(config) ? `+${config.scaling.sabotageDelta}% ${copy.dangerMeterName}` : '+1 name who can be attacked'}
+              <span className="text-ink-muted">{copy.hiddenFaction}:</span>{' '}
+              <strong className="font-mono text-ink">{config.scaling.hiddenCount}</strong>
             </div>
             <div>
-              Nights:{' '}
-              {v8
-                ? `${config.scaling.startingBullets ?? 0} attack${config.scaling.startingBullets === 1 ? '' : 's'} (Bullets) to start`
-                : config.scaling.nightMode === 'paced'
-                ? 'Odd nights mark, even nights eliminate'
-                : config.scaling.nightMode === 'escalating'
-                ? '1/night (2/night late)'
-                : config.scaling.nightMode === 'private_mark'
-                ? 'Private marks (2nd eliminates)'
-                : '1 elimination/night (N2+)'}
+              <span className="text-ink-muted">Teams:</span>{' '}
+              <strong className="font-mono text-ink">{squadFormatLabel(config, playerCount)}</strong>
             </div>
-            <div>Night 1: {v8 ? 'No attacks' : config.scaling.day1Mercy ? 'Mark only (no elimination)' : 'Normal'}</div>
-            {specialistsOn && <div>Specialists: {config.scaling.loyalSpecialists}</div>}
-          </div>
-          <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>
-          {!v8 && (
-            <p className="text-xs text-ink-muted">
-              <strong>Marked:</strong> a player attacked at night who survived. Only they are told.
-            </p>
-          )}
-        </section>
-
-        {(discussionAidOn(config, 'suspicionBoard') || discussionAidOn(config, 'missionChoices')) && (
-          <section className="space-y-2">
-            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Clues to talk about</h3>
-            {discussionAidOn(config, 'suspicionBoard') && (
-              <p className="text-xs text-ink-muted">
-                <strong className="text-ink">Suspicion board:</strong> each night everyone privately picks who
-                seems most suspicious, {copy.hiddenFaction} included. Next morning you see how many picks each
-                name got, never who picked whom.
-              </p>
-            )}
-            {discussionAidOn(config, 'missionChoices') && (
-              <p className="text-xs text-ink-muted">
-                <strong className="text-ink">Who picked what:</strong> once a team&apos;s mission results are out,
-                everyone sees what each member answered. Sabotage is separate and never shown, so an odd answer is
-                a reason to ask questions, not proof.
-              </p>
-            )}
-          </section>
-        )}
-
-        {resultsAtDawn && (
-          <section className="space-y-2">
-            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">Results at dawn</h3>
-            <p className="text-xs text-ink-muted">
-              When missions close, {copy.dangerMeterName} moves straight away, so you know that evening if
-              someone sabotaged. Which team it was
-              {config.signatureMechanicEnabled ? `, ${copy.currencyName.toLowerCase()} pay` : ''} and healing
-              are only revealed in the next morning briefing. That evening&apos;s vote uses what you already know.
-            </p>
-          </section>
-        )}
-
-        <section className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-              Active Roles in This Game
-            </h3>
-
-          </div>
-          <div className="space-y-2">
-            {activeRoles.map((r) => (
-              <div key={r.id} className="rounded-lg border border-border bg-surface p-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-sm">{r.name}</span>
-                  <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface-alt text-ink-muted">
-                    {r.faction}
-                  </span>
-                </div>
-                <p className="text-xs text-ink-muted mt-1">{r.abilityText}</p>
+            <div>
+              <span className="text-ink-muted">Days:</span>{' '}
+              <strong className="font-mono text-ink">{config.scaling.targetDays}</strong>
+            </div>
+            <div>
+              <span className="text-ink-muted">Fail cost:</span>{' '}
+              <strong className="font-mono text-ink">
+                {hasDanger ? `+${config.scaling.sabotageDelta}%` : '+1 Shortlist'}
+              </strong>
+            </div>
+            <div>
+              <span className="text-ink-muted">Attacks:</span>{' '}
+              <strong className="font-mono text-ink">
+                {v8
+                  ? `${config.scaling.startingBullets ?? 0} start`
+                  : config.scaling.nightMode === 'paced'
+                    ? 'Alternating'
+                    : '1/night (N2+)'}
+              </strong>
+            </div>
+            <div>
+              <span className="text-ink-muted">Night 1:</span>{' '}
+              <strong className="font-mono text-ink">
+                {v8 ? 'List only' : config.scaling.day1Mercy ? 'Mark only' : 'Normal'}
+              </strong>
+            </div>
+            {specialistsOn && (
+              <div className="col-span-2">
+                <span className="text-ink-muted">Specialists:</span>{' '}
+                <strong className="font-mono text-ink">{config.scaling.loyalSpecialists}</strong>
               </div>
-            ))}
+            )}
           </div>
         </section>
 
-        <div className="rounded-lg border border-border bg-surface-alt p-3 text-xs text-ink-muted">
-          {copy.omertaReminder}
-        </div>
+        {/* Active rules only — stated once */}
+        <section className="space-y-1.5">
+          <h3 className="font-mono text-[11px] uppercase tracking-wider text-accent-2">
+            Rules in This Game
+          </h3>
+          <ul className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
+            {rulesList.map((item) => (
+              <li key={item.key} className="text-ink-muted leading-snug">
+                <strong className="text-ink">{item.label}:</strong> {item.detail}
+              </li>
+            ))}
+            {!v8 && (
+              <li className="text-ink-muted leading-snug">
+                <strong className="text-ink">Tie vote:</strong>{' '}
+                {config.theme === 'pirates' && config.signatureMechanicEnabled
+                  ? 'Captain breaks the tie (unless tied themselves: no one leaves, +10% danger).'
+                  : 'No elimination and +10% danger.'}
+              </li>
+            )}
+            {resultsAtDawn && (
+              <li className="text-ink-muted leading-snug">
+                <strong className="text-ink">Dawn details:</strong>{' '}
+                {copy.dangerMeterName} updates immediately; team breakdown arrives next morning.
+              </li>
+            )}
+          </ul>
+        </section>
 
-        {!isDemoMode && (
-          <section className="rounded-lg border border-border bg-surface p-3.5 space-y-2.5">
-            <div className="flex items-center gap-2">
-              <Smartphone className="w-4 h-4 text-accent-2 shrink-0" />
-              <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
-                Move to Another Browser / Device
-              </h3>
-            </div>
-            <p className="text-xs text-ink-muted">
-              Switching from WhatsApp&apos;s browser to Chrome/Safari, moving into the installed
-              Home Screen app, or switching devices? Generate a private one-time link to move your
-              seat and secret role over.
-            </p>
-            {transferErr && <div className="text-xs text-danger">{transferErr}</div>}
-            {!transferUrl ? (
-              <button
-                type="button"
-                disabled={transferBusy}
-                onClick={handleGenerateTransfer}
-                className="w-full rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink hover:bg-surface-alt disabled:opacity-50"
-              >
-                {transferBusy ? 'Generating link...' : 'Generate Transfer Link'}
-              </button>
-            ) : (
-              <div className="space-y-2">
-                <div className="rounded bg-bg border border-border p-2 font-mono text-[10px] text-ink-muted break-all select-all">
-                  {transferUrl}
+        {/* Reference accordions tucked away so core rules stay scannable */}
+        <div className="space-y-2">
+          {v8 && (
+            <AccordionSection title="Key Words">
+              <ul className="space-y-1">
+                {wordList(config, playerCount).map((w) => (
+                  <li key={w.name}>
+                    <strong className="text-ink">{w.name}:</strong> {w.meaning}
+                  </li>
+                ))}
+              </ul>
+            </AccordionSection>
+          )}
+
+          <AccordionSection title="Roles in This Game">
+            <div className="space-y-2">
+              {activeRoles.map((r) => (
+                <div key={r.id} className="rounded border border-border bg-bg p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-ink">{r.name}</span>
+                    <span className="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-surface-alt text-ink-muted">
+                      {r.faction}
+                    </span>
+                  </div>
+                  <p className="mt-1 leading-snug">{r.abilityText}</p>
                 </div>
-                <div className="flex gap-2">
+              ))}
+            </div>
+          </AccordionSection>
+
+          <AccordionSection title="Privacy & Cover ID">
+            <p>
+              Tap the logo at the top-left anytime to turn on <strong className="text-ink">Cover ID</strong>.
+              It hides private role details while keeping shared clues visible — safe for every player.
+            </p>
+            <p className="italic">{copy.omertaReminder}</p>
+          </AccordionSection>
+
+          <AccordionSection title="Display, Device & Updates">
+            {onChangeDisplayMode && (
+              <div className="space-y-1.5">
+                <div className="font-mono text-[10px] uppercase tracking-wider text-ink">
+                  Display Theme
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'theme', label: 'Game Theme' },
+                      { id: 'light', label: 'Black/White' },
+                      { id: 'high_contrast', label: 'High Contrast' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeDisplayMode(opt.id)}
+                      className={`rounded-lg border px-2 py-1.5 text-[11px] font-semibold transition ${
+                        displayMode === opt.id
+                          ? 'border-accent bg-accent text-white'
+                          : 'border-border bg-bg text-ink hover:bg-surface-alt'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!isDemoMode && (
+              <div className="space-y-2 border-t border-border pt-2.5">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink">
+                  <Smartphone className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                  Move Seat to Another Device
+                </div>
+                <p>
+                  Create a private one-time link (24h) to move your seat and secret role to another
+                  browser or installed Home Screen app.
+                </p>
+                {transferErr && <div className="text-danger">{transferErr}</div>}
+                {!transferUrl ? (
                   <button
                     type="button"
-                    onClick={handleCopyTransfer}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent text-white py-2 px-3 text-xs font-semibold"
+                    disabled={transferBusy}
+                    onClick={handleGenerateTransfer}
+                    className="w-full rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink hover:bg-surface-alt disabled:opacity-50"
                   >
-                    <Copy className="w-3.5 h-3.5" />
-                    {transferCopied ? 'Copied!' : 'Copy Link'}
+                    {transferBusy ? 'Generating link...' : 'Generate Transfer Link'}
                   </button>
-                  {typeof navigator !== 'undefined' && 'share' in navigator && (
-                    <button
-                      type="button"
-                      onClick={handleShareTransfer}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink"
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                      Share
-                    </button>
-                  )}
-                </div>
-                <p className="text-[11px] text-ink-muted">
-                  Keep this private — it works once and expires in 24 hours.
-                </p>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="rounded bg-bg border border-border p-2 font-mono text-[10px] break-all select-all">
+                      {transferUrl}
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={handleCopyTransfer}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-accent text-white py-2 px-3 text-xs font-semibold"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        {transferCopied ? 'Copied!' : 'Copy Link'}
+                      </button>
+                      {typeof navigator !== 'undefined' && 'share' in navigator && (
+                        <button
+                          type="button"
+                          onClick={handleShareTransfer}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-bg py-2 px-3 text-xs font-semibold text-ink"
+                        >
+                          <Share2 className="w-3.5 h-3.5" />
+                          Share
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
-          </section>
-        )}
 
-        {onLaunchPracticeSandbox && (
-          <section className="rounded-xl border border-accent-2/40 bg-surface p-3.5 space-y-2">
-            <div className="flex items-center gap-2">
-              <Bot className="w-4 h-4 text-accent-2 shrink-0" />
-              <div className="text-xs font-bold text-ink">Practice Sandbox</div>
+            {onLaunchPracticeSandbox && (
+              <div className="space-y-2 border-t border-border pt-2.5">
+                <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink">
+                  <Bot className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                  Practice Sandbox
+                </div>
+                <p>Local bot game — won&apos;t affect your live match.</p>
+                <button
+                  type="button"
+                  onClick={onLaunchPracticeSandbox}
+                  className="w-full rounded-lg border border-accent-2 bg-surface-alt px-3 py-2 text-xs font-semibold text-accent-2 hover:bg-bg transition"
+                >
+                  Launch Practice Sandbox
+                </button>
+              </div>
+            )}
+
+            <div className="space-y-2 border-t border-border pt-2.5 text-center">
+              <div className="font-mono text-[11px]">
+                Alibi v{CURRENT_APP_VERSION}
+                {latestVersion && latestVersion !== CURRENT_APP_VERSION
+                  ? ` → v${latestVersion} available`
+                  : ''}
+              </div>
+              {checkMessage && <div className="text-[11px] text-accent-2">{checkMessage}</div>}
+              <div className="flex justify-center gap-2">
+                {onCheckUpdate && (
+                  <button
+                    type="button"
+                    disabled={checkingUpdate}
+                    onClick={onCheckUpdate}
+                    className="rounded-lg border border-border bg-bg px-3 py-1.5 text-[11px] font-mono text-ink hover:bg-surface-alt disabled:opacity-50"
+                  >
+                    {checkingUpdate ? 'Checking...' : 'Check for Updates'}
+                  </button>
+                )}
+                {updateAvailable && onApplyUpdate && (
+                  <button
+                    type="button"
+                    onClick={onApplyUpdate}
+                    className="rounded-lg bg-accent-2 text-bg px-3 py-1.5 text-[11px] font-mono font-bold"
+                  >
+                    Update Now
+                  </button>
+                )}
+              </div>
             </div>
-            <p className="text-[11px] text-ink-muted">
-              Local Sandbox — won&apos;t affect your live match. Test missions, voting, and roles against bots anytime.
-            </p>
-            <button
-              type="button"
-              onClick={onLaunchPracticeSandbox}
-              className="w-full rounded-lg border border-accent-2 bg-surface-alt px-3 py-2 text-xs font-semibold text-accent-2 hover:bg-bg transition"
-            >
-              Launch Practice Sandbox
-            </button>
-          </section>
-        )}
-
-        <div className="rounded-lg border border-border bg-surface p-3 space-y-2 text-center">
-          <div className="text-[11px] font-mono text-ink-muted">
-            Alibi v{CURRENT_APP_VERSION}
-            {latestVersion && latestVersion !== CURRENT_APP_VERSION
-              ? ` → v${latestVersion} available`
-              : ''}
-          </div>
-          {checkMessage && <div className="text-[11px] text-accent-2">{checkMessage}</div>}
-          <div className="flex justify-center gap-2">
-            {onCheckUpdate && (
-              <button
-                type="button"
-                disabled={checkingUpdate}
-                onClick={onCheckUpdate}
-                className="rounded-lg border border-border bg-bg px-3 py-1.5 text-[11px] font-mono text-ink hover:bg-surface-alt disabled:opacity-50"
-              >
-                {checkingUpdate ? 'Checking...' : 'Check for Updates'}
-              </button>
-            )}
-            {updateAvailable && onApplyUpdate && (
-              <button
-                type="button"
-                onClick={onApplyUpdate}
-                className="rounded-lg bg-accent-2 text-bg px-3 py-1.5 text-[11px] font-mono font-bold"
-              >
-                Update Now
-              </button>
-            )}
-          </div>
+          </AccordionSection>
         </div>
       </div>
     </div>

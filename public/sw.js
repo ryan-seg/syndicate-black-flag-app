@@ -1,5 +1,12 @@
-const CACHE_NAME = 'alibi-v2.3.0';
-const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/alibi-192-v4.png'];
+const CACHE_NAME = 'alibi-v2.4.0';
+const APP_SHELL = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './icons/alibi-192-v4.png',
+  './icons/alibi-notif-192-v5.png',
+  './icons/alibi-badge-96-v5.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -35,8 +42,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || 'Something new is happening in your game.',
-      icon: './icons/alibi-192-v4.png',
-      badge: './icons/alibi-192-v4.png',
+      icon: './icons/alibi-notif-192-v5.png',
+      badge: './icons/alibi-badge-96-v5.png',
       tag: data.tag || 'alibi-update',
       renotify: true,
       data: { url: data.url || './' },

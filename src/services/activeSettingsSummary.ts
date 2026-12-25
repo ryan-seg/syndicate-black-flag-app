@@ -1,6 +1,8 @@
 // Dynamic, settings-aware explanations for the Field Manual, Day 0 onboarding,
 // Phase Guide, and Ledger. Always reflects ONLY what is active in this game.
 import { isOneVoteFinale } from '../../server/src/game/finalVote.ts';
+import { NEW_GAME_SCHEDULE_TIMES } from '../../server/src/game/schedule.ts';
+import { normalizePreset } from '../../server/src/setupRules.ts';
 import { ROLES, type RoleDefinition } from '../config/roles.ts';
 import { resolveGameRules, ruleFor, setupFromConfig } from '../config/gameSetup.ts';
 import { hasDangerMeter, isV10, isV11, isV8 } from '../config/unlocks.ts';
@@ -96,7 +98,17 @@ export function describeActiveGameSettings(
   const sch = (config.schedule || {}) as unknown as Record<string, unknown>;
   const t = (k: string, fb: string) => (typeof sch[k] === 'string' && sch[k] ? String(sch[k]) : fb);
 
-  const modeLabel = config.experience === 'new'
+  const v8 = isV8(config);
+  const v10 = isV10(config);
+  const v11 = isV11(config);
+  const preset = normalizePreset(config.preset);
+  const modeLabel = v8
+    ? preset === 'cutthroat'
+      ? 'Cutthroat'
+      : preset === 'tactical'
+        ? 'Tactical'
+        : 'Classic'
+    : config.experience === 'new'
       ? 'First games'
       : config.experience === 'settling'
         ? 'Settling in'
@@ -106,12 +118,16 @@ export function describeActiveGameSettings(
             ? 'Veteran'
             : 'Custom Setup';
 
+  const morningFb = NEW_GAME_SCHEDULE_TIMES.morning;
+  const eveningFb = v8 ? NEW_GAME_SCHEDULE_TIMES.evening : '13:30';
+  const nightFb = v8 ? NEW_GAME_SCHEDULE_TIMES.night : '19:30';
+
   const rhythm: SettingSummaryItem[] = [];
   if (config.threePhaseDay === true) {
     rhythm.push({
       key: 'threePhaseDay',
-      label: '3-Phase Fast Day',
-      detail: `${copy.middayPhase} (${t('morning', '07:30')}–${t('evening', '13:30')}, with overnight news) → ${copy.eveningPhase} (${t('evening', '13:30')}–${t('night', '19:30')}) → ${copy.nightPhase} (${t('night', '19:30')}–${t('morning', '07:30')}, with instant Vote Reveal). Skips passive waiting rooms.`,
+      label: 'Daily clock',
+      detail: `${copy.middayPhase} (${t('morning', morningFb)}–${t('evening', eveningFb)}, with overnight news) → ${copy.eveningPhase} (${t('evening', eveningFb)}–${t('night', nightFb)}) → ${copy.nightPhase} (${t('night', nightFb)}–${t('morning', morningFb)}).`,
     });
   } else {
     rhythm.push({
@@ -125,20 +141,17 @@ export function describeActiveGameSettings(
     config.earlyAutoAdvance
       ? {
           key: 'earlyAutoAdvance',
-          label: 'Move on early',
+          label: 'Early move-on',
           detail:
-            'Daytime phases open 5–15 minutes after everyone locks in. Night always waits until morning so nobody wakes up to a missed phase.',
+            'Daytime phases move on 5–15 min after everyone locks in. Night always waits until morning.',
         }
       : {
           key: 'fixedTimetable',
-          label: 'Fixed timetable',
-          detail: 'Every phase runs to its scheduled deadline so players have the full window to change picks.',
+          label: 'Fixed clock',
+          detail: 'Every phase runs to its scheduled deadline so anyone can change picks.',
         }
   );
 
-  const v8 = isV8(config);
-  const v10 = isV10(config);
-  const v11 = isV11(config);
   const nightMode = config.scaling?.nightMode;
   if (v8) {
     const bullets = Number(config.scaling?.startingBullets ?? 0);
@@ -147,18 +160,18 @@ export function describeActiveGameSettings(
       {
         key: 'nightMode',
         label: 'Night attacks',
-        detail: `Each night ${copy.hiddenFaction} publish who can be attacked the next night (Shortlist). They start with ${bullets} attack${bullets === 1 ? '' : 's'} (Bullet${bullets === 1 ? '' : 's'}). Night 1 only sets the list; from Night 2 they can use ${twoShots ? `one a night, or two from Night ${config.scaling?.doubleBulletFromNight ?? 4}` : 'one a night'}. A shield blocks one normal attack (Night Shield).${config.scaling?.silencing ? ` A first hit only silences: that player can't vote the next evening. A second hit takes them out. ${copy.hiddenFaction} can silence one of their own as a bluff, so it proves nothing.` : ''}`,
+        detail: `${copy.hiddenFaction} publish a Shortlist of who can be hit next night. They start with ${bullets} Bullet${bullets === 1 ? '' : 's'} (Night 1 sets the list only; from Night 2: ${twoShots ? `1/night, 2 from Night ${config.scaling?.doubleBulletFromNight ?? 4}` : '1/night'}).${config.scaling?.silencing ? ' First hit silences (no vote next evening); second hit eliminates.' : ' A Night Shield blocks one normal hit.'}`,
       },
       hasDangerMeter(config)
         ? {
             key: 'danger',
             label: copy.dangerMeterName,
-            detail: `Failed missions add ${config.scaling?.failDangerDelta}%${v10 ? ', or half if the team was one choice short' : ''}, up to ${config.scaling?.dailyMissionDangerCap}% a day. Each night adds ${config.scaling?.passiveNightDanger}%${v10 ? ', unless every mission passed that day' : ''}. A tied vote adds ${config.scaling?.tieVoteDangerDelta ?? 5}%. At 100% ${copy.hiddenFaction} earn an attack that beats shields (Shield-Piercing Bullet), and it drops to 40%.`,
+            detail: `Fails add ${config.scaling?.failDangerDelta}%${v10 ? ' (half if 1 choice short)' : ''}, max ${config.scaling?.dailyMissionDangerCap}%/day. Nights add ${config.scaling?.passiveNightDanger}%${v10 ? ' unless all passed' : ''}. Ties add ${config.scaling?.tieVoteDangerDelta ?? 5}%. At 100%, ${copy.hiddenFaction} gain a Shield-Piercing Bullet and it resets to 40%.`,
           }
         : {
             key: 'longerShortlist',
             label: 'Failed missions',
-            detail: `If any mission fails, ${copy.hiddenFaction} put one extra name on the list of players who can be attacked (Shortlist). Small games have no ${copy.dangerMeterName} meter.`,
+            detail: `Any failed mission lets ${copy.hiddenFaction} add one extra name to the Shortlist. (No ${copy.dangerMeterName} meter at this size.)`,
           }
     );
   } else if (nightMode === 'paced') {
@@ -274,17 +287,21 @@ export function describeActiveGameSettings(
     activeRules.push(
       {
         key: 'day1Majority',
-        label: 'Day 1 majority',
-        detail: 'On Day 1 someone only goes if more than half of all living players vote for them. After that, the most votes is enough' + (v11 ? '. A tie goes to a one-hour revote between the tied players, and if that ties too, nobody goes.' : ' and a tie sends nobody out.'),
+        label: 'Voting & ties',
+        detail:
+          'Day 1 needs >50% of living players to banish. Days 2+: most votes goes' +
+          (v11
+            ? '. Ties get a 1-hour revote between tied players (second tie = nobody goes).'
+            : '. Ties send nobody out.'),
       },
       {
         key: 'hybridEndgame',
         label: 'The finale',
         detail: isOneVoteFinale(config)
-          ? `One last vote. Everyone names as many suspects as there are ${copy.hiddenFaction} left, and the most-named go together${(config.scaling?.dossierSpareArrests ?? 0) > 0 ? ' (with room for a wrong name or two)' : ''}. ${copy.loyalFaction} win only if every one is caught. A tie gets a one-hour revote, then ${config.scaling?.nameWheel ? 'the wheel decides' : 'a random draw'}. An hour before it closes, everyone’s one-line plea appears. The host can pick the closing time so you can all watch the reveal live.`
+          ? `One last vote: name as many suspects as ${copy.hiddenFaction} left${(config.scaling?.dossierSpareArrests ?? 0) > 0 ? ' (with room for a wrong name)' : ''}. Most-named go together; ties get a 1-hour revote then ${config.scaling?.nameWheel ? 'the wheel' : 'a random draw'}.`
           : v10
-          ? `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: banish one player, and their side stays secret. Then trust the room or banish once more. If all of ${copy.hiddenFaction} are gone, trusting wins and banishing an innocent player loses. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`
-          : `With 5 or fewer left (or one of ${copy.hiddenFaction}), it's the Fire Pit: up to two banishments. Otherwise it's the Final Dossier: everyone names suspects and the most-named are all arrested at once.`,
+            ? `≤5 left (or 1 ${copy.hiddenRank}): Fire Pit (banish one secretly, then trust the room or banish again). Otherwise Final Dossier (arrest the most-named suspects together).`
+            : `≤5 left (or 1 ${copy.hiddenRank}): 2-step Fire Pit. Otherwise Final Dossier (arrest the most-named suspects together).`,
       }
     );
     if (v11) {
@@ -292,13 +309,16 @@ export function describeActiveGameSettings(
         {
           key: 'teamLeader',
           label: 'Team leader',
-          detail: `Each evening someone new is named leader and picks tomorrow's ${playerCount > 5 ? 'first team' : 'mission team'}. Everyone sees the picks. If they don't choose, ${config.scaling?.nameWheel ? 'the wheel does' : "it's random"}.`,
+          detail: `A new leader each evening picks tomorrow’s ${playerCount > 5 ? 'first team' : 'mission team'} publicly (misses fall to ${config.scaling?.nameWheel ? 'the wheel' : 'random'}).`,
         },
         {
           key: 'splitClues',
           label: 'Split Clues',
-          detail: 'Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp.' +
-            (config.scaling?.nameWheel ? ' Solve it and the wheel picks one player still in to win a secret prize (Mystery Prize): a shield (Night Shield) or a double vote (Extra Ballot). Everyone sees who won, but only they know what it is.' + (config.scaling?.gentleStart ? ' A double vote won on Day 1 is saved for Day 2.' : '') : ''),
+          detail:
+            'Once a game, everyone gets one private clue to solve a themed mystery together in WhatsApp.' +
+            (config.scaling?.nameWheel
+              ? ` Solve it for a wheel-picked secret reward (Night Shield or Extra Ballot)${config.scaling?.gentleStart ? ' — a Day 1 double vote saves for Day 2' : ''}.`
+              : ''),
         },
         ...(config.scaling?.chest
           ? [
@@ -306,7 +326,7 @@ export function describeActiveGameSettings(
                 key: 'theChest',
                 label: 'The Chest',
                 detail:
-                  'In some games, everyone secretly adds one of three private cards to a chest: Treasure +1, Dud 0 or Curse −2. You then tell the group what you added, and you can bluff. If the chest is full enough, one player secretly sees up to three of the other cards, without names (Spyglass). Anyone can be dealt only bad cards.',
+                  'Each player secretly adds one dealt card (Treasure +1, Dud 0, or Curse −2) and claims what they put in. Fill it enough and one player peeks at up to 3 unattributed cards (Spyglass).',
               },
             ]
           : []),
@@ -316,50 +336,55 @@ export function describeActiveGameSettings(
                 key: 'hotSpot',
                 label: 'Hot Spot',
                 detail:
-                  'In some games, the wheel puts one player on the spot. They answer a question in WhatsApp, and a secret card tells them whether to be truthful or make it up. Everyone else calls it true or a bluff. If at least half are right, one of them secretly wins a reward. If not, the player on the spot does. The card is dealt by chance and shown to everyone afterwards.',
+                  'The wheel picks one player to answer a prompt (secret card says Truth or Bluff). If ≥50% call it right, one winner gets a secret reward; otherwise the player on the spot does.',
               },
             ]
           : []),
         {
           key: 'meetings',
           label: 'Private meetings',
-          detail: config.scaling?.gentleStart
-            ? 'From Day 2, a few pairs a day may talk privately on WhatsApp, one meeting each. With 5 or fewer left, only one pair can. Both must agree in the app. Everyone sees who met, but not what was said.'
-            : 'A few pairs a day may talk privately on WhatsApp, one meeting each. Both must agree in the app. Everyone sees who met, but not what was said.',
+          detail: config.scaling?.earnedMeetings
+            ? `${config.scaling?.gentleStart ? 'From Day 2: ' : ''}very limited free 1-on-1 WhatsApp chats (0 at 4–7p, 1 at 8–11p, 2 at 12+p); extra chats require a Meeting Pass earned from a passed mission. Pairs are public.`
+            : `${config.scaling?.gentleStart ? 'From Day 2: ' : ''}a few pairs a day may agree to a 1-on-1 WhatsApp chat (one each${config.scaling?.gentleStart ? '; 1 pair at ≤5 left' : ''}). Pairs are public.`,
         },
         {
           key: 'revealTimes',
           label: 'Reveals',
-          detail: `Votes unlock for everyone when voting closes, even if everyone is in early. The banished player's side comes out the next morning, so they keep it secret overnight. The game never ends before then.`,
+          detail:
+            'Votes unlock together when voting closes. The banished player’s side is revealed next morning.',
         },
         {
           key: 'nightGuess',
           label: 'Night guess',
-          detail: 'At night, guess who gets hit, from the players who can be attacked (Shortlist). Right guesses count toward an award at the end.',
+          detail: 'Guess tonight’s hit from the Shortlist for end-of-game award points.',
         },
         {
           key: 'standIn',
           label: 'Stand-ins',
-          detail: 'After two missed votes in a row, the host can hand the seat to someone new, who takes over the same secret side. A third miss removes the player.',
+          detail:
+            'After 2 missed votes in a row, the host can hand the seat to a stand-in with the same secret side (3rd miss removes them).',
         }
       );
     }
     if (v10) {
-      activeRules.push({
-        key: 'voteReasons',
-        label: 'Vote reasons',
-        detail: 'You can add one line on why with your evening vote. It appears beside your ballot at the reveal. Not on anonymous-ballot days.',
-      });
-      activeRules.push({
-        key: 'reads',
-        label: 'Trust and suspect',
-        detail: `${config.scaling?.gentleStart ? 'From Day 2, everyone' : 'Each day everyone'} names one player they trust and one they suspect. The picks appear together when the vote opens, and stay up beside how each person voted.`,
-      });
-      activeRules.push({
-        key: 'predictions',
-        label: 'Predictions',
-        detail: 'Players who are out call each day’s mission results and vote for points and an award. It never affects the game.',
-      });
+      activeRules.push(
+        {
+          key: 'voteReasons',
+          label: 'Vote reasons',
+          detail:
+            'Optional 1-line reason shown beside your vote at reveal (hidden on anonymous-ballot days).',
+        },
+        {
+          key: 'reads',
+          label: 'Trust and suspect',
+          detail: `${config.scaling?.gentleStart ? 'From Day 2, pick' : 'Pick'} one player you trust and one you suspect — revealed together when voting opens.`,
+        },
+        {
+          key: 'predictions',
+          label: 'Out-player picks',
+          detail: 'Eliminated players predict daily results for points and an award (no effect on play).',
+        }
+      );
     }
   } else if (setup.firePitFinale && meetsMin('firePitFinale')) {
     activeRules.push({
