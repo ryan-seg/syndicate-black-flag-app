@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, ShieldAlert, Sparkles } from 'lucide-react';
+import { CheckCircle2, HelpCircle, ShieldAlert, Sparkles } from 'lucide-react';
 import {
   DILEMMA_MISSIONS,
   type DilemmaMissionId,
@@ -16,11 +16,12 @@ import { shortStrawQuota } from '../../server/src/dilemmaMissions.ts';
 import { readChestChoice } from '../../server/src/game/chest.ts';
 import { ChestClaim, ChestPicker } from './ChestCards';
 import { HotSpotPanel, HotSpotPicker } from './HotSpotCards';
+import { ModalSheet } from './ModalSheet';
 import { spinOf, spinSeen } from '../services/wheel';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { THEMES } from '../config/themes';
 import { hasDangerMeter } from '../config/unlocks';
-import { passGoal } from '../services/missionGuide';
+import { missionGuide, passGoal } from '../services/missionGuide';
 import { WORDS } from '../services/plainWords';
 import { gameService } from '../services/gameService';
 import type { GameBundle, SquadAssignment } from '../types/game';
@@ -105,6 +106,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   const [editing, setEditing] = useState(false);
   const [spoilSpin, setSpoilSpin] = useState(false);
   const [error, setError] = useState('');
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const playerName = (uid: string) => pub.players[uid]?.displayName || 'Player';
 
@@ -228,27 +230,63 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     goldMode ? `+${missionGold(goldAmt, config)} Bonus Gold for Black Market` : directLabel;
 
   const passRequirement = passGoal(missionId, squad.memberUids.length, bundle);
+  const guide = missionGuide(missionId, squad.memberUids.length, bundle);
+  const failShort = hasDangerMeter(config)
+    ? `${copy.dangerMeterName} ↑`
+    : '+1 Shortlist name';
+  const winShort =
+    missionId === 'split_clues'
+      ? 'Mystery Prize (secret)'
+      : missionId === 'the_chest'
+      ? 'Spyglass (secret)'
+      : missionId === 'hot_spot'
+      ? 'Shield or Extra Ballot'
+      : missionId === 'the_safe_harbour'
+      ? 'Shorter Shortlist'
+      : missionId === 'the_dragnet'
+      ? 'Top suspects revealed'
+      : missionId === 'the_hand_off'
+      ? 'Crate reward + clue'
+      : missionId === 'the_stash'
+      ? 'Reward for Reach'
+      : 'Clue + reward chance';
 
   return (
-    <div className="space-y-4">
-      <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-700/70 space-y-1.5">
+    <div className="space-y-2.5">
+      <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-sm font-bold text-slate-100">{meta?.title ?? 'Daily Mission'}</h4>
-          <span className="text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-950/60 text-amber-300 border border-amber-700/40">
-            Answer any time today
-          </span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h4 className="text-sm font-bold text-slate-100 truncate">{meta?.title ?? 'Daily Mission'}</h4>
+            <span className="text-[10px] font-mono text-slate-400 shrink-0">({squad.memberUids.length}p)</span>
+          </div>
+          {guide && (
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              aria-label={`How ${guide.title} works`}
+              className="inline-flex items-center gap-1 rounded-full border border-slate-600/70 bg-slate-800/80 px-2 py-0.5 text-[10px] font-mono text-amber-200 hover:bg-slate-700 shrink-0"
+            >
+              <HelpCircle className="w-3 h-3" />
+              Rules
+            </button>
+          )}
         </div>
-        <div className="text-xs font-semibold text-amber-300 bg-amber-950/40 border border-amber-700/40 rounded-lg px-2.5 py-1.5">
-          Pass goal: {passRequirement}
+        <div className="text-[11px] font-semibold text-amber-300 bg-amber-950/40 border border-amber-700/40 rounded-lg px-2 py-1 leading-snug">
+          Pass: {passRequirement}
+        </div>
+        <div className="grid grid-cols-2 gap-1.5 text-[10px] leading-tight">
+          <div className="rounded-lg bg-emerald-950/35 border border-emerald-700/40 px-2 py-1 text-emerald-200 truncate">
+            <strong>Win:</strong> {winShort}
+          </div>
+          <div className="rounded-lg bg-rose-950/35 border border-rose-700/40 px-2 py-1 text-rose-200 truncate">
+            <strong>Fail:</strong> {failShort}
+          </div>
         </div>
         {pub.day === 1 && Object.keys(pub.players).length === 6 && Number(config.rulesVersion || 1) >= 9 && (
-          <p className="text-[11px] text-slate-400">
-            With 6 players, teams start earning private clues (Blurry Intel) on Day 2. Secret rewards (Tools) work as normal today.
+          <p className="text-[10px] text-slate-400 leading-tight">
+            6p: team clues start Day 2; secret rewards work today.
           </p>
         )}
-        <p className="text-[11px] text-slate-400">
-          Squad ({squad.memberUids.length}): {squad.memberUids.map(playerName).join(', ')}
-        </p>
       </div>
 
       {/* Asymmetric Private Safehouse Hint — shows 1 plausible single hint under Cover ID for Hidden */}
@@ -1203,10 +1241,36 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         type="button"
         disabled={!canSubmit || submitting}
         onClick={handleSubmit}
-        className="w-full py-3 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-sm transition"
+        className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-sm transition"
       >
         {submitting ? 'Sealing Choice...' : 'Lock In Mission Choice'}
       </button>
+
+      {guide && (
+        <ModalSheet
+          open={guideOpen}
+          onClose={() => setGuideOpen(false)}
+          title={guide.title}
+          subtitle={`Playing (${squad.memberUids.length}): ${squad.memberUids.map(playerName).join(', ')}`}
+        >
+          <dl className="space-y-2 text-xs text-ink">
+            {(
+              [
+                ['Do', guide.play],
+                ['Pass', guide.pass],
+                ['Win', guide.win],
+                ['Watch out', guide.watchOut],
+                ['If it fails', guide.fail],
+              ] as const
+            ).map(([label, text]) => (
+              <div key={label}>
+                <dt className="inline font-bold text-accent-2">{label}: </dt>
+                <dd className="inline">{text.charAt(0).toUpperCase() + text.slice(1)}</dd>
+              </div>
+            ))}
+          </dl>
+        </ModalSheet>
+      )}
     </div>
   );
 };
