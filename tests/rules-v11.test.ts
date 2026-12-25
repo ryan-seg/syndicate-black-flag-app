@@ -149,6 +149,8 @@ describe('Rules v11 — whole games', () => {
       assert.notEqual(t.game().public.phase, 'DEBRIEF');
     }
     const [a, b, c, d, ...rest] = living(t.game());
+    // A double vote won earlier would break the tie
+    await t.set(Object.fromEntries(t.uids.map((u) => [`secrets/${u}/activePerks/extraBallot`, null])));
     const vote = (m: Record<string, string>) =>
       Object.fromEntries([a, b, c, d, ...rest].map((u) => [u, { targetUid: m[u] ?? null }]));
     await t.set({ 'submissions/day_2/vote': vote({ a: '', [a]: b, [c]: b, [b]: a, [d]: a }) });
