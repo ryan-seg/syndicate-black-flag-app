@@ -308,6 +308,7 @@ export async function handleMiddayResolution(
       : r;
   };
   const pendingNightRewards: any[] = [];
+  let meetingPassAwarded = false;
   const v9 = rulesVersionOf(config) >= 9;
   const v10 = isV10Rules(config);
   // With one Traitor among 6, a Day 1 clue decides too many games
@@ -561,6 +562,20 @@ export async function handleMiddayResolution(
 
       for (const uid of res.surrenderedVoteUids) daySurrenderedVotes.push(uid);
       for (const uid of res.noProtectionUids) dayNoProtection.push(uid);
+
+      if (config.scaling?.earnedMeetings && !meetingPassAwarded && res.passed) {
+        const eligible = members.filter(
+          (uid) =>
+            !secrets[uid]?.activePerks?.meetingPass &&
+            updates[`secrets/${uid}/activePerks/meetingPass`] !== true
+        );
+        if (eligible.length > 0) {
+          const winner = eligible[Math.floor(Math.random() * eligible.length)];
+          updates[`secrets/${winner}/activePerks/meetingPass`] = true;
+          meetingPassAwarded = true;
+          addReceipt(winner, `${sq.name}: Earned a private Meeting Pass (1-on-1 WhatsApp chat).`);
+        }
+      }
 
       for (const uid of members) {
         if (!receipts[uid]) {

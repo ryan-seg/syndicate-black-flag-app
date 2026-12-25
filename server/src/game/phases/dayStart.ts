@@ -135,11 +135,18 @@ export async function handleDayStart(
               'public/dossierTargetCount': endgameMode === 'final_dossier' ? hiddenForFinale : null,
               'public/dossierArrestCount':
                 oneVote
-                  ? finalVoteOuts(
-                      hiddenForFinale,
-                      aliveForFinale.length,
-                      Number(refreshed.config?.scaling?.dossierSpareArrests ?? 0)
-                    )
+                  ? (() => {
+                      const baseSpare = Number(refreshed.config?.scaling?.dossierSpareArrests ?? 0);
+                      const startCount = Object.keys(refreshed.public.players || {}).length;
+                      const cutthroatBoost =
+                        baseSpare === 0 &&
+                        Boolean(refreshed.config?.blindEliminations) &&
+                        startCount >= 10 &&
+                        startCount <= 11
+                          ? 1
+                          : 0;
+                      return finalVoteOuts(hiddenForFinale, aliveForFinale.length, baseSpare + cutthroatBoost);
+                    })()
                   : endgameMode === 'final_dossier'
                   ? isV10Rules(refreshed.config)
                     ? dossierArrestCountV10(

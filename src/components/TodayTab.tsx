@@ -1713,6 +1713,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           const openReqs = Object.entries(secret?.meetingRequests || {}).filter(
             ([, d]) => Number(d) === Number(pub.day)
           ).length;
+          const hasPass = Boolean(secret?.activePerks?.meetingPass);
           const metCount =
             pub.meetings && Number(pub.meetings.day) === Number(pub.day)
               ? Object.keys(pub.meetings.pairs || {}).length
@@ -1722,7 +1723,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               type="button"
               onClick={() => setActiveSheet('meetings')}
               className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
-                openReqs > 0 ? 'border-accent-2 bg-surface-alt' : 'border-border'
+                openReqs > 0 || hasPass ? 'border-accent-2 bg-surface-alt' : 'border-border'
               }`}
             >
               <MessageCircleQuestion className="w-4 h-4 text-accent-2 shrink-0" />
@@ -1733,6 +1734,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                     <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
                       {openReqs}
                     </span>
+                  ) : hasPass ? (
+                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2/15 text-accent-2">
+                      Pass
+                    </span>
                   ) : metCount > 0 ? (
                     <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-surface-alt text-ink-muted">
                       {metCount}
@@ -1740,7 +1745,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                   ) : null}
                 </span>
                 <span className="block text-[10px] text-ink-muted truncate">
-                  {openReqs > 0 ? 'Request waiting' : '1-on-1 WhatsApp chat'}
+                  {openReqs > 0 ? 'Request waiting' : hasPass ? 'Meeting Pass ready' : '1-on-1 WhatsApp chat'}
                 </span>
               </span>
             </button>

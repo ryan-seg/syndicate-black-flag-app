@@ -60,7 +60,7 @@ export const V8_MISSION_META: Array<{
   },
   {
     id: 'the_hot_seat',
-    title: 'The Hot Seat',
+    title: 'Who Wrote It?',
     stage: 'mid',
     arrangement: 'all_against_all',
     summary: 'Match the room on 1 anonymous Day 0 Q+A — or Snipe the true author for a Tool.',
@@ -722,7 +722,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
               s,
               Math.random() < 0.5 ? 'extra_ballot' : 'ledger',
               rewardMode,
-              'Hot Seat Snipe'
+              'Who Wrote It? Snipe'
             )
           );
         }
@@ -730,7 +730,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         const crowdVoters = livingUids.filter((u) => (submissions[u]?.choice || 'crowd') === 'crowd');
         if (crowdVoters.length > 0) {
           const lucky = shuffle(crowdVoters)[0];
-          rewards.push(makeReward(lucky, 'extra_ballot', rewardMode, 'Hot Seat Crowd Bonus'));
+          rewards.push(makeReward(lucky, 'extra_ballot', rewardMode, 'Who Wrote It? Crowd Bonus'));
         }
       }
       return {
@@ -750,7 +750,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     // Guardrail: on Room Fail, at most 1 random correct Sniper gets a consolation Extra Ballot (or Bonus Gold)
     if (correctSnipers.length > 0) {
       const consolation = shuffle(correctSnipers)[0];
-      rewards.push(makeReward(consolation, 'extra_ballot', rewardMode, 'Hot Seat Consolation'));
+      rewards.push(makeReward(consolation, 'extra_ballot', rewardMode, 'Who Wrote It? Consolation'));
     }
     return {
       passed: false,
