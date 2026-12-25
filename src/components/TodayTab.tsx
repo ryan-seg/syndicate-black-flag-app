@@ -49,6 +49,8 @@ import { MeetingCard } from './MeetingCard';
 import { MissionLeadCard } from './MissionLeadCard';
 import { TeamLeaderCard } from './TeamLeaderCard';
 import { WheelCard } from './WheelCard';
+import { plainReceipt } from '../services/plainWords';
+import { MissionIntro, introWaiting } from './MissionIntro';
 import { spinOf, spinSeen } from '../services/wheel';
 import { MissionRunner } from './MissionRunner';
 import { ModalSheet } from './ModalSheet';
@@ -228,7 +230,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const suspectSelect = v11 ? (
     <div>
       <label htmlFor="night-guess" className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
-        {firstNight ? 'Who will be on the first Shortlist?' : 'Who gets hit tonight?'}
+        {firstNight ? 'Who will be on the first list of players who can be attacked (Shortlist)?' : 'Who gets hit tonight?'}
         <InfoTip
           title="Night guess"
           text="Just for fun: right guesses count toward an award when the game ends. Your result appears in your Ledger in the morning, and nobody else sees it."
@@ -498,6 +500,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const showQuestionOfDay = pub.phase !== 'REVEAL' && canShareDispatch && Boolean(cluePack.question);
   const hasNewsAlert = news.some((item) => item.tone === 'alert');
 
+  const onMissionToday =
+    pub.phase === 'MIDDAY' &&
+    isAlive &&
+    pub.currentSquads.length > 0 &&
+    (Boolean(mySquad) || (pub.currentObservers || []).includes(myUid));
   // Day 1 of newer games is just the mission, the vote and the night
   const lean = dayOneLean(config, pub.day);
   // When the vote opens, a short results message to paste into the group
@@ -546,12 +553,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
       <ReadyCheckStartCard bundle={bundle} />
 
-      <WheelCard
-        bundle={bundle}
-        show="new"
-        onSeen={() => setWheelsWatched((n) => n + 1)}
-        onPickTeam={() => setActiveSheet('leader')}
-      />
+      {/* The mission's own introduction plays these draws in order */}
+      {!(onMissionToday && introWaiting(bundle)) && (
+        <WheelCard
+          bundle={bundle}
+          show="new"
+          onSeen={() => setWheelsWatched((n) => n + 1)}
+          onPickTeam={() => setActiveSheet('leader')}
+        />
+      )}
 
       {/* Private Mark Alert (hidden under Cover ID) */}
       {secret?.marked && !coverIdActive && (
@@ -560,7 +570,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <div className="space-y-0.5">
             <div className="text-xs font-bold text-danger">You were Marked in the night</div>
             <p className="text-[11px] text-ink-muted">
-              Only you can see this. One more night strike will eliminate you unless you hold a Night Shield.
+              Only you can see this. One more night strike will eliminate you unless you hold a shield that blocks one attack (Night Shield).
             </p>
           </div>
         </div>
@@ -619,12 +629,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </div>
         )}
 
-        {pub.phase === 'MIDDAY' && isAlive && mySquad && (
-          <MissionRunner bundle={bundle} squad={mySquad} coverIdActive={coverIdActive} />
-        )}
-
-        {pub.phase === 'MIDDAY' && isAlive && !mySquad && (pub.currentObservers || []).includes(myUid) && (
-          <ObserverCard bundle={bundle} coverIdActive={coverIdActive} />
+        {onMissionToday && (
+          <MissionIntro key={`intro_${pub.day}_${myUid}`} bundle={bundle} onSeen={() => setWheelsWatched((n) => n + 1)}>
+            {mySquad ? (
+              <MissionRunner bundle={bundle} squad={mySquad} coverIdActive={coverIdActive} />
+            ) : (
+              <ObserverCard bundle={bundle} coverIdActive={coverIdActive} />
+            )}
+          </MissionIntro>
         )}
 
         {dawnReveal && (
@@ -1323,7 +1335,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                                 : 'The Envelope'
                             }
                             text={
-                              `Bid ${copy.currencyName} in secret for a one-use Tool. The highest bid for each Tool wins; losing bids are refunded. You can hold one of The Audit and The Ledger at a time.`
+                              `Bid ${copy.currencyName} in secret for a one-use reward (Tool). The highest bid for each wins; losing bids are refunded. You can hold one investigating reward at a time.`
                             }
                           />
                         </span>
@@ -1356,10 +1368,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                         {rulesV >= 9 ? (
                           <>
                             <option value="audit" disabled={holdsInvestigative}>
-                              The Audit (Are 2 Players on the Same Side?)
+                              Are 2 players on the same side? (The Audit)
                             </option>
                             <option value="ledger" disabled={holdsInvestigative}>
-                              The Ledger (See a Vote or Count a Squad)
+                              See a vote or count a team (The Ledger)
                             </option>
                           </>
                         ) : (
@@ -1496,7 +1508,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <span>Shortlist</span>
+                  <span>Can be attacked (Shortlist)</span>
                   <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-danger/15 text-danger">
                     {slCount}
                   </span>
@@ -1560,7 +1572,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <Sparkles className="w-4 h-4 text-accent-2 shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span>Private Intel</span>
+                <span>Private clues</span>
                 <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2/15 text-accent-2">
                   {secret.blurryIntel.length}
                 </span>
@@ -1861,7 +1873,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       <ModalSheet
         open={activeSheet === 'shortlist'}
         onClose={() => setActiveSheet(null)}
-        title="Tonight’s Shortlist"
+        title="Who can be attacked tonight (Shortlist)"
         subtitle="Players currently on the shortlist"
       >
         <ShortlistCard bundle={bundle} hiddenName={copy.hiddenFaction} />
@@ -1888,14 +1900,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       <ModalSheet
         open={activeSheet === 'intel'}
         onClose={() => setActiveSheet(null)}
-        title="Private Intel"
+        title="Private clues (Blurry Intel)"
         subtitle="Clues for your team, and anything only you have seen (stays visible under Cover ID)"
       >
         <div className="space-y-2">
           {(secret?.blurryIntel || []).slice(-5).map((item, idx) => (
             <p key={idx} className="text-xs text-ink rounded-lg border border-accent-2/40 bg-surface-alt/50 p-2.5">
               <span className="font-mono text-[10px] text-accent-2 font-bold mr-1.5">D{item.day}</span>
-              {item.text}
+              {plainReceipt(item.text)}
             </p>
           ))}
         </div>

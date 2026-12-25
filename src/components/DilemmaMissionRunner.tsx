@@ -9,20 +9,19 @@ import {
   dragnetNetSize,
   peckingOrderPrompt,
   safeHarbourConfig,
-  stashConfig,
   type V8MissionId,
 } from '../../server/src/game/socialMissions.ts';
 import { SplitCluePiece, SplitCluesPicker } from './SplitClues';
 import { shortStrawQuota } from '../../server/src/dilemmaMissions.ts';
-import { chestTarget, readChestChoice } from '../../server/src/game/chest.ts';
+import { readChestChoice } from '../../server/src/game/chest.ts';
 import { ChestClaim, ChestPicker } from './ChestCards';
-import { hotSpotNeeded } from '../../server/src/game/hotSpot.ts';
 import { HotSpotPanel, HotSpotPicker } from './HotSpotCards';
 import { spinOf, spinSeen } from '../services/wheel';
-import { splitCluesNeeded } from '../../server/src/game/splitClues.ts';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
 import { THEMES } from '../config/themes';
 import { hasDangerMeter } from '../config/unlocks';
+import { passGoal } from '../services/missionGuide';
+import { WORDS } from '../services/plainWords';
 import { gameService } from '../services/gameService';
 import type { GameBundle, SquadAssignment } from '../types/game';
 
@@ -165,53 +164,6 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     }
   };
 
-  const getPassRequirement = (id: DilemmaMissionId | V8MissionId, size: number): string => {
-    switch (id) {
-      case 'alibi_lineup':
-        return `At least ${Math.ceil(size / 2)} matching Team Votes on one player`;
-      case 'short_straw': {
-        const q = shortStrawQuota(size, retuned);
-        return retuned
-          ? `At least ${q} points: everyone Steady is just enough, and each Carry covers one slip`
-          : `Need ${q}+ total to pass`;
-      }
-      case 'watch_duty':
-        return 'At least one Keep Watch, at least one Run Supplies, and no more than one Barricade';
-      case 'safehouse_drop':
-        return 'Nobody in the Trap, and no more than one player in the Secret Stash';
-      case 'the_courier':
-        return `At least ${Math.max(1, size - 2)} of the others must Back the Squad`;
-      case 'silent_veto':
-        return `At least ${size <= 3 ? 'one player' : '2 players'} must really surrender tonight’s vote`;
-      case 'blackmail_file':
-        return `At least ${Math.max(1, size - 1)} Expose Both picks`;
-      case 'scapegoat_pact':
-        return 'No more than one player may Skim Protection';
-      case 'pecking_order':
-        return `At least ${Math.ceil(size / 2)} matching Group Picks`;
-      case 'the_hand_off':
-        return `At least ${Math.ceil(size / 2)} votes for one teammate, who wins the Crate Tool`;
-      case 'the_stash': {
-        const cfg = stashConfig(livingUids.length);
-        return `No more than ${cfg.baseLimit} Greed in total, plus 1 for each Guard. Then ${cfg.toolCount === 1 ? 'one player who Reached wins' : `${cfg.toolCount} players who Reached win`}`;
-      }
-      case 'the_hot_seat':
-        return `At least ${Math.max(2, Math.ceil(0.4 * livingUids.length))} Crowd votes for the same player`;
-      case 'the_dragnet':
-        return `At least one ${copy.hiddenRank} must be ${netSize === 1 ? 'the most-tagged player' : `among the ${netSize} most-tagged players`}`;
-      case 'the_safe_harbour': {
-        const cfg = safeHarbourConfig(livingUids.length);
-        return `At least ${Math.round(cfg.threshold * 100)}% of ${copy.loyalFaction} must avoid the ${cfg.raids === 1 ? 'raided house' : `${cfg.raids} raided houses`}`;
-      }
-      case 'split_clues':
-        return `At least ${splitCluesNeeded(size)} right answers if all ${size} of you answer`;
-      case 'hot_spot':
-        return `At least ${hotSpotNeeded(size - 1)} right calls if all ${size - 1} of the others make one`;
-      case 'the_chest':
-        return `The cards must add up to at least ${chestTarget(size)} if all ${size} of you add one`;
-    }
-  };
-
   const splitPiece =
     missionId === 'split_clues' && mySecret?.splitClue?.day === pub.day ? (
       <SplitCluePiece clue={mySecret.splitClue} players={squad.memberUids.length} showTruth={showHiddenOptions} />
@@ -275,7 +227,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   const rewardHint = (directLabel: string, goldAmt: number) =>
     goldMode ? `+${missionGold(goldAmt, config)} Bonus Gold for Black Market` : directLabel;
 
-  const passRequirement = getPassRequirement(missionId, squad.memberUids.length);
+  const passRequirement = passGoal(missionId, squad.memberUids.length, bundle);
 
   return (
     <div className="space-y-4">
@@ -291,10 +243,9 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         </div>
         {pub.day === 1 && Object.keys(pub.players).length === 6 && Number(config.rulesVersion || 1) >= 9 && (
           <p className="text-[11px] text-slate-400">
-            With 6 players, squads start earning Blurry Intel on Day 2. Tools and danger work as normal today.
+            With 6 players, teams start earning private clues (Blurry Intel) on Day 2. Secret rewards (Tools) work as normal today.
           </p>
         )}
-        <p className="text-xs text-slate-300">{meta?.summary}</p>
         <p className="text-[11px] text-slate-400">
           Squad ({squad.memberUids.length}): {squad.memberUids.map(playerName).join(', ')}
         </p>
@@ -363,7 +314,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Dark Horse Bet</div>
               <div className="text-[11px] text-slate-400">
-                Doesn&apos;t count toward consensus, but if squad passes you earn {rewardHint('an Extra Ballot tomorrow', 1)}.
+                Doesn&apos;t count as a Team Vote, but if the team passes you get {rewardHint('a double vote tomorrow (Extra Ballot)', 1)}.
               </div>
             </button>
             {showHiddenOptions && (
@@ -399,8 +350,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             {
               id: 'carry',
               label: 'Carry (+2)',
-              tag: 'No Night Shield tonight',
-              desc: 'Heavy lift for the squad, but you cannot be protected by a Night Shield tonight.',
+              tag: 'No protection tonight',
+              desc: 'Does the most for the team, but nothing can protect you tonight, not even a shield (Night Shield).',
             },
             {
               id: 'steady',
@@ -411,8 +362,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             {
               id: 'pocket_ticket',
               label: 'Pocket a Ticket (0)',
-              tag: `0 pts · ${rewardHint('Night Shield draw', 2)}`,
-              desc: `Contributes 0, but enters the ${rewardHint('Night Shield draw', 2)} if the squad passes.`,
+              tag: `0 pts · ${rewardHint('Chance of a shield', 2)}`,
+              desc: `Adds nothing, but if the team passes you could win ${rewardHint(WORDS.shield, 2)}.`,
             },
           ].map((opt) => (
             <button
@@ -467,7 +418,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             {
               id: 'barricade',
               label: 'Barricade Self',
-              desc: `Guaranteed ${rewardHint('Night Shield', 2)} if squad passes, but 2+ Barricades fail the mission.`,
+              desc: `If the team passes you get ${rewardHint(WORDS.shield, 2)}. Two or more of these fail the mission.`,
             },
           ].map((opt) => (
             <button
@@ -527,8 +478,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       {missionId === 'safehouse_drop' && (
         <div className="space-y-2">
           <div className="text-xs text-slate-400">
-            Avoid the Trap (instant fail). Sole player in the Secret Stash on a passing squad earns{' '}
-            {rewardHint('Extra Ballot tomorrow', 2)}.
+            Avoid the Trap (instant fail). Be the only one in the Secret Stash and, if the team passes, you get{' '}
+            {rewardHint('a double vote tomorrow (Extra Ballot)', 2)}.
           </div>
           <div className="grid grid-cols-2 gap-2">
             {SAFEHOUSE_LOCATIONS.map((loc) => (
@@ -596,7 +547,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Take a Cut</div>
               <div className="text-[11px] text-slate-400">
-                If non-Courier &amp; pass: private clue. If elected Courier: steals {rewardHint('Night Shield', 2)}.
+                If the team passes you get {WORDS.clue}, or {rewardHint(WORDS.shield, 2)} if you were chosen as Courier.
               </div>
             </button>
             {showHiddenOptions && retuned && (
@@ -653,7 +604,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           >
             <div className="text-xs font-bold">Surrender Tonight&apos;s Vote</div>
             <div className="text-[11px] text-slate-400">
-              Counts toward pass quota and earns {rewardHint('Night Shield', 2)} if the squad passes.
+              Helps the team pass. If it does, you get {rewardHint(WORDS.shield, 2)}.
             </div>
           </button>
           <button
@@ -732,7 +683,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               >
                 <div className="text-xs font-bold">Shield {playerName(spotlightPair[0])}</div>
                 <div className="text-[11px] text-slate-400">
-                  Earns {rewardHint('Extra Ballot tomorrow', 2)} if they survive tonight.
+                  If they survive tonight you get {rewardHint('a double vote tomorrow (Extra Ballot)', 2)}.
                 </div>
               </button>
               <button
@@ -749,7 +700,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               >
                 <div className="text-xs font-bold">Shield {playerName(spotlightPair[1])}</div>
                 <div className="text-[11px] text-slate-400">
-                  Earns {rewardHint('Extra Ballot tomorrow', 2)} if they survive tonight.
+                  If they survive tonight you get {rewardHint('a double vote tomorrow (Extra Ballot)', 2)}.
                 </div>
               </button>
             </>
@@ -773,7 +724,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Play Clean</div>
               <div className="text-[11px] text-slate-400">
-                0 skimmers passes with squad Blurry Intel; calling out a sole skimmer cancels their Shield.
+                If nobody skims, the team gets {WORDS.clue}. If only one person skims, naming them cancels their shield.
               </div>
             </button>
             <button
@@ -787,7 +738,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Skim Protection</div>
               <div className="text-[11px] text-slate-400">
-                Sole uncalled skimmer steals {rewardHint('Night Shield', 2)}. 2+ skimmers fail the mission!
+                Be the only one, without being named, and you get {rewardHint(WORDS.shield, 2)}. If two or more skim, the mission fails!
               </div>
             </button>
           </div>
@@ -851,7 +802,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Lock Group Pick</div>
               <div className="text-[11px] text-slate-400">
-                Counts toward squad pass · Earns private Blurry Intel.
+                Helps the team pass · If it does, you get {WORDS.clue}.
               </div>
             </button>
             <button
@@ -865,7 +816,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Take a Side Bet</div>
               <div className="text-[11px] text-slate-400">
-                Doesn’t count toward pass · If squad passes, you may win {rewardHint(classic ? 'an Extra Ballot' : 'The Audit', 1)} if your pick was different.
+                Doesn’t help the team · If it still passes and your pick was different, you may win {rewardHint(classic ? WORDS.ballot : WORDS.audit, 1)}.
               </div>
             </button>
             {showHiddenOptions && (
@@ -906,7 +857,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Back a Teammate</div>
               <div className="text-[11px] text-slate-400">
-                Majority pick wins the Crate Tool ({rewardHint('Shield or Ledger', 2)}).
+                The teammate with the most votes wins the crate: {rewardHint(WORDS.tool, 2)}.
               </div>
             </button>
             <button
@@ -920,7 +871,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Skim the Crate</div>
               <div className="text-[11px] text-slate-400">
-                Withholds your vote · If squad still passes, pocket {rewardHint('Extra Ballot', 2)}.
+                You don’t vote · If the team still passes, you get {rewardHint(WORDS.ballot, 2)}.
               </div>
             </button>
             {showHiddenOptions && (
@@ -997,7 +948,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           >
             <div className="text-xs font-bold">Reach for the Stash</div>
             <div className="text-[11px] text-slate-400">
-              Adds +1 Greed · If room holds, winners draw {rewardHint('Stash Tools', 2)}.
+              Adds 1 Greed · If the room holds, you could win {rewardHint(WORDS.tool, 2)}.
             </div>
           </button>
           <button
@@ -1011,7 +962,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           >
             <div className="text-xs font-bold">Guard the Door</div>
             <div className="text-[11px] text-slate-400">
-              Raises Greed Limit by +1 · 1 random Guard gets private Blurry Intel if room holds.
+              Raises the Greed limit by 1 · If the room holds, one Guard gets {WORDS.clue}.
             </div>
           </button>
           {showHiddenOptions && (
@@ -1079,7 +1030,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Vote With the Crowd</div>
               <div className="text-[11px] text-slate-400">
-                Counts toward the pass goal · If nobody snipes it right, 1 random Crowd voter wins {rewardHint('Extra Ballot', 2)}.
+                Counts toward the pass goal · If nobody bets right, one Crowd voter wins {rewardHint(WORDS.ballot, 2)}.
               </div>
             </button>
             <button
@@ -1093,7 +1044,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="text-xs font-bold">Snipe the Truth</div>
               <div className="text-[11px] text-slate-400">
-                Bet on the true author for {rewardHint(classic ? 'an Extra Ballot' : 'an Extra Ballot or The Ledger', 2)} (1 correct Sniper wins even if the room fails). If you wrote the answer, betting on yourself wins nothing.
+                Bet on who really wrote it. One right bet wins {rewardHint(classic ? WORDS.ballot : `${WORDS.ballot} or ${WORDS.ledger}`, 2)}, even if the room fails. If you wrote the answer, betting on yourself wins nothing.
               </div>
             </button>
             {showHiddenOptions && (
@@ -1149,7 +1100,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           <p className="text-[11px] text-slate-400">
             A hit shows everyone the {netSize === 1 ? 'most-tagged name' : `${netSize} most-tagged names`}
             {hasDangerMeter(config) ? `, stops tonight’s ${copy.dangerMeterName} rise,` : ','} and one player who tagged
-            them secretly wins {classic ? 'an Extra Ballot' : 'a Tool'}. A miss keeps every tag sealed.
+            them secretly wins {classic ? WORDS.ballot : WORDS.tool}. A miss keeps every tag sealed.
           </p>
         </div>
       )}

@@ -85,7 +85,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
     : usesHelm
       ? copy.signatureMechanicName
       : isV8
-        ? hasDangerMeter(config) ? 'Tools & Danger' : 'Tools'
+        ? 'Rewards'
         : usesShieldDraw
           ? 'Shield & Danger'
           : copy.dangerMeterName;
@@ -99,7 +99,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
       summary: 'Upload a selfie and answer 2 quick zero-recall prompts.',
       purpose: 'Your answers become anonymous Question + Answer cards in early missions.',
       economyNote: isV8
-        ? 'Earned Tools (Shield, Extra Ballot, Audit, Ledger) come from missions.'
+        ? 'Missions can win you secret one-use rewards (Tools), such as a shield or a double vote.'
         : usesGoldBid
           ? `Clean missions earn ${copy.currencyName} to bid on perks in ${copy.signatureMechanicName}.`
           : usesShieldDraw
@@ -116,8 +116,8 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
           ? 'The rotating Captain sets today’s squads and breaks tied votes.'
           : isV8
             ? hasDangerMeter(config)
-              ? `Failed missions push ${copy.dangerMeterName} up toward a Shield-Piercing Bullet Reload at 100%.`
-              : 'A failed mission adds a name to that night’s Shortlist.'
+              ? `Failed missions push ${copy.dangerMeterName} up. At 100%, they earn an attack that beats shields (Shield-Piercing Bullet).`
+              : 'A failed mission adds a name to the list of players who can be attacked (Shortlist).'
             : usesShieldDraw
               ? `Winning today’s mission cools ${copy.dangerMeterName} and enters your squad into tonight’s Shield draw.`
               : `Clean missions cool ${copy.dangerMeterName}; sabotaged missions push it up.`,
@@ -125,16 +125,16 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
     MIDDAY: {
       title:
         hasReloadWarning
-          ? 'Danger Reload • Shield-Piercing Bullet'
+          ? 'Warning • A Stronger Attack'
           : isV8 && pub.day === 2 && hasShortlist
-            ? 'The Shortlist Is Live'
+            ? 'Who Can Be Attacked (Shortlist)'
             : `${copy.middayPhase} • Team Mission`,
       summary: hasReloadWarning
-        ? `${copy.dangerMeterName} hit 100% and reset to 40%, unlocking a Shield-Piercing Bullet. Standard Night Shields cannot stop it tonight.`
+        ? `${copy.dangerMeterName} hit 100% and reset to 40%, so they have an attack that shields can’t stop (Shield-Piercing Bullet).`
         : isV8 && pub.day === 2 && hasShortlist
-          ? `Only players on today’s public Shortlist can be targeted by ${copy.hiddenFaction} overnight. Watch who they listed — up to 1 ${copy.hiddenRank} may sit on it as cover.`
+          ? `${copy.hiddenFaction} can only attack players on this public list (Shortlist) tonight. They chose the names, and one may be one of their own as cover.`
           : hasMissionSquad
-            ? `Squad members answer today’s challenge (${copy.hiddenFaction} can quietly sabotage). Any Observers watch from the Watchtower, can play along${isV11(config) ? '' : ', and vote in tomorrow’s Draft'}.`
+            ? `Squad members answer today’s challenge (${copy.hiddenFaction} can quietly sabotage). Anyone not picked watches (Observer) and predicts how it goes (Watchtower)${isV11(config) ? '' : ', and vote in tomorrow’s Draft'}.`
             : `Answer today’s challenge. ${copy.loyalFaction} try to hit the goal; ${copy.hiddenFaction} can quietly throw or sabotage it.`,
       purpose: isV8
         ? 'Every mission choice button shows the exact pass requirement and consequence.'
@@ -143,8 +143,8 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
           : 'Squad results narrow down who could have sabotaged.',
       economyNote: isV8
         ? hasDangerMeter(config)
-          ? `${copy.dangerMeterName} only moves up. Clean wins grant private Blurry Intel and Tools.`
-          : 'Clean wins grant private Blurry Intel and Tools. A failure adds a name to tonight’s Shortlist.'
+          ? `${copy.dangerMeterName} only moves up. Passing can earn a private clue (Blurry Intel) and one-use rewards (Tools).`
+          : 'Passing can earn a private clue (Blurry Intel) and one-use rewards (Tools). A failure adds a name to the list of players who can be attacked (Shortlist).'
         : usesGoldBid
           ? `Clean wins pay ${copy.currencyName} for tonight’s ${copy.signatureMechanicName}.`
           : usesShieldDraw
@@ -164,7 +164,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
         ? `Any extra-vote perk won with ${copy.currencyName} applies automatically.`
         : config.evidenceAids
           ? 'Evidence mode is ON: check each player’s track record on the ballot and the Case File in Records.'
-          : 'Check Who Picked What and your private Blurry Intel before locking in your vote.',
+          : 'Check Who Picked What and any private clue (Blurry Intel) before locking in your vote.',
     },
     REVEAL: {
       title: 'Vote Reveal',
@@ -180,8 +180,8 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
       purpose: 'Everyone taps at night so nobody can spot secret night roles.',
       economyNote: isV8
         ? pub.day <= 1
-          ? 'Night 1 has no Bullets — only the opening Shortlist is nominated.'
-          : 'Use any earned Audit or Ledger tool before morning.'
+          ? 'No attacks on Night 1. Tonight only decides who can be attacked tomorrow (Shortlist).'
+          : 'If you hold an investigating reward, use it before morning.'
         : usesGoldBid
           ? `Bid ${copy.currencyName} in ${copy.signatureMechanicName} for a Shield, Extra Vote, or Peek.`
           : usesShieldDraw

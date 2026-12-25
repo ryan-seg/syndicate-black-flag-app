@@ -12,6 +12,7 @@ const TITLES: Record<SpinKind, string> = {
   prize: 'Mystery Prize',
   finale: 'Final tie-break',
   hotspot: 'Hot Spot',
+  mission: 'Today’s mission',
 };
 
 /**
@@ -55,7 +56,7 @@ export const WheelCard: React.FC<{
     }
     if (s.kind === 'team') return 'The leader’s team had places to fill, so the wheel chose.';
     return mine
-      ? 'You won! Find out what it is under My Active Perks in your private tab. Tell the group the truth, lie, or say nothing.'
+      ? 'You won! Find out what it is under My Secret Rewards in your private tab. Tell the group the truth, lie, or say nothing.'
       : 'Only they know what they won. Ask them, but they don’t have to tell the truth.';
   };
 

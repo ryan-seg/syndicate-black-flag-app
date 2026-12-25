@@ -112,6 +112,42 @@ One of each kind is drawn per game.
 | Under it | Your choice is sealed. Submission order never affects the outcome. |
 | Edit button | Change |
 
+### Mission wheel and explanation card
+
+Before a player sees the mission, a card walks them through it. A host setting, "Mission wheel", turns off only the first step.
+
+1. **The wheel decides what you play today. Everyone sees the same spin.** Button: Spin the wheel. It shows the missions that fit the day. Skipped when only one does, as on Day 1 with 4 to 7 players.
+2. The explanation card, the same for both sides. Button: Got it. Afterwards it stays under "How {mission} works".
+3. If the mission needs a name drawn, the name wheel: Who's on the spot? / Today's team. Button: Go to the mission.
+
+The card has five lines: Do, Pass (the pass goal with today's numbers), Win, Watch out, and If it fails: "One extra name goes on the next list of players who can be attacked (Shortlist)." With a danger meter: "The meter that earns them a stronger attack ({Danger}) goes up."
+
+Shown here for Classic in The Castle:
+
+| Mission | Do | Win | Watch out |
+|---|---|---|---|
+| The Alibi Lineup | Vote for the same player as your team, or gamble on a reward for yourself. | If the team passes, anyone who gambled gets a double vote (Extra Ballot). The team can also earn a private clue (Blurry Intel). | A Traitor on the team can secretly cancel out a vote. |
+| The Short Straw | Choose how much to carry: 2 points, 1 point, or none. | Carry nothing and, if the team still passes, you could win a shield that blocks one normal attack (Night Shield). The team can also earn a private clue (Blurry Intel). | A Traitor can add less than they claim. If you carry 2, a shield can’t protect you tonight. |
+| Watch Duty | Pick a job: keep watch, run supplies, or barricade yourself in. | If the team passes, whoever barricaded gets a shield that blocks one normal attack (Night Shield). The team can also earn a private clue (Blurry Intel). | A Traitor can look like they did a job when they really hid. |
+| The Safehouse Drop | Pick one of four places. One is a trap and one hides a stash. Compare your private hints first. | Be the only one at the stash and you get a double vote (Extra Ballot). The team can also earn a private clue (Blurry Intel). | Hints are private, so someone can lie about theirs. |
+| The Courier | Vote for a teammate to make the delivery. Then back the team, or take a cut for yourself. | Take a cut and you may get a private clue (Blurry Intel), or a shield that blocks one normal attack (Night Shield) if you’re the one chosen. | A Traitor can sink the delivery while looking helpful. |
+| The Silent Veto | Decide whether to give up your vote tonight for the team. | If enough of you do, each one who gave it up gets a shield that blocks one normal attack (Night Shield). The team can also earn a private clue (Blurry Intel). | A Traitor can pretend to give theirs up. |
+| The Blackmail File | Two players are in the spotlight. Expose both, or quietly protect one. | Protect someone who survives the night and you get a double vote (Extra Ballot). The team can also earn a private clue (Blurry Intel). | Protecting someone makes the mission harder to pass. |
+| The Scapegoat Pact | Play clean, or skim protection for yourself. Then name who you think is skimming. | Be the only one to skim, without being named, and you get a shield that blocks one normal attack (Night Shield). The team can also earn a private clue (Blurry Intel). | If two of you skim, the mission fails. |
+| The Pecking Order | Answer a playful question with the same name as your team, or make a side bet for yourself. | Bet on a different name and, if the team passes, you could win a double vote (Extra Ballot). Team players can earn a private clue (Blurry Intel). | A Traitor on the team can secretly cancel out a vote. |
+| The Hand-Off | Vote for a teammate to win a crate, or skim it for yourself. | The crate holds a secret one-use reward (Tool). Skim and, if the team still passes, you get a double vote (Extra Ballot). | A Traitor can secretly take a vote off the leader. |
+| The Stash | Hold back, reach for the stash, or guard it. Too many reaching and everyone loses. | If the room holds, someone who reached wins a secret one-use reward (Tool). One guard gets a private clue (Blurry Intel). | A Traitor can secretly add to the greed. |
+| The Hot Seat | Someone wrote this answer before the game. Vote with the crowd for who it was, or bet on the real author. | A right bet, or a crowd vote, can win a double vote (Extra Ballot). | A Traitor can secretly cancel out crowd votes. |
+| The Dragnet | Everyone tags the player they suspect most. | Catch a Traitor and everyone sees the most-tagged names. Someone who tagged them secretly wins a secret one-use reward (Tool). | If you miss, all the tags stay secret. |
+| The Safe Harbour | Pick a safe house. Some of them will be raided, so spread out. | Pass and the next list of players who can be attacked (Shortlist) gets shorter. | The Traitors choose where to raid. |
+| Split Clues | Everyone holds one private piece of the answer. Compare pieces in WhatsApp, then lock in what you think it is. | Solve it and the wheel picks one player for a secret prize (Mystery Prize). | A Traitor can lie about their piece. |
+| The Chest | Secretly add one of your three cards to the chest. Then tell the group what it was. You can bluff. | Fill it and one player secretly gets a peek at some of the cards (Spyglass). | A bad card proves nothing. Some players are only dealt bad ones. |
+| Hot Spot | One player answers a question in WhatsApp. A secret card tells them to be honest or make it up. Everyone else calls it. | Pass and someone who called it right wins a secret one-use reward (Tool). If you fail, the player on the spot does. | The card is dealt by chance, so bluffing doesn’t make someone guilty. |
+
+### Plain words first
+
+Special words are written as what they do, with the name in brackets: "a shield that blocks one normal attack (Night Shield)", "a double vote (Extra Ballot)", "a private clue (Blurry Intel)", "secret one-use rewards (Tools)", "who can be attacked (Shortlist)". The phrases are in `src/services/plainWords.ts`, and the rules page lists them under "What the words mean". Some lines quoted below still use the short names; apply the same rule to them.
+
 ### 2.1 The Alibi Lineup
 - **Summary:** Pick a nominee together or place a Dark Horse Bet for an Extra Ballot.
 - **Goal:** At least {half the team, rounded up} matching Team Votes on one player

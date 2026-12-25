@@ -171,7 +171,7 @@ describe('Rules v9 — Watchtower prize', () => {
         const lines = Object.values<any>(g.secrets)
           .flatMap((s) => s.powerResults || [])
           .filter((r) => r.day === before.public.day && /^Watchtower: you called it right/.test(r.summary));
-        const winners = lines.filter((r) => /won an Extra Ballot/.test(r.summary)).length;
+        const winners = lines.filter((r) => /counts double \(Extra Ballot\)/.test(r.summary)).length;
         assert.ok(winners <= 1);
         if (lines.length > 0) right++;
         won += winners;

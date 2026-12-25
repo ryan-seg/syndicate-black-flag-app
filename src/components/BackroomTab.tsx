@@ -1,3 +1,4 @@
+import { plainReceipt } from '../services/plainWords';
 import React, { useState } from 'react';
 import { Lock, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { MISSIONS } from '../config/missions';
@@ -409,12 +410,12 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
         {/* My Active Perks Summary (masked to a decoy empty state whenever Cover ID is on) */}
         {secret && (
           <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-            <div className="text-xs font-mono uppercase text-accent-2">My Active Perks</div>
+            <div className="text-xs font-mono uppercase text-accent-2">My Secret Rewards (Tools)</div>
             {(() => {
               if (coverIdActive) {
                 return (
                   <p className="text-xs text-ink-muted">
-                    No active perks yet. Earn Tools from daily missions.
+                    Nothing yet. Win one-use rewards (Tools) in missions.
                   </p>
                 );
               }
@@ -423,18 +424,18 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                 perks.push({
                   label: 'Night Shield',
                   detail: secret.activePerks.alibiExpiresDay
-                    ? `Active for Night ${secret.activePerks.alibiExpiresDay}`
-                    : 'Persists until used',
+                    ? `Blocks one normal attack on Night ${secret.activePerks.alibiExpiresDay}`
+                    : 'Blocks one normal attack. Lasts until used',
                 });
               }
               if (secret.activePerks?.extraBallot) {
                 perks.push({ label: 'Extra Ballot', detail: config.scaling?.gentleStart && pub.day <= 1 ? 'Saved for Day 2, when your vote counts twice' : 'Your next evening vote counts twice' });
               }
               if (secret.activePerks?.audit) {
-                perks.push({ label: 'The Audit', detail: 'Use it at night: are 2 players on the same side?' });
+                perks.push({ label: 'The Audit', detail: 'Use at night to check if two players are on the same side' });
               }
               if (secret.activePerks?.ledger) {
-                perks.push({ label: 'The Ledger', detail: 'Use it at night: see a vote or count a squad' });
+                perks.push({ label: 'The Ledger', detail: 'Use at night to see one player’s vote or count the Hidden on a team' });
               }
               if (typeof secret.bonusGold === 'number' && secret.bonusGold > 0) {
                 perks.push({
@@ -445,7 +446,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               if (perks.length === 0) {
                 return (
                   <p className="text-xs text-ink-muted">
-                    No active perks yet. Earn Tools from daily missions.
+                    Nothing yet. Win one-use rewards (Tools) in missions.
                   </p>
                 );
               }
@@ -456,8 +457,9 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                       key={pk.label}
                       className="flex items-center justify-between gap-2 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
                     >
-                      <span className="font-semibold text-ink">{pk.label}</span>
-                      <span className="text-[11px] text-ink-muted">{pk.detail}</span>
+                      <span className="text-ink">
+                        {pk.detail} <strong>({pk.label})</strong>
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -481,7 +483,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               {secret.powerResults.map((res, idx) => (
                 <div key={idx} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
                   <span className="font-mono text-accent-2">Day {res.day}: </span>
-                  <span>{res.summary}</span>
+                  <span>{plainReceipt(res.summary)}</span>
                 </div>
               ))}
             </div>

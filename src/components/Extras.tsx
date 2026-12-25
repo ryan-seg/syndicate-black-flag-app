@@ -21,7 +21,7 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
           name: `1. ${copy.middayPhase}`,
           when: `${t('morning', '07:30')}–${t('evening', '13:30')}`,
           what: config.missionSquad
-            ? 'Read overnight news, then complete the mission (or watch from the Watchtower if you’re an Observer).'
+            ? 'Read overnight news, then complete the mission (or, if you’re not on it, watch and predict how it goes).'
             : 'Read overnight news and complete your squad’s quick mission in the app.',
         },
         {
@@ -42,7 +42,7 @@ export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = 
           name: `1. ${copy.morningPhase} & ${copy.middayPhase}`,
           when: `${t('morning', '07:30')}–${t('evening', '13:30')}`,
           what: config.missionSquad
-            ? `Read overnight news (${t('morning', '07:30')}), then from ${t('midday', '08:00')} complete the mission or watch from the Watchtower.`
+            ? `Read overnight news (${t('morning', '07:30')}), then from ${t('midday', '08:00')} complete the mission, or watch and predict how it goes.`
             : `Read overnight news (${t('morning', '07:30')}), then from ${t('midday', '08:00')} do your squad’s quick mission.`,
         },
         {
@@ -154,7 +154,7 @@ export const AnswerReveals: React.FC<{
         )}
         {(r.observerAnswers?.length ?? 0) > 0 && (
           <span className="block">
-            <span className="text-ink">Observers played along: </span>
+            <span className="text-ink">Watchers played along (Observers): </span>
             {r.observerAnswers!.map((c, i) => (
               <span key={i}>
                 {i > 0 ? '; ' : ''}
@@ -165,7 +165,7 @@ export const AnswerReveals: React.FC<{
         )}
         {(r.watch?.length ?? 0) > 0 && (
           <span className="block">
-            <span className="text-ink">Watchtower calls: </span>
+            <span className="text-ink">Predictions (Watchtower): </span>
             {r.watch!.map((w, i) => (
               <span key={i}>
                 {i > 0 ? '; ' : ''}

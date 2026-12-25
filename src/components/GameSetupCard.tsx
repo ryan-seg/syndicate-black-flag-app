@@ -40,26 +40,26 @@ function dynamicPresetBullets(
   const bullets: string[] = [];
 
   if (presetId === 'classic') {
-    bullets.push('Earned Tools: Night Shield & Extra Ballot + private Blurry Intel');
+    bullets.push('Missions can win a shield (Night Shield), a double vote (Extra Ballot) or a private clue (Blurry Intel)');
     bullets.push(
-      `${scaling.dailySquads === 1 ? '1 Squad + Watchtower' : `${scaling.dailySquads} squads`} · ${scaling.targetDays}-day pace · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'} · ${scaling.dangerMeter === false ? 'no Danger meter' : `failed missions add ${scaling.failDangerDelta}% Danger`}`
+      `${scaling.dailySquads === 1 ? '1 team, the rest watch and predict (Watchtower)' : `${scaling.dailySquads} squads`} · ${scaling.targetDays}-day pace · ${scaling.startingBullets} night attack${scaling.startingBullets === 1 ? '' : 's'} (Bullet${scaling.startingBullets === 1 ? '' : 's'}) · ${scaling.dangerMeter === false ? 'no Danger meter' : `failed missions add ${scaling.failDangerDelta}% Danger`}`
     );
     bullets.push('Sides revealed each morning · no twists');
     return bullets;
   }
 
   if (presetId === 'tactical') {
-    bullets.push('Full 4-Tool Kit: Night Shield, Extra Ballot, The Audit & The Ledger');
+    bullets.push('Adds two investigating rewards: compare two players (The Audit), or see a vote or count a team (The Ledger)');
     bullets.push(
-      `${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'} · ${scaling.targetDays}-day pace`
+      `${scaling.startingBullets} night attack${scaling.startingBullets === 1 ? '' : 's'} (Bullet${scaling.startingBullets === 1 ? '' : 's'}) · ${scaling.targetDays}-day pace`
     );
-    bullets.push('Direct earned Tools (max 1 investigative tool held) · Pure Alliances');
+    bullets.push('You can hold one investigating reward at a time · sides never change');
     return bullets;
   }
 
   // cutthroat
   bullets.push(
-    `All 4 Tools, earned in missions · ${scaling.startingBullets} starting Bullet${scaling.startingBullets === 1 ? '' : 's'}`
+    `All four one-use rewards (Tools) · ${scaling.startingBullets} night attack${scaling.startingBullets === 1 ? '' : 's'} (Bullet${scaling.startingBullets === 1 ? '' : 's'})`
   );
   bullets.push('Blind Eliminations on final 2 days + a balanced set of 1-day Twists');
   bullets.push(`${scaling.targetDays}-day pace · no recruiting: sides never change`);
@@ -98,7 +98,7 @@ export const GameSetupCard: React.FC<Props> = ({
           2. Choose Preset ({n} players)
           <InfoTip
             title="3 Decisions Only"
-            text="Pick Theme/Tone, Preset, and your 3-Phase Clock. All games share the Shortlist, Bullet Economy, 14 Dilemma Missions, Cover ID, and Hybrid Endgame. Rules lock permanently when Day 1 begins."
+            text="Pick Theme/Tone, Preset, and your 3-Phase Clock. The core rules are the same in every game. They lock permanently when Day 1 begins."
           />
         </div>
         <div className="space-y-2">
@@ -175,7 +175,7 @@ export const GameSetupCard: React.FC<Props> = ({
               }`}
             >
               <div className="text-xs font-bold">
-                1 Squad + Watchtower
+                1 team, the rest predict (Watchtower)
               </div>
               <div className="text-[10px] opacity-80">1 squad of 3 plays and the rest watch</div>
             </button>

@@ -125,8 +125,8 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const days: PlanDay[] = [];
   const nightNote = (d: number): string | null => {
     if (v8) {
-      if (d === 1) return `${copy.nightPhase} 1: no shots. ${copy.hiddenFaction} name the first public Shortlist.`;
-      if (d === 2) return `${v11 ? 'From today, a tied vote goes to a one-hour revote. ' : ''}From ${copy.nightPhase} 2: they can spend a Bullet on someone on the Shortlist.${config.scaling?.silencing ? ' A first hit costs a vote, a second takes the player out.' : ''}`;
+      if (d === 1) return `${copy.nightPhase} 1: no attacks. ${copy.hiddenFaction} name who can be attacked next (Shortlist).`;
+      if (d === 2) return `${v11 ? 'From today, a tied vote goes to a one-hour revote. ' : ''}From ${copy.nightPhase} 2: they can use an attack (Bullet) on someone on that list.${config.scaling?.silencing ? ' A first hit costs a vote, a second takes the player out.' : ''}`;
       if (Number(config.scaling?.maxBulletsPerNight ?? 1) >= 2 && d === Number(config.scaling?.doubleBulletFromNight ?? 4))
         return `From ${copy.nightPhase} ${d}: up to two shots a night.`;
       return null;
@@ -190,7 +190,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const features = getActiveFeatures(config, Math.max(1, day));
   const everyone = [
     config.missionSquad && total >= 4 && total <= 7
-      ? 'Lock in today’s mission if picked for the squad of 3, or watch as an Observer (Watchtower call and play along).'
+      ? 'Lock in today’s mission if picked for the squad of 3, or watch (Observer) and predict how it goes (Watchtower).'
       : 'Lock in your team’s mission each day.',
     'Vote for a suspect, or skip.',
     v11 ? 'Check in each night and guess who gets hit (private, for an award).' : 'Check in each night and mark a top suspect (private).',
@@ -200,7 +200,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     everyone.push('Take a turn as leader and pick the team for the next mission, in public.');
     everyone.push((config.scaling?.gentleStart ? 'From Day 2, ask one player a day to a private meeting.' : 'Ask one player a day to a private meeting.') + ' Everyone sees who met, not what was said.');
   }
-  if (v10) everyone.push('Earn Tools in missions, such as a Night Shield or an Extra Ballot.');
+  if (v10) everyone.push('Win secret one-use rewards (Tools) in missions: a shield that blocks an attack (Night Shield) or a double vote (Extra Ballot).');
   if ((config.maxBusyUses ?? 2) > 0) everyone.push(`Mark yourself away for a day (up to ${config.maxBusyUses ?? 2} times).`);
   if (features.signatureMechanic) {
     everyone.push(
@@ -217,7 +217,7 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   const hidden = [
     'Can secretly sabotage their team’s mission, or play it clean to look innocent.',
     v8
-      ? 'Name tomorrow’s Shortlist each night, and choose whether to spend a Bullet on someone already on it.'
+      ? 'Each night, name who can be attacked tomorrow (Shortlist), and choose whether to use an attack (Bullet) on someone already on the list.'
       : 'Choose a target each night, or lie low.',
   ];
   if (extraOptionOn(config, pub.phase, 'nightChoice') && total >= 6) {

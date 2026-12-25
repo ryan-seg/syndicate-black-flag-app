@@ -56,6 +56,7 @@ If the group is too small for the chosen mode, the next one down is used.
 - Three missed votes in a row removes a player.
 
 ### Talking
+- **Mission wheel and explanation card:** the wheel shows which missions could come up and lands on today's, then a short card explains it. The host can turn the wheel off and keep the card. It doesn't change which missions come up.
 - **Day 1 is kept light:** a mission, a vote and a quick night check-in. Trust picks and meetings start on Day 2 and are marked optional.
 - **Trust and suspect:** picks appear together when the vote opens. The app later points out votes that didn't match them.
 - **Team leader:** a player who hasn't led yet, chosen by the wheel, publicly picks tomorrow's first team. If they don't, the wheel fills the places.

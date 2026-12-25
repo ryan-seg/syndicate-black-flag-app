@@ -328,7 +328,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
       if (outcome.result === 'blocked') {
         updates[`secrets/${outcome.targetUid}/activePerks/alibi`] = false;
         updates[`secrets/${outcome.targetUid}/activePerks/alibiExpiresDay`] = null;
-        summaries.push('A Night Shield blocked a Bullet in the dark.');
+        summaries.push('Someone was attacked, but a shield stopped it (Night Shield).');
         addPlayerNotice(updates, outcome.targetUid, 'protected', dayNum);
       } else if (outcome.result === 'silenced') {
         updates[`public/players/${outcome.targetUid}/hitDay`] = dayNum;
@@ -345,7 +345,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
         }
         summaries.push(
           outcome.ammoKind === 'piercing'
-            ? `${target.displayName} was eliminated by a Shield-Piercing Bullet.`
+            ? `${target.displayName} was eliminated by an attack no shield can stop (Shield-Piercing Bullet).`
             : `${target.displayName} was eliminated in the night.`
         );
         addPlayerNotice(updates, outcome.targetUid, 'killed', dayNum);
@@ -379,11 +379,11 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
     updates['public/piercingBulletReady'] = shotRes.piercingLeft > 0;
 
     if (dayNum <= 1) {
-      summaries.push('The Shortlist has been posted for Day 2.');
+      summaries.push('The list of who can be attacked tonight is out (Shortlist).');
     } else if (shotRes.outcomes.length === 0) {
-      summaries.push('A quiet night — a fresh Shortlist has been posted.');
+      summaries.push('A quiet night — a new list of who can be attacked is out (Shortlist).');
     } else {
-      summaries.push('A fresh Shortlist has been posted for tomorrow.');
+      summaries.push('A new list of who can be attacked is out (Shortlist).');
     }
   } else if (!isTruce && aliveHidden.length > 0) {
     // The Flip is a team decision: it happens only if a majority of the Hidden who acted

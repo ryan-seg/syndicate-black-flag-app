@@ -146,19 +146,19 @@ export function describeActiveGameSettings(
     rhythm.push(
       {
         key: 'nightMode',
-        label: 'Shortlist & Bullets',
-        detail: `Each night ${copy.hiddenFaction} name a public Shortlist for the next night, and can only hit someone on it. They start with ${bullets} Bullet${bullets === 1 ? '' : 's'}. Night 1 only sets the Shortlist; from Night 2 they can fire ${twoShots ? `one a night, or two from Night ${config.scaling?.doubleBulletFromNight ?? 4}` : 'one a night'}. A Night Shield blocks a normal Bullet.${config.scaling?.silencing ? ` A first hit only silences: that player can't vote the next evening. A second hit takes them out. ${copy.hiddenFaction} can silence one of their own as a bluff, so it proves nothing.` : ''}`,
+        label: 'Night attacks',
+        detail: `Each night ${copy.hiddenFaction} publish who can be attacked the next night (Shortlist). They start with ${bullets} attack${bullets === 1 ? '' : 's'} (Bullet${bullets === 1 ? '' : 's'}). Night 1 only sets the list; from Night 2 they can use ${twoShots ? `one a night, or two from Night ${config.scaling?.doubleBulletFromNight ?? 4}` : 'one a night'}. A shield blocks one normal attack (Night Shield).${config.scaling?.silencing ? ` A first hit only silences: that player can't vote the next evening. A second hit takes them out. ${copy.hiddenFaction} can silence one of their own as a bluff, so it proves nothing.` : ''}`,
       },
       hasDangerMeter(config)
         ? {
             key: 'danger',
             label: copy.dangerMeterName,
-            detail: `Failed missions add ${config.scaling?.failDangerDelta}%${v10 ? ', or half if the team was one choice short' : ''}, up to ${config.scaling?.dailyMissionDangerCap}% a day. Each night adds ${config.scaling?.passiveNightDanger}%${v10 ? ', unless every mission passed that day' : ''}. A tied vote adds ${config.scaling?.tieVoteDangerDelta ?? 5}%. At 100% ${copy.hiddenFaction} earn a Bullet that beats Night Shields, and it drops to 40%.`,
+            detail: `Failed missions add ${config.scaling?.failDangerDelta}%${v10 ? ', or half if the team was one choice short' : ''}, up to ${config.scaling?.dailyMissionDangerCap}% a day. Each night adds ${config.scaling?.passiveNightDanger}%${v10 ? ', unless every mission passed that day' : ''}. A tied vote adds ${config.scaling?.tieVoteDangerDelta ?? 5}%. At 100% ${copy.hiddenFaction} earn an attack that beats shields (Shield-Piercing Bullet), and it drops to 40%.`,
           }
         : {
             key: 'longerShortlist',
             label: 'Failed missions',
-            detail: `If any mission fails, ${copy.hiddenFaction} put one extra name on that night's Shortlist. Small games have no ${copy.dangerMeterName} meter.`,
+            detail: `If any mission fails, ${copy.hiddenFaction} put one extra name on the list of players who can be attacked (Shortlist). Small games have no ${copy.dangerMeterName} meter.`,
           }
     );
   } else if (nightMode === 'paced') {
@@ -231,7 +231,7 @@ export function describeActiveGameSettings(
       key: 'missionSquad',
       label: 'Mission squad of 3',
       detail: hasObservers
-        ? `Each day ${oneSquad ? 'one squad of 3 plays' : 'two squads of 3 play'} the mission while the rest watch as Observers. Sabotage narrows suspects to 3 and clears Observers. Observers call clean or sabotaged in the Watchtower${config.signatureMechanicEnabled ? ` for ${copy.currencyName}` : Number(config.rulesVersion ?? 9) >= 9 ? ' for a chance at an Extra Ballot' : ''}, can play along${v11 ? '' : ', and everyone votes in the Daily Draft for tomorrow’s squad'}.`
+        ? `Each day ${oneSquad ? 'one squad of 3 plays' : 'two squads of 3 play'} the mission while the rest watch (Observers). Sabotage narrows suspects to 3 and clears whoever was watching. Watchers predict clean or sabotaged (Watchtower)${config.signatureMechanicEnabled ? ` for ${copy.currencyName}` : Number(config.rulesVersion ?? 9) >= 9 ? ' for a chance at a double vote (Extra Ballot)' : ''}, can play along${v11 ? '' : ', and everyone votes in the Daily Draft for tomorrow’s squad'}.`
         : 'Each day two squads of 3 play the mission, so any sabotage narrows suspects down to 3.',
     });
   }
@@ -298,7 +298,7 @@ export function describeActiveGameSettings(
           key: 'splitClues',
           label: 'Split Clues',
           detail: 'Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp.' +
-            (config.scaling?.nameWheel ? ' Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is.' + (config.scaling?.gentleStart ? ' An Extra Ballot won on Day 1 is saved for Day 2.' : '') : ''),
+            (config.scaling?.nameWheel ? ' Solve it and the wheel picks one player still in to win a secret prize (Mystery Prize): a shield (Night Shield) or a double vote (Extra Ballot). Everyone sees who won, but only they know what it is.' + (config.scaling?.gentleStart ? ' A double vote won on Day 1 is saved for Day 2.' : '') : ''),
         },
         ...(config.scaling?.chest
           ? [
@@ -306,7 +306,7 @@ export function describeActiveGameSettings(
                 key: 'theChest',
                 label: 'The Chest',
                 detail:
-                  'In some games, everyone secretly adds one of three private cards to a chest: Treasure +1, Dud 0 or Curse −2. You then tell the group what you added, and you can bluff. If the chest is full enough, one player secretly wins the Spyglass and sees up to three of the other cards, without names. Anyone can be dealt only bad cards.',
+                  'In some games, everyone secretly adds one of three private cards to a chest: Treasure +1, Dud 0 or Curse −2. You then tell the group what you added, and you can bluff. If the chest is full enough, one player secretly sees up to three of the other cards, without names (Spyglass). Anyone can be dealt only bad cards.',
               },
             ]
           : []),
@@ -335,7 +335,7 @@ export function describeActiveGameSettings(
         {
           key: 'nightGuess',
           label: 'Night guess',
-          detail: 'At night, guess who gets hit from the Shortlist. Right guesses count toward an award at the end.',
+          detail: 'At night, guess who gets hit, from the players who can be attacked (Shortlist). Right guesses count toward an award at the end.',
         },
         {
           key: 'standIn',
@@ -464,7 +464,7 @@ export function ledgerEmptyHint(config: GameConfig, copy: ThemeCopy): string {
     items.push('Night Shield draws');
   }
   if (config.missionSquad) {
-    items.push('Watchtower results');
+    items.push('prediction results (Watchtower)');
   }
   return `Your ${joinList(items)} appear here as the game unfolds.`;
 }

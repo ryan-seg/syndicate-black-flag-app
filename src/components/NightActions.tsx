@@ -27,12 +27,12 @@ export const ShortlistCard: React.FC<{ bundle: GameBundle; hiddenName: string }>
     <div className="rounded-xl border border-border bg-surface p-3 space-y-1">
       <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
         <Crosshair className="w-3.5 h-3.5" />
-        Tonight&apos;s Shortlist
+        Can be attacked tonight (Shortlist)
       </div>
       <p className="text-sm font-semibold text-ink">{names.join(', ')}</p>
       <p className="text-[11px] text-ink-muted">
         Only these players can be {bundle.config.scaling?.silencing ? 'hit' : 'shot'} tonight. {hiddenName} chose them, and one of the names may be one of their own.{failedYesterday ? ' A mission failed yesterday, so they got an extra name.' : ''}
-        {pub.piercingBulletReady ? ' A Shield-Piercing Bullet is loaded: a Night Shield won’t stop it.' : ''}
+        {pub.piercingBulletReady ? ' They have a stronger attack ready that a shield can’t stop (Shield-Piercing Bullet).' : ''}
       </p>
     </div>
   );
@@ -106,21 +106,21 @@ export const HiddenNightPlan: React.FC<{
 
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs font-mono uppercase font-semibold text-ink">
-          <span>1. Fire tonight?</span>
+          <span>1. Attack tonight?</span>
           {covertAmmo && (
             <span className="text-ink-muted">
-              Bullets: {covertAmmo.bullets}
-              {covertAmmo.piercing > 0 ? ` + ${covertAmmo.piercing} piercing` : ''}
+              Attacks left (Bullets): {covertAmmo.bullets}
+              {covertAmmo.piercing > 0 ? ` + ${covertAmmo.piercing} shield-piercing` : ''}
             </span>
           )}
         </div>
         {maxShots === 0 || targets.length === 0 ? (
           <p className="text-xs text-ink-muted">
             {pub.day <= 1
-              ? 'No shooting on Night 1. Choose the Shortlist below.'
+              ? 'No attacks on Night 1. Choose who can be attacked tomorrow below.'
               : maxShots === 0
-                ? 'You can’t fire tonight. Choose the next Shortlist below.'
-                : 'Nobody you can shoot is on the Shortlist tonight.'}
+                ? 'You can’t attack tonight. Choose who can be attacked tomorrow below.'
+                : 'Nobody you can attack is on tonight’s list (Shortlist).'}
           </p>
         ) : (
           <>
@@ -142,11 +142,11 @@ export const HiddenNightPlan: React.FC<{
               onClick={() => onChange({ ...value, shots: [] })}
               className={`w-full border-dashed ${chip(value.shots.length === 0)}`}
             >
-              Hold fire (keep the Bullet)
+              Don’t attack (keep the Bullet)
             </button>
             {silencing && (
               <p className="text-[11px] text-ink-muted">
-                A first hit costs them tomorrow&apos;s vote. A second hit, or a piercing Bullet, takes them out.
+                A first hit costs them tomorrow&apos;s vote. A second hit, or one that beats shields (Shield-Piercing Bullet), takes them out.
                 {canBluff ? ' Silencing your own side makes you look like a victim.' : ''}
               </p>
             )}
@@ -157,10 +157,10 @@ export const HiddenNightPlan: React.FC<{
 
       <div className="space-y-2">
         <div className="text-xs font-mono uppercase font-semibold text-ink">
-          2. Tomorrow&apos;s Shortlist ({value.shortlist.length}/{size})
+          2. Who can be attacked tomorrow (Shortlist) ({value.shortlist.length}/{size})
         </div>
         <p className="text-[11px] text-ink-muted">
-          Everyone sees these names, and only they can be shot tomorrow night. You can include one of your own team as
+          Everyone sees these names, and only they can be attacked tomorrow night. You can include one of your own team as
           cover. Empty places are filled at random.{extra ? ' A mission failed today, so you get an extra name.' : ''}
         </p>
         <div className="grid grid-cols-2 gap-2">
@@ -213,7 +213,7 @@ export const ToolPicker: React.FC<{
     <div className="rounded-lg border border-accent-2/50 bg-bg p-3 space-y-2">
       <div className="flex items-center gap-1.5 text-xs font-mono uppercase text-accent-2 font-bold">
         <Search className="w-3.5 h-3.5" />
-        {tool === 'audit' ? 'Use The Audit' : 'Use The Ledger'}
+        {tool === 'audit' ? 'Are two players on the same side? (The Audit)' : 'See a vote or count a team (The Ledger)'}
       </div>
       <p className="text-xs text-ink-muted">
         {tool === 'audit'

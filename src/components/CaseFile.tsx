@@ -92,13 +92,13 @@ export const CaseFile: React.FC<{ pub: PublicGameState; nightName: string }> = (
             )}
             {d.observers && d.observers.length > 0 && (
               <div>
-                <span className="text-ink font-semibold">Observers:</span>{' '}
+                <span className="text-ink font-semibold">Watching (Observers):</span>{' '}
                 <span className="text-ink-muted">{d.observers.join(', ')}</span>
               </div>
             )}
             {d.watch && d.watch.length > 0 && (
               <div>
-                <span className="text-ink font-semibold">Watchtower:</span>{' '}
+                <span className="text-ink font-semibold">Predictions (Watchtower):</span>{' '}
                 <span className="text-ink-muted">
                   {d.watch
                     .map((w) => `${w.name} called ${w.call === 'CLEAN' ? 'clean' : 'sabotaged'} ${w.right ? '✓' : '✗'}`)
@@ -108,7 +108,7 @@ export const CaseFile: React.FC<{ pub: PublicGameState; nightName: string }> = (
             )}
             {d.observerAnswers && d.observerAnswers.length > 0 && (
               <div className="text-ink-muted">
-                <span className="text-ink font-semibold">Observers played along:</span>{' '}
+                <span className="text-ink font-semibold">Watchers played along:</span>{' '}
                 {d.observerAnswers.join(' · ')}
               </div>
             )}

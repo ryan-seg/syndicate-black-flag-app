@@ -10,6 +10,7 @@ export const LIVE_OPTIONS = new Set([
   'nightChoice',
   'earlyAutoAdvance',
   'missionSquad',
+  'missionWheel',
 ]);
 
 /** The extras that can also change mid-game, sent from the lobby's setup card as explicit on/off. */

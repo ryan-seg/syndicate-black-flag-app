@@ -1,5 +1,5 @@
 import type { SpinKind, WheelSpin } from '../../server/src/game/wheel.ts';
-import type { PublicGameState } from '../types/game';
+import type { GameBundle, PublicGameState } from '../types/game';
 
 /** One turn of the wheel, and the pause on the name before the next turn */
 export const SPIN_MS = 4_200;
@@ -25,6 +25,43 @@ export function landingAngle(uids: string[], winner: string, seed: number): numb
   const centre = (uids.indexOf(winner) + 0.5) * slice;
   const offCentre = (((seed % 61) + 61) % 61) / 60 - 0.5;
   return 360 * 6 - centre + offCentre * slice * 0.7;
+}
+
+/** Shorter than a name spin, since it comes round every day */
+export const MISSION_SPIN_MS = 3_000;
+
+/** Today's mission draw, or null when there was no choice, the host turned it off or the mission changed since. */
+export function missionSpinOf(bundle: Pick<GameBundle, 'public' | 'config'>): WheelSpin | null {
+  const { public: pub, config } = bundle;
+  const spin = pub.history?.days?.[pub.day]?.spins?.mission;
+  if (!spin || config.missionWheel === false) return null;
+  return spin.winners[0] === pub.currentSquads?.[0]?.missionId ? spin : null;
+}
+
+/** Repeats a short list round the wheel so it still looks like one. Slices are `id#copy`. */
+export function missionSlices(spin: WheelSpin): WheelSpin {
+  const copies = Math.max(1, Math.ceil(6 / spin.uids.length));
+  return {
+    ...spin,
+    uids: Array.from({ length: copies }, (_, i) => spin.uids.map((id) => `${id}#${i}`)).flat(),
+    winners: [`${spin.winners[0]}#${spin.at % copies}`],
+  };
+}
+
+const introKey = (gameId: string, day: number, missionId: string) => `alibi_mission_${gameId}_${day}_${missionId}`;
+export function introSeen(gameId: string, day: number, missionId: string): boolean {
+  try {
+    return localStorage.getItem(introKey(gameId, day, missionId)) === '1';
+  } catch {
+    return false;
+  }
+}
+export function markIntroSeen(gameId: string, day: number, missionId: string): void {
+  try {
+    localStorage.setItem(introKey(gameId, day, missionId), '1');
+  } catch {
+    // Private browsing: the explanation shows again after a reload
+  }
 }
 
 export function spinOf(pub: PublicGameState, day: number, kind: SpinKind): WheelSpin | null {
