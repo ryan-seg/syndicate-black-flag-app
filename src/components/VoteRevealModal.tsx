@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FastForward, RotateCcw, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { isV11 } from '../config/unlocks';
@@ -22,6 +22,8 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
   const [revealedCount, setRevealedCount] = useState(0);
   const [cadenceMs, setCadenceMs] = useState(2500);
   const [remainingMs, setRemainingMs] = useState(600);
+  const newestBallotRef = useRef<HTMLDivElement | null>(null);
+  const verdictRef = useRef<HTMLDivElement | null>(null);
 
   const ballots = dayHistory?.voteRevealOrder ?? [];
   const { config, public: pub } = bundle;
@@ -34,6 +36,16 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
       setRemainingMs(600);
     }
   }, [open]);
+
+  // Keep the latest revealed ballot (and final verdict) scrolled into view
+  useEffect(() => {
+    if (!open || ballots.length === 0) return;
+    if (revealedCount >= ballots.length) {
+      verdictRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    } else if (revealedCount > 0) {
+      newestBallotRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [open, revealedCount, ballots.length]);
 
   // Countdown + staggered ballot flip
   useEffect(() => {
@@ -85,8 +97,8 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-bg p-5 space-y-4 max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between border-b border-border pb-3">
+      <div className="w-full max-w-md rounded-2xl border border-border bg-bg p-4 space-y-3 max-h-[90vh] overflow-y-auto">
+        <div className="flex items-center justify-between border-b border-border pb-2.5">
           <div>
             <div className="text-xs font-mono uppercase text-accent-2">Day {dayHistory.day}</div>
             <h2 className="font-display text-xl font-bold">{copy.eveningPhase} Reveal</h2>
@@ -94,6 +106,7 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close reveal"
             className="p-1.5 rounded-lg border border-border bg-surface text-ink-muted"
           >
             <X className="w-4 h-4" />
@@ -146,28 +159,39 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
           </div>
         )}
 
-        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
-          {ballots.slice(0, revealedCount).map((b, i) => (
-            <div
-              key={i}
-              className="rounded-lg border border-border bg-surface px-3 py-2 text-xs font-mono"
-            >
-              <div className="flex items-center justify-between gap-2">
-              <span className="text-ink-muted">
-                {anonymous ? `Ballot #${i + 1}` : b.voterName}
-              </span>
-              <span className="font-bold text-ink">
-                → {b.targetName === 'Abstain' ? 'No vote' : b.targetName} {b.weight > 1 ? `(x${b.weight})` : ''}
-                {b.nullified ? ' [VOID]' : ''}
-              </span>
+        <div className="space-y-2 max-h-[45vh] overflow-y-auto pr-1 scroll-smooth">
+          {ballots.slice(0, revealedCount).map((b, i) => {
+            const isNewest = i === revealedCount - 1 && !isDone;
+            return (
+              <div
+                key={i}
+                ref={i === revealedCount - 1 ? newestBallotRef : null}
+                className={`rounded-lg border px-3 py-2 text-xs font-mono transition-colors ${
+                  isNewest
+                    ? 'border-accent-2 bg-surface-alt ring-1 ring-accent-2/50'
+                    : 'border-border bg-surface'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink-muted">
+                    {anonymous ? `Ballot #${i + 1}` : b.voterName}
+                  </span>
+                  <span className="font-bold text-ink">
+                    → {b.targetName === 'Abstain' ? 'No vote' : b.targetName} {b.weight > 1 ? `(x${b.weight})` : ''}
+                    {b.nullified ? ' [VOID]' : ''}
+                  </span>
+                </div>
+                {b.reason && <p className="mt-1 font-sans text-ink-muted break-words">“{b.reason}”</p>}
               </div>
-              {b.reason && <p className="mt-1 font-sans text-ink-muted break-words">“{b.reason}”</p>}
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {isDone && (
-          <div className="rounded-xl border border-accent bg-surface-alt p-4 text-center space-y-2">
+          <div
+            ref={verdictRef}
+            className="rounded-xl border border-accent bg-surface-alt p-4 text-center space-y-2"
+          >
             <div className="ink-stamp text-danger">
               {elimPlayer ? copy.eliminatedStamp : 'NO ELIMINATION'}
             </div>

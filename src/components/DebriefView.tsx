@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Award, ChevronRight, Eye, FastForward, Flame, PartyPopper, RotateCcw, Shield, Sparkles, Star, Trophy, Users } from 'lucide-react';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
@@ -324,7 +324,17 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     }
   });
   const [revealedCount, setRevealedCount] = useState<number>(0);
+  const newestFinalistRef = useRef<HTMLDivElement | null>(null);
+  const verdictRef = useRef<HTMLDivElement | null>(null);
   const oneVote = Boolean(pub.dossierResult?.oneVote);
+
+  useEffect(() => {
+    if (revealPhase === 'verdict') {
+      verdictRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if ((revealPhase === 'revealing' || revealPhase === 'suspense') && revealedCount > 0) {
+      newestFinalistRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [revealPhase, revealedCount]);
   // Live: this phone is open while the reveal runs, so it follows the shared clock. Anyone who
   // opens the app later, or replays it, gets the same reveal at their own pace.
   const [live, setLive] = useState(
@@ -577,6 +587,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
                   return (
                     <div
                       key={f.uid}
+                      ref={idx === revealedCount - 1 ? newestFinalistRef : null}
                       className={`rounded-xl border-2 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all ${
                         isHidden
                           ? 'border-danger bg-danger/15'
@@ -621,7 +632,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
           )}
 
           {revealPhase === 'verdict' && (
-            <div className="py-3 space-y-4">
+            <div ref={verdictRef} className="py-3 space-y-4">
               <Trophy className="w-12 h-12 text-accent-2 mx-auto animate-bounce" />
               <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-accent-2 font-bold">
                 Case Closed
