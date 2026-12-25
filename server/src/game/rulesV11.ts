@@ -10,6 +10,14 @@ export function isV11Rules(config: any): boolean {
   return rulesVersionOf(config) >= V11_RULES_VERSION;
 }
 
+/**
+ * Games with `scaling.gentleStart` keep Day 1 to the mission, the vote and the night. Trust picks and
+ * private meetings open on Day 2, and an Extra Ballot won on Day 1 is kept until then.
+ */
+export function dayOneLean(config: any, day: unknown): boolean {
+  return Boolean(config?.scaling?.gentleStart) && Number(day || 1) <= 1;
+}
+
 const inPlay = (p: any) => p?.status === 'ACTIVE' || p?.status === 'COMPROMISED';
 
 /** Did any team fail its mission on this day? */

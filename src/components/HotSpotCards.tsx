@@ -10,13 +10,21 @@ export const HotSpotPanel: React.FC<{
   name: string;
   /** The player on the spot has marked their answer as sent */
   answered: boolean;
-}> = ({ seat, card, myUid, name, answered }) => {
+  /** This player's own call so far */
+  call?: string;
+}> = ({ seat, card, myUid, name, answered, call }) => {
   const [copied, setCopied] = useState(false);
   const mine = seat.uid === myUid;
+  // Once they've answered and you've made a call, the button says so instead of asking again
+  const myCall = !mine && answered && (call === 'doubt' || call === 'believe') ? call : null;
   const send = async () => {
     const text = mine
       ? `I’m on the Hot Spot. ${seat.question} Here’s my answer…`
-      : `${name}, you’re on the Hot Spot! ${seat.question} Tell us, and we’ll decide if it’s true.`;
+      : myCall === 'doubt'
+        ? `I’m calling bluff on ${name}. Prove it!`
+        : myCall === 'believe'
+          ? `I believe ${name}. Who thinks they’re bluffing?`
+          : `${name}, you’re on the Hot Spot! ${seat.question} Tell us, and we’ll decide if it’s true.`;
     try {
       if (navigator.share) {
         await navigator.share({ text });
@@ -61,7 +69,7 @@ export const HotSpotPanel: React.FC<{
         onClick={send}
         className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900/60 border border-slate-700 text-slate-200"
       >
-        <Send className="w-3 h-3" /> {mine ? 'Answer in WhatsApp' : 'Ask them in WhatsApp'}
+        <Send className="w-3 h-3" /> {mine ? 'Answer in WhatsApp' : myCall ? 'Say so in WhatsApp' : 'Ask them in WhatsApp'}
       </button>
       {copied && <p className="text-[11px] text-emerald-300">Copied. Paste it in your WhatsApp group.</p>}
     </div>

@@ -428,7 +428,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                 });
               }
               if (secret.activePerks?.extraBallot) {
-                perks.push({ label: 'Extra Ballot', detail: '2x weight on next evening vote' });
+                perks.push({ label: 'Extra Ballot', detail: config.scaling?.gentleStart && pub.day <= 1 ? 'Saved for Day 2, when your vote counts twice' : 'Your next evening vote counts twice' });
               }
               if (secret.activePerks?.audit) {
                 perks.push({ label: 'The Audit', detail: 'Use it at night: are 2 players on the same side?' });

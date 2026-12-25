@@ -227,6 +227,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       myUid={myUid}
       name={playerName(hotSpot.uid)}
       answered={Boolean(pub.players[hotSpot.uid]?.hasSubmittedPhase)}
+      call={choice}
     />
   ) : null;
 

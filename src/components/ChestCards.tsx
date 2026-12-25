@@ -83,7 +83,7 @@ export const ChestClaim: React.FC<{ choice: string }> = ({ choice }) => {
   const claim = chestCardLabel(readChestChoice(choice)?.claim);
   if (!claim) return null;
   const tell = async () => {
-    const message = `I put a ${claim} in the chest. What did you add?`;
+    const message = `I put a ${claim} in the chest. Who’s claiming the rest?`;
     try {
       if (navigator.share) {
         await navigator.share({ text: message });

@@ -857,7 +857,7 @@ export async function handleMiddayResolution(
     updates[`public/players/${u}/hasSubmittedPhase`] = false;
   });
 
-  if (isV10Rules(config)) Object.assign(updates, publishReads({ public: pub, secrets }));
+  if (isV10Rules(config)) Object.assign(updates, publishReads({ config, public: pub, secrets }));
   if (isV11Rules(config)) Object.assign(updates, teamLeaderUpdates(config, pub, now));
 
   // A full meter no longer ends the game here: the evening vote is the last chance.

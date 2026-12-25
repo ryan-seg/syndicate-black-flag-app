@@ -1,6 +1,6 @@
 # Alibi — Design Spec (Rules v8.1, updated for v9, v10 and v11)
 
-**Rules v11 (23 December 2026)** changes these parts of the spec. Games already dealt keep their rules. Where v11 differs from anything below, v11 wins. `GAME_SYNOPSIS_V11.md` describes the whole game.
+**Rules v11 (23 December 2026)** changes these parts of the spec. Games already dealt keep their rules. Where v11 differs from anything below, v11 wins. `GAME_BREAKDOWN.md` describes the whole game.
 
 - **No Danger meter at 4-7 players:** a day with a failed mission adds one name to that night's Shortlist (`scaling.failShortlistExtra`), always leaving someone off it.
 - **Team leader:** named when the vote opens, picks the next day's first team in public, random if they don't. Replaces the draft and Mission Lead. Nobody leads twice until everyone has.
@@ -8,6 +8,7 @@
 - **Split Clues:** once a game with 4-12 left. Day 1 for 4-7 players, Day 3 for 8+.
 - **The Chest** (`scaling.chest`, `game/chest.ts`): everyone adds one of three private cards and claims what it was. In a third of 4-7 player games it is on Day 3 (`scaling.chestDay`, drawn at the deal; another third get Hot Spot) and Day 4 becomes a team mission; otherwise it joins the later whole-group draw. Only the claims, the target and pass/fail are public. A pass gives one random player who added a card the Spyglass. It never counts as a near miss, because that would reveal the total.
 - **Hot Spot** (`scaling.hotSpot`, `game/hotSpot.ts`): the wheel picks one player, a private 50/50 card tells them to answer truthfully or bluff, and the rest call it. At least half the calls must be right. Card and calls are public afterwards; the card ignores sides. Day 3 when `scaling.hotSpotDay` is set, otherwise in the later whole-group draw.
+- **Light Day 1** (`scaling.gentleStart`, `dayOneLean` in `game/rulesV11.ts`): trust picks and private meetings open on Day 2, and an Extra Ballot won on Day 1 is kept for Day 2. One meeting a day with 5 or fewer left. The team leader is still named on Day 1.
 - **Reveals:** votes unlock at the deadline even if everyone is in. The banished side is published in the morning, and the game never ends before that.
 - **Ties (Day 2+):** a one-hour revote between the tied players, once. Still tied: nobody goes.
 - **Night guess:** Allies guess the first Shortlist (Night 1) or who gets hit. Award only.

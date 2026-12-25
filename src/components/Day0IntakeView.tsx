@@ -160,7 +160,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       setSavedNotice(
         me?.day0Completed
           ? 'Answers updated! You can keep editing until Day 0 closes.'
-          : 'You’re all set! You can still edit your answers anytime before Day 0 closes.'
+          : 'You’re all set! You can still edit your answers anytime before Day 0 closes. In the group, one-liners beat essays: @mention someone when you want an answer, and mute the chat whenever you’re busy.'
       );
     } catch (err) {
       setValidationError(err instanceof Error ? err.message : 'Could not save dossier.');

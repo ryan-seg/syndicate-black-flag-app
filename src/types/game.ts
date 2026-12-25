@@ -109,6 +109,8 @@ export interface ScalingProfile {
   /** This game can be given Hot Spot, and the day it is certain to be played (if drawn) */
   hotSpot?: boolean;
   hotSpotDay?: number;
+  /** No trust picks, private meetings or doubled votes on Day 1; one meeting a day with 5 or fewer left */
+  gentleStart?: boolean;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */

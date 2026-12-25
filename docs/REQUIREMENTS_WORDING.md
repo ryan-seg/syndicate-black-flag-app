@@ -335,7 +335,7 @@ Everyone gets a message button for every option, true or false, so the buttons g
 - **Step 2:** Tell the group it was (you can bluff): Treasure (+1), Dud (0), Curse (−2)
 - **Note:** Everyone’s claims appear together when the vote opens.
 - **After locking in:** You’re telling the group: {claim}. Button: Say it in WhatsApp now
-- **Message sent to WhatsApp:** I put a {claim} in the chest. What did you add?
+- **Message sent to WhatsApp:** I put a {claim} in the chest. Who’s claiming the rest?
 - **Spyglass, winner only:** Spyglass: you peeked at {n} of the other cards in the chest, in no order: {cards}. Only you know you have it.
 
 Both sides see the same screen.
@@ -352,6 +352,7 @@ Both sides see the same screen.
   - Buttons: Answer in WhatsApp, then I’ve answered in WhatsApp (If too few read you right, you win a secret reward. The team only passes if they do.)
 - **Everyone else:** {name} is on the Hot Spot: {question}
   - A secret card told them to tell the truth or to bluff. They say they’ve answered, so check WhatsApp. / They haven’t marked their answer as sent yet. You can call it now and change it later.
+  - Once they’ve answered and you’ve made a call, the message becomes: I’m calling bluff on {name}. Prove it! / I believe {name}. Who thinks they’re bluffing? (Button: Say so in WhatsApp)
   - Buttons: Ask them in WhatsApp, True story (They had the Truth card), Bluffing (They made it up)
 
 Questions, one per game day:
@@ -490,7 +491,7 @@ Night Shield results are in section 10.
 | Two Truths text | Two true facts about you and one believable lie. Your team-mates may have to spot the lie in a mission. |
 | Two Truths boxes | Truth #1..., Truth #2..., The Lie... |
 | Button | Submit & Ready Up, then Update My Answers |
-| Saved | You’re all set! You can still edit your answers anytime before Day 0 closes. |
+| Saved | You’re all set! You can still edit your answers anytime before Day 0 closes. In the group, one-liners beat essays: @mention someone when you want an answer, and mute the chat whenever you’re busy. |
 
 ### The 30 Day 0 questions
 
@@ -592,7 +593,7 @@ The line at the top of the Today screen:
 
 ## 6. Daytime cards
 
-### Trust and suspect
+### Trust and suspect (from Day 2, under the heading "Optional")
 
 | Where | Text |
 |---|---|
@@ -635,7 +636,7 @@ With more than one team, "mission" becomes "first team".
 | Final reveal, second tie | Still tied. The wheel decides who goes |
 | Records | Mystery Prize: {name} won it on the wheel |
 
-### Private meetings
+### Private meetings (from Day 2, under the heading "Optional")
 
 | Where | Text |
 |---|---|
@@ -651,11 +652,32 @@ With more than one team, "mission" becomes "first team".
 
 The app shows the first one that fits, with a button to share it.
 
+**When the vote opens:**
+
+1. {names} failed {mission}. Who’s explaining themselves first? (teams of up to 3)
+2. {names} suspect {name}. {name}, any defence?
+3. We didn’t solve Split Clues. Whose piece didn’t add up? / We solved Split Clues. Did anyone’s piece not fit the answer?
+4. The chest came up short. Whose claim don’t you believe?
+
+**Otherwise:**
+
 1. {names}: your mission failed. What did you each choose?
 2. {name} was attacked last night. Why do we think the {Traitors} went for {name}?
 3. {name}, you voted for {name}. What made you suspicious?
 4. Day 1: First impressions: who do you trust least so far, and why?
 5. Otherwise: Who has been quietest in the chat today, and why might that be?
+
+### Results message (when the vote opens)
+
+Button: Send today’s results to WhatsApp. It writes, leaving out anything that doesn't apply:
+
+> Day {n} results
+> {mission}: passed (or failed)
+> {name}: {choice} · {name}: {choice} (up to 6 players)
+> Most suspected: {name} ({n}) · Most trusted: {name} ({n})
+> Tomorrow’s leader: {name}
+> {today's question}
+> Vote in the app before it closes.
 
 ### Players who are out
 
@@ -915,12 +937,12 @@ They never mention sides, roles or who was hit.
 | Split Clues | Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp. Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is. |
 | The Chest | In some games, everyone secretly adds one of three private cards to a chest: Treasure +1, Dud 0 or Curse −2. You then tell the group what you added, and you can bluff. If the chest is full enough, one player secretly wins the Spyglass and sees up to three of the other cards, without names. Anyone can be dealt only bad cards. |
 | Hot Spot | In some games, the wheel puts one player on the spot. They answer a question in WhatsApp, and a secret card tells them whether to be truthful or make it up. Everyone else calls it true or a bluff. If at least half are right, one of them secretly wins a reward. If not, the player on the spot does. The card is dealt by chance and shown to everyone afterwards. |
-| Private meetings | A few pairs a day may talk privately on WhatsApp, one meeting each. Both must agree in the app. Everyone sees who met, but not what was said. |
+| Private meetings | From Day 2, a few pairs a day may talk privately on WhatsApp, one meeting each. With 5 or fewer left, only one pair can. Both must agree in the app. Everyone sees who met, but not what was said. |
 | Reveals | Votes unlock for everyone when voting closes, even if everyone is in early. The banished player's side comes out the next morning, so they keep it secret overnight. The game never ends before then. |
 | Night guess | At night, guess who gets hit from the Shortlist. Right guesses count toward an award at the end. |
 | Stand-ins | After two missed votes in a row, the host can hand the seat to someone new, who takes over the same secret side. A third miss removes the player. |
 | Vote reasons | You can add one line on why with your evening vote. It appears beside your ballot at the reveal. Not on anonymous-ballot days. |
-| Trust and suspect | Each day everyone names one player they trust and one they suspect. The picks appear together when the vote opens, and stay up beside how each person voted. |
+| Trust and suspect | From Day 2, everyone names one player they trust and one they suspect. The picks appear together when the vote opens, and stay up beside how each person voted. |
 | Predictions | Players who are out call each day’s mission results and vote for points and an award. It never affects the game. |
 | Twists, Cutthroat | Two surprise days: one helps {Allies} (a runoff if nobody has a majority) and one helps the other side (an anonymous ballot). |
 | Blind eliminations, Cutthroat | On the final two days, the sides of players who go out stay secret until the game ends. |

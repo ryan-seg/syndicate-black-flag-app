@@ -29,6 +29,8 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 | Split Clues mission (pieces shared in WhatsApp) | `server/src/game/splitClues.ts`, UI `src/components/SplitClues.tsx` |
 | The Chest mission and Spyglass (`scaling.chest`) | `server/src/game/chest.ts`, UI `src/components/ChestCards.tsx` |
 | Hot Spot mission (`scaling.hotSpot`) | `server/src/game/hotSpot.ts`, UI `src/components/HotSpotCards.tsx` |
+| Lighter Day 1 (`scaling.gentleStart`) | `dayOneLean` in `server/src/game/rulesV11.ts` |
+| Evening results message and question for WhatsApp | `src/services/talkStarters.ts` |
 | Dilemma (team-choice) missions | `server/src/dilemmaMissions.ts`, UI `src/components/DilemmaMissionRunner.tsx` |
 | End screen, awards | `server/src/debrief.ts`, `src/components/DebriefView.tsx` |
 | Host setup recommendations | `server/src/setupRules.ts`, `src/config/gameSetup.ts` |

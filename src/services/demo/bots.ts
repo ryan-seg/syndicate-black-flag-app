@@ -6,7 +6,7 @@ import {
   SUBMISSION_TYPE_FOR_PHASE,
   wordleTargetFor,
 } from '../../../server/src/engine.ts';
-import { answerMeeting, askToMeet, meetingCap, pairsToday } from '../../../server/src/game/meetings.ts';
+import { answerMeeting, askToMeet, meetingCap, meetingsOpen, pairsToday } from '../../../server/src/game/meetings.ts';
 import { isV11Rules, nextShortlistSize } from '../../../server/src/game/rulesV11.ts';
 import { voteReasonsOpen } from '../../../server/src/game/voteReasons.ts';
 import { isOneVoteFinale, namesPerBallot } from '../../../server/src/game/finalVote.ts';
@@ -207,11 +207,11 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
 
   const v11 = isV11Rules(game?.config);
   if (v11 && phase === 'MIDDAY') {
-    // One pair of bots meets on most days, and another bot asks the person playing
+    // One pair of bots meets on most days (unless that would use up the only meeting), and another bot asks the person playing
     const [a, b, c] = [...bots].sort(() => Math.random() - 0.5);
     const human = livingUids.find((u) => !botUids.includes(u));
     const none = pairsToday(pub).length === 0;
-    if (none && b && meetingCap(livingUids.length) > 1 && day % 3 !== 0) {
+    if (none && b && meetingsOpen(game?.config, pub) && meetingCap(livingUids.length, game?.config) > 1 && day % 3 !== 0) {
       const asked = { ...game, secrets: { ...secrets, [b]: { ...secrets[b], meetingRequests: { [a]: day } } } };
       const met = answerMeeting(asked, b, a, true);
       if ('updates' in met) Object.assign(updates, met.updates);

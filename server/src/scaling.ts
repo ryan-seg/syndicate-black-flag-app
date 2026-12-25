@@ -55,6 +55,8 @@ export interface ScalingProfile {
   /** This game can be given Hot Spot (stamped at the deal; game/hotSpot.ts), and the day it is certain to be played */
   hotSpot?: boolean;
   hotSpotDay?: number;
+  /** Day 1 is mission, vote and night only (stamped at the deal; `dayOneLean` in game/rulesV11.ts) */
+  gentleStart?: boolean;
 }
 
 /**
@@ -124,6 +126,7 @@ export function computeServerScaling(
     nameWheel: true,
     chest: true,
     hotSpot: true,
+    gentleStart: true,
   };
 
   const [startingBullets, failDangerDelta, dailyMissionDangerCap, passiveNightDanger, targetDays] = V11_SIZES[n];

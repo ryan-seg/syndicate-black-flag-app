@@ -195,10 +195,10 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
     'Vote for a suspect, or skip.',
     v11 ? 'Check in each night and guess who gets hit (private, for an award).' : 'Check in each night and mark a top suspect (private).',
   ];
-  if (v10) everyone.push('Name one player you trust and one you suspect each day. Everyone’s picks are shown when the vote opens.');
+  if (v10) everyone.push((config.scaling?.gentleStart ? 'From Day 2, name one player you trust and one you suspect each day.' : 'Name one player you trust and one you suspect each day.') + ' Everyone’s picks are shown when the vote opens.');
   if (v11) {
     everyone.push('Take a turn as leader and pick the team for the next mission, in public.');
-    everyone.push('Ask one player a day to a private meeting. Everyone sees who met, not what was said.');
+    everyone.push((config.scaling?.gentleStart ? 'From Day 2, ask one player a day to a private meeting.' : 'Ask one player a day to a private meeting.') + ' Everyone sees who met, not what was said.');
   }
   if (v10) everyone.push('Earn Tools in missions, such as a Night Shield or an Extra Ballot.');
   if ((config.maxBusyUses ?? 2) > 0) everyone.push(`Mark yourself away for a day (up to ${config.maxBusyUses ?? 2} times).`);

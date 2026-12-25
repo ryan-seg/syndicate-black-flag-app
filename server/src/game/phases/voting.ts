@@ -15,7 +15,7 @@ import { enterDebriefServer } from '../endGame.ts';
 import { ANONYMOUS_BALLOT_EVENTS, RUNOFF_EVENTS } from '../missions.ts';
 import { scorePredictions } from '../predictions.ts';
 import { isV10Rules, runoffCandidates } from '../rulesV10.ts';
-import { isV11Rules } from '../rulesV11.ts';
+import { dayOneLean, isV11Rules } from '../rulesV11.ts';
 import { teamLeaderUpdates } from '../teamLeader.ts';
 import { nameWheelOn, spinPath, wheelSpin } from '../wheel.ts';
 import { buildNightEntryExtras } from '../night.ts';
@@ -249,7 +249,8 @@ export async function handleEveningVote(
     }
 
     const nullified = suppressedUid === p.uid || surrendered;
-    const extra = Boolean(secrets[p.uid]?.activePerks?.extraBallot);
+    // Kept for Day 2 when Day 1 is lean: with 5 players a doubled vote lets two people send someone out
+    const extra = !dayOneLean(config, pub.day) && Boolean(secrets[p.uid]?.activePerks?.extraBallot);
     if (extra) updates[`secrets/${p.uid}/activePerks/extraBallot`] = false;
     const weight = nullified ? 0 : extra ? 2 : 1;
 

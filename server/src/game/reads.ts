@@ -2,6 +2,7 @@
 // and one they suspect. All the picks are shown together when the vote opens, so what people said
 // can be held against how they vote. Private until then; nothing here depends on anyone's side.
 import { isV10Rules } from './rulesV10.ts';
+import { dayOneLean } from './rulesV11.ts';
 
 export interface Read {
   trust: string;
@@ -19,6 +20,7 @@ export function readUpdates(
   const pub = game?.public || {};
   const { trust, suspect } = input;
   if (!isV10Rules(game?.config)) return { error: 'This game was dealt before daily reads were added' };
+  if (dayOneLean(game?.config, pub.day)) return { error: 'Trust and suspect picks start on Day 2' };
   if (!inPlay(pub.players?.[uid])) return { error: 'Only players still in the game can do this' };
   if (pub.phase !== 'MORNING' && pub.phase !== 'MIDDAY') return { error: "Today's picks are closed" };
   if (typeof trust !== 'string' || typeof suspect !== 'string') return { error: 'Pick someone to trust and someone to suspect' };
@@ -34,6 +36,7 @@ export function readUpdates(
 export function publishReads(game: any): Record<string, unknown> {
   const pub = game?.public || {};
   const day = Number(pub.day || 0);
+  if (dayOneLean(game?.config, day)) return {};
   const reads: Record<string, Read> = {};
   for (const [uid, p] of Object.entries<any>(pub.players || {})) {
     const r = game?.secrets?.[uid]?.reads?.[`day_${day}`];
