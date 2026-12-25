@@ -1,16 +1,18 @@
 import { wordList } from '../services/plainWords';
 import React, { useState } from 'react';
-import { Bot, ChevronDown, Copy, Share2, Smartphone, X } from 'lucide-react';
+import { Bot, ChevronDown, Copy, RotateCcw, Share2, Smartphone, X } from 'lucide-react';
+import { NEW_GAME_SCHEDULE_TIMES } from '../../server/src/game/schedule.ts';
 import { THEMES } from '../config/themes';
 import { CURRENT_APP_VERSION } from '../hooks/useVersionCheck';
 import { gameService } from '../services/gameService';
 import { GameBundle } from '../types/game';
-import { hasDangerMeter, isV11, isV8 } from '../config/unlocks';
+import { hasDangerMeter, isV8 } from '../config/unlocks';
 import { resultsAtDawnOn } from '../services/options';
 import {
   describeActiveGameSettings,
   getActiveRolesForGame,
   squadFormatLabel,
+  type SettingSummaryItem,
 } from '../services/activeSettingsSummary';
 
 import type { DisplayMode } from './HeaderBar';
@@ -29,6 +31,7 @@ interface RulesDrawerProps {
   onCheckUpdate?: () => void;
   onApplyUpdate?: () => void;
   onLaunchPracticeSandbox?: () => void;
+  onReplayIntro?: () => void;
 }
 
 const AccordionSection: React.FC<{ title: string; children: React.ReactNode }> = ({
@@ -46,6 +49,33 @@ const AccordionSection: React.FC<{ title: string; children: React.ReactNode }> =
   </details>
 );
 
+const EXTRAS_ORDER = [
+  'missionSquad',
+  'missionStakes',
+  'teamLeader',
+  'splitClues',
+  'theChest',
+  'hotSpot',
+  'meetings',
+  'reads',
+  'voteReasons',
+  'missionChoices',
+  'suspicionBoard',
+  'nightGuess',
+  'predictions',
+  'dyingDeclarationsEnabled',
+  'standIn',
+  'wildcardsEnabled',
+  'specialistsEnabled',
+  'signatureMechanicEnabled',
+  'nightChoice',
+  'blindEliminations',
+  'neutralEnabled',
+  'prizePot',
+  'progressiveUnlocks',
+  'slowDanger',
+];
+
 export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   open,
   onClose,
@@ -60,6 +90,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   onCheckUpdate,
   onApplyUpdate,
   onLaunchPracticeSandbox,
+  onReplayIntro,
 }) => {
   const [transferUrl, setTransferUrl] = useState<string | null>(null);
   const [transferBusy, setTransferBusy] = useState(false);
@@ -70,14 +101,61 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
   const { config, public: pub } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
   const playerCount = Object.keys(pub.players || {}).length;
+  const hiddenCount = Math.max(0, Number(config.scaling?.hiddenCount ?? 0));
+  const loyalCount = Math.max(0, playerCount - hiddenCount);
   const activeRoles = getActiveRolesForGame(config, playerCount);
   const settingsSummary = describeActiveGameSettings(config, pub, copy);
   const specialistsOn =
     Boolean(config.specialistsEnabled) && Number(config.scaling?.loyalSpecialists || 0) > 0;
   const v8 = isV8(config);
-  const v11 = isV11(config);
-  const resultsAtDawn = resultsAtDawnOn(config, playerCount);
   const hasDanger = hasDangerMeter(config);
+  const resultsAtDawn = resultsAtDawnOn(config, playerCount);
+
+  const sch = (config.schedule || {}) as unknown as Record<string, unknown>;
+  const t = (k: string, fb: string) => (typeof sch[k] === 'string' && sch[k] ? String(sch[k]) : fb);
+  const morningT = t('morning', NEW_GAME_SCHEDULE_TIMES.morning);
+  const eveningT = t('evening', v8 ? NEW_GAME_SCHEDULE_TIMES.evening : '13:30');
+  const nightT = t('night', v8 ? NEW_GAME_SCHEDULE_TIMES.night : '19:30');
+
+  // Index summary items by key so every rule appears ONCE in its logical section
+  const byKey = new Map<string, SettingSummaryItem>();
+  for (const item of [...settingsSummary.rhythm, ...settingsSummary.activeRules]) {
+    byKey.set(item.key, item);
+  }
+  const placedKeys = new Set([
+    'threePhaseDay',
+    'standardDay',
+    'earlyAutoAdvance',
+    'fixedTimetable',
+    'nightMode',
+    'danger',
+    'longerShortlist',
+    'day1Majority',
+    'revealTimes',
+    'hybridEndgame',
+    'firePitFinale',
+    'resultsAtDawn',
+  ]);
+  const extras: SettingSummaryItem[] = [];
+  for (const k of EXTRAS_ORDER) {
+    const item = byKey.get(k);
+    if (item && !placedKeys.has(k)) {
+      extras.push(item);
+      placedKeys.add(k);
+    }
+  }
+  for (const item of [...settingsSummary.rhythm, ...settingsSummary.activeRules]) {
+    if (!placedKeys.has(item.key)) extras.push(item);
+  }
+
+  const nightItem = byKey.get('nightMode');
+  const dangerItem = byKey.get('danger') ?? byKey.get('longerShortlist');
+  const voteItem = byKey.get('day1Majority');
+  const revealItem = byKey.get('revealTimes');
+  const finaleItem = byKey.get('hybridEndgame') ?? byKey.get('firePitFinale');
+  const timingNote = config.earlyAutoAdvance
+    ? 'Daytime advances 5–15 min after everyone locks in; Night waits until morning.'
+    : 'Each phase runs to its scheduled deadline.';
 
   const handleGenerateTransfer = async () => {
     setTransferBusy(true);
@@ -115,11 +193,9 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
     }
   };
 
-  const rulesList = [...settingsSummary.rhythm, ...settingsSummary.activeRules];
-
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex justify-end">
-      <div className="w-full max-w-md bg-bg border-l border-border h-full overflow-y-auto p-4 space-y-4">
+      <div className="w-full max-w-md bg-bg border-l border-border h-full overflow-y-auto p-4 space-y-3.5">
         <div className="flex items-center justify-between border-b border-border pb-2.5">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="font-display text-xl font-bold">Field Manual</h2>
@@ -137,84 +213,25 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </button>
         </div>
 
-        {/* 3-step quick loop */}
-        <section className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
-          <div className="rounded-lg border border-border bg-surface px-2 py-2">
-            <div className="font-mono font-bold text-accent-2">1. Mission</div>
-            <div className="text-ink-muted leading-tight mt-0.5">Daytime challenge &amp; clues</div>
-          </div>
-          <div className="rounded-lg border border-border bg-surface px-2 py-2">
-            <div className="font-mono font-bold text-accent-2">2. Vote</div>
-            <div className="text-ink-muted leading-tight mt-0.5">
-              {v11 ? 'Blind ballot · 1h tie revote' : 'Talk in chat, then vote'}
-            </div>
-          </div>
-          <div className="rounded-lg border border-border bg-surface px-2 py-2">
-            <div className="font-mono font-bold text-accent-2">3. Night</div>
-            <div className="text-ink-muted leading-tight mt-0.5">Quick check-in &amp; actions</div>
-          </div>
-        </section>
-
-        {/* How you win — 2 crisp bullets */}
-        <section className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
-          <h3 className="font-mono text-[11px] uppercase tracking-wider text-accent-2">
-            How You Win
-          </h3>
-          <p className="text-ink-muted">
-            <strong className="text-ink">{copy.loyalFaction}:</strong> Eliminate every{' '}
-            {copy.hiddenRank} before they match your numbers, or catch the last at the finale.
-            {!v8 && hasDanger && ` If ${copy.dangerMeterName} hits 100%, that evening’s vote is your last chance.`}
-          </p>
-          <p className="text-ink-muted">
-            <strong className="text-ink">{copy.hiddenFaction}:</strong> Match {copy.loyalFaction} in
-            number, or have at least one survive the finale.
-            {v8 && hasDanger
-              ? ` Hitting 100% ${copy.dangerMeterName} grants an attack that beats shields (Shield-Piercing Bullet).`
-              : !v8 && hasDanger
-                ? ` Or survive the vote at 100% ${copy.dangerMeterName}.`
-                : ''}
-          </p>
-        </section>
-
-        {/* Compact At a Glance grid */}
+        {/* 1. At a Glance — numbers only */}
         <section className="space-y-1.5">
           <h3 className="font-mono text-[11px] uppercase tracking-wider text-accent-2">
-            At a Glance ({config.scaling.bracketLabel})
+            At a Glance
           </h3>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
-            <div>
-              <span className="text-ink-muted">{copy.hiddenFaction}:</span>{' '}
-              <strong className="font-mono text-ink">{config.scaling.hiddenCount}</strong>
+            <div className="col-span-2">
+              <span className="text-ink-muted">Sides:</span>{' '}
+              <strong className="font-mono text-ink">
+                {loyalCount} {copy.loyalFaction} vs {hiddenCount} {copy.hiddenFaction}
+              </strong>
             </div>
             <div>
               <span className="text-ink-muted">Teams:</span>{' '}
               <strong className="font-mono text-ink">{squadFormatLabel(config, playerCount)}</strong>
             </div>
             <div>
-              <span className="text-ink-muted">Days:</span>{' '}
-              <strong className="font-mono text-ink">{config.scaling.targetDays}</strong>
-            </div>
-            <div>
-              <span className="text-ink-muted">Fail cost:</span>{' '}
-              <strong className="font-mono text-ink">
-                {hasDanger ? `+${config.scaling.sabotageDelta}%` : '+1 Shortlist'}
-              </strong>
-            </div>
-            <div>
-              <span className="text-ink-muted">Attacks:</span>{' '}
-              <strong className="font-mono text-ink">
-                {v8
-                  ? `${config.scaling.startingBullets ?? 0} start`
-                  : config.scaling.nightMode === 'paced'
-                    ? 'Alternating'
-                    : '1/night (N2+)'}
-              </strong>
-            </div>
-            <div>
-              <span className="text-ink-muted">Night 1:</span>{' '}
-              <strong className="font-mono text-ink">
-                {v8 ? 'List only' : config.scaling.day1Mercy ? 'Mark only' : 'Normal'}
-              </strong>
+              <span className="text-ink-muted">Length:</span>{' '}
+              <strong className="font-mono text-ink">~{config.scaling.targetDays} days</strong>
             </div>
             {specialistsOn && (
               <div className="col-span-2">
@@ -225,42 +242,94 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           </div>
         </section>
 
-        {/* Active rules only — stated once */}
-        <section className="space-y-1.5">
+        {/* 2. How You Win — crisp, zero extras */}
+        <section className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
           <h3 className="font-mono text-[11px] uppercase tracking-wider text-accent-2">
-            Rules in This Game
+            How You Win
           </h3>
-          <ul className="space-y-1.5 rounded-lg border border-border bg-surface p-3 text-xs">
-            {rulesList.map((item) => (
-              <li key={item.key} className="text-ink-muted leading-snug">
-                <strong className="text-ink">{item.label}:</strong> {item.detail}
-              </li>
-            ))}
-            {!v8 && (
-              <li className="text-ink-muted leading-snug">
-                <strong className="text-ink">Tie vote:</strong>{' '}
-                {config.theme === 'pirates' && config.signatureMechanicEnabled
-                  ? 'Captain breaks the tie (unless tied themselves: no one leaves, +10% danger).'
-                  : 'No elimination and +10% danger.'}
-              </li>
-            )}
-            {resultsAtDawn && (
-              <li className="text-ink-muted leading-snug">
-                <strong className="text-ink">Dawn details:</strong>{' '}
-                {copy.dangerMeterName} updates immediately; team breakdown arrives next morning.
-              </li>
-            )}
-          </ul>
+          <p className="text-ink-muted leading-snug">
+            <strong className="text-ink">{copy.loyalFaction}:</strong> Vote out every{' '}
+            {copy.hiddenRank} before they match your numbers (or catch them at the Finale).
+          </p>
+          <p className="text-ink-muted leading-snug">
+            <strong className="text-ink">{copy.hiddenFaction}:</strong> Match {copy.loyalFaction} in
+            number, or have at least one survive the Finale
+            {!v8 && hasDanger ? `, or survive the vote at 100% ${copy.dangerMeterName}` : ''}.
+          </p>
         </section>
 
-        {/* Reference accordions tucked away so core rules stay scannable */}
+        {/* 3. A Typical Day — chronological order, each rule stated once */}
+        <section className="space-y-1.5">
+          <h3 className="font-mono text-[11px] uppercase tracking-wider text-accent-2">
+            A Typical Day
+          </h3>
+          <ol className="space-y-2 rounded-lg border border-border bg-surface p-3 text-xs">
+            <li className="space-y-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-ink">1. {copy.middayPhase}</strong>
+                <span className="font-mono text-[10px] text-accent-2">
+                  {config.threePhaseDay === true
+                    ? `${morningT}–${eveningT}`
+                    : `${t('midday', '08:00')}–${eveningT}`}
+                </span>
+              </div>
+              <p className="text-ink-muted leading-snug">
+                Read overnight news, play today&apos;s mission, and compare clues in WhatsApp.
+                {resultsAtDawn ? ` (${copy.dangerMeterName} moves right away; team breakdown follows next morning.)` : ''}
+              </p>
+            </li>
+
+            <li className="space-y-0.5 border-t border-border pt-2">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-ink">2. {copy.eveningPhase}</strong>
+                <span className="font-mono text-[10px] text-accent-2">{eveningT}–{nightT}</span>
+              </div>
+              <p className="text-ink-muted leading-snug">
+                {voteItem
+                  ? voteItem.detail
+                  : config.theme === 'pirates' && config.signatureMechanicEnabled
+                    ? 'Blind vote. The Captain breaks ties (unless tied themselves: no one leaves, +10% danger).'
+                    : 'Blind vote. Ties mean no elimination and +10% danger.'}
+                {revealItem ? ` ${revealItem.detail}` : ''}
+              </p>
+            </li>
+
+            <li className="space-y-0.5 border-t border-border pt-2">
+              <div className="flex items-center justify-between gap-2">
+                <strong className="text-ink">3. {copy.nightPhase}</strong>
+                <span className="font-mono text-[10px] text-accent-2">{nightT}–{morningT}</span>
+              </div>
+              <p className="text-ink-muted leading-snug">
+                {nightItem ? nightItem.detail : 'Everyone completes a quick check-in before morning.'}
+              </p>
+              {dangerItem && (
+                <p className="text-ink-muted leading-snug pt-0.5">
+                  <strong className="text-ink">{dangerItem.label}:</strong> {dangerItem.detail}
+                </p>
+              )}
+            </li>
+          </ol>
+          <p className="text-[11px] text-ink-muted px-0.5">{timingNote}</p>
+        </section>
+
+        {/* 4. The Finale — stated once */}
+        {finaleItem && (
+          <section className="space-y-1 rounded-lg border border-border bg-surface p-3 text-xs">
+            <h3 className="font-mono text-[11px] uppercase tracking-wider text-accent-2">
+              The Finale
+            </h3>
+            <p className="text-ink-muted leading-snug">{finaleItem.detail}</p>
+          </section>
+        )}
+
+        {/* 5. Organized reference accordions */}
         <div className="space-y-2">
-          {v8 && (
-            <AccordionSection title="Key Words">
-              <ul className="space-y-1">
-                {wordList(config, playerCount).map((w) => (
-                  <li key={w.name}>
-                    <strong className="text-ink">{w.name}:</strong> {w.meaning}
+          {extras.length > 0 && (
+            <AccordionSection title="Missions & Extras">
+              <ul className="space-y-2">
+                {extras.map((item) => (
+                  <li key={item.key} className="leading-snug">
+                    <strong className="text-ink">{item.label}:</strong> {item.detail}
                   </li>
                 ))}
               </ul>
@@ -283,8 +352,30 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             </div>
           </AccordionSection>
 
-          <AccordionSection title="Privacy & Cover ID">
-            <p>
+          {v8 && (
+            <AccordionSection title="Key Words">
+              <ul className="space-y-1">
+                {wordList(config, playerCount).map((w) => (
+                  <li key={w.name}>
+                    <strong className="text-ink">{w.name}:</strong> {w.meaning}
+                  </li>
+                ))}
+              </ul>
+            </AccordionSection>
+          )}
+
+          <AccordionSection title="Intro, Privacy & Cover ID">
+            {onReplayIntro && (
+              <button
+                type="button"
+                onClick={onReplayIntro}
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-accent-2/60 bg-bg py-2 px-3 text-xs font-semibold text-accent-2 hover:bg-surface-alt transition"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                Replay Welcome Intro
+              </button>
+            )}
+            <p className="leading-snug">
               Tap the logo at the top-left anytime to turn on <strong className="text-ink">Cover ID</strong>.
               It hides private role details while keeping shared clues visible — safe for every player.
             </p>

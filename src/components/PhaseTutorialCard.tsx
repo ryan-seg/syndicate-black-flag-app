@@ -10,6 +10,8 @@ interface PhaseTutorialCardProps {
   bundle: GameBundle;
   /** Manually opened from the "Guide" button on the main screen */
   forceOpen?: boolean;
+  /** Suppress auto-show (e.g., while the first-start welcome intro is visible) */
+  suppressAuto?: boolean;
   onClose?: () => void;
 }
 
@@ -45,6 +47,7 @@ function saveTutorialState(state: TutorialState): void {
 export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
   bundle,
   forceOpen = false,
+  suppressAuto = false,
   onClose,
 }) => {
   const { config, public: pub, myUid } = bundle;
@@ -72,7 +75,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
         hasReloadWarning ||
         phase === 'FINALE')
     : !state.dismissedPhases[phaseKey];
-  const autoShow = !state.dismissedAll && isFirstVisitForPhase;
+  const autoShow = !suppressAuto && !state.dismissedAll && isFirstVisitForPhase;
   // Never on its own at the end: it would cover the final reveal
   if (!forceOpen && (!autoShow || phase === 'DEBRIEF')) return null;
 

@@ -252,8 +252,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       : 'Clue + reward chance';
 
   return (
-    <div className="space-y-2.5">
-      <div className="p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/70 space-y-1.5">
+    <div className="space-y-2">
+      <div className="p-2 rounded-xl bg-slate-900/80 border border-slate-700/70 space-y-1">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <h4 className="text-sm font-bold text-slate-100 truncate">{meta?.title ?? 'Daily Mission'}</h4>
@@ -1241,7 +1241,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         type="button"
         disabled={!canSubmit || submitting}
         onClick={handleSubmit}
-        className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-sm transition"
+        className="w-full py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-40 text-slate-950 font-bold text-sm transition"
       >
         {submitting ? 'Sealing Choice...' : 'Lock In Mission Choice'}
       </button>

@@ -39,27 +39,27 @@ export const SplitCluePiece: React.FC<{ clue: SplitClueSecret; players: number; 
   };
 
   return (
-    <div className="p-2.5 rounded-xl bg-amber-950/35 border border-amber-600/40 space-y-1.5">
-      <div className="flex items-start justify-between gap-2 text-[11px] leading-snug">
-        <span className="font-semibold text-amber-300">{pack.title}</span>
+    <div className="p-2 rounded-xl bg-amber-950/35 border border-amber-600/40 space-y-1">
+      <div className="flex items-center justify-between gap-2 text-[11px] leading-tight">
+        <span className="font-semibold text-amber-300 truncate">{pack.title}</span>
         <span className="text-[10px] text-slate-300 shrink-0">
           {mayHaveBadTip(players, clue.packId) ? '1 clue may be wrong' : 'All clues true'}
         </span>
       </div>
-      <p className="text-[11px] text-slate-300 leading-tight">{pack.caseLine}</p>
-      <div className="flex items-center gap-1.5 text-xs text-amber-100 bg-slate-950/40 border border-amber-600/30 rounded-lg px-2 py-1.5">
+      <p className="text-[10.5px] text-slate-300 leading-tight">{pack.caseLine}</p>
+      <div className="flex items-center gap-1.5 text-[11px] text-amber-100 bg-slate-950/40 border border-amber-600/30 rounded-lg px-2 py-1">
         <Puzzle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
-        <span>
+        <span className="leading-tight">
           Your clue: <strong>{mine.text}</strong>
         </span>
       </div>
       {showTruth && clue.answer && (
-        <p className="text-[10px] text-rose-200 bg-rose-950/40 border border-rose-800/60 rounded-lg px-2 py-1 leading-snug">
-          <strong>Hidden:</strong> Answer is {splitAnswerLabel(clue.answer, players, clue.packId)}.{' '}
+        <p className="text-[10px] text-rose-200 bg-rose-950/40 border border-rose-800/60 rounded-lg px-2 py-1 leading-tight">
+          <strong>Hidden:</strong> {splitAnswerLabel(clue.answer, players, clue.packId)}.{' '}
           {clue.sameKind ? `${clue.sameKind} other(s) hold ${kind.label}.` : `Only you hold ${kind.label}.`}
         </p>
       )}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-1.5 pt-0.5">
         <span className="text-[10px] font-semibold text-slate-400 shrink-0">Send:</span>
         <div className="grid grid-cols-3 gap-1 flex-1">
           {kind.options.map((o) => (
@@ -67,7 +67,7 @@ export const SplitCluePiece: React.FC<{ clue: SplitClueSecret; players: number; 
               key={o.id}
               type="button"
               onClick={() => tell(o.text)}
-              className="flex items-center justify-center gap-1 px-1.5 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-900/60 border border-slate-700 text-slate-200 truncate"
+              className="flex items-center justify-center gap-1 px-1.5 py-1 rounded-lg text-[10.5px] font-semibold bg-slate-900/60 border border-slate-700 text-slate-200 truncate"
             >
               <Send className="w-2.5 h-2.5 shrink-0" />
               <span className="truncate">{o.label}</span>
@@ -93,17 +93,19 @@ export const SplitCluesPicker: React.FC<{
     onChange(kinds.every((k) => next[k.id]) ? kinds.map((k) => next[k.id]).join('_') : '');
   };
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       {kinds.map((k) => (
-        <div key={k.id} className="space-y-1">
-          <div className="text-[10px] font-mono uppercase text-slate-400">{k.label}</div>
-          <div className="grid grid-cols-3 gap-1.5">
+        <div key={k.id} className="flex items-center gap-1.5">
+          <div className="w-[4.25rem] shrink-0 text-[10px] font-mono uppercase text-slate-400 leading-tight">
+            {k.label}
+          </div>
+          <div className="grid grid-cols-3 gap-1 flex-1">
             {k.options.map((o) => (
               <button
                 key={o.id}
                 type="button"
                 onClick={() => set(k.id, o.id)}
-                className={`px-2 py-2 rounded-lg text-xs font-semibold border truncate ${
+                className={`px-1.5 py-1.5 rounded-lg text-[11px] font-semibold border truncate ${
                   parts[k.id] === o.id
                     ? 'bg-amber-600/25 border-amber-500 text-amber-100'
                     : 'bg-slate-900/60 border-slate-700 text-slate-200'
