@@ -6,7 +6,7 @@ import { FakeRtdb } from './helpers/fakeRtdb.ts';
 import { buildNewGameRecord } from '../server/src/newGame.ts';
 import { advanceGamePhaseServer, setEngineDatabase } from '../server/src/engine.ts';
 import { computeServerScaling } from '../server/src/scaling.ts';
-import { askToMeet, meetingCap, meetingsOpen } from '../server/src/game/meetings.ts';
+import { answerMeeting, askToMeet, meetingCap, meetingsOpen } from '../server/src/game/meetings.ts';
 import { publishReads, readUpdates } from '../server/src/game/reads.ts';
 import { botSubmissions } from '../src/services/demo/bots.ts';
 import { setupStateForPreset } from '../src/config/gameSetup.ts';
@@ -33,6 +33,22 @@ describe('A lighter Day 1', () => {
   it('allows one meeting a day with 5 or fewer left', () => {
     assert.deepEqual([4, 5, 6, 8, 11].map((n) => meetingCap(n, game(2).config)), [1, 1, 2, 3, 4]);
     assert.equal(meetingCap(5, game(2, false).config), 2);
+  });
+
+  it('caps free meetings strictly in earnedMeetings games and spends a Meeting Pass past cap', () => {
+    const cfg = { rulesVersion: 11, scaling: { gentleStart: true, earnedMeetings: true } };
+    assert.equal(computeServerScaling(5).earnedMeetings, true);
+    assert.deepEqual([4, 5, 7, 8, 11, 12].map((n) => meetingCap(n, cfg)), [0, 0, 0, 1, 1, 2]);
+    const g = { ...game(2), config: cfg, secrets: { a: { activePerks: { meetingPass: false } }, b: {} } };
+    assert.ok('error' in askToMeet(g, 'a', 'b'));
+    g.secrets.a.activePerks.meetingPass = true;
+    const asked = askToMeet(g, 'a', 'b');
+    assert.ok('updates' in asked);
+    g.secrets.b = { meetingRequests: { a: 2 } };
+    const accepted = answerMeeting(g, 'b', 'a', true);
+    assert.ok('updates' in accepted);
+    assert.equal((accepted as any).updates['secrets/a/activePerks/meetingPass'], false);
+    assert.deepEqual((accepted as any).updates['public/meetings'].pairs, [['a', 'b']]);
   });
 
   for (const gentle of [true, false]) {

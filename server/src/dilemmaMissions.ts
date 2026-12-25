@@ -655,7 +655,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     const sinkers = nonCouriers.filter(sinks);
     const backCount =
       nonCouriers.filter((u) => !tookCut(submissions[u]?.choice) && !sinks(u)).length - sinkers.length;
-    const neededBack = Math.max(1, squadSize - 2);
+    const neededBack = Boolean(ctx.retunedMissions) && squadSize === 3 ? 2 : Math.max(1, squadSize - 2);
 
     passed = !courierSpoiled && backCount >= neededBack;
     if (!passed) {
@@ -663,9 +663,9 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         courierSpoiled ||
         sinkers.length > 0 ||
         nonCouriers.some((u) => isHidden(u) && tookCut(submissions[u]?.choice));
-      // Counted as an honest team could have fallen short, so the tag can't point to a decoy
+      // Never distinguish elected Courier sabotage from a backer sinking it via nearMiss.
       const shortBy = Math.max(1, neededBack - Math.max(0, backCount));
-      nearMiss = shortBy === 1;
+      nearMiss = Boolean(ctx.retunedMissions) && squadSize === 3 ? false : shortBy === 1;
       // Never say why: "spoiled" would name the Courier, and the count would expose a fake backer
       failureReason = `Failed: the delivery didn't arrive (it needed ${neededBack} backing the Courier).`;
       publicSummary = failureReason;

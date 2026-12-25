@@ -57,6 +57,8 @@ export interface ScalingProfile {
   hotSpotDay?: number;
   /** Day 1 is mission, vote and night only (stamped at the deal; `dayOneLean` in game/rulesV11.ts) */
   gentleStart?: boolean;
+  /** Very limited free daily meetings plus Meeting Pass perks earned from passed missions */
+  earnedMeetings?: boolean;
 }
 
 /**
@@ -127,6 +129,7 @@ export function computeServerScaling(
     chest: true,
     hotSpot: true,
     gentleStart: true,
+    earnedMeetings: true,
   };
 
   const [startingBullets, failDangerDelta, dailyMissionDangerCap, passiveNightDanger, targetDays] = V11_SIZES[n];

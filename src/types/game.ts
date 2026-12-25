@@ -111,6 +111,7 @@ export interface ScalingProfile {
   hotSpotDay?: number;
   /** No trust picks, private meetings or doubled votes on Day 1; one meeting a day with 5 or fewer left */
   gentleStart?: boolean;
+  earnedMeetings?: boolean;
   redAlertResetTo?: number;
   day1Mercy: boolean;
   /** Legacy alias kept in sync with failDangerDelta */
@@ -557,6 +558,7 @@ export interface PlayerSecret {
     audit?: boolean;
     ledger?: boolean;
     spyglass?: boolean;
+    meetingPass?: boolean;
   };
   /** Private Day-open hint for The Safehouse Drop (never exposed in public/) */
   safehouseHint?: {

@@ -106,14 +106,14 @@ describe('Vote reasons', () => {
 });
 
 describe('Default voting hours', () => {
-  it('runs the vote 17:00–21:00 in new games, and keeps times the host chose', () => {
+  it('runs the vote 17:00–20:00 in new games, and keeps times the host chose', () => {
     const s = newGame().config.schedule;
-    assert.deepEqual([s.morning, s.midday, s.evening, s.night], ['07:30', '08:00', '17:00', '21:00']);
+    assert.deepEqual([s.morning, s.midday, s.evening, s.night], ['07:30', '08:00', '17:00', '20:00']);
     const utc = { ...s, timezone: 'UTC' };
     const at = (hm: string, day = 10) => Date.parse(`2026-01-${day}T${hm}:00Z`);
     assert.equal(computePhaseDeadline(utc, 'MIDDAY', at('07:30')), at('17:00'));
-    assert.equal(computePhaseDeadline(utc, 'EVENING', at('17:00')), at('21:00'));
-    assert.equal(computePhaseDeadline(utc, 'NIGHT', at('21:00')), at('07:30', 11));
+    assert.equal(computePhaseDeadline(utc, 'EVENING', at('17:00')), at('20:00'));
+    assert.equal(computePhaseDeadline(utc, 'NIGHT', at('20:00')), at('07:30', 11));
     assert.equal(newGame({ evening: '12:00', night: '18:00' }).config.schedule.night, '18:00');
   });
 });

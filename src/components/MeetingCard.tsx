@@ -18,13 +18,15 @@ export const MeetingCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
   const name = (u: string) => (u === myUid ? 'You' : pub.players[u]?.displayName ?? 'Someone');
   const living = Object.values(pub.players).filter((p) => inPlay(p.status));
   const met = new Set(pairs.flat());
+  const myPass = Boolean(secret?.activePerks?.meetingPass);
   const left = meetingCap(living.length, config) - pairs.length;
-  const canMeet = open && inPlay(pub.players[myUid]?.status) && !met.has(myUid) && left > 0;
+  const canMeet = open && inPlay(pub.players[myUid]?.status) && !met.has(myUid) && (left > 0 || myPass);
   const free = living.filter((p) => p.uid !== myUid && !met.has(p.uid));
   const asked = secret?.meetingAsked?.day === pub.day ? secret.meetingAsked.to : null;
   const requests = Object.entries(secret?.meetingRequests ?? {})
     .filter(([uid, day]) => day === pub.day && free.some((p) => p.uid === uid))
     .map(([uid]) => uid);
+  const canAnswer = open && inPlay(pub.players[myUid]?.status) && !met.has(myUid) && requests.length > 0;
   const run = async (job: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -45,7 +47,17 @@ export const MeetingCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
           <MessagesSquare className="w-3.5 h-3.5" />
           Private meetings
         </span>
-        {open && <span className="text-ink-muted">{left > 0 ? `${left} left today` : 'All taken'}</span>}
+        {open && (
+          <span className="text-ink-muted">
+            {myPass && left <= 0
+              ? 'Meeting Pass ready'
+              : left > 0
+              ? `${left} free today`
+              : config?.scaling?.earnedMeetings
+              ? 'Earned by missions'
+              : 'All taken'}
+          </span>
+        )}
       </div>
       {pairs.length > 0 && (
         <ul className="space-y-1 text-xs text-ink">
@@ -61,8 +73,13 @@ export const MeetingCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
           Message {name(mine.find((u) => u !== myUid)!)} privately on WhatsApp until the vote closes. Everyone knows you
           met, but not what was said.
         </p>
-      ) : canMeet ? (
+      ) : canMeet || canAnswer ? (
         <>
+          {myPass && (
+            <p className="rounded-lg border border-accent-2/50 bg-surface-alt px-2.5 py-1.5 text-[11px] text-ink">
+              <strong className="text-accent-2">Meeting Pass:</strong> you earned a private 1-on-1 WhatsApp chat.
+            </p>
+          )}
           {requests.map((uid) => (
             <div key={uid} className="rounded-lg border border-accent-2/50 bg-bg p-2.5 space-y-2">
               <p className="text-xs text-ink">
@@ -88,12 +105,14 @@ export const MeetingCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
               </div>
             </div>
           ))}
-          <p className="text-xs text-ink-muted">
-            {asked
-              ? `Waiting for ${name(asked)} to say yes. You can ask someone else instead.`
-              : 'Ask one player to talk privately on WhatsApp. If they say yes, everyone sees that you met. All other game talk stays in the group.'}
-          </p>
-          <div className="flex gap-2">
+          {canMeet && (
+            <>
+              <p className="text-xs text-ink-muted">
+                {asked
+                  ? `Waiting for ${name(asked)} to say yes. You can ask someone else instead.`
+                  : 'Ask one player to talk privately on WhatsApp. If they say yes, everyone sees that you met. All other game talk stays in the group.'}
+              </p>
+              <div className="flex gap-2">
             <select
               aria-label="Who to meet"
               value={other}
@@ -123,6 +142,8 @@ export const MeetingCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
               Ask
             </button>
           </div>
+            </>
+          )}
         </>
       ) : null}
       {error && <p className="text-[11px] text-danger">{error}</p>}
