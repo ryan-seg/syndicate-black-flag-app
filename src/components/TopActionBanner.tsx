@@ -82,10 +82,10 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
         : pub.phase === 'NIGHT'
         ? `Night check-in locked (editable until ${nextTime})`
         : watching
-        ? `Watchtower call in (editable until ${nextTime})`
+        ? `Prediction in (editable until ${nextTime})`
         : `Mission locked in (editable until ${nextTime})`;
   } else if (pub.phase === 'MORNING') headline = `Check News & Clues · Mission opens ${nextTime}.`;
-  else if (pub.phase === 'MIDDAY' && watching) headline = "You're watching today: make your Watchtower call below.";
+  else if (pub.phase === 'MIDDAY' && watching) headline = "You're watching today: make your prediction below.";
   else if (pub.phase === 'MIDDAY' && !inSquad) headline = `Resting today · Vote opens ${nextTime}.`;
   else if (pub.phase === 'MIDDAY') headline = 'Lock in your mission below.';
   else if (pub.phase === 'EVENING' && me?.silenced) headline = 'You’re silenced: no vote this evening. Make your case in WhatsApp.';

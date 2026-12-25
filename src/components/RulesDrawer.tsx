@@ -1,3 +1,4 @@
+import { wordList } from '../services/plainWords';
 import React, { useState } from 'react';
 import { Bot, Copy, Share2, Smartphone, X } from 'lucide-react';
 import { THEMES } from '../config/themes';
@@ -182,7 +183,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <p className="text-ink-muted">
             <strong className="text-ink">{copy.hiddenFaction}:</strong>{' '}
             {v8
-              ? `Match everyone else in number, or have at least one of you survive the finale.${hasDangerMeter(config) ? ` A full ${copy.dangerMeterName} doesn't win the game, but it earns a Bullet that beats Night Shields${config.scaling?.silencing ? ' and takes a player out at once' : ''}.` : ''}`
+              ? `Match everyone else in number, or have at least one of you survive the finale.${hasDangerMeter(config) ? ` A full ${copy.dangerMeterName} doesn't win the game, but it earns an attack that beats shields (Shield-Piercing Bullet)${config.scaling?.silencing ? ' and takes a player out at once' : ''}.` : ''}`
               : `Fill ${copy.dangerMeterName} to 100% and survive that evening's vote, reach numerical parity, or survive the Final Tribunal.`}
           </p>
         </section>
@@ -216,9 +217,22 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
           <p className="text-ink-muted">
             Cover ID is a privacy mask for <strong>all</strong> players, whichever side they are on. Tap the logo at the top-left whenever
             someone might glance at your phone to hide sensitive role details while keeping shared
-            Blurry Intel visible.
+            clues visible.
           </p>
         </section>
+
+        {v8 && (
+          <section className="space-y-2">
+            <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">What the words mean</h3>
+            <ul className="space-y-1 rounded-lg border border-border bg-surface p-3 text-xs text-ink-muted">
+              {wordList(config, playerCount).map((w) => (
+                <li key={w.name}>
+                  {w.meaning} <strong className="text-ink">({w.name})</strong>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section className="space-y-2.5">
           <h3 className="font-mono text-xs uppercase tracking-wider text-accent-2">
@@ -230,12 +244,12 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
             <div>Planned Days: {config.scaling.targetDays}</div>
             <div>
               Failed Mission:{' '}
-              {hasDangerMeter(config) ? `+${config.scaling.sabotageDelta}% ${copy.dangerMeterName}` : '+1 name on the Shortlist'}
+              {hasDangerMeter(config) ? `+${config.scaling.sabotageDelta}% ${copy.dangerMeterName}` : '+1 name who can be attacked'}
             </div>
             <div>
               Nights:{' '}
               {v8
-                ? `${config.scaling.startingBullets ?? 0} Bullet${config.scaling.startingBullets === 1 ? '' : 's'} to start`
+                ? `${config.scaling.startingBullets ?? 0} attack${config.scaling.startingBullets === 1 ? '' : 's'} (Bullets) to start`
                 : config.scaling.nightMode === 'paced'
                 ? 'Odd nights mark, even nights eliminate'
                 : config.scaling.nightMode === 'escalating'
@@ -244,7 +258,7 @@ export const RulesDrawer: React.FC<RulesDrawerProps> = ({
                 ? 'Private marks (2nd eliminates)'
                 : '1 elimination/night (N2+)'}
             </div>
-            <div>Night 1: {v8 ? 'Shortlist only (no shots)' : config.scaling.day1Mercy ? 'Mark only (no elimination)' : 'Normal'}</div>
+            <div>Night 1: {v8 ? 'No attacks' : config.scaling.day1Mercy ? 'Mark only (no elimination)' : 'Normal'}</div>
             {specialistsOn && <div>Specialists: {config.scaling.loyalSpecialists}</div>}
           </div>
           <p className="text-xs text-ink-muted">{config.scaling.safetyNetNote}</p>

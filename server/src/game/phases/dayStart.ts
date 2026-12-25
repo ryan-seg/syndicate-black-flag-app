@@ -29,7 +29,7 @@ import { dealChestHands } from '../chest.ts';
 import { hotSpotQuestion, type HotSpotSeat } from '../hotSpot.ts';
 import { dealSplitClues } from '../splitClues.ts';
 import { finalVoteOuts, finaleClosesAt, isOneVoteFinale } from '../finalVote.ts';
-import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay } from '../socialMissions.ts';
+import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay, v11MissionOptions } from '../socialMissions.ts';
 import { dossierArrestCount, dossierArrestCountV10, selectEndgameMode } from '../hybridEndgame.ts';
 import { pickHotSeatCard, shouldEnableTwoTruths } from '../../day0Prompts.ts';
 
@@ -222,13 +222,17 @@ export async function handleDayStart(
   // Pick today's mission (Rules v8 uses the 14-mission multi-day cadence; pre-v8 stays on M1–M8)
   const pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL';
   const v11 = isV11Rules(latest.config);
+  const extras = {
+    chest: latest.config?.scaling?.chest,
+    chestDay: latest.config?.scaling?.chestDay,
+    hotSpot: latest.config?.scaling?.hotSpot,
+    hotSpotDay: latest.config?.scaling?.hotSpotDay,
+  };
+  let missionOptions = v11
+    ? v11MissionOptions(nextDay, startingPlayers, activeUids.length, recentMissions, extras)
+    : [];
   let pickedDilemmaId: string = v11
-    ? pickV11MissionForDay(nextDay, startingPlayers, activeUids.length, recentMissions, {
-        chest: latest.config?.scaling?.chest,
-        chestDay: latest.config?.scaling?.chestDay,
-        hotSpot: latest.config?.scaling?.hotSpot,
-        hotSpotDay: latest.config?.scaling?.hotSpotDay,
-      })
+    ? pickV11MissionForDay(nextDay, startingPlayers, activeUids.length, recentMissions, extras)
     : v8
     ? pickV8MissionForDay(
         nextDay,
@@ -250,9 +254,14 @@ export async function handleDayStart(
           resolvedDayRules.singleSquadWatchtower
         );
   // Guardrail: The Hand-Off requires squads of 4+ players
-  if (pickedDilemmaId === 'the_hand_off' && Math.floor(activeUids.length / Math.max(1, rawSquadCount)) < 4) {
-    pickedDilemmaId = recentMissions.includes('the_courier') ? 'safehouse_drop' : 'the_courier';
+  if (Math.floor(activeUids.length / Math.max(1, rawSquadCount)) < 4) {
+    const instead = recentMissions.includes('the_courier') ? 'safehouse_drop' : 'the_courier';
+    const swap = (id: string) => (id === 'the_hand_off' ? instead : id);
+    pickedDilemmaId = swap(pickedDilemmaId);
+    missionOptions = [...new Set(missionOptions.map(swap))];
   }
+  // Always recorded; the app skips it when the host turned the mission wheel off (`config.missionWheel`)
+  const missionSpin = nameWheelOn(latest.config) ? wheelSpin('mission', missionOptions, [pickedDilemmaId], now) : null;
   const squadCount = rawSquadCount;
   recentMissions.push(pickedDilemmaId);
 
@@ -484,7 +493,15 @@ export async function handleDayStart(
       observers: observers.length > 0 ? observers : null,
       missionLeadUid,
       ...(todaysLeader?.uid ? { leaderUid: todaysLeader.uid, leaderPicked: Array.isArray(todaysLeader.pick) } : {}),
-      ...(teamSpin ? { spins: { team: teamSpin } } : hotSpotSpin ? { spins: { hotspot: hotSpotSpin } } : {}),
+      ...(missionSpin || teamSpin || hotSpotSpin
+        ? {
+            spins: {
+              ...(missionSpin ? { mission: missionSpin } : {}),
+              ...(teamSpin ? { team: teamSpin } : {}),
+              ...(hotSpotSpin ? { hotspot: hotSpotSpin } : {}),
+            },
+          }
+        : {}),
       squadResults: {},
       voteRevealOrder: [],
       eliminatedUid: null,

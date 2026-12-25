@@ -217,7 +217,7 @@ describe('Settings-aware summaries & active roles', () => {
     });
     const hint = ledgerEmptyHint(simpleCfg, traitorsCopy);
     assert.match(hint, /night suspect picks/);
-    assert.match(hint, /Watchtower results/);
+    assert.match(hint, /prediction results \(Watchtower\)/);
     assert.doesNotMatch(hint, /specialist intel/i);
     assert.doesNotMatch(hint, /Gold/i);
 

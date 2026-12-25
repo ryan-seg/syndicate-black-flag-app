@@ -147,6 +147,8 @@ export interface GameConfig {
   neutralEnabled: boolean;
   tieBreakerMode: 'runoff' | 'hung_or_captain';
   earlyAutoAdvance: boolean;
+  /** Show each day's mission being picked by the wheel. On unless the host turns it off. */
+  missionWheel?: boolean;
   /** Compromised players earn no mission Gold, can't bid and can't use powers (default on from rules v4). */
   compromisedPenalty?: boolean;
   /** 4–6 players: the gentler Danger Meter table (set by the host switch) */

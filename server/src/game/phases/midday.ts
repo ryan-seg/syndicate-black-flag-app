@@ -761,9 +761,9 @@ export async function handleMiddayResolution(
           secrets[uid],
           Number(pub.day || 1)
         );
-        addReceipt(uid, 'Watchtower: you called it right and won an Extra Ballot. Your next vote counts double.');
+        addReceipt(uid, 'Watchtower: you called it right. Your next vote counts double (Extra Ballot).');
       } else {
-        addReceipt(uid, 'Watchtower: you called it right, but no Extra Ballot this time.');
+        addReceipt(uid, 'Watchtower: you called it right, but no double vote this time (Extra Ballot).');
       }
     }
     if (watch.length > 0) squadResults[firstSquadId].watch = watch;

@@ -154,6 +154,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
     blindEliminations,
     firePitFinale,
   } = setup;
+  const [missionWheel, setMissionWheel] = useState<boolean>(config.missionWheel !== false);
   const [earlyAutoAdvance, setEarlyAutoAdvance] = useState<boolean>(config.earlyAutoAdvance !== false);
   // Every game runs the 3-phase day (Mission → Vote → Night)
   const [winRateHandicapsEnabled, setWinRateHandicapsEnabled] = useState<boolean>(
@@ -272,6 +273,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           nightChoice: setup.nightChoice,
           earlyAutoAdvance,
           missionSquad,
+          missionWheel,
         },
         day0Hours,
         readyCheckMinutes,
@@ -331,6 +333,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
           nightChoice: setup.nightChoice,
           earlyAutoAdvance,
           missionSquad,
+          missionWheel,
         },
         day0Hours,
         readyCheckMinutes,
@@ -729,7 +732,7 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
                 <div className="text-[10px] font-mono uppercase text-ink-muted">2. Preset</div>
                 <div className="text-xs font-bold text-accent-2 truncate mt-0.5">{presetLabel}</div>
                 <div className="text-[10px] text-ink-muted truncate">
-                  {joinedCount}p · {liveScaling.targetDays} days · {liveScaling.startingBullets} Bullets
+                  {joinedCount}p · {liveScaling.targetDays} days · {liveScaling.startingBullets} night {liveScaling.startingBullets === 1 ? 'attack' : 'attacks'}
                 </div>
               </button>
 
@@ -1096,6 +1099,22 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
 
                 <label className="flex items-center justify-between gap-2 cursor-pointer">
                   <span>
+                    Mission wheel
+                    <InfoTip
+                      title="Mission wheel"
+                      text="A wheel shows which mission comes up each day. Turn it off to go straight to the short explanation. Either way, the same missions come up."
+                    />
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={missionWheel}
+                    onChange={(e) => setMissionWheel(e.target.checked)}
+                    className="w-4 h-4 accent-[var(--color-accent)]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-2 cursor-pointer">
+                  <span>
                     Player Win-Rate Handicaps
                     <InfoTip
                       title="Player Win-Rate Handicaps"
@@ -1239,11 +1258,11 @@ export const LobbyView: React.FC<LobbyViewProps> = ({
             <div className="col-span-2">
               Failed mission:{' '}
               <span className="text-ink">
-                {liveScaling.dangerMeter === false ? '+1 Shortlist name' : `+${liveScaling.sabotageDelta}%`}
+                {liveScaling.dangerMeter === false ? '+1 name who can be attacked' : `+${liveScaling.sabotageDelta}%`}
               </span>
               <InfoTip
                 title="Sabotage"
-                text="During daily missions, Hidden players can secretly sabotage their squad. With 4–7 players a failure adds a name to that night's Shortlist; in bigger games it raises the Danger meter."
+                text="During daily missions, Hidden players can secretly sabotage their squad. With 4–7 players a failure adds a name to the list of players who can be attacked (Shortlist); in bigger games it raises the Danger meter."
               />
             </div>
             <div className="col-span-2 text-[11px] text-accent-2 mt-1">

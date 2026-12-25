@@ -60,7 +60,7 @@ export const ObserverCard: React.FC<{ bundle: GameBundle; coverIdActive: boolean
     <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
       <div className="flex items-center gap-2">
         <Binoculars className="w-5 h-5 text-accent-2" />
-        <h3 className="font-display text-lg font-bold">You're watching today</h3>
+        <h3 className="font-display text-lg font-bold">You're watching today (Observer)</h3>
       </div>
       <p className="text-sm text-ink-muted">
         On the mission:{' '}
@@ -69,7 +69,7 @@ export const ObserverCard: React.FC<{ bundle: GameBundle; coverIdActive: boolean
       </p>
 
       <div className="space-y-1.5">
-        <div className="text-sm font-semibold">Watchtower call: how will it go?</div>
+        <div className="text-sm font-semibold">How will it go? Make your prediction (Watchtower)</div>
         <div className="grid grid-cols-2 gap-2">
           {(['CLEAN', 'DIRTY'] as const).map((c) => (
             <button
@@ -86,7 +86,7 @@ export const ObserverCard: React.FC<{ bundle: GameBundle; coverIdActive: boolean
         </div>
         <p className="text-[11px] text-ink-muted">
           {ballotPrize
-            ? 'A right call has a chance to win an Extra Ballot, which doubles your next vote.'
+            ? 'A right call has a chance to win a double vote next time (Extra Ballot).'
             : 'Right calls earn 50 Gold.'}{' '}
           Everyone's call is shown with the results, so choose carefully.
         </p>

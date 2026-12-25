@@ -26,6 +26,7 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 | Balance simulator (`npm run sim -- <sizes> <games> <preset>`) | `scripts/simulate-balance.ts` |
 | One-vote finale, pleas, live time (`scaling.oneVoteFinale`) | `server/src/game/finalVote.ts`, UI `src/components/FinaleCards.tsx`; reveal order and timing `src/services/finaleReveal.ts` |
 | Name wheel for public draws, Mystery Prize (`scaling.nameWheel`; never for secret rewards) | `server/src/game/wheel.ts`, `src/services/wheel.ts`, UI `src/components/NameWheel.tsx`, `WheelCard.tsx` |
+| Mission wheel (`config.missionWheel`, display only) and the explanation card before each mission | options `v11MissionOptions` in `socialMissions.ts`; text `src/services/missionGuide.ts`, UI `src/components/MissionIntro.tsx` |
 | Split Clues mission (pieces shared in WhatsApp) | `server/src/game/splitClues.ts`, UI `src/components/SplitClues.tsx` |
 | The Chest mission and Spyglass (`scaling.chest`) | `server/src/game/chest.ts`, UI `src/components/ChestCards.tsx` |
 | Hot Spot mission (`scaling.hotSpot`) | `server/src/game/hotSpot.ts`, UI `src/components/HotSpotCards.tsx` |
@@ -49,5 +50,6 @@ Social-deduction PWA played alongside a WhatsApp group. Two sides: **Loyal** ("A
 - **Morning reveals (v11):** between the vote and the morning, nothing public may depend on the banished player's side, and the game must not end early. Sides are published by `dawnSideReveals`.
 - **Mission results:** the public summary plus the shown choices must never prove who sabotaged.
 - **Retired features** (design review): ghost hauntings, catch-up help/High Tide, secret tasks, whispers, Simple mode, results at dawn, two small teams, Gold, the auction and the prize pot (v11). Their helpers return false; don't revive them. Ally temptation and the handoff mission were deleted.
+- Special words (Night Shield, Blurry Intel, Tools, Shortlist…) are written as what they do, with the name in brackets: use `WORDS` in `src/services/plainWords.ts`.
 - Player-facing wording: "Injured"/"Marked", never "Compromised"; "No vote", never "Abstain".
 - `ARCHITECTURE.md` has the longer design notes.

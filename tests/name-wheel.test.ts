@@ -48,6 +48,29 @@ async function play(
 const noPick = (subs: any) => delete subs['public/teamLeader/pick'];
 
 describe('Name wheel — whole games', () => {
+  it('records each day’s mission draw, from missions that could be played, landing on the one that is', async () => {
+    let spins = 0;
+    for (const n of [5, 7, 9, 12]) {
+      for (let i = 0; i < 4; i++) {
+        await play(n, (g, before) => {
+          if (g.public.phase !== 'MIDDAY' || before.public.phase === 'MIDDAY') return;
+          const spin = g.public.history.days[g.public.day].spins?.mission;
+          if (n <= 7 && g.public.day === 1) return assert.ok(!spin);
+          if (!spin) return;
+          spins++;
+          assert.ok(spin.uids.length > 1);
+          assert.ok(spin.uids.includes(spin.winners[0]));
+          for (const sq of g.public.currentSquads) assert.equal(sq.missionId, spin.winners[0]);
+          // Teams of three can't play it
+          if (n < 8) assert.ok(!spin.uids.includes('the_hand_off'));
+          // Players' own draws never pick it up
+          assert.ok(todaysSpins(g.public).every((s) => (s.kind as string) !== 'mission'));
+        });
+      }
+    }
+    assert.ok(spins > 16);
+  });
+
   it('spins for the leader from the players who could be drawn, landing on the one named', async () => {
     let spins = 0;
     for (const n of [5, 7, 9]) {

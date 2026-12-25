@@ -240,29 +240,34 @@ export function isWholeGroupDay(day: number, startingPlayers: number, groupDay?:
  * more on the first whole-group day when 12 or fewer are left. Every other day is a team mission,
  * and from Day 2 a leader picks the team. 4-7 player games may be dealt The Chest or Hot Spot on
  * Day 3 (`chestDay`, `hotSpotDay`); otherwise either can come up on a later whole-group day.
+ * Returns every mission that fits the day, which is also what the mission wheel shows.
  */
-export function pickV11MissionForDay(
+export function v11MissionOptions(
   day: number,
   startingPlayers: number,
   livingCount: number,
   recentIds: string[] = [],
-  extras: { chest?: boolean; chestDay?: number | null; hotSpot?: boolean; hotSpotDay?: number | null } = {}
-): string {
+  extras: V11MissionExtras = {}
+): string[] {
   const pickFresh = (pool: string[]) => {
     const fresh = pool.filter((id) => !recentIds.includes(id));
-    const src = fresh.length > 0 ? fresh : pool;
-    return src[Math.floor(Math.random() * src.length)];
+    return fresh.length > 0 ? fresh : pool;
   };
   const small = startingPlayers <= 7;
   // With 3 left, one Curse would sink The Chest every time
   const chestFits = livingCount >= CHEST_MIN;
   const hotSpotFits = livingCount >= HOT_SPOT_MIN;
-  if (small && extras.chestDay === day && chestFits) return 'the_chest';
-  if (small && extras.hotSpotDay === day && hotSpotFits) return 'hot_spot';
+  // Which of these two it is was settled when roles were dealt (`dealtMission`)
+  if (small && dealtMission(day, livingCount, extras)) {
+    return pickFresh([
+      ...(extras.chest || extras.chestDay === day ? ['the_chest'] : []),
+      ...(extras.hotSpot || extras.hotSpotDay === day ? ['hot_spot'] : []),
+    ]);
+  }
   const groupDay = dealtGroupDay(extras);
   if (isWholeGroupDay(day, startingPlayers, groupDay) && groupDay !== day) {
     if (!recentIds.includes('split_clues') && livingCount >= SPLIT_CLUES_MIN && livingCount <= SPLIT_CLUES_MAX) {
-      return 'split_clues';
+      return ['split_clues'];
     }
     // The Safe Harbour's prize is a shorter Shortlist, which is already as short as it gets
     // The Dragnet's two names would be half the room or more with fewer than 5 left
@@ -287,6 +292,34 @@ export function pickV11MissionForDay(
   if (day === 4) return pickFresh(['the_hand_off', 'the_courier', 'safehouse_drop']);
   if (day === 6) return pickFresh(['silent_veto', 'blackmail_file', 'scapegoat_pact']);
   return pickFresh(['short_straw', 'watch_duty', 'safehouse_drop', 'silent_veto', 'blackmail_file', 'scapegoat_pact']);
+}
+
+export interface V11MissionExtras {
+  chest?: boolean;
+  chestDay?: number | null;
+  hotSpot?: boolean;
+  hotSpotDay?: number | null;
+}
+
+/** The Chest or Hot Spot, when a small game was dealt it for this day. */
+function dealtMission(day: number, livingCount: number, extras: V11MissionExtras): string | null {
+  if (extras.chestDay === day && livingCount >= CHEST_MIN) return 'the_chest';
+  if (extras.hotSpotDay === day && livingCount >= HOT_SPOT_MIN) return 'hot_spot';
+  return null;
+}
+
+/** Today's mission, drawn from `v11MissionOptions`. */
+export function pickV11MissionForDay(
+  day: number,
+  startingPlayers: number,
+  livingCount: number,
+  recentIds: string[] = [],
+  extras: V11MissionExtras = {}
+): string {
+  const dealt = startingPlayers <= 7 ? dealtMission(day, livingCount, extras) : null;
+  if (dealt) return dealt;
+  const options = v11MissionOptions(day, startingPlayers, livingCount, recentIds, extras);
+  return options[Math.floor(Math.random() * options.length)];
 }
 
 export interface V8MissionInput {

@@ -37,8 +37,8 @@ export const PRESET_CARDS: Array<{
     label: 'Classic',
     minPlayers: 4,
     bullets: [
-      'Core Loop, public Shortlist, Bullet Economy & 14 Dilemma Missions.',
-      'Earned Tools: Night Shield & Extra Ballot (from greedy choices or Watchtower).',
+      'A mission, a vote and a night each day.',
+      'Missions can win you a shield (Night Shield) or a double vote (Extra Ballot).',
       'Pure deduction: every side is revealed the next morning, and there are no twists.',
     ],
   },
@@ -47,9 +47,9 @@ export const PRESET_CARDS: Array<{
     label: 'Tactical',
     minPlayers: 7,
     bullets: [
-      'Adds full 4-Tool Kit: Night Shield, Extra Ballot, The Audit & The Ledger.',
+      'Adds two investigating rewards: compare two players (The Audit), or see a vote or count a team (The Ledger).',
       'A different leader picks a mission team in public each day.',
-      'Direct earned Tools (max 1 investigative tool held; Pure Alliances).',
+      'You can hold one investigating reward at a time. Sides never change.',
     ],
   },
   {
@@ -57,7 +57,7 @@ export const PRESET_CARDS: Array<{
     label: 'Cutthroat',
     minPlayers: 8,
     bullets: [
-      'All 4 Tools, earned in missions.',
+      'All four one-use rewards (Tools), won in missions.',
       'Blind Eliminations on the final 2 days + a balanced set of 1-day Twists.',
       'For groups who know the game. No recruiting: sides never change.',
     ],

@@ -16,11 +16,13 @@ const point = (deg: number, r: number) => {
 const prefersStill = () =>
   typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
-const Dial: React.FC<{ names: string[]; angle: number; still: boolean; winner: number | null }> = ({
+const Dial: React.FC<{ names: string[]; angle: number; still: boolean; winner: number | null; ms: number; maxChars?: number }> = ({
   names,
   angle,
   still,
   winner,
+  ms,
+  maxChars,
 }) => {
   // Starts at rest, then turns: the browser animates the change
   const [turn, setTurn] = useState(still ? angle : 0);
@@ -40,15 +42,15 @@ const Dial: React.FC<{ names: string[]; angle: number; still: boolean; winner: n
   }, [angle, still]);
   const n = names.length;
   const slice = 360 / n;
-  const size = n <= 6 ? 13 : n <= 10 ? 11 : n <= 16 ? 9 : 7;
-  const max = n <= 10 ? 10 : 11;
+  const size = maxChars ? 11 : n <= 6 ? 13 : n <= 10 ? 11 : n <= 16 ? 9 : 7;
+  const max = maxChars ?? (n <= 10 ? 10 : 11);
   return (
     <svg viewBox="-108 -114 216 222" className="w-full max-w-[260px] mx-auto" aria-hidden="true">
       <g
         style={{
           transform: `rotate(${turn}deg)`,
           transformOrigin: '0px 0px',
-          transition: still ? 'none' : `transform ${SPIN_MS}ms cubic-bezier(0.12, 0.7, 0.1, 1)`,
+          transition: still ? 'none' : `transform ${ms}ms cubic-bezier(0.12, 0.7, 0.1, 1)`,
         }}
       >
         <circle r={R} fill="var(--color-bg)" />
@@ -97,7 +99,11 @@ export const NameWheel: React.FC<{
   onDone?: () => void;
   /** Follow the clock with nothing to press, as in the live finale */
   noSkip?: boolean;
-}> = ({ spin, nameOf, onDone, noSkip }) => {
+  /** Length of each turn */
+  ms?: number;
+  /** Longest label before it's cut short, in smaller type */
+  maxChars?: number;
+}> = ({ spin, nameOf, onDone, noSkip, ms = SPIN_MS, maxChars }) => {
   const turns = useMemo(() => spinTurns(spin), [spin]);
   const [still, setStill] = useState(prefersStill);
   const [index, setIndex] = useState(() => (prefersStill() ? turns.length - 1 : 0));
@@ -112,7 +118,7 @@ export const NameWheel: React.FC<{
       const t = window.setTimeout(() => {
         soundFX.playShipBell();
         setLanded(true);
-      }, SPIN_MS);
+      }, ms);
       return () => window.clearTimeout(t);
     }
     if (index < turns.length - 1) {
@@ -122,7 +128,7 @@ export const NameWheel: React.FC<{
       }, HOLD_MS);
       return () => window.clearTimeout(t);
     }
-  }, [still, landed, index, turns.length]);
+  }, [still, landed, index, turns.length, ms]);
   useEffect(() => {
     if (finished) done.current?.();
   }, [finished]);
@@ -137,6 +143,8 @@ export const NameWheel: React.FC<{
         angle={landingAngle(now.uids, now.winner, spin.at + index)}
         still={still}
         winner={landed ? now.uids.indexOf(now.winner) : null}
+        ms={ms}
+        maxChars={maxChars}
       />
       <p className="min-h-[1.75rem] font-display text-lg font-bold text-ink break-words" aria-live="polite">
         {names.length > 0 ? names.join(', ') : 'Spinning…'}
