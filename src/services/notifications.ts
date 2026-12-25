@@ -75,14 +75,14 @@ export async function sendAppNotification(
       if (reg) {
         await reg.showNotification(title, {
           body,
-          icon: './icons/alibi-192-v4.png',
-          badge: './icons/alibi-192-v4.png',
+          icon: './icons/alibi-notif-192-v5.png',
+          badge: './icons/alibi-badge-96-v5.png',
           tag,
         });
         return;
       }
     }
-    new Notification(title, { body, icon: './icons/alibi-192-v4.png', tag });
+    new Notification(title, { body, icon: './icons/alibi-notif-192-v5.png', tag });
   } catch {
     // Ignore notification display failures (e.g., restricted browser context)
   }

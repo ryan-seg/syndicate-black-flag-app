@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="192" height="192">
+  <rect width="512" height="512" fill="#0B3D0E" />
+  <g transform="translate(256 258) scale(0.96) translate(-256 -256)">
+    <!-- Single person head + tailored coat shoulders -->
+    <ellipse cx="256" cy="150" rx="76" ry="82" fill="#FFFFFF" />
+    <path
+      fill="#FFFFFF"
+      d="M202 250C140 258 92 298 84 372C82 408 90 436 118 436H394C422 436 430 408 428 372C420 298 372 258 310 250C284 262 228 262 202 250Z"
+    />
+    <!-- Lapel collar V-notch cutout -->
+    <polygon points="222,246 290,246 256,358" fill="#0B3D0E" />
+    <!-- Dagger / lapel knife cutout -->
+    <polygon
+      points="345.5,299.6 360.1,306.1 344.1,338.4 363.7,347.1 357.6,360.8 343.0,354.3 335.5,376.1 299.9,421.6 309.9,364.7 321.1,344.6 306.5,338.0 312.6,324.3 332.2,333.1"
+      fill="#0B3D0E"
+    />
+    <circle cx="354.4" cy="299.2" r="11" fill="#0B3D0E" />
+  </g>
+</svg>
