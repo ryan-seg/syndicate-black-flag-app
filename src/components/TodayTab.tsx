@@ -822,6 +822,25 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 </p>
               )}
 
+            {pub.phase === 'EVENING' &&
+              !eveningRunoffUids &&
+              (pub.dangerMeter || 0) < 100 &&
+              !(
+                pub.day === 1 &&
+                (config.rulesVersion ?? 1) >= 2 &&
+                (config.rulesVersion ?? 1) < 8 &&
+                Object.keys(pub.players).length <= 6
+              ) && (
+                <p className="rounded-lg border border-border bg-bg px-2.5 py-2 text-[11px] text-ink-muted leading-snug">
+                  <strong className="text-ink">Tap who you think is {copy.hiddenRank}</strong> — then
+                  lock in below.{' '}
+                  {(config.rulesVersion ?? 1) >= 8 && pub.day === 1
+                    ? 'Day 1 needs over half (>50%) of living votes to send someone out.'
+                    : `Most votes leaves${v11 ? ' (ties get a 1h revote)' : ' (ties = nobody leaves)'}.`}{' '}
+                  Votes stay secret until closing{v11 ? '; their side is revealed in the morning.' : '.'}
+                </p>
+              )}
+
             {(!me.busyToday || pub.phase === 'FINALE') && (
               <>
                 {me.hasSubmittedPhase && (
@@ -921,11 +940,18 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                           : 'border-border bg-bg text-ink-muted'
                       }`}
                     >
-                      {isFirePitStep2
-                        ? 'Trust the Room (Reveal Now)'
-                        : pub.phase === 'FINALE' && config.firePitFinale
-                          ? 'End Game (No Banish)'
-                          : 'Skip: vote for no one'}
+                      {isFirePitStep2 ? (
+                        'Trust the Room (Reveal Now)'
+                      ) : pub.phase === 'FINALE' && config.firePitFinale ? (
+                        'End Game (No Banish)'
+                      ) : (
+                        <>
+                          <div>No vote (skip)</div>
+                          <div className="mt-0.5 text-[10px] font-normal text-ink-muted">
+                            Abstain tonight
+                          </div>
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
