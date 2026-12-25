@@ -298,25 +298,51 @@ export const ReadyCheckStartCard: React.FC<{ bundle: GameBundle }> = ({ bundle }
     }
   };
 
+  if (pub.autoPausedForReady) {
+    return (
+      <div className="rounded-xl border border-accent-2/70 bg-surface px-3 py-2 space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Paused · &lt;1h left in phase</span>
+            </div>
+            <p className="text-[11px] text-ink-muted leading-tight">
+              Started off-schedule; waits until {audienceText} press Ready ({mins}m timer).
+            </p>
+          </div>
+          {iAmEligible ? (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleStart}
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-lg bg-accent text-white font-semibold py-1.5 px-2.5 text-[11px] shadow-sm hover:opacity-95 disabled:opacity-50 transition"
+            >
+              <BellRing className="w-3.5 h-3.5 shrink-0" />
+              <span>{busy ? 'Pinging…' : "I'm Ready"}</span>
+            </button>
+          ) : (
+            <span className="shrink-0 text-[10px] font-mono text-ink-muted">Waiting…</span>
+          )}
+        </div>
+        {err && <p className="text-[11px] text-danger">{err}</p>}
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-xl border-2 border-accent-2/70 bg-surface p-3 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
           <Users className="w-3.5 h-3.5" />
-          {pub.autoPausedForReady
-            ? 'Short Phase — Waiting for Players'
-            : finaleAllIn
-              ? 'Final Reveal Ready Check'
-              : 'Ready to Continue?'}
+          {finaleAllIn ? 'Final Reveal Ready Check' : 'Ready to Continue?'}
         </span>
         <span className="text-[10.5px] font-mono text-ink-muted">{mins}m timer</span>
       </div>
       <p className="text-xs text-ink-muted">
-        {pub.autoPausedForReady
-          ? `This short off-schedule phase started paused until ${audienceText} press Ready (within ${mins} mins once started).`
-          : finaleAllIn
-            ? `All final votes are in! Once ${audienceText} press Ready within ${mins} mins, the Final Reveal launches live.`
-            : `Once ${audienceText} press Ready within ${mins} mins, the game continues automatically.`}
+        {finaleAllIn
+          ? `All final votes are in! Once ${audienceText} press Ready within ${mins} mins, the Final Reveal launches live.`
+          : `Once ${audienceText} press Ready within ${mins} mins, the game continues automatically.`}
       </p>
       {err && <p className="text-xs text-danger">{err}</p>}
       {iAmEligible ? (

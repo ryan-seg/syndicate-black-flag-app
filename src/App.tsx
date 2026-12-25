@@ -7,6 +7,7 @@ import { BottomNav, NavTab } from './components/BottomNav';
 import { Day0IntakeView } from './components/Day0IntakeView';
 import { DebriefView } from './components/DebriefView';
 import { DisplayMode, HeaderBar } from './components/HeaderBar';
+import { GameIntroModal } from './components/GameIntroModal';
 import { InstallAppModal } from './components/InstallAppModal';
 import { JoinGameView } from './components/JoinGameView';
 import { LobbyView } from './components/LobbyView';
@@ -100,6 +101,8 @@ export const App: React.FC = () => {
   const [coverIdActive, setCoverIdActive] = useState(false);
   const [rulesOpen, setRulesOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [introOpen, setIntroOpen] = useState(false);
+  const [introVisible, setIntroVisible] = useState(false);
   const [roleModalOpen, setRoleModalOpen] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [notificationsOn, setNotificationsOn] = useState<boolean>(isNotificationsEnabled);
@@ -630,11 +633,20 @@ export const App: React.FC = () => {
           />
         )}
         {pub.phase !== 'LOBBY' && (
-          <PhaseTutorialCard
-            bundle={bundle}
-            forceOpen={guideOpen}
-            onClose={() => setGuideOpen(false)}
-          />
+          <>
+            <GameIntroModal
+              bundle={bundle}
+              forceOpen={introOpen}
+              onClose={() => setIntroOpen(false)}
+              onVisibilityChange={setIntroVisible}
+            />
+            <PhaseTutorialCard
+              bundle={bundle}
+              forceOpen={guideOpen}
+              suppressAuto={introVisible}
+              onClose={() => setGuideOpen(false)}
+            />
+          </>
         )}
         {pub.phase === 'DAY_0' && <Day0IntakeView bundle={bundle} />}
         {pub.phase === 'DEBRIEF' && (
@@ -704,6 +716,10 @@ export const App: React.FC = () => {
         checkMessage={checkMessage}
         onCheckUpdate={() => checkNow(true)}
         onApplyUpdate={applyUpdate}
+        onReplayIntro={() => {
+          setRulesOpen(false);
+          setIntroOpen(true);
+        }}
         onLaunchPracticeSandbox={() => {
           setRulesOpen(false);
           setActiveGameId(null);
