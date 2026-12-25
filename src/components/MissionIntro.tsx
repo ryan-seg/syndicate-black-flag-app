@@ -67,17 +67,7 @@ export const MissionIntro: React.FC<{ bundle: GameBundle; onSeen: () => void; ch
 
   if (!guide) return <>{children}</>;
   if (!introWaiting(bundle)) {
-    return (
-      <>
-        <details className="rounded-xl border border-border bg-surface px-3 py-2">
-          <summary className="cursor-pointer text-xs font-semibold text-ink-muted">How {guide.title} works</summary>
-          <div className="pt-2">
-            <GuideLines guide={guide} />
-          </div>
-        </details>
-        {children}
-      </>
-    );
+    return <>{children}</>;
   }
 
   const waiting = [spinOf(pub, pub.day, 'hotspot'), spinOf(pub, pub.day, 'team')].find((s) => s && !spinSeen(pub.gameId, s));

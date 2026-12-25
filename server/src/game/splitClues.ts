@@ -1,4 +1,4 @@
-// Split Clues: everyone still in gets one piece of the answer to a shared mystery,
+// Split Clues: everyone still in gets one piece of the answer to a Cluedo-style mystery,
 // so nobody can solve it alone. The group has to compare pieces in WhatsApp, and Traitors, who can
 // see the whole answer, can lie about theirs. Pure module: used by the engine, the app and bots.
 
@@ -17,39 +17,42 @@ export interface SplitCluePack {
   id: string;
   theme?: 'traitors' | 'mafia' | 'pirates';
   title: string;
+  /** Short Cluedo-style premise shown above the player's clue and used in WhatsApp shares. */
+  caseLine: string;
   kinds: [SplitClueKind, SplitClueKind, SplitClueKind];
 }
 
-// Legacy/default pack — kept verbatim so any game dealt before themed packs keeps decoding identically.
+// Legacy/default pack — option IDs kept verbatim so any in-progress game keeps decoding identically.
 export const DEFAULT_SPLIT_PACK: SplitCluePack = {
   id: 'classic',
-  title: 'The Incident',
+  title: 'The Missing Jewels',
+  caseLine: 'A thief struck last night — piece together where, when, and what was stolen.',
   kinds: [
     {
       id: 'where',
       label: 'Where',
       options: [
-        { id: 'cellar', label: 'Cellar', text: 'it happened in the cellar' },
-        { id: 'docks', label: 'Docks', text: 'it happened at the docks' },
-        { id: 'tower', label: 'Tower', text: 'it happened in the tower' },
+        { id: 'cellar', label: 'Cellar', text: 'the thief struck in the cellar' },
+        { id: 'docks', label: 'Docks', text: 'the thief struck at the docks' },
+        { id: 'tower', label: 'Tower', text: 'the thief struck in the tower' },
       ],
     },
     {
       id: 'when',
       label: 'When',
       options: [
-        { id: 'dusk', label: 'Dusk', text: 'it happened at dusk' },
-        { id: 'midnight', label: 'Midnight', text: 'it happened at midnight' },
-        { id: 'dawn', label: 'Dawn', text: 'it happened at dawn' },
+        { id: 'dusk', label: 'Dusk', text: 'the crime happened at dusk' },
+        { id: 'midnight', label: 'Midnight', text: 'the crime happened at midnight' },
+        { id: 'dawn', label: 'Dawn', text: 'the crime happened at dawn' },
       ],
     },
     {
       id: 'what',
-      label: 'What was taken',
+      label: 'Stolen',
       options: [
-        { id: 'letters', label: 'Letters', text: 'the letters were taken' },
-        { id: 'keys', label: 'Keys', text: 'the keys were taken' },
-        { id: 'jewels', label: 'Jewels', text: 'the jewels were taken' },
+        { id: 'letters', label: 'Letters', text: 'the secret letters were stolen' },
+        { id: 'keys', label: 'Keys', text: 'the master keys were stolen' },
+        { id: 'jewels', label: 'Jewels', text: 'the jewels were stolen' },
       ],
     },
   ],
@@ -61,33 +64,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'castle_vault',
     theme: 'traitors',
-    title: 'The Missing Heirloom',
+    title: 'Murder at the Castle',
+    caseLine: 'Lord Blackwood was found dead last night — solve the murder.',
     kinds: [
       {
         id: 'where',
         label: 'Where',
         options: [
-          { id: 'chapel', label: 'Chapel', text: 'it happened in the chapel' },
-          { id: 'library', label: 'Library', text: 'it happened in the library' },
-          { id: 'turret', label: 'Turret', text: 'it happened in the turret' },
+          { id: 'chapel', label: 'Chapel', text: 'he was killed in the chapel' },
+          { id: 'library', label: 'Library', text: 'he was killed in the library' },
+          { id: 'turret', label: 'Turret', text: 'he was killed in the turret' },
         ],
       },
       {
         id: 'when',
         label: 'When',
         options: [
-          { id: 'supper', label: 'Supper', text: 'it happened during supper' },
-          { id: 'midnight', label: 'Midnight', text: 'it happened at midnight' },
-          { id: 'sunrise', label: 'Sunrise', text: 'it happened at sunrise' },
+          { id: 'supper', label: 'Supper', text: 'the killer struck during supper' },
+          { id: 'midnight', label: 'Midnight', text: 'the killer struck at midnight' },
+          { id: 'sunrise', label: 'Sunrise', text: 'the killer struck at sunrise' },
         ],
       },
       {
         id: 'what',
-        label: 'What was taken',
+        label: 'Stolen',
         options: [
-          { id: 'signet', label: 'Signet', text: 'the signet ring was taken' },
-          { id: 'deed', label: 'Deed', text: 'the castle deed was taken' },
-          { id: 'goblet', label: 'Goblet', text: 'the gold goblet was taken' },
+          { id: 'signet', label: 'Signet', text: 'the signet ring was stolen from the body' },
+          { id: 'deed', label: 'Deed', text: 'the castle deed was stolen from the body' },
+          { id: 'goblet', label: 'Goblet', text: 'the poisoned goblet was left behind' },
         ],
       },
     ],
@@ -95,33 +99,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'castle_feast',
     theme: 'traitors',
-    title: 'The Banquet Plot',
+    title: 'The Poisoned Goblet',
+    caseLine: 'A servant was framed for the poisoning — find out who and how.',
     kinds: [
       {
         id: 'where',
-        label: 'Who was blamed',
+        label: 'Framed',
         options: [
-          { id: 'butler', label: 'Butler', text: 'the butler was blamed' },
-          { id: 'guard', label: 'Guard', text: 'the guard was blamed' },
-          { id: 'cook', label: 'Cook', text: 'the cook was blamed' },
+          { id: 'butler', label: 'Butler', text: 'the butler was framed' },
+          { id: 'guard', label: 'Guard', text: 'the guard was framed' },
+          { id: 'cook', label: 'Cook', text: 'the cook was framed' },
         ],
       },
       {
         id: 'when',
-        label: 'How',
+        label: 'Method',
         options: [
-          { id: 'poison', label: 'Poison', text: 'it was done with poison' },
-          { id: 'bribe', label: 'Bribe', text: 'it was done with a bribe' },
-          { id: 'forgery', label: 'Forgery', text: 'it was done with a forgery' },
+          { id: 'poison', label: 'Poison', text: 'poison was slipped into the wine' },
+          { id: 'bribe', label: 'Bribe', text: 'a witness was bribed to lie' },
+          { id: 'forgery', label: 'Forgery', text: 'a forged note sealed the plot' },
         ],
       },
       {
         id: 'what',
-        label: 'Where found',
+        label: 'Evidence',
         options: [
-          { id: 'pantry', label: 'Pantry', text: 'the clue was in the pantry' },
-          { id: 'armoury', label: 'Armoury', text: 'the clue was in the armoury' },
-          { id: 'stable', label: 'Stable', text: 'the clue was in the stable' },
+          { id: 'pantry', label: 'Pantry', text: 'the evidence was hidden in the pantry' },
+          { id: 'armoury', label: 'Armoury', text: 'the evidence was hidden in the armoury' },
+          { id: 'stable', label: 'Stable', text: 'the evidence was hidden in the stable' },
         ],
       },
     ],
@@ -129,33 +134,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'castle_gate',
     theme: 'traitors',
-    title: 'The Night Escape',
+    title: 'The Midnight Theft',
+    caseLine: 'The castle vault was robbed — trace the getaway before the trail goes cold.',
     kinds: [
       {
         id: 'where',
-        label: 'Which gate',
+        label: 'Escape gate',
         options: [
-          { id: 'north', label: 'North Gate', text: 'they used the north gate' },
-          { id: 'river', label: 'River Gate', text: 'they used the river gate' },
-          { id: 'garden', label: 'Garden Gate', text: 'they used the garden gate' },
+          { id: 'north', label: 'North Gate', text: 'the thief fled via the north gate' },
+          { id: 'river', label: 'River Gate', text: 'the thief fled via the river gate' },
+          { id: 'garden', label: 'Garden Gate', text: 'the thief fled via the garden gate' },
         ],
       },
       {
         id: 'when',
-        label: 'Signal used',
+        label: 'Signal',
         options: [
-          { id: 'bell', label: 'Bell', text: 'the signal was a bell' },
-          { id: 'torch', label: 'Torch', text: 'the signal was a torch' },
-          { id: 'horn', label: 'Horn', text: 'the signal was a horn' },
+          { id: 'bell', label: 'Bell', text: 'a bell warned the thief' },
+          { id: 'torch', label: 'Torch', text: 'a torch signalled the gate' },
+          { id: 'horn', label: 'Horn', text: 'a horn sounded the getaway' },
         ],
       },
       {
         id: 'what',
-        label: 'What vanished',
+        label: 'Stolen',
         options: [
-          { id: 'horse', label: 'Horse', text: 'a horse vanished' },
-          { id: 'ledger', label: 'Ledger', text: 'the ledger vanished' },
-          { id: 'chest', label: 'Chest', text: 'the strongbox vanished' },
+          { id: 'horse', label: 'Horse', text: 'a prized horse was stolen' },
+          { id: 'ledger', label: 'Ledger', text: 'the secret ledger was stolen' },
+          { id: 'chest', label: 'Strongbox', text: 'the gold strongbox was stolen' },
         ],
       },
     ],
@@ -164,33 +170,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'mafia_drop',
     theme: 'mafia',
-    title: 'The Pier 9 Drop',
+    title: 'The Backroom Heist',
+    caseLine: 'The Family’s vault was cleaned out — piece together the heist.',
     kinds: [
       {
         id: 'where',
         label: 'Where',
         options: [
-          { id: 'diner', label: 'Diner', text: 'the drop was at the diner' },
-          { id: 'garage', label: 'Garage', text: 'the drop was at the garage' },
-          { id: 'backroom', label: 'Backroom', text: 'the drop was in the backroom' },
+          { id: 'diner', label: 'Diner', text: 'the heist hit the diner' },
+          { id: 'garage', label: 'Garage', text: 'the heist hit the garage' },
+          { id: 'backroom', label: 'Backroom', text: 'the heist hit the backroom' },
         ],
       },
       {
         id: 'when',
         label: 'When',
         options: [
-          { id: 'sunset', label: 'Sunset', text: 'the drop was at sunset' },
-          { id: 'midnight', label: 'Midnight', text: 'the drop was at midnight' },
-          { id: 'firstlight', label: 'First Light', text: 'the drop was at first light' },
+          { id: 'sunset', label: 'Sunset', text: 'the crew struck at sunset' },
+          { id: 'midnight', label: 'Midnight', text: 'the crew struck at midnight' },
+          { id: 'firstlight', label: 'First Light', text: 'the crew struck at first light' },
         ],
       },
       {
         id: 'what',
-        label: 'What moved',
+        label: 'Stolen',
         options: [
-          { id: 'cash', label: 'Cash Bag', text: 'the cash bag was moved' },
-          { id: 'books', label: 'Books', text: 'the ledgers were moved' },
-          { id: 'passport', label: 'Passports', text: 'the passports were moved' },
+          { id: 'cash', label: 'Cash Bag', text: 'the cash bag was stolen' },
+          { id: 'books', label: 'Books', text: 'the boss’s ledgers were stolen' },
+          { id: 'passport', label: 'Passports', text: 'the fake passports were stolen' },
         ],
       },
     ],
@@ -198,33 +205,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'mafia_tip',
     theme: 'mafia',
-    title: 'The Bad Tip-Off',
+    title: 'The Silenced Snitch',
+    caseLine: 'An informant vanished before talking — uncover the hit.',
     kinds: [
       {
         id: 'where',
-        label: 'Who talked',
+        label: 'Who vanished',
         options: [
-          { id: 'driver', label: 'Driver', text: 'the driver talked' },
-          { id: 'waiter', label: 'Waiter', text: 'the waiter talked' },
-          { id: 'bookie', label: 'Bookie', text: 'the bookie talked' },
+          { id: 'driver', label: 'Driver', text: 'the driver was taken out' },
+          { id: 'waiter', label: 'Waiter', text: 'the waiter was taken out' },
+          { id: 'bookie', label: 'Bookie', text: 'the bookie was taken out' },
         ],
       },
       {
         id: 'when',
-        label: 'Cover story',
+        label: 'Cover-up',
         options: [
-          { id: 'delivery', label: 'Delivery', text: 'the cover was a delivery' },
-          { id: 'alibi', label: 'Fake Alibi', text: 'the cover was a fake alibi' },
-          { id: 'breakin', label: 'Break-In', text: 'the cover was a break-in' },
+          { id: 'delivery', label: 'Delivery', text: 'staged as a botched delivery' },
+          { id: 'alibi', label: 'Fake Alibi', text: 'covered with a fake alibi' },
+          { id: 'breakin', label: 'Break-In', text: 'disguised as a break-in' },
         ],
       },
       {
         id: 'what',
-        label: 'Where they met',
+        label: 'Last seen',
         options: [
-          { id: 'hotel', label: 'Hotel', text: 'they met at the hotel' },
-          { id: 'barber', label: 'Barber', text: 'they met at the barber' },
-          { id: 'station', label: 'Station', text: 'they met at the station' },
+          { id: 'hotel', label: 'Hotel', text: 'last seen at the hotel' },
+          { id: 'barber', label: 'Barber', text: 'last seen at the barber' },
+          { id: 'station', label: 'Station', text: 'last seen at the station' },
         ],
       },
     ],
@@ -232,33 +240,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'mafia_wire',
     theme: 'mafia',
-    title: 'The Hidden Wire',
+    title: 'The Planted Bug',
+    caseLine: 'A mole bugged headquarters — find out where it was planted.',
     kinds: [
       {
         id: 'where',
-        label: 'Where hidden',
+        label: 'Bugged',
         options: [
-          { id: 'radio', label: 'Radio', text: 'it was hidden in the radio' },
-          { id: 'phone', label: 'Phone', text: 'it was hidden in the phone' },
-          { id: 'car', label: 'Sedan', text: 'it was hidden in the sedan' },
+          { id: 'radio', label: 'Radio', text: 'the wire was inside the radio' },
+          { id: 'phone', label: 'Phone', text: 'the wire was inside the phone' },
+          { id: 'car', label: 'Sedan', text: 'the wire was inside the sedan' },
         ],
       },
       {
         id: 'when',
-        label: 'Which night',
+        label: 'Night',
         options: [
-          { id: 'tuesday', label: 'Tuesday', text: 'it was planted on Tuesday' },
-          { id: 'friday', label: 'Friday', text: 'it was planted on Friday' },
-          { id: 'sunday', label: 'Sunday', text: 'it was planted on Sunday' },
+          { id: 'tuesday', label: 'Tuesday', text: 'it was planted on Tuesday night' },
+          { id: 'friday', label: 'Friday', text: 'it was planted on Friday night' },
+          { id: 'sunday', label: 'Sunday', text: 'it was planted on Sunday night' },
         ],
       },
       {
         id: 'what',
         label: 'Target',
         options: [
-          { id: 'safe', label: 'Safe', text: 'they targeted the safe' },
-          { id: 'tape', label: 'Tape', text: 'they targeted the tape' },
-          { id: 'manifest', label: 'Manifest', text: 'they targeted the manifest' },
+          { id: 'safe', label: 'Safe', text: 'they listened in on the safe' },
+          { id: 'tape', label: 'Tape', text: 'they stole the secret tape' },
+          { id: 'manifest', label: 'Manifest', text: 'they copied the dock manifest' },
         ],
       },
     ],
@@ -267,33 +276,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'pirates_hold',
     theme: 'pirates',
-    title: 'The Missing Cargo',
+    title: 'Murder Below Deck',
+    caseLine: 'The quartermaster was found slain — piece together the crime.',
     kinds: [
       {
         id: 'where',
         label: 'Where',
         options: [
-          { id: 'bilge', label: 'Bilge', text: 'it happened in the bilge' },
-          { id: 'galley', label: 'Galley', text: 'it happened in the galley' },
-          { id: 'crowsnest', label: "Crow's Nest", text: "it happened in the crow's nest" },
+          { id: 'bilge', label: 'Bilge', text: 'he was killed in the bilge' },
+          { id: 'galley', label: 'Galley', text: 'he was killed in the galley' },
+          { id: 'crowsnest', label: "Crow's Nest", text: "he was killed in the crow's nest" },
         ],
       },
       {
         id: 'when',
         label: 'When',
         options: [
-          { id: 'dusk', label: 'Dusk', text: 'it happened at dusk' },
-          { id: 'lowtide', label: 'Low Tide', text: 'it happened at low tide' },
-          { id: 'dawn', label: 'Dawn', text: 'it happened at dawn' },
+          { id: 'dusk', label: 'Dusk', text: 'the ambush struck at dusk' },
+          { id: 'lowtide', label: 'Low Tide', text: 'the ambush struck at low tide' },
+          { id: 'dawn', label: 'Dawn', text: 'the ambush struck at dawn' },
         ],
       },
       {
         id: 'what',
-        label: 'What was taken',
+        label: 'Stolen',
         options: [
-          { id: 'chart', label: 'Chart', text: 'the sea chart was taken' },
-          { id: 'compass', label: 'Compass', text: 'the compass was taken' },
-          { id: 'doubloons', label: 'Doubloons', text: 'the doubloons were taken' },
+          { id: 'chart', label: 'Chart', text: 'the sea chart was stolen' },
+          { id: 'compass', label: 'Compass', text: 'the brass compass was stolen' },
+          { id: 'doubloons', label: 'Doubloons', text: 'the doubloons were stolen' },
         ],
       },
     ],
@@ -301,33 +311,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'pirates_port',
     theme: 'pirates',
-    title: 'The Port Signal',
+    title: 'The Mutiny Signal',
+    caseLine: 'Someone tipped off the Navy at port — expose the plot.',
     kinds: [
       {
         id: 'where',
         label: 'Who signalled',
         options: [
-          { id: 'cook', label: 'Cook', text: 'the cook signalled the shore' },
-          { id: 'gunner', label: 'Gunner', text: 'the gunner signalled the shore' },
-          { id: 'lookout', label: 'Lookout', text: 'the lookout signalled the shore' },
+          { id: 'cook', label: 'Cook', text: 'the cook tipped off the Navy' },
+          { id: 'gunner', label: 'Gunner', text: 'the gunner tipped off the Navy' },
+          { id: 'lookout', label: 'Lookout', text: 'the lookout tipped off the Navy' },
         ],
       },
       {
         id: 'when',
-        label: 'Signal used',
+        label: 'Signal',
         options: [
-          { id: 'lantern', label: 'Lantern', text: 'the signal was a lantern' },
-          { id: 'whistle', label: 'Whistle', text: 'the signal was a whistle' },
-          { id: 'flag', label: 'Flag', text: 'the signal was a red flag' },
+          { id: 'lantern', label: 'Lantern', text: 'a lantern flashed the signal' },
+          { id: 'whistle', label: 'Whistle', text: 'a whistle carried the signal' },
+          { id: 'flag', label: 'Red Flag', text: 'a red flag raised the signal' },
         ],
       },
       {
         id: 'what',
-        label: 'Which spot',
+        label: 'Rendezvous',
         options: [
-          { id: 'tavern', label: 'Tavern', text: 'they met at the tavern' },
-          { id: 'reef', label: 'Reef', text: 'they met past the reef' },
-          { id: 'market', label: 'Market', text: 'they met at the market' },
+          { id: 'tavern', label: 'Tavern', text: 'they met spies at the tavern' },
+          { id: 'reef', label: 'Reef', text: 'they met spies past the reef' },
+          { id: 'market', label: 'Market', text: 'they met spies at the market' },
         ],
       },
     ],
@@ -335,33 +346,34 @@ export const SPLIT_CLUE_PACKS: SplitCluePack[] = [
   {
     id: 'pirates_chest',
     theme: 'pirates',
-    title: 'The Cove Landing',
+    title: 'The Stolen Treasure',
+    caseLine: 'The crew’s buried chest was raided — track the smugglers.',
     kinds: [
       {
         id: 'where',
-        label: 'Which shore',
+        label: 'Shore',
         options: [
-          { id: 'northcove', label: 'North Cove', text: 'they landed at North Cove' },
-          { id: 'sandbar', label: 'Sandbar', text: 'they landed on the sandbar' },
-          { id: 'cliff', label: 'East Cliff', text: 'they landed below East Cliff' },
+          { id: 'northcove', label: 'North Cove', text: 'smugglers raided North Cove' },
+          { id: 'sandbar', label: 'Sandbar', text: 'smugglers raided the sandbar' },
+          { id: 'cliff', label: 'East Cliff', text: 'smugglers raided East Cliff' },
         ],
       },
       {
         id: 'when',
-        label: 'What weather',
+        label: 'Weather',
         options: [
-          { id: 'fog', label: 'Fog', text: 'they came under thick fog' },
-          { id: 'squall', label: 'Squall', text: 'they came during a squall' },
-          { id: 'calm', label: 'Dead Calm', text: 'they came in dead calm' },
+          { id: 'fog', label: 'Fog', text: 'they struck under thick fog' },
+          { id: 'squall', label: 'Squall', text: 'they struck during a squall' },
+          { id: 'calm', label: 'Dead Calm', text: 'they struck in dead calm' },
         ],
       },
       {
         id: 'what',
-        label: 'What vanished',
+        label: 'Stolen',
         options: [
-          { id: 'logbook', label: 'Logbook', text: 'the logbook vanished' },
-          { id: 'seal', label: 'Seal', text: 'the captain’s seal vanished' },
-          { id: 'coins', label: 'Coins', text: 'the silver coins vanished' },
+          { id: 'logbook', label: 'Logbook', text: 'the captain’s logbook was stolen' },
+          { id: 'seal', label: 'Seal', text: 'the captain’s seal was stolen' },
+          { id: 'coins', label: 'Silver Coins', text: 'the silver coins were stolen' },
         ],
       },
     ],

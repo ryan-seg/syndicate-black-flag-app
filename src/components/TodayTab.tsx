@@ -525,7 +525,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   };
 
   return (
-    <div className="space-y-2.5 pb-20">
+    <div className="space-y-2 pb-16">
       <NotableEventModal
         bundle={bundle}
         onWatchReveal={() => setShowReveal(true)}
@@ -1494,8 +1494,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         onPickTeam={() => setActiveSheet('leader')}
       />
 
-      {/* Compact Quick-Access Info Bar — 1 tap opens clean popup modals */}
-      <div className="grid grid-cols-2 gap-2 pt-0.5">
+      {/* Compact Quick-Access Pill Bar — 1 tap opens popup modals without pushing the page into scroll */}
+      <div className="flex flex-wrap gap-1.5 pt-0.5">
         {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (() => {
           const slCount = livingShortlist(bundle).length;
           if (slCount === 0) return null;
@@ -1503,18 +1503,11 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <button
               type="button"
               onClick={() => setActiveSheet('shortlist')}
-              className="flex items-center gap-2 rounded-xl border border-danger/50 bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+              className="inline-flex items-center gap-1 rounded-full border border-danger/50 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
             >
-              <AlertTriangle className="w-4 h-4 text-danger shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <span>Can be attacked (Shortlist)</span>
-                  <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-danger/15 text-danger">
-                    {slCount}
-                  </span>
-                </span>
-                <span className="block text-[10px] text-ink-muted truncate">Tonight’s targets</span>
-              </span>
+              <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
+              <span>Shortlist</span>
+              <span className="rounded-full px-1 text-[10px] font-mono bg-danger/15 text-danger">{slCount}</span>
             </button>
           );
         })()}
@@ -1525,24 +1518,15 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <button
               type="button"
               onClick={() => setActiveSheet('lead')}
-              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
-                isMyTurn ? 'border-accent-2 bg-surface-alt' : 'border-border'
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
+                isMyTurn ? 'border-accent-2 bg-surface-alt' : 'border-border bg-surface'
               }`}
             >
-              <Users className="w-4 h-4 text-accent-2 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <span>Mission Lead</span>
-                  {isMyTurn && (
-                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
-                      Swap
-                    </span>
-                  )}
-                </span>
-                <span className="block text-[10px] text-ink-muted truncate">
-                  {isMyTurn ? 'Your turn to swap' : name(pub.missionLead.uid)}
-                </span>
-              </span>
+              <Users className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+              <span>Lead</span>
+              {isMyTurn && (
+                <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2 text-bg">Swap</span>
+              )}
             </button>
           );
         })()}
@@ -1551,15 +1535,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <button
             type="button"
             onClick={() => setActiveSheet('draft')}
-            className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
           >
-            <Target className="w-4 h-4 text-accent-2 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span>Squad Draft</span>
-              </span>
-              <span className="block text-[10px] text-ink-muted truncate">Vote tomorrow’s teams</span>
-            </span>
+            <Target className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+            <span>Draft</span>
           </button>
         )}
 
@@ -1567,17 +1546,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <button
             type="button"
             onClick={() => setActiveSheet('intel')}
-            className="flex items-center gap-2 rounded-xl border border-accent-2/60 bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
+            className="inline-flex items-center gap-1 rounded-full border border-accent-2/60 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
           >
-            <Sparkles className="w-4 h-4 text-accent-2 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span>Private clues</span>
-                <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2/15 text-accent-2">
-                  {secret.blurryIntel.length}
-                </span>
-              </span>
-              <span className="block text-[10px] text-ink-muted truncate">Clues you’ve been given</span>
+            <Sparkles className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+            <span>Clues</span>
+            <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">
+              {secret.blurryIntel.length}
             </span>
           </button>
         )}
@@ -1586,129 +1560,20 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           <button
             type="button"
             onClick={() => setActiveSheet('leader')}
-            className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
               pub.teamLeader.uid === myUid && !pub.teamLeader.pick
                 ? 'border-accent-2 bg-surface-alt'
-                : 'border-border'
+                : 'border-border bg-surface'
             }`}
           >
-            <Users className="w-4 h-4 text-accent-2 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                <span>Team Leader</span>
-                {pub.teamLeader.uid === myUid && !pub.teamLeader.pick && (
-                  <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
-                    Pick
-                  </span>
-                )}
-              </span>
-              <span className="block text-[10px] text-ink-muted truncate">
-                {pub.teamLeader.pick
-                  ? 'Tomorrow’s team set'
-                  : name(pub.teamLeader.uid)}
-              </span>
-            </span>
-          </button>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setActiveSheet('news')}
-          className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
-            hasNewsAlert ? 'border-danger/60' : 'border-border'
-          }`}
-        >
-          <Newspaper className={`w-4 h-4 shrink-0 ${hasNewsAlert ? 'text-danger' : 'text-accent-2'}`} />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-              <span>News</span>
-              {news.length > 0 && (
-                <span
-                  className={`rounded-full px-1.5 py-px text-[10px] font-mono ${
-                    hasNewsAlert ? 'bg-danger/20 text-danger' : 'bg-surface-alt text-ink-muted'
-                  }`}
-                >
-                  {news.length}
-                </span>
-              )}
-            </span>
-            <span className="block text-[10px] text-ink-muted truncate">Results, teams &amp; picks</span>
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSheet('plan')}
-          className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
-        >
-          <CalendarDays className="w-4 h-4 text-accent-2 shrink-0" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold text-ink">Plan &amp; Extras</span>
-            <span className="block text-[10px] text-ink-muted truncate">Timetable, share &amp; tips</span>
-          </span>
-        </button>
-
-        {onOpenGuide && (
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
-          >
-            <BookOpen className="w-4 h-4 text-accent-2 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-xs font-semibold text-ink">Phase Guide</span>
-              <span className="block text-[10px] text-ink-muted truncate">Quick 10-sec rules</span>
-            </span>
-          </button>
-        )}
-
-        {onOpenRole && secret && !coverIdActive && (
-          <button
-            type="button"
-            onClick={onOpenRole}
-            className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition"
-          >
-            <Eye className="w-4 h-4 text-accent-2 shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-xs font-semibold text-ink">My Role</span>
-              <span className="block text-[10px] text-ink-muted truncate">
-                Tap to peek (eyes only)
-              </span>
-            </span>
-          </button>
-        )}
-
-        {bundle.isOrganiser && (
-          <button
-            type="button"
-            onClick={() => setActiveSheet('host')}
-            className={`col-span-2 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left hover:bg-surface-alt transition ${
-              pub.paused ? 'border-danger/70 bg-danger/10' : 'border-accent-2/50 bg-surface'
-            }`}
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <ShieldAlert className="w-4 h-4 text-accent-2 shrink-0" />
-              <span className="min-w-0">
-                <span className="text-xs font-semibold text-accent-2">Host Controls</span>
-                <span className="block text-[10px] text-ink-muted truncate">
-                  Clock, Pause, Undo (5m) &amp; Co-hosts
-                </span>
-              </span>
-            </span>
-            {pub.paused && (
-              <span className="shrink-0 rounded border border-danger/60 px-1.5 py-0.5 text-[10px] font-mono text-danger uppercase">
-                Paused
-              </span>
+            <Users className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+            <span>Leader</span>
+            {pub.teamLeader.uid === myUid && !pub.teamLeader.pick && (
+              <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2 text-bg">Pick</span>
             )}
           </button>
         )}
-      </div>
 
-      {/* Nice to do, never needed: kept apart so nobody feels behind */}
-      {isV10(config) && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (
-        <div className="space-y-1.5">
-          <div className="text-[10.5px] font-mono uppercase tracking-wider text-ink-muted font-bold">Optional</div>
-          <div className="grid grid-cols-2 gap-2">
         {v11 && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'NIGHT'].includes(pub.phase) && (() => {
           const openReqs = Object.entries(secret?.meetingRequests || {}).filter(
             ([, d]) => Number(d) === Number(pub.day)
@@ -1722,32 +1587,19 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <button
               type="button"
               onClick={() => setActiveSheet('meetings')}
-              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
-                openReqs > 0 || hasPass ? 'border-accent-2 bg-surface-alt' : 'border-border'
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
+                openReqs > 0 || hasPass ? 'border-accent-2 bg-surface-alt' : 'border-border bg-surface'
               }`}
             >
-              <MessageCircleQuestion className="w-4 h-4 text-accent-2 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <span>Meetings</span>
-                  {openReqs > 0 ? (
-                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
-                      {openReqs}
-                    </span>
-                  ) : hasPass ? (
-                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2/15 text-accent-2">
-                      Pass
-                    </span>
-                  ) : metCount > 0 ? (
-                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-surface-alt text-ink-muted">
-                      {metCount}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="block text-[10px] text-ink-muted truncate">
-                  {openReqs > 0 ? 'Request waiting' : hasPass ? 'Meeting Pass ready' : '1-on-1 WhatsApp chat'}
-                </span>
-              </span>
+              <MessageCircleQuestion className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+              <span>Meetings</span>
+              {openReqs > 0 ? (
+                <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2 text-bg">{openReqs}</span>
+              ) : hasPass ? (
+                <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">Pass</span>
+              ) : metCount > 0 ? (
+                <span className="rounded-full px-1 text-[10px] font-mono bg-surface-alt text-ink-muted">{metCount}</span>
+              ) : null}
             </button>
           );
         })()}
@@ -1759,29 +1611,80 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             <button
               type="button"
               onClick={() => setActiveSheet('reads')}
-              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
-                needsPick ? 'border-accent-2/70' : 'border-border'
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
+                needsPick ? 'border-accent-2/70 bg-surface' : 'border-border bg-surface'
               }`}
             >
-              <Target className="w-4 h-4 text-accent-2 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <span>Daily Reads</span>
-                </span>
-                <span className="block text-[10px] text-ink-muted truncate">
-                  {pub.phase === 'MORNING' || pub.phase === 'MIDDAY'
-                    ? hasRead
-                      ? 'Trust & suspect saved'
-                      : '1 trust, 1 suspect'
-                    : 'View everyone’s picks'}
-                </span>
-              </span>
+              <Target className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+              <span>Reads</span>
             </button>
           );
         })()}
-          </div>
-        </div>
-      )}
+
+        <button
+          type="button"
+          onClick={() => setActiveSheet('news')}
+          className={`inline-flex items-center gap-1 rounded-full border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
+            hasNewsAlert ? 'border-danger/60' : 'border-border'
+          }`}
+        >
+          <Newspaper className={`w-3.5 h-3.5 shrink-0 ${hasNewsAlert ? 'text-danger' : 'text-accent-2'}`} />
+          <span>News</span>
+          {news.length > 0 && (
+            <span
+              className={`rounded-full px-1 text-[10px] font-mono ${
+                hasNewsAlert ? 'bg-danger/20 text-danger' : 'bg-surface-alt text-ink-muted'
+              }`}
+            >
+              {news.length}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSheet('plan')}
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
+        >
+          <CalendarDays className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+          <span>Plan</span>
+        </button>
+
+        {onOpenGuide && (
+          <button
+            type="button"
+            onClick={onOpenGuide}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+            <span>Guide</span>
+          </button>
+        )}
+
+        {onOpenRole && secret && !coverIdActive && (
+          <button
+            type="button"
+            onClick={onOpenRole}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
+          >
+            <Eye className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+            <span>My Role</span>
+          </button>
+        )}
+
+        {bundle.isOrganiser && (
+          <button
+            type="button"
+            onClick={() => setActiveSheet('host')}
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-surface-alt transition ${
+              pub.paused ? 'border-danger/70 bg-danger/10 text-danger' : 'border-accent-2/50 bg-surface text-accent-2'
+            }`}
+          >
+            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+            <span>{pub.paused ? 'Host · Paused' : 'Host'}</span>
+          </button>
+        )}
+      </div>
 
       {/* 3-Phase Transition Modals: Overnight Brief (Day open) & Mission Outcomes (Evening open) */}
       <ModalSheet
