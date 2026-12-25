@@ -18,7 +18,7 @@ export const MeetingCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
   const name = (u: string) => (u === myUid ? 'You' : pub.players[u]?.displayName ?? 'Someone');
   const living = Object.values(pub.players).filter((p) => inPlay(p.status));
   const met = new Set(pairs.flat());
-  const left = meetingCap(living.length) - pairs.length;
+  const left = meetingCap(living.length, config) - pairs.length;
   const canMeet = open && inPlay(pub.players[myUid]?.status) && !met.has(myUid) && left > 0;
   const free = living.filter((p) => p.uid !== myUid && !met.has(p.uid));
   const asked = secret?.meetingAsked?.day === pub.day ? secret.meetingAsked.to : null;

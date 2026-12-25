@@ -1,5 +1,6 @@
 // "What we know": the public facts of the game turned into plain clues, each with what it means,
 // plus a question to get the group chat talking. Uses only what the app already shows everyone.
+import { eveningStarter } from './talkStarters.ts';
 import { causeUnknown } from './missionResult.ts';
 import type { ThemeCopy } from '../config/themes';
 import { isV11 } from '../config/unlocks.ts';
@@ -328,6 +329,11 @@ export function dailyQuestion(pub: PublicGameState, copy: ThemeCopy): string {
   const missionDay = late ? days[String(pub.day)] : days[String(pub.day - 1)];
   const nightDay = days[String(pub.day - 1)];
   const name = (uid: string) => pub.players?.[uid]?.displayName ?? 'Someone';
+
+  if (pub.phase === 'EVENING') {
+    const starter = eveningStarter(pub);
+    if (starter) return starter;
+  }
 
   const sab = Object.values(missionDay?.squadResults || {}).find((r) => r.outcome === 'SABOTAGED');
   if (sab?.handoff) {

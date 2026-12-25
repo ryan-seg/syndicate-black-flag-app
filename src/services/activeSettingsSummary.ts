@@ -298,7 +298,7 @@ export function describeActiveGameSettings(
           key: 'splitClues',
           label: 'Split Clues',
           detail: 'Once a game, the whole group plays together. Everyone gets one private piece of the answer, and you compare them in WhatsApp.' +
-            (config.scaling?.nameWheel ? ' Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is.' : ''),
+            (config.scaling?.nameWheel ? ' Solve it and the wheel picks one player still in to win a Mystery Prize: a Night Shield or an Extra Ballot. Everyone sees who won, but only they know what it is.' + (config.scaling?.gentleStart ? ' An Extra Ballot won on Day 1 is saved for Day 2.' : '') : ''),
         },
         ...(config.scaling?.chest
           ? [
@@ -323,7 +323,9 @@ export function describeActiveGameSettings(
         {
           key: 'meetings',
           label: 'Private meetings',
-          detail: 'A few pairs a day may talk privately on WhatsApp, one meeting each. Both must agree in the app. Everyone sees who met, but not what was said.',
+          detail: config.scaling?.gentleStart
+            ? 'From Day 2, a few pairs a day may talk privately on WhatsApp, one meeting each. With 5 or fewer left, only one pair can. Both must agree in the app. Everyone sees who met, but not what was said.'
+            : 'A few pairs a day may talk privately on WhatsApp, one meeting each. Both must agree in the app. Everyone sees who met, but not what was said.',
         },
         {
           key: 'revealTimes',
@@ -351,7 +353,7 @@ export function describeActiveGameSettings(
       activeRules.push({
         key: 'reads',
         label: 'Trust and suspect',
-        detail: 'Each day everyone names one player they trust and one they suspect. The picks appear together when the vote opens, and stay up beside how each person voted.',
+        detail: `${config.scaling?.gentleStart ? 'From Day 2, everyone' : 'Each day everyone'} names one player they trust and one they suspect. The picks appear together when the vote opens, and stay up beside how each person voted.`,
       });
       activeRules.push({
         key: 'predictions',

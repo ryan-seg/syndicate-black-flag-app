@@ -175,7 +175,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
     NIGHT: {
       title: `${copy.nightPhase} • Private Check-In`,
       summary: isV11(config)
-        ? 'Everyone checks in and privately guesses who the night will hit.'
+        ? 'One five-second tap before you put your phone down: guess what the night will bring.'
         : 'Everyone checks in at once and marks their top suspect privately.',
       purpose: 'Everyone taps at night so nobody can spot secret night roles.',
       economyNote: isV8

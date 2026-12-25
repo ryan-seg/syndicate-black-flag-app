@@ -1,6 +1,6 @@
 # Alibi: full game breakdown for analysis
 
-24 December 2026. Describes the game new players would be dealt from the current code: Rules v11 with the one-vote finale, the name wheel, The Chest and Hot Spot. Games already running keep the rules they were dealt.
+25 December 2026. Describes the game new players would be dealt from the current code: Rules v11 with the one-vote finale, the name wheel, The Chest, Hot Spot and a lighter Day 1. Games already running keep the rules they were dealt.
 
 **Start here if you're short of time:** section 1 (the game), section 10 (what to fix or watch) and section 11 (questions for the trial).
 
@@ -42,7 +42,7 @@ If the group is too small for the chosen mode, the next one down is used.
 | Default time | What happens |
 |---|---|
 | 07:30 | **Morning news.** Who was hit, and which side yesterday's banished player was on. Today's mission opens. |
-| 07:30-17:00 | **Mission.** Players answer in the app. In 4-7 player games, anyone not on a team predicts the result. Everyone privately names one person they trust and one they suspect. Pairs can arrange a private meeting. |
+| 07:30-17:00 | **Mission.** Players answer in the app. In 4-7 player games, anyone not on a team predicts the result. From Day 2, everyone can privately name one person they trust and one they suspect, and pairs can arrange a private meeting. |
 | 17:00-21:00 | **Vote.** Mission results and all trust and suspect picks appear. The wheel names tomorrow's team leader when a team mission is next. Everyone votes, with an optional one-line reason. |
 | 21:00 | **Reveal.** Votes unlock for everyone at the same moment. |
 | 21:00-07:30 | **Night.** Traitors may attack and must name the next Shortlist. Allies guess what will happen, so both sides have something to do. |
@@ -56,9 +56,10 @@ If the group is too small for the chosen mode, the next one down is used.
 - Three missed votes in a row removes a player.
 
 ### Talking
+- **Day 1 is kept light:** a mission, a vote and a quick night check-in. Trust picks and meetings start on Day 2 and are marked optional.
 - **Trust and suspect:** picks appear together when the vote opens. The app later points out votes that didn't match them.
 - **Team leader:** a player who hasn't led yet, chosen by the wheel, publicly picks tomorrow's first team. If they don't, the wheel fills the places.
-- **Private meetings:** one per player per day, if both agree. Limit: 1 pair with 4 players, 2 with 5-7, 3 with 8-10, 4 with 11 or more. Everyone sees who met, never what was said.
+- **Private meetings:** one per player per day, if both agree. Limit: 1 pair with 5 or fewer players left, 2 with 6-7, 3 with 8-10, 4 with 11 or more. Everyone sees who met, never what was said.
 - All other private game talk is against the house rules. The app can't enforce this.
 
 ### Night
@@ -78,7 +79,7 @@ If the group is too small for the chosen mode, the next one down is used.
 | Reward (secret, used once) | What it does | Modes |
 |---|---|---|
 | Night Shield | Blocks one normal Bullet | All |
-| Extra Ballot | The holder's next evening vote counts twice, automatically | All |
+| Extra Ballot | The holder's next evening vote counts twice, automatically. One won on Day 1 is saved for Day 2 | All |
 | Spyglass | Shows up to three cards from The Chest, without names | All |
 | Audit | Are these two players on the same side? | Tactical, Cutthroat |
 | Ledger | See a player's last vote, or how many Traitors were on a team | Tactical, Cutthroat |
@@ -160,14 +161,14 @@ Rows with fewer than about 100 plays are rough. Blackmail File had no plays in t
 
 ## 6. Setup and balance by size
 
-Target: Traitors win 40-55% of bot games. All rows are Classic, run on the current code.
+Target: Traitors win 40-55% of bot games. All rows are Classic. Sizes 4 to 7 were re-run after the lighter Day 1; larger sizes were run just before it, and are less affected because few of them lose anyone on Day 1.
 
 | Players | Traitors | Planned days | Starting Bullets | Teams | Traitors win | Margin | Reach the finale |
 |---|---|---|---|---|---|---|---|
-| 4 | 1 | 3 | 1 | 1 of 3 | 49% | ±3 | 24% |
-| **5** | **1** | **4** | **2** | **1 of 3** | **51%** | **±2** | **12%** |
-| 6 | 1 | 3 | 2 | 2 of 3 | 43% | ±3 | 58% |
-| 7 | 2 | 5 | 1 | 2 of 3 | 55% | ±3 | 21% |
+| 4 | 1 | 3 | 1 | 1 of 3 | 53% | ±6 | 31% |
+| **5** | **1** | **4** | **2** | **1 of 3** | **53%** | **±3** | **13%** |
+| 6 | 1 | 3 | 2 | 2 of 3 | 44% | ±6 | 61% |
+| 7 | 2 | 5 | 1 | 2 of 3 | 52% | ±4 | 21% |
 | 8 | 2 | 5 | 2 | 2 | 46% | ±3 | 30% |
 | 9 | 2 | 5 | 2 | 2 | 40% | ±4 | 46% |
 | 10 | 2 | 5 | 3 | 2 | 46% | ±4 | 59% |
@@ -180,7 +181,7 @@ Sizes not listed weren't re-run for this document. Their settings are in section
 
 | Mode | Players | Traitors win | Margin |
 |---|---|---|---|
-| Tactical | 7 / 8 / 10 | 57% / 47% / 45% | ±4 / ±4 / ±7 |
+| Tactical | 7 / 8 / 10 | 52% / 47% / 45% | ±4 / ±4 / ±7 |
 | Cutthroat | 8 / 10 | 49% / 52% | ±4 / ±7 |
 | Cutthroat | 12 / 18 | 59% / 53% | ±7 / ±9 |
 
@@ -188,20 +189,20 @@ Cutthroat at 12 or more used to favour Traitors by about two to one. These small
 
 ## 7. What a 5-player game looks like
 
-From 1,000 bot games:
+From 1,400 bot games:
 
 | Event | Share of games |
 |---|---|
-| Someone is silenced | 64% |
-| A tie leads to a revote | 56% |
-| **Someone is voted out on Day 1** | **55%** |
+| Someone is silenced | 69% |
+| A tie leads to a revote | 55% |
+| Someone is voted out on Day 1 | 38% |
 | Someone is taken out at night | 26% |
-| A failed mission leads to a longer Shortlist | 19% |
-| Reaches the finale | 12% |
+| A failed mission leads to a longer Shortlist | 24% |
+| Reaches the finale | 13% |
 
 | Last day of play | Day 1 | Day 2 | Day 3 | Day 4 |
 |---|---|---|---|---|
-| Share of games | 11% | 20% | 46% | 23% |
+| Share of games | 7% | 19% | 46% | 27% |
 
 Most 5-player groups should expect about three days. Bots vote more randomly than people, so real groups may tie less often.
 
@@ -211,7 +212,7 @@ Most 5-player groups should expect about three days. Bots vote more randomly tha
 - **Four tabs, the same for both sides:** Today (what to do now), Roster (players), Records (public history) and a private Ledger.
 - **Cover mode** hides secrets, so a glance at someone's phone gives nothing away.
 - Phone alerts are worded identically for both sides.
-- Ready-made messages and images can be shared to WhatsApp.
+- Ready-made messages and images can be shared to WhatsApp. When the vote opens, one tap sends the day's results and a question for a named player.
 - Three dark themes, each with a family-friendly and a gritty tone. They change names, colours and wording, never rules.
 
 | Theme | Allies | Traitors | Voted out | Danger meter |
@@ -231,29 +232,29 @@ Most 5-player groups should expect about three days. Bots vote more randomly tha
 ## 10. Assessment
 
 ### Working well on paper
-- 5-player balance is level at 51%, from 1,800 games.
+- 5-player balance is close to level at 53%, from 1,400 games.
+- Day 1 asks for little: one mission, one vote and one tap at night.
 - Each evening gives the group public evidence to argue about: the leader's team, who met, trust picks against votes, and one-line reasons.
 - Split Clues, The Chest and Hot Spot all push players into WhatsApp. A 4-7 player game now always has one of them, and two thirds are set to have two.
 - Silencing usually costs a vote before it costs a player their place.
 
 ### Fix or decide, most important first
-1. **The Mystery Prize makes Day 1 harsher in 5-player games.** Half the time it is an Extra Ballot, which is then used automatically that same evening. Two people can then reach the three votes needed to send someone out. Day 1 exits rose from about 38% to 55%. Stopping Extra Ballots counting on Day 1 brought them back to 38%, and Traitors still won 50% (600 games). That is a small change and the one I'd make before the trial.
-2. **7 players leans towards the Traitors:** 55% in Classic and 57% in Tactical, at or just over the limit. It needs retuning before a 7-player trial.
-3. **Four team missions can't be saved from a Traitor in a team of three:** Alibi Lineup, Pecking Order, Safehouse Drop and The Courier failed every time they were sabotaged. The cost to the Traitor is that suspicion falls on just three people.
-4. **The Courier's failures point at the team.** Honest teams of three never failed it, so a failure strongly suggests a Traitor was on the team, though not who.
-5. **Hot Spot and The Hot Seat have similar names.** Renaming one would avoid confusion.
+1. **Day 1 can still send someone home early.** It happens in 38% of 5-player bot games. It was 55% until Extra Ballots stopped counting on Day 1.
+2. **Four team missions can't be saved from a Traitor in a team of three:** Alibi Lineup, Pecking Order, Safehouse Drop and The Courier failed every time they were sabotaged. The cost to the Traitor is that suspicion falls on just three people.
+3. **The Courier's failures point at the team.** Honest teams of three never failed it, so a failure strongly suggests a Traitor was on the team, though not who.
+4. **Hot Spot and The Hot Seat have similar names.** Renaming one would avoid confusion.
 
 ### Watch in the trial
-6. **There's a lot to take in on Day 1:** a mission, trust picks, a meeting request, a leader, a vote with a reason and a night guess.
-7. **Few 5-player games reach the finale** (12%), so its live time, pleas and reveal will rarely be seen.
-8. **The longer Shortlist may feel weak.** In earlier tests, removing it barely changed who won.
-9. **Two rules rely on honour:** no unapproved private messages, and a banished player keeping quiet until morning.
-10. **Safehouse Drop is hard even when nobody cheats:** about 28% of honest teams failed.
+5. **Day 2 is now the busy day:** trust picks and meetings arrive together. Check whether people notice them or skip them.
+6. **Few 5-player games reach the finale** (13%), so its live time, pleas and reveal will rarely be seen.
+7. **The longer Shortlist may feel weak.** In earlier tests, removing it barely changed who won.
+8. **Two rules rely on honour:** no unapproved private messages, and a banished player keeping quiet until morning.
+9. **Safehouse Drop is hard even when nobody cheats:** about 28% of honest teams failed.
 
 ### Later
-11. Cutthroat at 12 or more needs larger test runs and probably retuning.
-12. 6 players get three days while 5 get four. It balances, but may feel short.
-13. A warning when the site and server versions don't match would prevent confusing failures.
+10. Cutthroat at 12 or more needs larger test runs and probably retuning.
+11. 6 players get three days while 5 get four. It balances, but may feel short.
+12. A warning when the site and server versions don't match would prevent confusing failures.
 
 ## 11. Questions for the 5-player trial
 

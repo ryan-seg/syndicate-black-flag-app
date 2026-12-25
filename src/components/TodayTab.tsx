@@ -12,6 +12,7 @@ import {
   MessageCircleQuestion,
   Newspaper,
   Search,
+  Send,
   Share2,
   ShieldAlert,
   Sparkles,
@@ -25,6 +26,8 @@ import { THEMES } from '../config/themes';
 import { isOneVoteFinale, namesPerBallot } from '../../server/src/game/finalVote.ts';
 import { VOTE_REASON_MAX, cleanVoteReason, voteReasonsOpen } from '../../server/src/game/voteReasons.ts';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
+import { dayOneLean } from '../../server/src/game/rulesV11.ts';
+import { eveningSummary } from '../services/talkStarters';
 import { ReadsCard } from './ReadsCard';
 import { getActiveFeatures, hasDangerMeter, isV10, isV11 } from '../config/unlocks';
 import { buildClues } from '../services/clues';
@@ -147,6 +150,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [showReveal, setShowReveal] = useState(false);
   const [showDispatch, setShowDispatch] = useState(false);
   const [questionCopied, setQuestionCopied] = useState(false);
+  const [summaryCopied, setSummaryCopied] = useState(false);
   const [activeSheet, setActiveSheet] = useState<
     'news' | 'plan' | 'host' | 'leader' | 'meetings' | 'reads' | 'intel' | 'shortlist' | 'lead' | 'draft' | null
   >(null);
@@ -494,16 +498,20 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const showQuestionOfDay = pub.phase !== 'REVEAL' && canShareDispatch && Boolean(cluePack.question);
   const hasNewsAlert = news.some((item) => item.tone === 'alert');
 
-  const handleShareQuestion = async () => {
-    const text = `Question of the day: ${cluePack.question}`;
+  // Day 1 of newer games is just the mission, the vote and the night
+  const lean = dayOneLean(config, pub.day);
+  // When the vote opens, a short results message to paste into the group
+  const summary = eveningSummary(pub);
+
+  const shareToGroup = async (text: string, done: (copied: boolean) => void) => {
     try {
       if (navigator.share) {
         await navigator.share({ text });
         return;
       }
       await navigator.clipboard.writeText(text);
-      setQuestionCopied(true);
-      setTimeout(() => setQuestionCopied(false), 2000);
+      done(true);
+      setTimeout(() => done(false), 2000);
     } catch {
       /* share sheet closed */
     }
@@ -1427,7 +1435,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 </span>
                 <button
                   type="button"
-                  onClick={handleShareQuestion}
+                  onClick={() => void shareToGroup(cluePack.question, setQuestionCopied)}
                   className="inline-flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-0.5 text-[10.5px] font-semibold text-ink hover:bg-surface-alt"
                 >
                   {typeof navigator !== 'undefined' && 'share' in navigator ? (
@@ -1444,10 +1452,22 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               <p className="text-xs text-ink leading-snug">{cluePack.question}</p>
             </div>
           )}
+          {summary && (
+            <button
+              type="button"
+              onClick={() => void shareToGroup(summary, setSummaryCopied)}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent-2 text-bg font-semibold py-2 px-3 text-xs shadow-sm hover:opacity-95 transition"
+            >
+              <Send className="w-4 h-4 shrink-0" />
+              <span>{summaryCopied ? 'Copied. Paste it in your group' : 'Send today’s results to WhatsApp'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowDispatch(true)}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent-2 text-bg font-semibold py-2 px-3 text-xs shadow-sm hover:opacity-95 transition"
+            className={`w-full inline-flex items-center justify-center gap-2 rounded-lg font-semibold py-2 px-3 text-xs transition ${
+              summary ? 'border border-border text-ink hover:bg-surface-alt' : 'bg-accent-2 text-bg shadow-sm hover:opacity-95'
+            }`}
           >
             <Share2 className="w-4 h-4 shrink-0" />
             <span>Share {shareLabel} Image to WhatsApp</span>
@@ -1579,77 +1599,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </button>
         )}
 
-        {v11 && ['MORNING', 'MIDDAY', 'EVENING', 'NIGHT'].includes(pub.phase) && (() => {
-          const openReqs = Object.entries(secret?.meetingRequests || {}).filter(
-            ([, d]) => Number(d) === Number(pub.day)
-          ).length;
-          const metCount =
-            pub.meetings && Number(pub.meetings.day) === Number(pub.day)
-              ? Object.keys(pub.meetings.pairs || {}).length
-              : 0;
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveSheet('meetings')}
-              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
-                openReqs > 0 ? 'border-accent-2 bg-surface-alt' : 'border-border'
-              }`}
-            >
-              <MessageCircleQuestion className="w-4 h-4 text-accent-2 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <span>Meetings</span>
-                  {openReqs > 0 ? (
-                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
-                      {openReqs}
-                    </span>
-                  ) : metCount > 0 ? (
-                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-surface-alt text-ink-muted">
-                      {metCount}
-                    </span>
-                  ) : null}
-                </span>
-                <span className="block text-[10px] text-ink-muted truncate">
-                  {openReqs > 0 ? 'Request waiting' : '1-on-1 WhatsApp chat'}
-                </span>
-              </span>
-            </button>
-          );
-        })()}
-
-        {isV10(config) && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (() => {
-          const hasRead = Boolean(secret?.reads?.[`day_${pub.day}`]);
-          const needsPick = isAlive && (pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && !hasRead;
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveSheet('reads')}
-              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
-                needsPick ? 'border-accent-2/70' : 'border-border'
-              }`}
-            >
-              <Target className="w-4 h-4 text-accent-2 shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <span>Daily Reads</span>
-                  {needsPick && (
-                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2/15 text-accent-2">
-                      Optional
-                    </span>
-                  )}
-                </span>
-                <span className="block text-[10px] text-ink-muted truncate">
-                  {pub.phase === 'MORNING' || pub.phase === 'MIDDAY'
-                    ? hasRead
-                      ? 'Trust & suspect saved'
-                      : '1 trust, 1 suspect'
-                    : 'View everyone’s picks'}
-                </span>
-              </span>
-            </button>
-          );
-        })()}
-
         <button
           type="button"
           onClick={() => setActiveSheet('news')}
@@ -1742,6 +1691,80 @@ export const TodayTab: React.FC<TodayTabProps> = ({
           </button>
         )}
       </div>
+
+      {/* Nice to do, never needed: kept apart so nobody feels behind */}
+      {isV10(config) && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (
+        <div className="space-y-1.5">
+          <div className="text-[10.5px] font-mono uppercase tracking-wider text-ink-muted font-bold">Optional</div>
+          <div className="grid grid-cols-2 gap-2">
+        {v11 && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'NIGHT'].includes(pub.phase) && (() => {
+          const openReqs = Object.entries(secret?.meetingRequests || {}).filter(
+            ([, d]) => Number(d) === Number(pub.day)
+          ).length;
+          const metCount =
+            pub.meetings && Number(pub.meetings.day) === Number(pub.day)
+              ? Object.keys(pub.meetings.pairs || {}).length
+              : 0;
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveSheet('meetings')}
+              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
+                openReqs > 0 ? 'border-accent-2 bg-surface-alt' : 'border-border'
+              }`}
+            >
+              <MessageCircleQuestion className="w-4 h-4 text-accent-2 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <span>Meetings</span>
+                  {openReqs > 0 ? (
+                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-accent-2 text-bg">
+                      {openReqs}
+                    </span>
+                  ) : metCount > 0 ? (
+                    <span className="rounded-full px-1.5 py-px text-[10px] font-mono bg-surface-alt text-ink-muted">
+                      {metCount}
+                    </span>
+                  ) : null}
+                </span>
+                <span className="block text-[10px] text-ink-muted truncate">
+                  {openReqs > 0 ? 'Request waiting' : '1-on-1 WhatsApp chat'}
+                </span>
+              </span>
+            </button>
+          );
+        })()}
+
+        {isV10(config) && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (() => {
+          const hasRead = Boolean(secret?.reads?.[`day_${pub.day}`]);
+          const needsPick = isAlive && (pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && !hasRead;
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveSheet('reads')}
+              className={`flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-left hover:bg-surface-alt transition ${
+                needsPick ? 'border-accent-2/70' : 'border-border'
+              }`}
+            >
+              <Target className="w-4 h-4 text-accent-2 shrink-0" />
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <span>Daily Reads</span>
+                </span>
+                <span className="block text-[10px] text-ink-muted truncate">
+                  {pub.phase === 'MORNING' || pub.phase === 'MIDDAY'
+                    ? hasRead
+                      ? 'Trust & suspect saved'
+                      : '1 trust, 1 suspect'
+                    : 'View everyone’s picks'}
+                </span>
+              </span>
+            </button>
+          );
+        })()}
+          </div>
+        </div>
+      )}
 
       {/* 3-Phase Transition Modals: Overnight Brief (Day open) & Mission Outcomes (Evening open) */}
       <ModalSheet

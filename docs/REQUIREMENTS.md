@@ -125,13 +125,15 @@ Avoid repeats while unused missions remain. Split Clues is played at most once. 
 
 | ID | Requirement | |
 |---|---|---|
-| T1 | **Trust and suspect:** each day everyone privately names one of each. All picks appear together when voting opens, and the app later points out votes that didn't match. | M |
+| T1 | **Trust and suspect:** from Day 2, everyone privately names one of each. All picks appear together when voting opens, and the app later points out votes that didn't match. | M |
 | T2 | **Team leader:** when voting opens before a team-mission day, a random player who hasn't led yet is named. They publicly pick the first team and may include themselves. No pick by morning means a random team. The draw is shown on the wheel (T8). | M |
 | T3 | **Private meetings:** one player asks and the other accepts. Each player gets one a day. Everyone sees who met, never what was said. | S |
-| T4 | Meeting limit: 1 pair with 4 in play, 2 with 5-7, 3 with 8-10, 4 with 11 or more. Open from the mission until voting ends. | S |
+| T4 | From Day 2. Meeting limit: 1 pair with 4 or 5 in play, 2 with 6-7, 3 with 8-10, 4 with 11 or more. Open from the mission until voting ends. | S |
 | T5 | All other private game talk is against the house rules. The app says so but can't enforce it. | M |
 | T7 | **Mystery Prize:** when Split Clues is solved, the wheel picks one player still in play, whatever their side or answer. Everyone sees who won; only the winner sees the prize (Night Shield or Extra Ballot, evenly). A Shield won on Day 1 lasts until Night 2. | S |
 | T8 | **Name wheel:** public draws (leader, empty team places, a second finale tie, Mystery Prize, Hot Spot) are decided by the server and replayed identically on every phone, with a skip button and a still version for reduced motion. Never use it for secret rewards or anything that depends on a side. | S |
+| T9 | **A light Day 1:** only the mission, the vote and the night (plus naming tomorrow's leader). Trust picks and meetings open on Day 2 and are marked optional. | M |
+| T10 | When the vote opens, a short results message and one question to a named player, ready to send to WhatsApp. Built only from what everyone can already see. | S |
 | T6 | Ready-made messages and images the player can copy into WhatsApp. They must never contain secrets. | S |
 
 ## 6. Voting and night
@@ -181,7 +183,7 @@ Each is single-use and secret. A player can hold at most one investigation Tool.
 | Tool | Effect | Modes |
 |---|---|---|
 | Night Shield | Blocks one normal Bullet | All (M) |
-| Extra Ballot | Vote counts twice for one evening. Not in the finale | All (S) |
+| Extra Ballot | Vote counts twice for one evening. Not in the finale, and one won on Day 1 is saved for Day 2 | All (S) |
 | Audit | Are these two players on the same side? | Tactical, Cutthroat (S) |
 | Ledger | See a player's last ballot, or how many Traitors were on a team | Tactical, Cutthroat (S) |
 
@@ -328,7 +330,7 @@ Opinions, based on what caused trouble in this version.
 
 ## 16. Decisions to make before rebuilding
 
-1. Should Day 1's vote be a practice vote with 4-5 players? It removed someone in 38% of simulated 5-player games.
+1. Should Day 1's vote be a practice vote with 4-5 players? It removes someone in about 38% of simulated 5-player games.
 2. Is the longer Shortlist enough of a penalty in small games? It barely changed who won.
 3. Which maximum size is really needed? Stopping at 12 would remove a lot of work.
 4. Do real groups enjoy it? Simulated games can't measure that, so the 5-player trial should come before any rebuild.

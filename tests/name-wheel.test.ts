@@ -38,7 +38,7 @@ async function play(
     const subs: any = botSubmissions(before, uids);
     opts.tweak?.(subs, before);
     await db.ref('games/g').update(subs);
-    if (opts.wheel === false && before.config.scaling) await db.ref('games/g').update({ 'config/scaling/nameWheel': false });
+    if (opts.wheel === false && before.config.scaling) await db.ref('games/g').update({ 'config/scaling/nameWheel': false, 'config/scaling/hotSpot': false, 'config/scaling/hotSpotDay': null });
     await advanceGamePhaseServer('g', { force: true });
     onStep(game(), before);
   }

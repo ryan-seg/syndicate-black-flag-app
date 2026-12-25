@@ -416,10 +416,12 @@ describe('Rules v10 — daily reads', () => {
   it('stays private until the vote opens, then everyone’s appear together', async () => {
     assert.deepEqual(publishReads(game()), {});
     let shown = 0;
-    await playGame(5, 'classic', (g, before) => {
+    for (let i = 0; i < 6; i++) await playGame(5, 'classic', (g, before) => {
       const reads = g.public.history?.days?.[g.public.day]?.reads;
       if (g.public.phase === 'MIDDAY') assert.ok(!reads);
       if (before.public.phase === 'MIDDAY' && g.public.phase === 'EVENING') {
+        // Nobody picks on Day 1 in games dealt with a lighter start
+        if (g.public.day === 1) return assert.ok(!reads);
         assert.equal(Object.keys(reads).length, living(before).length);
         shown++;
       }
