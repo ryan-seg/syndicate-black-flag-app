@@ -2,6 +2,15 @@ import type { SpinKind, WheelSpin } from '../../server/src/game/wheel.ts';
 import type { ChestHand } from '../../server/src/game/chest.ts';
 import type { HotSpotCard, HotSpotSeat } from '../../server/src/game/hotSpot.ts';
 import type { SplitClueSecret } from '../../server/src/game/splitClues.ts';
+import type {
+  EvidenceLockerCard,
+  EvidencePhotoIntake,
+  FakeArtistCard,
+  FakeArtistPublic,
+  SketchEntry,
+  VoiceClipIntake,
+  WiretapCard,
+} from '../../server/src/game/mediaMissions.ts';
 export type ThemeId = 'mafia' | 'pirates' | 'traitors';
 export type PresetId =
   | 'classic'
@@ -220,6 +229,8 @@ export interface Day0Profile {
     truths: [string, string];
     lie: string;
   };
+  evidencePhoto?: EvidencePhotoIntake | null;
+  voiceClip?: VoiceClipIntake | null;
   completedAt: number;
 }
 
@@ -286,6 +297,12 @@ export interface SquadAssignment {
     answer: string;
     nominees: string[];
   } | null;
+  /** The Evidence Locker: public anonymous Day 0 object photo with 4 nominees */
+  evidenceLockerCard?: EvidenceLockerCard | null;
+  /** The Wiretap: public pitch-shifted 2-second clip with 4 nominees */
+  wiretapCard?: WiretapCard | null;
+  /** The Fake Artist: public category only (word stays in secrets/serverMeta) */
+  fakeArtist?: FakeArtistPublic | null;
   /** Hot Spot: who is on the spot, and the question */
   hotSpot?: HotSpotSeat | null;
 }
@@ -322,6 +339,8 @@ export interface SquadResult {
   choices?: Array<{ name: string; answer: string }>;
   /** Dilemma mission Evening "who picked what" reveal (strictly uses spoofed Hidden displays) */
   dilemmaReveals?: Array<{ uid: string; name: string; display: string }> | null;
+  /** The Fake Artist: Evening sketch gallery in lobby order */
+  sketches?: SketchEntry[] | null;
 }
 
 export type MissionAnswerReveal =
@@ -576,6 +595,8 @@ export interface PlayerSecret {
   chestHand?: ChestHand | null;
   /** Hot Spot: my Truth or Bluff card, if I'm on the spot */
   hotSpotCard?: HotSpotCard | null;
+  /** The Fake Artist: secret word (Loyal/Neutral) or 4 candidate words (Hidden) */
+  fakeArtistCard?: FakeArtistCard | null;
   /** Rules v10: my daily trust and suspect picks (key `day_N`) */
   reads?: Record<string, { trust: string; suspect: string }> | null;
   /** Rules v11: who I asked to meet today, and who asked me (uid -> day) */

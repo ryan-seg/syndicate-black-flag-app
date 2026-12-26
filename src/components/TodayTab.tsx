@@ -45,6 +45,7 @@ import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { FinaleCard } from './FinaleCards';
 import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
+import { FakeArtistGallery } from './FakeArtistPad';
 import { MeetingCard } from './MeetingCard';
 import { MissionLeadCard } from './MissionLeadCard';
 import { TeamLeaderCard } from './TeamLeaderCard';
@@ -1787,10 +1788,13 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               className={`rounded-xl border p-3 space-y-2 ${
                 r.outcome === 'SABOTAGED'
                   ? 'border-danger/60 bg-danger/10'
-                  : 'border-emerald-600/40 bg-emerald-950/20'
+                  : 'border-success/50 bg-success/10'
               }`}
             >
               <div className="font-semibold">{r.summary}</div>
+              {Array.isArray(r.sketches) && r.sketches.length > 0 && (
+                <FakeArtistGallery sketches={r.sketches} />
+              )}
               {Array.isArray(r.dilemmaReveals) && r.dilemmaReveals.length > 0 && (
                 <ul className="space-y-1 border-t border-border/60 pt-2">
                   {r.dilemmaReveals.map((rev) => (

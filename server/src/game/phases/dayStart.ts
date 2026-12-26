@@ -28,6 +28,14 @@ import { nameWheelOn, wheelSpin, type WheelSpin } from '../wheel.ts';
 import { dealChestHands } from '../chest.ts';
 import { hotSpotQuestion, type HotSpotSeat } from '../hotSpot.ts';
 import { dealSplitClues } from '../splitClues.ts';
+import {
+  dealFakeArtist,
+  pickEvidencePhotoCard,
+  pickWiretapCard,
+  type EvidenceLockerCard,
+  type FakeArtistPublic,
+  type WiretapCard,
+} from '../mediaMissions.ts';
 import { finalVoteOuts, finaleClosesAt, isOneVoteFinale } from '../finalVote.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay, v11MissionOptions } from '../socialMissions.ts';
 import { dossierArrestCount, dossierArrestCountV10, selectEndgameMode } from '../hybridEndgame.ts';
@@ -229,11 +237,19 @@ export async function handleDayStart(
   // Pick today's mission (Rules v8 uses the 14-mission multi-day cadence; pre-v8 stays on M1–M8)
   const pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL';
   const v11 = isV11Rules(latest.config);
+  const intakeSubs = latest.submissions?.day_0?.intake;
+  const usedEvidenceAuthors: string[] = [];
+  const usedWiretapAuthors: string[] = [];
+  const hasEvidencePhoto = Boolean(pickEvidencePhotoCard(intakeSubs, activeUids, usedEvidenceAuthors));
+  const hasVoiceClip = Boolean(pickWiretapCard(intakeSubs, activeUids, usedWiretapAuthors));
   const extras = {
     chest: latest.config?.scaling?.chest,
     chestDay: latest.config?.scaling?.chestDay,
     hotSpot: latest.config?.scaling?.hotSpot,
     hotSpotDay: latest.config?.scaling?.hotSpotDay,
+    hasEvidencePhoto,
+    hasVoiceClip,
+    fakeArtist: true,
   };
   let missionOptions = v11
     ? v11MissionOptions(nextDay, startingPlayers, activeUids.length, recentMissions, extras)
@@ -294,6 +310,9 @@ export async function handleDayStart(
       answer: string;
       nominees: string[];
     } | null,
+    evidenceLockerCard: null as EvidenceLockerCard | null,
+    wiretapCard: null as WiretapCard | null,
+    fakeArtist: null as FakeArtistPublic | null,
     hotSpot: null as HotSpotSeat | null,
   }));
 
@@ -335,6 +354,9 @@ export async function handleDayStart(
   const safehouseLayouts: Record<string, any> = {};
   const dilemmaSecrets: Record<string, any> = {};
   let hotSeatAuthorUid: string | null = null;
+  let evidenceAuthorUid: string | null = null;
+  let wiretapAuthorUid: string | null = null;
+  let fakeArtistWord: string | null = null;
   let splitAnswer: string | null = null;
   let splitPackId: string | null = null;
   const factionsMap: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'> = {};
@@ -347,11 +369,12 @@ export async function handleDayStart(
     dilemmaSecrets[`secrets/${uid}/splitClue`] = null;
     dilemmaSecrets[`secrets/${uid}/chestHand`] = null;
     dilemmaSecrets[`secrets/${uid}/hotSpotCard`] = null;
+    dilemmaSecrets[`secrets/${uid}/fakeArtistCard`] = null;
   }
 
   for (const sq of squads) {
     if (sq.missionId === 'the_hot_seat') {
-      const card = pickHotSeatCard(latest.submissions?.day_0?.intake, activeUids);
+      const card = pickHotSeatCard(intakeSubs, activeUids);
       if (card) {
         hotSeatAuthorUid = card.authorUid;
         const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
@@ -364,6 +387,45 @@ export async function handleDayStart(
         sq.dilemmaNominees = sq.hotSeatCard.nominees;
       } else {
         sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
+      }
+    } else if (sq.missionId === 'evidence_locker') {
+      const card = pickEvidencePhotoCard(intakeSubs, activeUids, usedEvidenceAuthors);
+      if (card) {
+        evidenceAuthorUid = card.authorUid;
+        const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
+        sq.evidenceLockerCard = {
+          promptId: card.promptId,
+          prompt: card.prompt,
+          imageDataUrl: card.imageDataUrl,
+          nominees: shuffle([card.authorUid, ...decoys]),
+        };
+        sq.dilemmaNominees = sq.evidenceLockerCard.nominees;
+      } else {
+        sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
+      }
+    } else if (sq.missionId === 'the_wiretap') {
+      const card = pickWiretapCard(intakeSubs, activeUids, usedWiretapAuthors);
+      if (card) {
+        wiretapAuthorUid = card.authorUid;
+        const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
+        sq.wiretapCard = {
+          promptId: card.promptId,
+          prompt: card.prompt,
+          audioDataUrl: card.audioDataUrl,
+          mimeType: card.mimeType,
+          pitchRate: card.pitchRate,
+          nominees: shuffle([card.authorUid, ...decoys]),
+        };
+        sq.dilemmaNominees = sq.wiretapCard.nominees;
+      } else {
+        sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
+      }
+    } else if (sq.missionId === 'fake_artist') {
+      const dealt = dealFakeArtist(sq.memberUids, factionsMap, String(latest.public.gameId || ''), nextDay);
+      sq.fakeArtist = { category: dealt.category };
+      fakeArtistWord = dealt.secretWord;
+      for (const [uid, card] of Object.entries(dealt.cardsByUid)) {
+        dilemmaSecrets[`secrets/${uid}/fakeArtistCard`] = card;
       }
     } else if (sq.missionId === 'split_clues') {
       const dealt = dealSplitClues(sq.memberUids, factionsMap, nextDay, Math.random, {
@@ -480,6 +542,9 @@ export async function handleDayStart(
     [`serverMeta/safehouseLayouts/day_${nextDay}`]:
       Object.keys(safehouseLayouts).length > 0 ? safehouseLayouts : null,
     [`serverMeta/hotSeatAuthor/day_${nextDay}`]: hotSeatAuthorUid,
+    [`serverMeta/evidenceAuthor/day_${nextDay}`]: evidenceAuthorUid,
+    [`serverMeta/wiretapAuthor/day_${nextDay}`]: wiretapAuthorUid,
+    [`serverMeta/fakeArtistWord/day_${nextDay}`]: fakeArtistWord,
     [`serverMeta/splitAnswer/day_${nextDay}`]: splitAnswer,
     [`serverMeta/splitPackId/day_${nextDay}`]: splitPackId,
     'public/recentMissionIds': recentMissions,

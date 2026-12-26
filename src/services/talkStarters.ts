@@ -42,6 +42,12 @@ export function eveningStarter(pub: PublicGameState): string | null {
   if (whole?.missionId === 'split_clues')
     return failedWhole ? 'We didn’t solve Split Clues. Whose piece didn’t add up?' : 'We solved Split Clues. Did anyone’s piece not fit the answer?';
   if (whole?.missionId === 'the_chest' && failedWhole) return 'The chest came up short. Whose claim don’t you believe?';
+  if (whole?.missionId === 'evidence_locker')
+    return failedWhole ? 'We missed The Evidence Locker. Who led everyone away from the real owner?' : 'Did anyone guess whose photo that was straight away?';
+  if (whole?.missionId === 'the_wiretap')
+    return failedWhole ? 'The Wiretap threw us off. Who sounded way too confident in the wrong guess?' : 'Who knew that voice straight through the disguise?';
+  if (whole?.missionId === 'fake_artist')
+    return failedWhole ? 'The Fake Artist blended right in. Whose sketch looks suspiciously vague?' : 'Check the Sketch Gallery — whose doodle gave them away?';
   return null;
 }
 

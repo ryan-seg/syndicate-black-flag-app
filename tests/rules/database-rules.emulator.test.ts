@@ -199,6 +199,47 @@ describe('RTDB rules: intake & gossip', () => {
     await denied(set(ref(as('l2'), sub('intake', 0, 'l2')), dossier));
   });
 
+  it('validates optional evidencePhoto and voiceClip on Day 0 and sketchDataUrl on missions', async () => {
+    await admin('PUT', `games/${G}`, seedGame('DAY_0', 0));
+    const base = { answers: { '0': 'hi' }, rolePreference: 'either', completedAt: 1 };
+    await allowed(
+      set(ref(as('l1'), sub('intake', 0, 'l1')), {
+        ...base,
+        evidencePhoto: { promptId: 'photo_mug', prompt: 'Your mug', imageDataUrl: 'data:image/jpeg;base64,abc' },
+        voiceClip: { promptId: 'sfx_owl', prompt: 'Owl hoot', audioDataUrl: 'data:audio/webm;base64,abc', mimeType: 'audio/webm' },
+      })
+    );
+    await denied(
+      set(ref(as('l2'), sub('intake', 0, 'l2')), {
+        ...base,
+        evidencePhoto: { promptId: 'photo_mug', prompt: 'Too big', imageDataUrl: 'x'.repeat(220001) },
+      })
+    );
+    await denied(
+      set(ref(as('l2'), sub('intake', 0, 'l2')), {
+        ...base,
+        voiceClip: { promptId: 'sfx_owl', prompt: 'Too big', audioDataUrl: 'x'.repeat(220001), mimeType: 'audio/webm' },
+      })
+    );
+    await admin('PATCH', `games/${G}/public`, { phase: 'MIDDAY', day: 2 });
+    await allowed(
+      set(ref(as('l1'), sub('mission', 2, 'l1')), {
+        choice: 'accuse',
+        sabotage: false,
+        targetUid: 'h1',
+        sketchDataUrl: 'data:image/png;base64,abc',
+      })
+    );
+    await denied(
+      set(ref(as('l2'), sub('mission', 2, 'l2')), {
+        choice: 'accuse',
+        sabotage: false,
+        targetUid: 'h1',
+        sketchDataUrl: 'x'.repeat(60001),
+      })
+    );
+  });
+
   it('limits gossip to 100 characters on the current day', async () => {
     await admin('PUT', `games/${G}`, seedGame('MORNING', 2));
     await allowed(set(ref(as('l1'), sub('gossip', 2, 'l1')), 'psst'));

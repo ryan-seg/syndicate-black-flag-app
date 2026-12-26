@@ -131,6 +131,18 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
       const nom = (sq.hotSeatCard?.nominees || sq.dilemmaNominees || livingUids)[0];
       return sabotage ? { choice: 'muddy', targetUid: nom } : { choice: 'crowd', targetUid: nom };
     }
+    case 'evidence_locker': {
+      const nom = (sq.evidenceLockerCard?.nominees || sq.dilemmaNominees || livingUids)[0];
+      return sabotage ? { choice: 'muddy', targetUid: nom } : { choice: 'crowd', targetUid: nom };
+    }
+    case 'the_wiretap': {
+      const nom = (sq.wiretapCard?.nominees || sq.dilemmaNominees || livingUids)[0];
+      return sabotage ? { choice: 'muddy', targetUid: nom } : { choice: 'crowd', targetUid: nom };
+    }
+    case 'fake_artist': {
+      const target = pick(livingUids.filter((u) => u !== uid)) ?? livingUids[0];
+      return { choice: 'accuse', targetUid: target };
+    }
     case 'the_dragnet': {
       const target = pick(livingUids.filter((u) => u !== uid)) ?? livingUids[0];
       return { choice: 'tag', targetUid: target };

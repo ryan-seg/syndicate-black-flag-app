@@ -6,6 +6,7 @@ import { wheelSpin, type WheelSpin } from './wheel.ts';
 import { CHEST_MIN, chestCard, chestCardLabel, chestTarget, readChestChoice, spyglassView, type ChestCard } from './chest.ts';
 import { HOT_SPOT_MIN, hotSpotNeeded, readHotSpotCall } from './hotSpot.ts';
 import { SPLIT_CLUES_MAX, SPLIT_CLUES_MIN, splitAnswerLabel, splitCluesNeeded } from './splitClues.ts';
+import { FAKE_ARTIST_MIN, type SketchEntry } from './mediaMissions.ts';
 
 export type V8MissionId =
   | 'pecking_order'
@@ -16,7 +17,10 @@ export type V8MissionId =
   | 'the_safe_harbour'
   | 'split_clues'
   | 'the_chest'
-  | 'hot_spot';
+  | 'hot_spot'
+  | 'evidence_locker'
+  | 'the_wiretap'
+  | 'fake_artist';
 
 export type MissionArrangement = 'squad' | 'all_against_all' | 'everyone_vs_traitors';
 
@@ -28,6 +32,9 @@ export const WHOLE_LOBBY_MISSIONS = new Set<string>([
   'split_clues',
   'the_chest',
   'hot_spot',
+  'evidence_locker',
+  'the_wiretap',
+  'fake_artist',
 ]);
 
 export const V8_MISSION_META: Array<{
@@ -99,6 +106,27 @@ export const V8_MISSION_META: Array<{
     stage: 'mid',
     arrangement: 'everyone_vs_traitors',
     summary: 'The wheel puts one player on the spot. They answer a question in WhatsApp, truthfully or not as their secret card says, and everyone else calls it.',
+  },
+  {
+    id: 'evidence_locker',
+    title: 'The Evidence Locker',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Match the room on 1 anonymous Day 0 object photo — or Snipe the photographer for a Tool.',
+  },
+  {
+    id: 'the_wiretap',
+    title: 'The Wiretap',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Match the room on 1 pitch-shifted 2-second voice clip — or Snipe the speaker for a Tool.',
+  },
+  {
+    id: 'fake_artist',
+    title: 'The Fake Artist',
+    stage: 'mid',
+    arrangement: 'everyone_vs_traitors',
+    summary: 'Draw a 15-second doodle of the secret word (Hidden only see 4 guesses), then tag the faker.',
   },
 ];
 
@@ -278,6 +306,9 @@ export function v11MissionOptions(
       ...(small ? [] : ['the_safe_harbour']),
       ...(extras.chest && chestFits ? ['the_chest'] : []),
       ...(extras.hotSpot && hotSpotFits ? ['hot_spot'] : []),
+      ...(extras.hasEvidencePhoto ? ['evidence_locker'] : []),
+      ...(extras.hasVoiceClip ? ['the_wiretap'] : []),
+      ...(extras.fakeArtist && livingCount >= FAKE_ARTIST_MIN ? ['fake_artist'] : []),
     ]);
   }
   if (small) {
@@ -299,6 +330,9 @@ export interface V11MissionExtras {
   chestDay?: number | null;
   hotSpot?: boolean;
   hotSpotDay?: number | null;
+  hasEvidencePhoto?: boolean;
+  hasVoiceClip?: boolean;
+  fakeArtist?: boolean;
 }
 
 /** The Chest or Hot Spot, when a small game was dealt it for this day. */
@@ -333,6 +367,12 @@ export interface V8MissionInput {
   dailyMissionCap: number;
   livingUids: string[];
   hotSeatAuthorUid?: string | null;
+  /** The Evidence Locker: author UID of the photo, from serverMeta. */
+  evidenceAuthorUid?: string | null;
+  /** The Wiretap: author UID of the voice clip, from serverMeta. */
+  wiretapAuthorUid?: string | null;
+  /** The Fake Artist: secret word for the round, from serverMeta. */
+  fakeArtistWord?: string | null;
   /** Split Clues: the whole answer, from serverMeta. */
   splitAnswer?: string | null;
   /** Split Clues: scenario pack id, from serverMeta. */
@@ -378,6 +418,8 @@ export interface V8MissionOutput {
   publicRoomClue?: string;
   caughtUids?: string[];
   prizeSpin?: WheelSpin | null;
+  /** The Fake Artist: sketches collected in livingUids order for the Evening gallery. */
+  sketches?: SketchEntry[];
 }
 
 /** One choice short of the target, with at least one choice that counted towards it. */
@@ -671,7 +713,25 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     };
   }
 
-  if (missionId === 'the_hot_seat') {
+  if (missionId === 'the_hot_seat' || missionId === 'evidence_locker' || missionId === 'the_wiretap') {
+    const sourceUid =
+      missionId === 'evidence_locker'
+        ? ctx.evidenceAuthorUid
+        : missionId === 'the_wiretap'
+          ? ctx.wiretapAuthorUid
+          : ctx.hotSeatAuthorUid;
+    const sourceLabel =
+      missionId === 'evidence_locker'
+        ? 'Photographer'
+        : missionId === 'the_wiretap'
+          ? 'Voice'
+          : 'Author';
+    const rewardPrefix =
+      missionId === 'evidence_locker'
+        ? 'Evidence Locker'
+        : missionId === 'the_wiretap'
+          ? 'The Wiretap'
+          : 'Who Wrote It?';
     const crowdCounts: Record<string, number> = {};
     const correctSnipers: string[] = [];
     let muddyUsed = false;
@@ -688,8 +748,8 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
           display: `${pick ? nameOf(pick) : '—'} (Crowd)`,
         });
       } else if (ch === 'snipe') {
-        // The author knows the answer, so betting on themselves wins nothing
-        if (ctx.hotSeatAuthorUid && pick === ctx.hotSeatAuthorUid && u !== pick) correctSnipers.push(u);
+        // The source knows the answer, so betting on themselves wins nothing
+        if (sourceUid && pick === sourceUid && u !== pick) correctSnipers.push(u);
         publicReveals.push({
           uid: u,
           name: nameOf(u),
@@ -722,7 +782,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
               s,
               Math.random() < 0.5 ? 'extra_ballot' : 'ledger',
               rewardMode,
-              'Who Wrote It? Snipe'
+              `${rewardPrefix} Snipe`
             )
           );
         }
@@ -730,7 +790,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         const crowdVoters = livingUids.filter((u) => (submissions[u]?.choice || 'crowd') === 'crowd');
         if (crowdVoters.length > 0) {
           const lucky = shuffle(crowdVoters)[0];
-          rewards.push(makeReward(lucky, 'extra_ballot', rewardMode, 'Who Wrote It? Crowd Bonus'));
+          rewards.push(makeReward(lucky, 'extra_ballot', rewardMode, `${rewardPrefix} Crowd Bonus`));
         }
       }
       return {
@@ -738,8 +798,8 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `Room Passed: enough of you agreed. Author: ${
-          ctx.hotSeatAuthorUid ? nameOf(ctx.hotSeatAuthorUid) : 'Unknown'
+        publicSummary: `Room Passed: enough of you agreed. ${sourceLabel}: ${
+          sourceUid ? nameOf(sourceUid) : 'Unknown'
         }.`,
         rewards,
         privateIntelByUid,
@@ -750,20 +810,86 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     // Guardrail: on Room Fail, at most 1 random correct Sniper gets a consolation Extra Ballot (or Bonus Gold)
     if (correctSnipers.length > 0) {
       const consolation = shuffle(correctSnipers)[0];
-      rewards.push(makeReward(consolation, 'extra_ballot', rewardMode, 'Who Wrote It? Consolation'));
+      rewards.push(makeReward(consolation, 'extra_ballot', rewardMode, `${rewardPrefix} Consolation`));
     }
     return {
       passed: false,
       dangerDelta: dailyMissionCap,
       failureReason: `Room Failed: needed ${needed} matching Crowd votes.`,
       publicReveals,
-      publicSummary: `Room Failed: needed ${needed} matching Crowd votes. Author: ${
-        ctx.hotSeatAuthorUid ? nameOf(ctx.hotSeatAuthorUid) : 'Unknown'
+      publicSummary: `Room Failed: needed ${needed} matching Crowd votes. ${sourceLabel}: ${
+        sourceUid ? nameOf(sourceUid) : 'Unknown'
       }.`,
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: muddyUsed,
       nearMiss: isNearMiss(topCount, needed),
+    };
+  }
+
+  if (missionId === 'fake_artist') {
+    const sketches: SketchEntry[] = [];
+    const tags: Record<string, number> = {};
+    const accusedByTarget: Record<string, string[]> = {};
+    // Always preserve livingUids order so sketches are never grouped by side
+    for (const u of livingUids) {
+      const sub = submissions[u];
+      const dataUrl = typeof sub?.sketchDataUrl === 'string' ? sub.sketchDataUrl : '';
+      if (dataUrl.startsWith('data:image/') && dataUrl.length < 60_000) {
+        sketches.push({ uid: u, name: nameOf(u), dataUrl });
+      }
+      const target = String(sub?.targetUid || '');
+      if (target && target !== u && livingUids.includes(target)) {
+        tags[target] = (tags[target] || 0) + 1;
+        (accusedByTarget[target] ||= []).push(u);
+      }
+    }
+    const netSize = dragnetNetSize(livingUids.length);
+    const topUids = shuffle(Object.entries(tags))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, netSize)
+      .map(([uid]) => uid);
+    const caughtHidden = topUids.filter((u) => isHidden(u));
+    const passed = caughtHidden.length > 0;
+    const wordSuffix = ctx.fakeArtistWord ? ` Secret word: ${ctx.fakeArtistWord}.` : '';
+
+    if (passed) {
+      const names = topUids.map(nameOf).join(', ');
+      const voters = [...new Set(caughtHidden.flatMap((h) => accusedByTarget[h] || []))];
+      if (voters.length > 0) {
+        const winner = shuffle(voters)[0];
+        rewards.push(
+          makeReward(
+            winner,
+            Math.random() < 0.5 ? 'night_shield' : 'audit',
+            rewardMode,
+            'Fake Artist Catch'
+          )
+        );
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals: [{ uid: 'room', name: 'Fake Artist Result', display: `Caught: [${names}]` }],
+        publicSummary: `Fake Artist Caught! At least 1 Hidden player is among ${names}.${wordSuffix}`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+        sketches,
+      };
+    }
+
+    return {
+      passed: false,
+      dangerDelta: dailyMissionCap,
+      failureReason: 'The Fake Artist blended in.',
+      publicReveals: [],
+      publicSummary: `The Fake Artist blended in!${wordSuffix} (Suspect tags stay sealed.)`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: false,
+      sketches,
     };
   }
 

@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { BookOpen, CalendarDays, Camera, CheckCircle2, Clock, Pencil, RefreshCw } from 'lucide-react';
+import { BookOpen, CalendarDays, Camera, CheckCircle2, Clock, Mic, Pencil, RefreshCw, Trash2 } from 'lucide-react';
 import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { pickDay0PromptPair, PROMPT_BY_ID, swapDay0Prompt, type ZeroRecallPrompt } from '../config/day0Prompts';
+import { pickEvidencePhotoPrompt, pickWiretapPrompt } from '../../server/src/game/mediaMissions.ts';
 import { useCountdown } from '../hooks/useCountdown';
+import { stylizeEvidencePhoto } from '../services/avatarFilter';
 import { gameService } from '../services/gameService';
 import { GameBundle, RolePreference } from '../types/game';
 import { HowToPlayCard } from './Extras';
@@ -10,6 +12,7 @@ import { GamePlanCard } from './GamePlanCard';
 import { InfoTip } from './InfoTip';
 import { ModalSheet } from './ModalSheet';
 import { SelfieCropModal } from './SelfieCropModal';
+import { VoiceClipRecorder } from './VoiceClipRecorder';
 
 interface Day0IntakeViewProps {
   bundle: GameBundle;
@@ -32,6 +35,11 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
+  const [photoPrompt, setPhotoPrompt] = useState(() => pickEvidencePhotoPrompt());
+  const [evidencePhotoUrl, setEvidencePhotoUrl] = useState<string | null>(null);
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+  const [voicePrompt, setVoicePrompt] = useState(() => pickWiretapPrompt());
+  const [voiceClip, setVoiceClip] = useState<{ audioDataUrl: string; mimeType: string } | null>(null);
 
   const countdown = useCountdown(pub.phaseEndsAt, pub.paused);
   const closesAtLabel =
@@ -97,6 +105,24 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           setTruth2(t2);
           setLie1(l1);
         }
+        if (existing.evidencePhoto?.imageDataUrl) {
+          setPhotoPrompt({
+            id: existing.evidencePhoto.promptId,
+            prompt: existing.evidencePhoto.prompt,
+          });
+          setEvidencePhotoUrl(existing.evidencePhoto.imageDataUrl);
+        }
+        if (existing.voiceClip?.audioDataUrl) {
+          setVoicePrompt({
+            id: existing.voiceClip.promptId,
+            prompt: existing.voiceClip.prompt,
+            kind: existing.voiceClip.promptId.startsWith('sfx_') ? 'sfx' : 'line',
+          });
+          setVoiceClip({
+            audioDataUrl: existing.voiceClip.audioDataUrl,
+            mimeType: existing.voiceClip.mimeType,
+          });
+        }
       })
       .catch(() => undefined);
     return () => {
@@ -130,6 +156,24 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     e.target.value = '';
   };
 
+  const handleEvidenceFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setProcessingPhoto(true);
+    setValidationError(null);
+    try {
+      const url = await stylizeEvidencePhoto(file, config.theme);
+      if (!url) throw new Error('Could not read that photo.');
+      setEvidencePhotoUrl(url);
+      setSavedNotice(null);
+    } catch {
+      setValidationError('Could not read that mystery photo. Try another JPEG or PNG image.');
+    } finally {
+      setProcessingPhoto(false);
+    }
+  };
+
   const handleSubmit = async () => {
     setValidationError(null);
     setSavedNotice(null);
@@ -149,13 +193,27 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
         twoTruthsRequired || (truth1.trim() && truth2.trim() && lie1.trim())
           ? { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() }
           : undefined;
+      const media = {
+        evidencePhoto: evidencePhotoUrl
+          ? { promptId: photoPrompt.id, prompt: photoPrompt.prompt, imageDataUrl: evidencePhotoUrl }
+          : null,
+        voiceClip: voiceClip
+          ? {
+              promptId: voicePrompt.id,
+              prompt: voicePrompt.prompt,
+              audioDataUrl: voiceClip.audioDataUrl,
+              mimeType: voiceClip.mimeType,
+            }
+          : null,
+      };
       await gameService.submitDay0(
         pub.gameId,
         myUid,
         avatarPreview,
         answers,
         rolePreference,
-        twoTruths
+        twoTruths,
+        media
       );
       setSavedNotice(
         me?.day0Completed
@@ -398,6 +456,118 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
             </div>
           </div>
         )}
+
+        {/* Bonus Clues (optional): unlocks The Evidence Locker & The Wiretap */}
+        <div className="rounded-lg border border-border bg-bg p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-mono uppercase text-accent-2 font-bold">
+              Bonus Clues
+            </span>
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-ink-muted border border-border">
+              Optional · unlocks extra missions
+            </span>
+          </div>
+
+          {/* Mystery Object Photo */}
+          <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <Camera className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                  <span>Mystery Object Photo</span>
+                </div>
+                <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                  {photoPrompt.prompt} <span className="opacity-80">(no faces or pets)</span>
+                </p>
+              </div>
+              {!isClosed && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoPrompt(pickEvidencePhotoPrompt(photoPrompt.id));
+                    setEvidencePhotoUrl(null);
+                  }}
+                  className="inline-flex items-center gap-1 shrink-0 rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-mono text-ink-muted hover:text-ink hover:bg-surface-alt"
+                >
+                  <RefreshCw className="w-2.5 h-2.5" />
+                  Swap
+                </button>
+              )}
+            </div>
+            <div className="flex items-center gap-3">
+              {evidencePhotoUrl && (
+                <img
+                  src={evidencePhotoUrl}
+                  alt="Mystery object preview"
+                  className="w-14 h-14 rounded-lg object-cover border border-border shrink-0"
+                />
+              )}
+              <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-mono text-ink hover:bg-surface-alt">
+                <Camera className="w-3.5 h-3.5 text-accent-2" />
+                <span>
+                  {processingPhoto
+                    ? 'Processing…'
+                    : evidencePhotoUrl
+                      ? 'Replace Photo'
+                      : 'Add Photo'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={isClosed || processingPhoto}
+                  className="hidden"
+                  onChange={(e) => void handleEvidenceFileChange(e)}
+                />
+              </label>
+              {evidencePhotoUrl && !isClosed && (
+                <button
+                  type="button"
+                  onClick={() => setEvidencePhotoUrl(null)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-mono text-ink-muted hover:text-danger"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 2-Second Voice Clue */}
+          <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                  <Mic className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                  <span>2-Second Voice Clue</span>
+                </div>
+                <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                  {voicePrompt.prompt} <span className="opacity-80">(pitch-shifted · skip if in a quiet place)</span>
+                </p>
+              </div>
+              {!isClosed && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setVoicePrompt(pickWiretapPrompt(voicePrompt.id));
+                    setVoiceClip(null);
+                  }}
+                  className="inline-flex items-center gap-1 shrink-0 rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-mono text-ink-muted hover:text-ink hover:bg-surface-alt"
+                >
+                  <RefreshCw className="w-2.5 h-2.5" />
+                  Swap
+                </button>
+              )}
+            </div>
+            <VoiceClipRecorder
+              value={voiceClip}
+              onChange={(clip) => {
+                setVoiceClip(clip);
+                setSavedNotice(null);
+              }}
+              disabled={isClosed}
+            />
+          </div>
+        </div>
 
         {validationError && <div className="text-xs text-danger font-medium">{validationError}</div>}
         {savedNotice && <div className="text-xs text-success font-medium">{savedNotice}</div>}

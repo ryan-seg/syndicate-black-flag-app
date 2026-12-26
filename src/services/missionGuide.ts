@@ -75,6 +75,14 @@ export function passGoal(id: GuidedMissionId, size: number, { public: pub, confi
       return `At least ${hotSpotNeeded(size - 1)} right calls if all ${size - 1} of the others make one`;
     case 'the_chest':
       return `The cards must add up to at least ${chestTarget(size)} if all ${size} of you add one`;
+    case 'evidence_locker':
+      return `At least ${Math.max(2, Math.ceil(0.4 * living))} Crowd votes for the same suspect`;
+    case 'the_wiretap':
+      return `At least ${Math.max(2, Math.ceil(0.4 * living))} Crowd votes for the same suspect`;
+    case 'fake_artist': {
+      const netSize = dragnetNetSize(living);
+      return `At least one ${copy.hiddenRank} must be ${netSize === 1 ? 'the most-tagged player' : `among the ${netSize} most-tagged players`}`;
+    }
   }
 }
 
@@ -186,6 +194,21 @@ export function missionGuide(id: string, size: number, bundle: Pub): MissionGuid
       'One player answers a question in WhatsApp. A secret card tells them to be honest or make it up. Everyone else calls it.',
       `Pass and someone who called it right wins ${WORDS.tool}. If you fail, the player on the spot does.`,
       'the card is dealt by chance, so bluffing doesn’t make someone guilty.',
+    ],
+    evidence_locker: [
+      'Someone snapped this object photo before the game. Vote with the crowd, or snipe the photographer.',
+      `A right snipe, or a crowd vote, can win ${WORDS.ballot}${classic ? '' : ' or another secret reward'}.`,
+      `a ${them} can secretly cancel out crowd votes.`,
+    ],
+    the_wiretap: [
+      'Listen to the pitch-shifted 2-second clip. Vote with the crowd, or snipe who recorded it.',
+      `A right snipe, or a crowd vote, can win ${WORDS.ballot}${classic ? '' : ' or another secret reward'}.`,
+      `a ${them} can secretly cancel out crowd votes.`,
+    ],
+    fake_artist: [
+      'Draw a 15-second doodle of the secret word, share it in WhatsApp if you like, then tag who you think is faking it.',
+      `Catch one and one player who tagged them secretly wins ${classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.audit}`}.`,
+      `${copy.hiddenFaction} only see 4 possible words — watch whose sketch plays it too safe.`,
     ],
   };
   const [play, win, watchOut] = text[id as GuidedMissionId];

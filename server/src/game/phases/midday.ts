@@ -343,6 +343,9 @@ export async function handleMiddayResolution(
         dailyMissionCap,
         livingUids: livingUidsList,
         hotSeatAuthorUid: serverMeta.hotSeatAuthor?.[`day_${pub.day}`] ?? null,
+        evidenceAuthorUid: serverMeta.evidenceAuthor?.[`day_${pub.day}`] ?? null,
+        wiretapAuthorUid: serverMeta.wiretapAuthor?.[`day_${pub.day}`] ?? null,
+        fakeArtistWord: serverMeta.fakeArtistWord?.[`day_${pub.day}`] ?? null,
         splitAnswer: serverMeta.splitAnswer?.[`day_${pub.day}`] ?? null,
         splitPackId: serverMeta.splitPackId?.[`day_${pub.day}`] ?? null,
         chestHands: Object.fromEntries(
@@ -478,6 +481,7 @@ export async function handleMiddayResolution(
           : `${sq.name}: ${res.publicSummary}${dangerTag(appliedDelta, v10 && res.nearMiss)}.`,
         dilemmaReveals: res.publicReveals,
         choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
+        ...(res.sketches && res.sketches.length > 0 ? { sketches: res.sketches } : {}),
       };
       continue;
     }

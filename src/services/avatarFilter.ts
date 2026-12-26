@@ -180,3 +180,57 @@ export async function stylizeUploadedAvatar(file: File, theme: ThemeId): Promise
     }
   }
 }
+
+/**
+ * Prepares an optional Day 0 Evidence Locker object photo:
+ * center-crops to 320x320 square (stripping EXIF and aspect ratio), applies a gentle uniform tint,
+ * and compresses cleanly so it fits well inside RTDB limits while staying clearly recognisable.
+ */
+export async function stylizeEvidencePhoto(file: File, theme: ThemeId): Promise<string> {
+  const draw = (src: CropSource): string => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 320;
+    canvas.height = 320;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return '';
+    const dims = getSourceDims(src);
+    const side = Math.min(dims.width, dims.height);
+    const sx = Math.max(0, (dims.width - side) / 2);
+    const sy = Math.max(0, (dims.height - side) / 2);
+    ctx.drawImage(src, sx, sy, side, side, 0, 0, 320, 320);
+
+    // Gentle theme wash so photos feel part of the dossier while keeping objects readable
+    const tint =
+      theme === 'mafia'
+        ? 'rgba(30, 26, 22, 0.14)'
+        : theme === 'pirates'
+          ? 'rgba(112, 74, 34, 0.16)'
+          : 'rgba(62, 52, 38, 0.14)';
+    ctx.fillStyle = tint;
+    ctx.fillRect(0, 0, 320, 320);
+
+    let dataUrl = canvas.toDataURL('image/jpeg', 0.78);
+    if (dataUrl.length > 160_000) {
+      dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+    }
+    return dataUrl;
+  };
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    return draw(bitmap);
+  } catch {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = reject;
+        el.src = url;
+      });
+      return draw(img);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+}

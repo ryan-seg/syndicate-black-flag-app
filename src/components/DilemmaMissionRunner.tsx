@@ -16,6 +16,8 @@ import { shortStrawQuota } from '../../server/src/dilemmaMissions.ts';
 import { readChestChoice } from '../../server/src/game/chest.ts';
 import { ChestClaim, ChestPicker } from './ChestCards';
 import { HotSpotPanel, HotSpotPicker } from './HotSpotCards';
+import { FakeArtistPad } from './FakeArtistPad';
+import { WiretapPlayer } from './WiretapPlayer';
 import { ModalSheet } from './ModalSheet';
 import { spinOf, spinSeen } from '../services/wheel';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
@@ -107,6 +109,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   const [spoilSpin, setSpoilSpin] = useState(false);
   const [error, setError] = useState('');
   const [guideOpen, setGuideOpen] = useState(false);
+  const [sketchDataUrl, setSketchDataUrl] = useState<string | null>(null);
+  const [skipSketch, setSkipSketch] = useState(false);
 
   const playerName = (uid: string) => pub.players[uid]?.displayName || 'Player';
 
@@ -117,12 +121,15 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     if (missionId === 'the_hand_off' && choice !== 'skim_crate' && squadMates.length > 0 && !targetUid)
       return false;
     if (missionId === 'the_hot_seat' && !targetUid) return false;
+    if (missionId === 'evidence_locker' && !targetUid) return false;
+    if (missionId === 'the_wiretap' && !targetUid) return false;
+    if (missionId === 'fake_artist' && (!targetUid || (!sketchDataUrl && !skipSketch))) return false;
     if (missionId === 'the_dragnet' && !targetUid) return false;
     if (missionId === 'the_safe_harbour' && showHiddenOptions && !targetUid) return false;
     if (missionId === 'the_courier' && squadMates.length > 0 && !targetUid) return false;
     if (missionId === 'scapegoat_pact' && squadMates.length > 0 && !targetUid) return false;
     return true;
-  }, [choice, targetUid, missionId, squadMates.length, showHiddenOptions]);
+  }, [choice, targetUid, missionId, squadMates.length, showHiddenOptions, sketchDataUrl, skipSketch]);
 
   const handleSubmit = async () => {
     if (!canSubmit || submitting) return;
@@ -156,6 +163,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           ...(missionId === 'watch_duty' && showHiddenOptions && choice === 'ghost_shift'
             ? { spoofDisplay }
             : {}),
+          ...(missionId === 'fake_artist' && sketchDataUrl ? { sketchDataUrl } : {}),
         }
       );
       setEditing(false);
@@ -1415,6 +1423,285 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           {hotSpotPanel}
           <HotSpotPicker mine={hotSpot.uid === myUid} choice={choice} onChange={setChoice} />
         </>
+      )}
+
+      {/* 18. The Evidence Locker (evidence_locker) */}
+      {missionId === 'evidence_locker' && (
+        <div className="space-y-3">
+          {squad.evidenceLockerCard && (
+            <div className="p-2.5 rounded-xl bg-surface-alt border border-accent-2/50 space-y-2">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+                Anonymous Day 0 Photo · {squad.evidenceLockerCard.prompt}
+              </div>
+              <img
+                src={squad.evidenceLockerCard.imageDataUrl}
+                alt="Mystery object evidence"
+                className="w-56 h-56 mx-auto rounded-lg object-cover border border-border"
+              />
+            </div>
+          )}
+          <div>
+            <div className="text-xs font-semibold text-ink mb-1.5">1. Pick a suspect:</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(squad.evidenceLockerCard?.nominees ?? nominees).map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                    targetUid === uid
+                      ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                      : 'bg-bg border-border text-ink hover:bg-surface-alt'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-ink">2. Match the crowd or bet on the real photographer:</div>
+            <button
+              type="button"
+              onClick={() => setChoice('crowd')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'crowd'
+                  ? 'bg-success/15 border-success text-ink ring-1 ring-success/40'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Vote With the Crowd</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Helps pass
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                Counts toward passing — if nobody snipes right, one Crowd voter wins {rewardHint(WORDS.ballot, 2)}.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('snipe')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'snipe'
+                  ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Snipe the Photographer</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Reward if right
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                Bet on who snapped it for {rewardHint(classic ? WORDS.ballot : `${WORDS.ballot} or ${WORDS.ledger}`, 2)} even if the room fails. (Photographers can&apos;t win by picking themselves.)
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('muddy')}
+                className={`w-full p-2.5 rounded-xl border text-left transition ${
+                  choice === 'muddy'
+                    ? 'bg-danger/20 border-danger text-ink ring-1 ring-danger/50'
+                    : 'bg-danger/10 border-danger/60 text-ink hover:bg-danger/15'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 text-danger" />
+                    Muddy the Waters
+                  </span>
+                  <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/50">
+                    Cancels Crowd vote
+                  </span>
+                </div>
+                <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                  Cancels out {livingUids.length >= 14 ? '2 Crowd votes' : '1 Crowd vote'} while showing as a Crowd voter.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 19. The Wiretap (the_wiretap) */}
+      {missionId === 'the_wiretap' && (
+        <div className="space-y-3">
+          {squad.wiretapCard && (
+            <div className="p-2.5 rounded-xl bg-surface-alt border border-accent-2/50 space-y-2">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+                Intercepted Clip · {squad.wiretapCard.prompt}
+              </div>
+              <WiretapPlayer
+                audioDataUrl={squad.wiretapCard.audioDataUrl}
+                mimeType={squad.wiretapCard.mimeType}
+                pitchRate={squad.wiretapCard.pitchRate}
+              />
+            </div>
+          )}
+          <div>
+            <div className="text-xs font-semibold text-ink mb-1.5">1. Pick a suspect:</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(squad.wiretapCard?.nominees ?? nominees).map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                    targetUid === uid
+                      ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                      : 'bg-bg border-border text-ink hover:bg-surface-alt'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-ink">2. Match the crowd or bet on the real voice:</div>
+            <button
+              type="button"
+              onClick={() => setChoice('crowd')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'crowd'
+                  ? 'bg-success/15 border-success text-ink ring-1 ring-success/40'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Vote With the Crowd</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Helps pass
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                Counts toward passing — if nobody snipes right, one Crowd voter wins {rewardHint(WORDS.ballot, 2)}.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('snipe')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'snipe'
+                  ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Snipe the Voice</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Reward if right
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                Bet on who recorded it for {rewardHint(classic ? WORDS.ballot : `${WORDS.ballot} or ${WORDS.ledger}`, 2)} even if the room fails. (Speakers can&apos;t win by picking themselves.)
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('muddy')}
+                className={`w-full p-2.5 rounded-xl border text-left transition ${
+                  choice === 'muddy'
+                    ? 'bg-danger/20 border-danger text-ink ring-1 ring-danger/50'
+                    : 'bg-danger/10 border-danger/60 text-ink hover:bg-danger/15'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 text-danger" />
+                    Muddy the Waters
+                  </span>
+                  <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/50">
+                    Cancels Crowd vote
+                  </span>
+                </div>
+                <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                  Cancels out {livingUids.length >= 14 ? '2 Crowd votes' : '1 Crowd vote'} while showing as a Crowd voter.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 20. The Fake Artist (fake_artist) */}
+      {missionId === 'fake_artist' && (
+        <div className="space-y-3">
+          <div className="p-2.5 rounded-xl bg-surface-alt border border-accent-2/50 space-y-1">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+              Category: {squad.fakeArtist?.category ?? mySecret?.fakeArtistCard?.category ?? 'Mystery'}
+            </div>
+            {coverIdActive ? (
+              <p className="text-xs text-ink-muted">
+                Secret card hidden while Cover ID is on — tap the top-left logo to peek at your word.
+              </p>
+            ) : mySecret?.fakeArtistCard?.word ? (
+              <div className="text-sm font-bold text-ink">
+                Secret word: <span className="text-accent-2">{mySecret.fakeArtistCard.word}</span>
+              </div>
+            ) : mySecret?.fakeArtistCard?.candidates ? (
+              <div className="space-y-1">
+                <div className="text-xs font-bold text-danger">
+                  You don&apos;t know the exact word — blend in with one of these 4 guesses:
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {mySecret.fakeArtistCard.candidates.map((w) => (
+                    <span
+                      key={w}
+                      className="rounded-full border border-border bg-bg px-2 py-0.5 text-[11px] font-mono text-ink"
+                    >
+                      {w}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-ink-muted">Draw something that fits the category, then tag the faker.</p>
+            )}
+          </div>
+
+          <FakeArtistPad
+            value={sketchDataUrl}
+            onChange={setSketchDataUrl}
+            skipped={skipSketch}
+            onSkipChange={setSkipSketch}
+          />
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-ink">2. Tag who you think is faking it:</span>
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                Top {netSize} caught
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {livingUids
+                .filter((u) => u !== myUid)
+                .map((uid) => (
+                  <button
+                    key={uid}
+                    type="button"
+                    onClick={() => {
+                      setChoice('accuse');
+                      setTargetUid(uid);
+                    }}
+                    className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                      targetUid === uid
+                        ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                        : 'bg-bg border-border text-ink hover:bg-surface-alt'
+                    }`}
+                  >
+                    {playerName(uid)}
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 16. The Chest */}
