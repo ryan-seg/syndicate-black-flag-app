@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 
 interface PressHoldButtonProps {
   label: string;
-  onConfirm: () => void | Promise<unknown>;
+  onConfirm: () => unknown;
   disabled?: boolean;
   variant?: 'accent' | 'danger' | 'neutral';
   durationMs?: number;

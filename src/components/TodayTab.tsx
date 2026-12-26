@@ -982,17 +982,17 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                                 dossierN - selectedDossierUids.length === 1 ? '' : 's'
                               }`
                         }
-                        onConfirm={() =>
-                          ready &&
-                          gameService.submitVote(
+                        onConfirm={() => {
+                          if (!ready) return;
+                          return gameService.submitVote(
                             pub.gameId,
                             pub.day,
                             myUid,
                             selectedDossierUids[0] ?? null,
                             mySubmissions.voteChangesCount,
                             { targetUids: selectedDossierUids }
-                          )
-                        }
+                          );
+                        }}
                         className="w-full"
                       />
                     );
@@ -1072,7 +1072,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                       <PressHoldButton
                         disabled={selectedVoteUid === undefined || (isSameAsLocked && !reasonChanged)}
                         label={isSameAsLocked && reasonChanged ? 'Save my reason' : buttonLabel}
-                        onConfirm={() => void lockIn()}
+                        onConfirm={lockIn}
                         className="w-full"
                       />
                       {reasonError && <p className="text-[11px] text-danger">{reasonError}</p>}
