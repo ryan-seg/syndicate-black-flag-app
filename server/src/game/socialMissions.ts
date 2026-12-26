@@ -1179,7 +1179,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       if (parsed.kind === 'short_circuit' && isHidden(u)) {
         shortCircuitUsed = true;
         publicReveals.push({ uid: u, name: nameOf(u), display: 'Overloaded (0)' });
-      } else if (parsed.kind === 'bust' || (parsed.kind === 'short_circuit' && !isHidden(u))) {
+      } else if (parsed.kind === 'bust' || parsed.kind === 'short_circuit') {
         publicReveals.push({ uid: u, name: nameOf(u), display: 'Overloaded (0)' });
       } else {
         total += parsed.pts;
