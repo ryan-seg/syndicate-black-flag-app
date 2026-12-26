@@ -18,9 +18,16 @@ export const ReadsCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
   const name = (u: string) => (u === myUid ? 'You' : pub.players[u]?.displayName ?? 'Someone');
   const open = pub.phase === 'MORNING' || pub.phase === 'MIDDAY';
   const heading = (
-    <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
-      <Megaphone className="w-3.5 h-3.5" />
-      {open ? 'Who do you trust?' : 'What everyone said today'}
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
+        <Megaphone className="w-3.5 h-3.5" />
+        {open ? 'Who do you trust?' : 'What everyone said today'}
+      </div>
+      {open && (
+        <span className="rounded-full border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-ink-muted shrink-0">
+          Optional
+        </span>
+      )}
     </div>
   );
 
@@ -100,9 +107,8 @@ export const ReadsCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
   return (
     <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
       {heading}
-      <p className="text-[11px] text-ink-muted">
-        Everyone picks in private. When the vote opens, all the picks are shown together with your name on yours.
-        You can bluff.
+      <p className="text-[11px] text-ink-muted leading-snug">
+        Private until voting opens — then shown together to spark chat. You can bluff.
       </p>
       <div className="grid grid-cols-2 gap-2">
         {picker('I trust', trust, setTrust, suspect)}

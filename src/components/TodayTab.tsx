@@ -228,21 +228,27 @@ export const TodayTab: React.FC<TodayTabProps> = ({
     ? Object.values(pub.players).filter((p) => p.status === 'ACTIVE' || p.status === 'COMPROMISED')
     : livingShortlist(bundle).map((u) => pub.players[u]);
   const suspectSelect = v11 ? (
-    <div>
-      <label htmlFor="night-guess" className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
-        {firstNight ? 'Who will be on the first list of players who can be attacked (Shortlist)?' : 'Who gets hit tonight?'}
+    <div className="space-y-1">
+      <label htmlFor="night-guess" className="text-xs font-mono uppercase text-ink block font-semibold">
+        {firstNight ? 'Guess: who makes the first Shortlist?' : 'Guess: who gets hit tonight?'}
         <InfoTip
-          title="Night guess"
-          text="Just for fun: right guesses count toward an award when the game ends. Your result appears in your Ledger in the morning, and nobody else sees it."
+          title="Night guess (not a vote)"
+          text="Purely a prediction for end-of-game award points. Your guess stays private, and your result appears in your Ledger in the morning."
         />
       </label>
+      <p className="text-[11px] text-ink-muted leading-snug">
+        <strong className="text-ink">Just a guess (not a vote).</strong>{' '}
+        {firstNight
+          ? 'Predict who lands on the first Shortlist — right guesses earn award points.'
+          : 'Predict tonight’s target from the Shortlist — right guesses earn award points.'}
+      </p>
       <select
         id="night-guess"
         value={suspectPick ?? ''}
         onChange={(e) => setSuspectPick(e.target.value || null)}
         className="w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm"
       >
-        <option value="">{firstNight ? 'Pick a name...' : 'Nobody'}</option>
+        <option value="">{firstNight ? 'Pick a name (or leave blank)...' : 'Nobody'}</option>
         {guessTargets.map((p) => (
           <option key={p.uid} value={p.uid}>
             {p.uid === myUid ? 'You' : p.displayName}
@@ -251,14 +257,17 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       </select>
     </div>
   ) : (
-    <div>
-      <label className="text-xs font-mono uppercase text-ink block mb-1 font-semibold">
+    <div className="space-y-1">
+      <label className="text-xs font-mono uppercase text-ink block font-semibold">
         Who seems most suspicious?
         <InfoTip
-          title="Private Suspect Pick"
-          text="Everyone makes this pick at night. Nobody sees yours. Tomorrow morning the suspicion board shows how many picks each name got, never who picked whom. Accurate picks also count toward end-game awards."
+          title="Private Suspect Note (not a vote)"
+          text="Everyone makes this pick at night. Nobody sees yours. Tomorrow morning the suspicion board shows anonymous counts only — never who picked whom."
         />
       </label>
+      <p className="text-[11px] text-ink-muted leading-snug">
+        <strong className="text-ink">Private note (not a vote).</strong> Tomorrow shows anonymous totals only — never who picked whom.
+      </p>
       <select
         value={suspectPick ?? ''}
         onChange={(e) => setSuspectPick(e.target.value || null)}
@@ -1165,7 +1174,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 </div>
               </div>
               {/* Shown to everyone, so it gives nothing away */}
-              <p className="text-[11px] text-ink-muted">Using Cover ID? Turn it off (tap the logo) before locking in.</p>
+              <p className="text-[11px] text-ink-muted leading-snug">
+                Quick night check-in — doesn&apos;t vote anyone out.{' '}
+                <span className="text-[10.5px]">(Turn off Cover ID via logo before locking in.)</span>
+              </p>
             </div>
 
             {mySubmissions.nightSubmitted && !editingNight ? (

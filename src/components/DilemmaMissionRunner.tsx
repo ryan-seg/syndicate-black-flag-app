@@ -381,34 +381,35 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       {/* 2. The Short Straw */}
       {missionId === 'short_straw' && (
         <div className="space-y-2">
-          <div className="text-xs text-slate-400">
-            Target total: {shortStrawQuota(squad.memberUids.length, retuned)}.
-          </div>
+          <p className="text-xs text-slate-300 leading-snug">
+            Everyone secretly adds <strong className="text-slate-100">2, 1, or 0 pts</strong>. Your
+            team needs <strong className="text-amber-300">{shortStrawQuota(squad.memberUids.length, retuned)} pts total</strong> to pass:
+          </p>
           {[
             {
               id: 'carry',
-              label: 'Carry (+2)',
-              tag: 'No protection tonight',
-              desc: 'Does the most for the team, but nothing can protect you tonight, not even a shield (Night Shield).',
+              label: 'Carry — Add 2 pts',
+              tag: 'Risk: unprotected',
+              desc: 'Covers for a teammate adding 0, but nothing can save you tonight (even a Shield).',
             },
             {
               id: 'steady',
-              label: 'Steady (+1)',
-              tag: 'Safe +1, no downside',
-              desc: 'Reliable contribution with no downside.',
+              label: 'Steady — Add 1 pt',
+              tag: 'Safe · fair share',
+              desc: 'No risk, no reward — does your part for the team.',
             },
             {
               id: 'pocket_ticket',
-              label: 'Pocket a Ticket (0)',
-              tag: `0 pts · ${rewardHint('Chance of a shield', 2)}`,
-              desc: `Adds nothing, but if the team passes you could win ${rewardHint(WORDS.shield, 2)}.`,
+              label: 'Pocket a Ticket — Add 0 pts',
+              tag: rewardHint('Shield chance', 2),
+              desc: `Risky for the team — if you still pass, one 0-pt picker wins ${rewardHint('a Night Shield', 2)}.`,
             },
           ].map((opt) => (
             <button
               key={opt.id}
               type="button"
               onClick={() => setChoice(opt.id)}
-              className={`w-full p-3 rounded-xl border text-left transition ${
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
                 choice === opt.id
                   ? 'bg-amber-950/40 border-amber-500 text-amber-100'
                   : 'bg-slate-900/60 border-slate-700 text-slate-200'
@@ -416,31 +417,36 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold">{opt.label}</span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700">
                   {opt.tag}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 mt-0.5">{opt.desc}</div>
+              <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">{opt.desc}</div>
             </button>
           ))}
           {showHiddenOptions && (
             <button
               type="button"
               onClick={() => setChoice('skim')}
-              className={`w-full p-3 rounded-xl border text-left transition ${
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
                 choice === 'skim'
                   ? 'bg-rose-950/50 border-rose-500 text-rose-100'
                   : 'bg-rose-950/20 border-rose-800/60 text-rose-200'
               }`}
             >
-              <div className="text-xs font-bold flex items-center gap-1.5">
-                <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                Skim (decoy · {retuned ? '0' : '-1'})
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                  Skim — Secretly add {retuned ? '0' : '-1'} pt{retuned ? 's' : ''}
+                </span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-950 text-rose-200 border border-rose-800/60">
+                  Looks like Steady
+                </span>
               </div>
-              <div className="text-[11px] text-rose-300/80">
+              <div className="text-[11px] text-rose-300/80 mt-0.5 leading-snug">
                 {retuned
-                  ? 'Secretly adds nothing. Shows as Steady (+1), or as Pocket a Ticket if the team fails and Steady would give you away.'
-                  : 'Displays as Steady (+1) in Evening reveal, but secretly contributes -1 to the total.'}
+                  ? 'Shows as Steady (+1) in the reveal — or switches to Ticket if failing would expose your math.'
+                  : 'Shows as Steady (+1) in the reveal, but secretly subtracts 1 from the team total.'}
               </div>
             </button>
           )}
