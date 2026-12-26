@@ -14,6 +14,8 @@ export interface MacroCropCard {
   /** Percentage origin (25..75) for the zoomed crop window. */
   cropX: number;
   cropY: number;
+  /** True when imageDataUrl is already pixel-cropped (no uncropped pixels sent to clients). */
+  preCropped?: boolean;
   nominees: string[];
 }
 
@@ -22,6 +24,8 @@ export interface ReversedTapeCard {
   prompt: string;
   audioDataUrl: string;
   mimeType: string;
+  /** True when audioDataUrl is already reversed (no forward clip sent to clients). */
+  preReversed?: boolean;
   nominees: string[];
 }
 
@@ -181,4 +185,59 @@ export function parseDeadMansChoice(
     return { kind: 'bank', pts: Math.max(0, Math.min(DEAD_MANS_MAX_POINTS, pts)) };
   }
   return null;
+}
+
+export const ONE_SHOT_MISSIONS = new Set<string>(['dead_mans_switch', 'blind_stop']);
+export const DEAD_MANS_MIN_HOLD_MS = 450;
+export const DEAD_MANS_AUTO_RELEASE_CHARGE = 9;
+export const DEAD_MANS_OVERLOAD_VALUES = [7, 8, 9] as const;
+
+export function rollDeadMansOverload(rng: () => number = Math.random): number {
+  return DEAD_MANS_OVERLOAD_VALUES[Math.floor(rng() * DEAD_MANS_OVERLOAD_VALUES.length)];
+}
+
+export const BLIND_STOP_TARGETS_MS = [4500, 5000, 5500, 6000, 6500, 7000] as const;
+export const BLIND_STOP_ARM_DELAY_MS = 400;
+export const BLIND_STOP_LATENCY_TOLERANCE_MS = 1200;
+
+export function rollBlindStopTargetMs(rng: () => number = Math.random): number {
+  return BLIND_STOP_TARGETS_MS[Math.floor(rng() * BLIND_STOP_TARGETS_MS.length)];
+}
+
+export function resolveDeadMansCommit(input: {
+  rawCharge: number;
+  overloadAt: number;
+  shortCircuit: boolean;
+  isHidden: boolean;
+}): { choice: string; outcome: 'bank' | 'bust' | 'short_circuit'; pts: number } {
+  if (input.shortCircuit && input.isHidden) {
+    return { choice: 'short_circuit', outcome: 'short_circuit', pts: 0 };
+  }
+  const raw = Number.isFinite(input.rawCharge) ? Math.max(0, Math.min(10, input.rawCharge)) : 0;
+  if (raw >= input.overloadAt) {
+    return { choice: 'bust', outcome: 'bust', pts: 0 };
+  }
+  const pts = Math.max(1, Math.min(DEAD_MANS_MAX_POINTS, Math.floor(raw)));
+  return { choice: `bank:${pts}`, outcome: 'bank', pts };
+}
+
+export function resolveBlindStopCommit(input: {
+  mode: string;
+  clientMs: number;
+  serverStartedAt: number;
+  nowMs: number;
+  targetMs: number;
+}): { choice: string; finalMs: number; targetMs: number; hit: boolean } {
+  const normMode: 'std' | 'bullseye' = input.mode === 'bullseye' ? 'bullseye' : 'std';
+  const serverElapsed = Math.max(0, Math.min(15_000, Math.round(input.nowMs - input.serverStartedAt)));
+  const clampedClient = Number.isFinite(input.clientMs)
+    ? Math.max(0, Math.min(15_000, Math.round(input.clientMs)))
+    : serverElapsed;
+  const finalMs =
+    Math.abs(serverElapsed - clampedClient) <= BLIND_STOP_LATENCY_TOLERANCE_MS
+      ? clampedClient
+      : serverElapsed;
+  const limit = normMode === 'bullseye' ? BLIND_STOP_BULLSEYE_MS : BLIND_STOP_WINDOW_MS;
+  const hit = Math.abs(finalMs - input.targetMs) <= limit;
+  return { choice: `${normMode}:${finalMs}`, finalMs, targetMs: input.targetMs, hit };
 }

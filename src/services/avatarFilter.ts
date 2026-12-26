@@ -186,13 +186,16 @@ export async function stylizeUploadedAvatar(file: File, theme: ThemeId): Promise
  * center-crops to 320x320 square (stripping EXIF and aspect ratio), applies a gentle uniform tint,
  * and compresses cleanly so it fits well inside RTDB limits while staying clearly recognisable.
  */
-export async function stylizeEvidencePhoto(file: File, theme: ThemeId): Promise<string> {
-  const draw = (src: CropSource): string => {
+export async function stylizeEvidencePhotoWithCrop(
+  file: File,
+  theme: ThemeId
+): Promise<{ imageDataUrl: string; macroCropDataUrl: string }> {
+  const draw = (src: CropSource): { imageDataUrl: string; macroCropDataUrl: string } => {
     const canvas = document.createElement('canvas');
     canvas.width = 320;
     canvas.height = 320;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return '';
+    if (!ctx) return { imageDataUrl: '', macroCropDataUrl: '' };
     const dims = getSourceDims(src);
     const side = Math.min(dims.width, dims.height);
     const sx = Math.max(0, (dims.width - side) / 2);
@@ -213,7 +216,26 @@ export async function stylizeEvidencePhoto(file: File, theme: ThemeId): Promise<
     if (dataUrl.length > 160_000) {
       dataUrl = canvas.toDataURL('image/jpeg', 0.62);
     }
-    return dataUrl;
+
+    // Bake a real zoomed crop (134x134 from the 320x320 square, ~2.4x zoom) so uncropped pixels stay off public/
+    const cropCanvas = document.createElement('canvas');
+    cropCanvas.width = 256;
+    cropCanvas.height = 256;
+    const cctx = cropCanvas.getContext('2d');
+    let macroCropDataUrl = '';
+    if (cctx) {
+      const cropSize = 134;
+      const maxOffset = 320 - cropSize;
+      const cx = Math.floor(maxOffset * (0.2 + Math.random() * 0.6));
+      const cy = Math.floor(maxOffset * (0.2 + Math.random() * 0.6));
+      cctx.drawImage(canvas, cx, cy, cropSize, cropSize, 0, 0, 256, 256);
+      macroCropDataUrl = cropCanvas.toDataURL('image/jpeg', 0.78);
+      if (macroCropDataUrl.length >= 120_000) {
+        macroCropDataUrl = cropCanvas.toDataURL('image/jpeg', 0.58);
+      }
+    }
+
+    return { imageDataUrl: dataUrl, macroCropDataUrl };
   };
 
   try {
@@ -233,4 +255,9 @@ export async function stylizeEvidencePhoto(file: File, theme: ThemeId): Promise<
       URL.revokeObjectURL(url);
     }
   }
+}
+
+export async function stylizeEvidencePhoto(file: File, theme: ThemeId): Promise<string> {
+  const { imageDataUrl } = await stylizeEvidencePhotoWithCrop(file, theme);
+  return imageDataUrl;
 }

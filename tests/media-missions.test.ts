@@ -44,11 +44,39 @@ describe('Media & Sketch Mission helpers', () => {
     assert.equal(high?.pitchRate, 1.22);
   });
 
-  it('dealFakeArtist gives Loyal the secret word and Hidden 4 candidate words containing it', () => {
+  it('pickEvidencePhotoCard and pickWiretapCard pass through pre-baked crop and audio URLs', () => {
+    const intake = {
+      a: {
+        evidencePhoto: {
+          promptId: 'photo_mug',
+          prompt: 'Mug',
+          imageDataUrl: 'data:image/jpeg;base64,FULL',
+          macroCropDataUrl: 'data:image/jpeg;base64,CROP',
+        },
+        voiceClip: {
+          promptId: 'sfx_owl',
+          prompt: 'Owl',
+          audioDataUrl: 'data:audio/webm;base64,ORIG',
+          mimeType: 'audio/webm',
+          reversedAudioDataUrl: 'data:audio/wav;base64,REV',
+          pitchedAudioDataUrl: 'data:audio/wav;base64,PITCH',
+        },
+      },
+    };
+    const photo = pickEvidencePhotoCard(intake, ['a'], [], () => 0);
+    assert.equal(photo?.macroCropDataUrl, 'data:image/jpeg;base64,CROP');
+    const clip = pickWiretapCard(intake, ['a'], [], () => 0);
+    assert.equal(clip?.reversedAudioDataUrl, 'data:audio/wav;base64,REV');
+    assert.equal(clip?.pitchedAudioDataUrl, 'data:audio/wav;base64,PITCH');
+  });
+
+  it('dealFakeArtist gives Loyal the secret word, Hidden 4 candidates, and uses rng instead of gameId/day', () => {
     const members = ['a', 'b', 'c', 'h1'];
     const factions = { a: 'LOYAL', b: 'LOYAL', c: 'NEUTRAL', h1: 'HIDDEN' } as const;
-    const dealt = dealFakeArtist(members, { ...factions }, 'game-123', 4, () => 0.3);
+    const dealt = dealFakeArtist(members, { ...factions }, 'game-123', 4, () => 0.1);
+    const other = dealFakeArtist(members, { ...factions }, 'game-123', 4, () => 0.9);
 
+    assert.notEqual(dealt.secretWord, other.secretWord);
     assert.equal(dealt.cardsByUid.a.word, dealt.secretWord);
     assert.equal(dealt.cardsByUid.a.candidates, null);
     assert.equal(dealt.cardsByUid.c.word, dealt.secretWord);

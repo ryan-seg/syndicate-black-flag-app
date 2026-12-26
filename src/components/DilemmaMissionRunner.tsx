@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, HelpCircle, ShieldAlert, Sparkles } from 'lucide-react';
 import {
   DILEMMA_MISSIONS,
@@ -20,9 +20,12 @@ import { FakeArtistPad } from './FakeArtistPad';
 import { BlindStopPad, DeadMansSwitchPad } from './TactileMissionPads';
 import { WiretapPlayer } from './WiretapPlayer';
 import {
+  ONE_SHOT_MISSIONS,
   blindSketchLimit,
   deadMansTarget,
   normalizeWavelengthWord,
+  parseBlindStopChoice,
+  parseDeadMansChoice,
 } from '../../server/src/game/varietyMissions.ts';
 import { ModalSheet } from './ModalSheet';
 import { spinOf, spinSeen } from '../services/wheel';
@@ -33,6 +36,38 @@ import { missionGuide, passGoal } from '../services/missionGuide';
 import { WORDS } from '../services/plainWords';
 import { gameService } from '../services/gameService';
 import type { GameBundle, SquadAssignment } from '../types/game';
+
+/** Legacy fallback: draws only the zoomed crop region onto a canvas so no uncropped <img> sits in the DOM. */
+const MacroCropCanvas: React.FC<{ imageDataUrl: string; cropX: number; cropY: number }> = ({
+  imageDataUrl,
+  cropX,
+  cropY,
+}) => {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const img = new Image();
+    img.onload = () => {
+      const side = Math.min(img.width, img.height);
+      const cropSide = side / 2.4;
+      const sx = Math.max(0, Math.min(img.width - cropSide, (img.width - cropSide) * (cropX / 100)));
+      const sy = Math.max(0, Math.min(img.height - cropSide, (img.height - cropSide) * (cropY / 100)));
+      ctx.drawImage(img, sx, sy, cropSide, cropSide, 0, 0, canvas.width, canvas.height);
+    };
+    img.src = imageDataUrl;
+  }, [imageDataUrl, cropX, cropY]);
+  return (
+    <canvas
+      ref={ref}
+      width={224}
+      height={224}
+      className="w-56 h-56 mx-auto rounded-lg border border-border bg-bg select-none pointer-events-none"
+    />
+  );
+};
 
 interface DilemmaMissionRunnerProps {
   bundle: GameBundle;
@@ -224,12 +259,31 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     />
   ) : null;
 
+  const isOneShot = ONE_SHOT_MISSIONS.has(missionId);
   if (alreadySubmitted && !editing) {
     const showSurrenderedCover =
       missionId === 'silent_veto' &&
       (choice === 'surrender_vote' ||
         choice === 'surrender' ||
         (choice === 'phantom_martyr' && coverIdActive));
+    const savedChoice = mySubmissions.missionChoice ?? choice;
+    let oneShotSummary: string | null = null;
+    if (missionId === 'dead_mans_switch') {
+      const parsed = parseDeadMansChoice(savedChoice);
+      if (parsed?.kind === 'bank') {
+        oneShotSummary = `Banked ${parsed.pts} pts — locked in (one try only).`;
+      } else if (parsed?.kind === 'bust' || parsed?.kind === 'short_circuit') {
+        oneShotSummary =
+          parsed.kind === 'short_circuit' && !coverIdActive
+            ? 'Locked in as Overloaded (0) — sabotage sealed.'
+            : 'Overloaded (0) — locked in (one try only).';
+      }
+    } else if (missionId === 'blind_stop') {
+      const parsed = parseBlindStopChoice(savedChoice);
+      if (parsed) {
+        oneShotSummary = `Stopped at ${(parsed.ms / 1000).toFixed(2)}s — locked in (one try only).`;
+      }
+    }
     return (
       <div className="p-3.5 rounded-xl bg-success/10 border border-success/50 space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -237,19 +291,23 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{meta?.title ?? 'Mission'} — Locked In</span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              // The chest cards are picked afresh, so an old pick can't be sent by mistake
-              if (missionId === 'the_chest') setChoice('');
-              setEditing(true);
-            }}
-            className="text-xs px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-alt text-ink border border-border"
-          >
-            Change
-          </button>
+          {!isOneShot && (
+            <button
+              type="button"
+              onClick={() => {
+                // The chest cards are picked afresh, so an old pick can't be sent by mistake
+                if (missionId === 'the_chest') setChoice('');
+                setEditing(true);
+              }}
+              className="text-xs px-2.5 py-1 rounded-lg bg-surface hover:bg-surface-alt text-ink border border-border"
+            >
+              Change
+            </button>
+          )}
         </div>
-        {showSurrenderedCover ? (
+        {oneShotSummary ? (
+          <p className="text-xs text-ink font-medium">{oneShotSummary}</p>
+        ) : showSurrenderedCover ? (
           <p className="text-xs text-accent-2 font-medium">
             Vote surrendered for tonight. Your choice is sealed.
           </p>
@@ -1239,6 +1297,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               </div>
               <div className="text-xs text-ink-muted">{squad.hotSeatCard.question}</div>
               <div className="text-sm font-bold text-ink">“{squad.hotSeatCard.answer}”</div>
+              <div className="text-[10.5px] text-ink-muted">Keep a poker face if it&apos;s yours!</div>
             </div>
           )}
           <div>
@@ -1469,6 +1528,9 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 alt="Mystery object evidence"
                 className="w-56 h-56 mx-auto rounded-lg object-cover border border-border"
               />
+              <p className="text-[10.5px] text-ink-muted text-center">
+                Keep a poker face if it&apos;s yours!
+              </p>
             </div>
           )}
           <div>
@@ -1570,7 +1632,11 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 audioDataUrl={squad.wiretapCard.audioDataUrl}
                 mimeType={squad.wiretapCard.mimeType}
                 pitchRate={squad.wiretapCard.pitchRate}
+                preProcessed={Boolean(squad.wiretapCard.prePitched)}
               />
+              <p className="text-[10.5px] text-ink-muted text-center">
+                Keep a poker face if it&apos;s yours!
+              </p>
             </div>
           )}
           <div>
@@ -1694,6 +1760,9 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             ) : (
               <p className="text-xs text-ink-muted">Draw something that fits the category, then tag the faker.</p>
             )}
+            <p className="text-[10.5px] text-ink-muted pt-0.5">
+              Draw shapes only — no letters, numbers, or naming the word in chat.
+            </p>
           </div>
 
           <FakeArtistPad
@@ -1744,16 +1813,24 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 Zoomed-In Clue · {squad.macroCropCard.prompt}
               </div>
               <div className="w-56 h-56 mx-auto rounded-lg overflow-hidden border border-border bg-bg">
-                <img
-                  src={squad.macroCropCard.imageDataUrl}
-                  alt="Zoomed-in mystery object"
-                  className="w-full h-full object-cover"
-                  style={{
-                    transform: 'scale(2.4)',
-                    transformOrigin: `${squad.macroCropCard.cropX}% ${squad.macroCropCard.cropY}%`,
-                  }}
-                />
+                {squad.macroCropCard.preCropped ? (
+                  <img
+                    src={squad.macroCropCard.imageDataUrl}
+                    alt="Zoomed-in mystery object"
+                    draggable={false}
+                    className="w-full h-full object-cover select-none pointer-events-none"
+                  />
+                ) : (
+                  <MacroCropCanvas
+                    imageDataUrl={squad.macroCropCard.imageDataUrl}
+                    cropX={squad.macroCropCard.cropX}
+                    cropY={squad.macroCropCard.cropY}
+                  />
+                )}
               </div>
+              <p className="text-[10.5px] text-ink-muted text-center">
+                Keep a poker face if it&apos;s yours!
+              </p>
             </div>
           )}
           <div>
@@ -1856,7 +1933,11 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 mimeType={squad.reversedTapeCard.mimeType}
                 pitchRate={1}
                 reverse
+                preProcessed={Boolean(squad.reversedTapeCard.preReversed)}
               />
+              <p className="text-[10.5px] text-ink-muted text-center">
+                Keep a poker face if it&apos;s yours!
+              </p>
             </div>
           )}
           <div>
@@ -2046,6 +2127,9 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             <div className="font-display text-2xl font-bold text-ink">
               {squad.wavelength?.trigger ?? 'Midnight'}
             </div>
+            <div className="text-[10.5px] text-ink-muted pt-0.5">
+              Vibe hints only — no naming your exact word in WhatsApp!
+            </div>
           </div>
           <label className="block space-y-1">
             <span className="text-xs font-semibold text-ink">
@@ -2097,7 +2181,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 </span>
               </div>
               <div className="text-[11px] text-ink-muted mt-0.5">
-                Doesn&apos;t count toward passing — if exactly 2 people type your word, you win{' '}
+                Doesn&apos;t count toward passing — if exactly 2 people type your word, you enter a draw (1 winner) for{' '}
                 {rewardHint(classic ? WORDS.ballot : WORDS.ledger, 2)}.
               </div>
             </button>
@@ -2131,16 +2215,41 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
 
       {/* 25. Blind 5-Second Stop (blind_stop) */}
       {missionId === 'blind_stop' && (
-        <BlindStopPad onChange={setChoice} classic={classic} />
+        <BlindStopPad
+          classic={classic}
+          onStart={() => gameService.startBlindStop(pub.gameId, pub.day)}
+          onCommit={async (payload) => {
+            const res = await gameService.commitTactileMission(pub.gameId, pub.day, {
+              missionId: 'blind_stop',
+              ...payload,
+            });
+            setChoice(res.choice);
+            return {
+              finalMs: res.finalMs ?? payload.clientMs,
+              targetMs: res.targetMs ?? 5000,
+              hit: Boolean(res.hit),
+            };
+          }}
+        />
       )}
 
       {/* 26. The Dead Man's Switch (dead_mans_switch) */}
       {missionId === 'dead_mans_switch' && (
         <DeadMansSwitchPad
           showHiddenOptions={showHiddenOptions}
-          onChange={setChoice}
           target={deadMansTarget(squad.memberUids.length)}
           classic={classic}
+          onCommit={async (payload) => {
+            const res = await gameService.commitTactileMission(pub.gameId, pub.day, {
+              missionId: 'dead_mans_switch',
+              ...payload,
+            });
+            setChoice(res.choice);
+            return {
+              outcome: res.outcome ?? 'bust',
+              pts: res.pts ?? 0,
+            };
+          }}
         />
       )}
 
@@ -2151,14 +2260,16 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
 
       {error && <p className="text-xs text-danger">{error}</p>}
 
-      <button
-        type="button"
-        disabled={!canSubmit || submitting}
-        onClick={handleSubmit}
-        className="w-full py-2 rounded-xl bg-accent hover:opacity-95 disabled:opacity-40 text-white font-bold text-sm transition"
-      >
-        {submitting ? 'Sealing Choice...' : 'Lock In Mission Choice'}
-      </button>
+      {!isOneShot && (
+        <button
+          type="button"
+          disabled={!canSubmit || submitting}
+          onClick={handleSubmit}
+          className="w-full py-2 rounded-xl bg-accent hover:opacity-95 disabled:opacity-40 text-white font-bold text-sm transition"
+        >
+          {submitting ? 'Sealing Choice...' : 'Lock In Mission Choice'}
+        </button>
+      )}
 
       {guide && (
         <ModalSheet

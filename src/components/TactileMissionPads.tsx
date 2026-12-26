@@ -1,29 +1,69 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ShieldAlert, Timer, Zap } from 'lucide-react';
 import {
+  BLIND_STOP_ARM_DELAY_MS,
   BLIND_STOP_BULLSEYE_MS,
-  BLIND_STOP_TARGET_MS,
   BLIND_STOP_WINDOW_MS,
-  DEAD_MANS_MAX_POINTS,
+  DEAD_MANS_AUTO_RELEASE_CHARGE,
+  DEAD_MANS_MIN_HOLD_MS,
 } from '../../server/src/game/varietyMissions.ts';
 
 interface BlindStopPadProps {
-  onChange: (choice: string) => void;
   classic: boolean;
+  onStart: () => Promise<{
+    startedAt: number;
+    targetMs: number;
+    delayMs: number;
+    serverNow: number;
+    alreadyStarted?: boolean;
+  }>;
+  onCommit: (payload: {
+    mode: 'std' | 'bullseye';
+    clientMs: number;
+  }) => Promise<{ finalMs: number; targetMs: number; hit: boolean }>;
 }
 
-export const BlindStopPad: React.FC<BlindStopPadProps> = ({ onChange, classic }) => {
+export const BlindStopPad: React.FC<BlindStopPadProps> = ({ classic, onStart, onCommit }) => {
   const [mode, setMode] = useState<'std' | 'bullseye'>('std');
-  const [phase, setPhase] = useState<'idle' | 'running' | 'done'>('idle');
+  const [phase, setPhase] = useState<'idle' | 'starting' | 'ready' | 'running' | 'committing' | 'done'>('idle');
   const [elapsedMs, setElapsedMs] = useState(0);
+  const [targetMs, setTargetMs] = useState(5000);
+  const [result, setResult] = useState<{ finalMs: number; targetMs: number; hit: boolean } | null>(null);
+  const [error, setError] = useState('');
   const startRef = useRef(0);
   const rafRef = useRef<number | null>(null);
+  const delayRef = useRef<number | null>(null);
+  const committedRef = useRef(false);
 
   useEffect(() => {
     return () => {
       if (rafRef.current) window.cancelAnimationFrame(rafRef.current);
+      if (delayRef.current) window.clearTimeout(delayRef.current);
     };
   }, []);
+
+  const commitStop = async (finalMs: number) => {
+    if (committedRef.current) return;
+    committedRef.current = true;
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setElapsedMs(finalMs);
+    setPhase('committing');
+    setError('');
+    try {
+      const res = await onCommit({ mode, clientMs: finalMs });
+      setResult(res);
+      setElapsedMs(res.finalMs);
+      setTargetMs(res.targetMs);
+      setPhase('done');
+    } catch (e: unknown) {
+      committedRef.current = false;
+      setError(e instanceof Error ? e.message : 'Could not save your stop time.');
+      setPhase('running');
+    }
+  };
 
   const tick = () => {
     const ms = performance.now() - startRef.current;
@@ -32,34 +72,54 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ onChange, classic })
       rafRef.current = window.requestAnimationFrame(tick);
     } else {
       rafRef.current = null;
-      setPhase('done');
-      onChange(`${mode}:15000`);
+      void commitStop(15_000);
     }
   };
 
-  const handleStart = () => {
-    if (phase !== 'idle') return;
-    startRef.current = performance.now();
-    setElapsedMs(0);
+  const beginRun = (initialElapsed = 0) => {
+    startRef.current = performance.now() - initialElapsed;
+    setElapsedMs(initialElapsed);
     setPhase('running');
     rafRef.current = window.requestAnimationFrame(tick);
   };
 
+  const handleStart = async () => {
+    if (phase !== 'idle') return;
+    setPhase('starting');
+    setError('');
+    try {
+      const res = await onStart();
+      setTargetMs(res.targetMs);
+      const offsetFromStart = res.serverNow - res.startedAt;
+      if (res.alreadyStarted && offsetFromStart >= 0) {
+        beginRun(Math.min(15_000, offsetFromStart));
+        return;
+      }
+      const waitMs = Math.max(0, res.delayMs);
+      setPhase('ready');
+      delayRef.current = window.setTimeout(() => {
+        delayRef.current = null;
+        beginRun(0);
+      }, waitMs);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Could not start timer.');
+      setPhase('idle');
+    }
+  };
+
   const handleStop = () => {
     if (phase !== 'running') return;
-    if (rafRef.current) {
-      window.cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
     const finalMs = Math.max(0, Math.min(15_000, Math.round(performance.now() - startRef.current)));
-    setElapsedMs(finalMs);
-    setPhase('done');
-    onChange(`${mode}:${finalMs}`);
+    if (finalMs < BLIND_STOP_ARM_DELAY_MS) return;
+    void commitStop(finalMs);
   };
 
   const hidden = phase === 'running' && elapsedMs >= 2000;
   const winLimit = mode === 'bullseye' ? BLIND_STOP_BULLSEYE_MS : BLIND_STOP_WINDOW_MS;
-  const hit = phase === 'done' && Math.abs(elapsedMs - BLIND_STOP_TARGET_MS) <= winLimit;
+  const stopArmed = phase === 'running' && elapsedMs >= BLIND_STOP_ARM_DELAY_MS;
+  const targetSec = (targetMs / 1000).toFixed(2);
+  const lowSec = ((targetMs - winLimit) / 1000).toFixed(2);
+  const highSec = ((targetMs + winLimit) / 1000).toFixed(2);
 
   return (
     <div className="space-y-3">
@@ -79,11 +139,11 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ onChange, classic })
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold">Standard Run (±0.75s)</span>
                 <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
-                  4.25s–5.75s
+                  Safe window
                 </span>
               </div>
               <div className="text-[11px] text-ink-muted mt-0.5">
-                Safe window to help the room pass. Closest time gets an Extra Ballot if nobody hits Bullseye.
+                Helps the room pass. Closest time gets an Extra Ballot if nobody hits Bullseye.
               </div>
             </button>
             <button
@@ -98,11 +158,11 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ onChange, classic })
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold">Bullseye Bet (±0.30s)</span>
                 <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
-                  4.70s–5.30s
+                  Tight window
                 </span>
               </div>
               <div className="text-[11px] text-ink-muted mt-0.5">
-                Tighter window — nail it for {classic ? 'a Night Shield' : 'a Night Shield or The Audit'}!
+                Nail it for {classic ? 'a Night Shield' : 'a Night Shield or The Audit'}!
               </div>
             </button>
           </div>
@@ -112,36 +172,55 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ onChange, classic })
       <div className="rounded-xl border border-border bg-surface-alt p-4 text-center space-y-3">
         <div className="flex items-center justify-center gap-1.5 text-[11px] font-mono uppercase tracking-wider text-ink-muted">
           <Timer className="w-3.5 h-3.5 text-accent-2" />
-          Target: 5.00s (one try only)
+          {phase === 'idle' || phase === 'starting'
+            ? 'One shot — target revealed when you start'
+            : `Target: ${targetSec}s (${lowSec}s–${highSec}s)`}
         </div>
         <div className="font-mono text-4xl font-bold tracking-tight text-ink tabular-nums">
-          {hidden ? '?.??s' : `${(elapsedMs / 1000).toFixed(2)}s`}
+          {phase === 'ready'
+            ? 'READY…'
+            : hidden
+              ? '?.??s'
+              : `${(elapsedMs / 1000).toFixed(2)}s`}
         </div>
         {phase === 'idle' && (
           <button
             type="button"
-            onClick={handleStart}
+            onClick={() => void handleStart()}
             className="w-full py-3 rounded-xl bg-accent text-white font-bold text-sm tracking-wide hover:opacity-95"
           >
-            Start Timer
+            Start One-Shot Timer
           </button>
+        )}
+        {phase === 'starting' && (
+          <div className="text-xs font-mono text-ink-muted py-2">Connecting…</div>
+        )}
+        {phase === 'ready' && (
+          <div className="text-xs font-semibold text-accent-2 py-2">
+            Get ready — aim for {targetSec}s! Clock starts in a moment…
+          </div>
         )}
         {phase === 'running' && (
           <button
             type="button"
+            disabled={!stopArmed}
             onClick={handleStop}
-            className="w-full py-3 rounded-xl bg-danger text-white font-bold text-sm tracking-wide hover:opacity-95"
+            className="w-full py-3 rounded-xl bg-danger text-white font-bold text-sm tracking-wide hover:opacity-95 disabled:opacity-50"
           >
-            STOP AT 5.00s!
+            {stopArmed ? `STOP AT ${targetSec}s!` : 'WATCH THE CLOCK…'}
           </button>
         )}
-        {phase === 'done' && (
-          <p className={`text-xs font-semibold ${hit ? 'text-success' : 'text-danger'}`}>
-            {hit
-              ? `Locked ${(elapsedMs / 1000).toFixed(2)}s — inside your ${mode === 'bullseye' ? 'Bullseye' : 'Standard'} window! Now press Lock In below.`
-              : `Locked ${(elapsedMs / 1000).toFixed(2)}s — just outside ±${(winLimit / 1000).toFixed(2)}s. Now press Lock In below.`}
+        {phase === 'committing' && (
+          <div className="text-xs font-mono text-ink-muted py-2">Locking your stop time…</div>
+        )}
+        {phase === 'done' && result && (
+          <p className={`text-xs font-semibold ${result.hit ? 'text-success' : 'text-danger'}`}>
+            {result.hit
+              ? `Locked ${(result.finalMs / 1000).toFixed(2)}s vs ${targetSec}s — inside your window!`
+              : `Locked ${(result.finalMs / 1000).toFixed(2)}s vs ${targetSec}s — just outside ±${(winLimit / 1000).toFixed(2)}s.`}
           </p>
         )}
+        {error && <p className="text-xs text-danger">{error}</p>}
       </div>
     </div>
   );
@@ -149,25 +228,31 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ onChange, classic })
 
 interface DeadMansSwitchPadProps {
   showHiddenOptions: boolean;
-  onChange: (choice: string) => void;
   target: number;
   classic: boolean;
+  onCommit: (payload: {
+    rawCharge: number;
+    shortCircuit: boolean;
+  }) => Promise<{ outcome: 'bank' | 'bust' | 'short_circuit'; pts: number }>;
 }
 
 export const DeadMansSwitchPad: React.FC<DeadMansSwitchPadProps> = ({
   showHiddenOptions,
-  onChange,
   target,
   classic,
+  onCommit,
 }) => {
-  const [overloadAt] = useState<number>(() => 7 + Math.floor(Math.random() * 3)); // 7, 8, or 9
   const [shortCircuit, setShortCircuit] = useState(false);
   const [holding, setHolding] = useState(false);
-  const [done, setDone] = useState<{ kind: 'bank' | 'bust'; pts: number } | null>(null);
+  const [committing, setCommitting] = useState(false);
+  const [tapHint, setTapHint] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<{ outcome: 'bank' | 'bust' | 'short_circuit'; pts: number } | null>(null);
   const [charge, setCharge] = useState(0);
   const startRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const chargeRef = useRef(0);
+  const committedRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -175,36 +260,49 @@ export const DeadMansSwitchPad: React.FC<DeadMansSwitchPadProps> = ({
     };
   }, []);
 
-  const finish = (result: { kind: 'bank' | 'bust'; pts: number }) => {
+  const commitHold = async (rawCharge: number) => {
+    if (committedRef.current) return;
+    committedRef.current = true;
     if (rafRef.current) {
       window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     }
     setHolding(false);
-    setDone(result);
-    if (shortCircuit && showHiddenOptions) {
-      onChange('short_circuit');
-    } else if (result.kind === 'bust') {
-      onChange('bust');
-    } else {
-      onChange(`bank:${result.pts}`);
+    setTapHint(false);
+    setCommitting(true);
+    setError('');
+    try {
+      const res = await onCommit({
+        rawCharge,
+        shortCircuit: shortCircuit && showHiddenOptions,
+      });
+      setDone(res);
+    } catch (e: unknown) {
+      committedRef.current = false;
+      setCharge(0);
+      chargeRef.current = 0;
+      setError(e instanceof Error ? e.message : 'Could not lock in your vault run.');
+    } finally {
+      setCommitting(false);
     }
   };
 
   const step = () => {
     const sec = (performance.now() - startRef.current) / 1000;
-    const val = Math.min(10, sec * 2); // 0 -> 10 in 5 seconds
+    const val = Math.min(DEAD_MANS_AUTO_RELEASE_CHARGE, sec * 2); // 0 -> 9 in 4.5s
     chargeRef.current = val;
     setCharge(val);
-    if (val >= overloadAt) {
-      finish({ kind: 'bust', pts: 0 });
+    if (val >= DEAD_MANS_AUTO_RELEASE_CHARGE) {
+      void commitHold(val);
       return;
     }
     rafRef.current = window.requestAnimationFrame(step);
   };
 
   const handleDown = () => {
-    if (done || holding) return;
+    if (done || holding || committing || committedRef.current) return;
+    setError('');
+    setTapHint(false);
     setHolding(true);
     startRef.current = performance.now();
     chargeRef.current = 0;
@@ -213,10 +311,24 @@ export const DeadMansSwitchPad: React.FC<DeadMansSwitchPadProps> = ({
   };
 
   const handleUp = () => {
-    if (!holding || done) return;
-    const banked = Math.max(1, Math.min(DEAD_MANS_MAX_POINTS, Math.floor(chargeRef.current)));
-    finish({ kind: 'bank', pts: banked });
+    if (!holding || done || committing || committedRef.current) return;
+    const heldMs = performance.now() - startRef.current;
+    if (rafRef.current) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    setHolding(false);
+    // Accidental quick-tap grace: let players retry if they tapped instead of holding
+    if (heldMs < DEAD_MANS_MIN_HOLD_MS) {
+      setCharge(0);
+      chargeRef.current = 0;
+      setTapHint(true);
+      return;
+    }
+    void commitHold(chargeRef.current);
   };
+
+  const isHot = charge >= 7;
 
   return (
     <div className="space-y-3">
@@ -227,30 +339,46 @@ export const DeadMansSwitchPad: React.FC<DeadMansSwitchPadProps> = ({
           {classic ? 'a Shield' : 'Shield/Ledger'}
         </div>
 
+        <p className="text-[11px] text-ink-muted leading-snug">
+          Press &amp; <strong className="text-ink">HOLD</strong> to charge, then release before it
+          overloads — one shot only! (Quick taps under 0.5s won&apos;t burn your turn.)
+        </p>
+
         <div className="h-4 w-full rounded-full bg-bg border border-border overflow-hidden">
           <div
             className={`h-full transition-none ${
-              done?.kind === 'bust'
+              done && done.outcome !== 'bank'
                 ? 'bg-danger'
-                : charge >= 6
-                  ? 'bg-accent-2'
-                  : 'bg-success'
+                : isHot
+                  ? 'bg-danger animate-pulse'
+                  : charge >= 6
+                    ? 'bg-accent-2'
+                    : 'bg-success'
             }`}
-            style={{ width: `${Math.min(100, (charge / 10) * 100)}%` }}
+            style={{ width: `${Math.min(100, (charge / DEAD_MANS_AUTO_RELEASE_CHARGE) * 100)}%` }}
           />
         </div>
 
         <div className="font-mono text-2xl font-bold text-ink tabular-nums">
-          {done?.kind === 'bust'
-            ? 'OVERLOADED (0)'
-            : done
-              ? `BANKED ${done.pts} PTS`
-              : `${Math.floor(charge)} pts`}
+          {committing
+            ? 'CHECKING…'
+            : done && done.outcome !== 'bank'
+              ? 'OVERLOADED (0)'
+              : done
+                ? `BANKED ${done.pts} PTS`
+                : `${Math.floor(charge)} pts`}
         </div>
+
+        {tapHint && !holding && !done && (
+          <p className="text-xs font-semibold text-accent-2 bg-accent-2/10 border border-accent-2/40 rounded-lg px-2.5 py-1.5">
+            Hold the button down — don&apos;t just tap! Press and hold to charge, then let go to bank.
+          </p>
+        )}
 
         {!done ? (
           <button
             type="button"
+            disabled={committing}
             onPointerDown={handleDown}
             onPointerUp={handleUp}
             onPointerLeave={handleUp}
@@ -268,22 +396,31 @@ export const DeadMansSwitchPad: React.FC<DeadMansSwitchPadProps> = ({
               }
             }}
             style={{ touchAction: 'none' }}
-            className="w-full py-3.5 rounded-xl bg-accent text-white font-bold text-sm select-none active:scale-[0.98] transition"
+            className="w-full py-3.5 rounded-xl bg-accent text-white font-bold text-sm select-none active:scale-[0.98] transition disabled:opacity-50"
           >
-            {holding ? 'HOLDING… release to bank!' : 'Hold to Charge Vault'}
+            {committing
+              ? 'Locking in…'
+              : holding
+                ? 'HOLDING… release to bank!'
+                : 'Press & Hold to Charge Vault'}
           </button>
         ) : (
-          <p className={`text-xs font-semibold ${done.kind === 'bust' ? 'text-danger' : 'text-success'}`}>
-            {shortCircuit && showHiddenOptions
-              ? 'Ready to lock in as Overloaded (0) — press Lock In below.'
-              : done.kind === 'bust'
-                ? 'Overloaded before release (0 pts). Press Lock In below.'
-                : `Banked ${done.pts} pts safely! Press Lock In below.`}
+          <p
+            className={`text-xs font-semibold ${
+              done.outcome === 'bank' ? 'text-success' : 'text-danger'
+            }`}
+          >
+            {done.outcome === 'short_circuit'
+              ? 'Locked in as Overloaded (0) — sabotage sealed.'
+              : done.outcome === 'bust'
+                ? 'Overloaded before release (0 pts) — locked in.'
+                : `Banked ${done.pts} pts safely — locked in!`}
           </p>
         )}
+        {error && <p className="text-xs text-danger">{error}</p>}
       </div>
 
-      {showHiddenOptions && !done && (
+      {showHiddenOptions && !done && !committing && (
         <label className="flex items-start gap-2 rounded-xl border border-danger/60 bg-danger/10 p-2.5 text-xs cursor-pointer">
           <input
             type="checkbox"

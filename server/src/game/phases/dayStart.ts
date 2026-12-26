@@ -38,6 +38,8 @@ import {
 } from '../mediaMissions.ts';
 import {
   blindSketchPrompt,
+  rollBlindStopTargetMs,
+  rollDeadMansOverload,
   wavelengthPrompt,
   type BlindSketchPublic,
   type MacroCropCard,
@@ -374,6 +376,10 @@ export async function handleDayStart(
   let hotSeatAuthorUid: string | null = null;
   let evidenceAuthorUid: string | null = null;
   let wiretapAuthorUid: string | null = null;
+  let macroCropFullPhoto: string | null = null;
+  let reversedTapeOriginal: { audioDataUrl: string; mimeType: string } | null = null;
+  let deadMansOverload: Record<string, number> | null = null;
+  let blindStopTargets: Record<string, number> | null = null;
   let fakeArtistWord: string | null = null;
   let splitAnswer: string | null = null;
   let splitPackId: string | null = null;
@@ -425,15 +431,27 @@ export async function handleDayStart(
       const card = pickEvidencePhotoCard(intakeSubs, activeUids, usedEvidenceAuthors);
       if (card) {
         evidenceAuthorUid = card.authorUid;
+        macroCropFullPhoto = card.imageDataUrl;
         const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
-        sq.macroCropCard = {
-          promptId: card.promptId,
-          prompt: card.prompt,
-          imageDataUrl: card.imageDataUrl,
-          cropX: 25 + Math.floor(Math.random() * 51),
-          cropY: 25 + Math.floor(Math.random() * 51),
-          nominees: shuffle([card.authorUid, ...decoys]),
-        };
+        sq.macroCropCard = card.macroCropDataUrl
+          ? {
+              promptId: card.promptId,
+              prompt: card.prompt,
+              imageDataUrl: card.macroCropDataUrl,
+              cropX: 50,
+              cropY: 50,
+              preCropped: true,
+              nominees: shuffle([card.authorUid, ...decoys]),
+            }
+          : {
+              promptId: card.promptId,
+              prompt: card.prompt,
+              imageDataUrl: card.imageDataUrl,
+              cropX: 25 + Math.floor(Math.random() * 51),
+              cropY: 25 + Math.floor(Math.random() * 51),
+              preCropped: false,
+              nominees: shuffle([card.authorUid, ...decoys]),
+            };
         sq.dilemmaNominees = sq.macroCropCard.nominees;
       } else {
         sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
@@ -443,14 +461,24 @@ export async function handleDayStart(
       if (card) {
         wiretapAuthorUid = card.authorUid;
         const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
-        sq.wiretapCard = {
-          promptId: card.promptId,
-          prompt: card.prompt,
-          audioDataUrl: card.audioDataUrl,
-          mimeType: card.mimeType,
-          pitchRate: card.pitchRate,
-          nominees: shuffle([card.authorUid, ...decoys]),
-        };
+        sq.wiretapCard = card.pitchedAudioDataUrl
+          ? {
+              promptId: card.promptId,
+              prompt: card.prompt,
+              audioDataUrl: card.pitchedAudioDataUrl,
+              mimeType: 'audio/wav',
+              pitchRate: 1,
+              prePitched: true,
+              nominees: shuffle([card.authorUid, ...decoys]),
+            }
+          : {
+              promptId: card.promptId,
+              prompt: card.prompt,
+              audioDataUrl: card.audioDataUrl,
+              mimeType: card.mimeType,
+              pitchRate: card.pitchRate,
+              nominees: shuffle([card.authorUid, ...decoys]),
+            };
         sq.dilemmaNominees = sq.wiretapCard.nominees;
       } else {
         sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
@@ -459,14 +487,25 @@ export async function handleDayStart(
       const card = pickWiretapCard(intakeSubs, activeUids, usedWiretapAuthors);
       if (card) {
         wiretapAuthorUid = card.authorUid;
+        reversedTapeOriginal = { audioDataUrl: card.audioDataUrl, mimeType: card.mimeType };
         const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
-        sq.reversedTapeCard = {
-          promptId: card.promptId,
-          prompt: card.prompt,
-          audioDataUrl: card.audioDataUrl,
-          mimeType: card.mimeType,
-          nominees: shuffle([card.authorUid, ...decoys]),
-        };
+        sq.reversedTapeCard = card.reversedAudioDataUrl
+          ? {
+              promptId: card.promptId,
+              prompt: card.prompt,
+              audioDataUrl: card.reversedAudioDataUrl,
+              mimeType: 'audio/wav',
+              preReversed: true,
+              nominees: shuffle([card.authorUid, ...decoys]),
+            }
+          : {
+              promptId: card.promptId,
+              prompt: card.prompt,
+              audioDataUrl: card.audioDataUrl,
+              mimeType: card.mimeType,
+              preReversed: false,
+              nominees: shuffle([card.authorUid, ...decoys]),
+            };
         sq.dilemmaNominees = sq.reversedTapeCard.nominees;
       } else {
         sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
@@ -475,6 +514,12 @@ export async function handleDayStart(
       sq.blindSketch = { prompt: blindSketchPrompt(String(latest.public.gameId || ''), nextDay) };
     } else if (sq.missionId === 'wavelength') {
       sq.wavelength = { trigger: wavelengthPrompt(String(latest.public.gameId || ''), nextDay) };
+    } else if (sq.missionId === 'dead_mans_switch') {
+      deadMansOverload = deadMansOverload || {};
+      for (const u of sq.memberUids) deadMansOverload[u] = rollDeadMansOverload();
+    } else if (sq.missionId === 'blind_stop') {
+      blindStopTargets = blindStopTargets || {};
+      for (const u of sq.memberUids) blindStopTargets[u] = rollBlindStopTargetMs();
     } else if (sq.missionId === 'fake_artist') {
       const dealt = dealFakeArtist(sq.memberUids, factionsMap, String(latest.public.gameId || ''), nextDay);
       sq.fakeArtist = { category: dealt.category };
@@ -599,6 +644,11 @@ export async function handleDayStart(
     [`serverMeta/hotSeatAuthor/day_${nextDay}`]: hotSeatAuthorUid,
     [`serverMeta/evidenceAuthor/day_${nextDay}`]: evidenceAuthorUid,
     [`serverMeta/wiretapAuthor/day_${nextDay}`]: wiretapAuthorUid,
+    [`serverMeta/macroCropFull/day_${nextDay}`]: macroCropFullPhoto,
+    [`serverMeta/reversedTapeOriginal/day_${nextDay}`]: reversedTapeOriginal,
+    [`serverMeta/deadMansOverload/day_${nextDay}`]: deadMansOverload,
+    [`serverMeta/blindStopTargets/day_${nextDay}`]: blindStopTargets,
+    [`serverMeta/tactileRuns/day_${nextDay}`]: null,
     [`serverMeta/fakeArtistWord/day_${nextDay}`]: fakeArtistWord,
     [`serverMeta/splitAnswer/day_${nextDay}`]: splitAnswer,
     [`serverMeta/splitPackId/day_${nextDay}`]: splitPackId,

@@ -348,7 +348,8 @@ export async function handleMiddayResolution(
         fakeArtistWord: serverMeta.fakeArtistWord?.[`day_${pub.day}`] ?? null,
         macroCropReveal: sq.macroCropCard
           ? {
-              imageDataUrl: sq.macroCropCard.imageDataUrl,
+              imageDataUrl:
+                serverMeta.macroCropFull?.[`day_${pub.day}`] || sq.macroCropCard.imageDataUrl,
               caption: `${sq.macroCropCard.prompt} — snapped by ${
                 playerNamesMap[serverMeta.evidenceAuthor?.[`day_${pub.day}`] || ''] || 'Unknown'
               }`,
@@ -356,13 +357,18 @@ export async function handleMiddayResolution(
           : null,
         reversedTapeReveal: sq.reversedTapeCard
           ? {
-              audioDataUrl: sq.reversedTapeCard.audioDataUrl,
-              mimeType: sq.reversedTapeCard.mimeType,
+              audioDataUrl:
+                serverMeta.reversedTapeOriginal?.[`day_${pub.day}`]?.audioDataUrl ||
+                sq.reversedTapeCard.audioDataUrl,
+              mimeType:
+                serverMeta.reversedTapeOriginal?.[`day_${pub.day}`]?.mimeType ||
+                sq.reversedTapeCard.mimeType,
               caption: `${sq.reversedTapeCard.prompt} — recorded by ${
                 playerNamesMap[serverMeta.wiretapAuthor?.[`day_${pub.day}`] || ''] || 'Unknown'
               }`,
             }
           : null,
+        blindStopTargets: serverMeta.blindStopTargets?.[`day_${pub.day}`] ?? null,
         splitAnswer: serverMeta.splitAnswer?.[`day_${pub.day}`] ?? null,
         splitPackId: serverMeta.splitPackId?.[`day_${pub.day}`] ?? null,
         chestHands: Object.fromEntries(

@@ -464,6 +464,8 @@ export interface V8MissionInput {
   macroCropReveal?: MediaRevealPhoto | null;
   /** The Reversed Tape: forward original clip reveal shown at Evening. */
   reversedTapeReveal?: MediaRevealAudio | null;
+  /** Blind Stop: optional per-player randomized target milliseconds from serverMeta. */
+  blindStopTargets?: Record<string, number> | null;
   /** Split Clues: the whole answer, from serverMeta. */
   splitAnswer?: string | null;
   /** Split Clues: scenario pack id, from serverMeta. */
@@ -1058,11 +1060,11 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       for (const r of publicReveals) r.display = r.display.replace(/ \((Sync|Wildcard)\)$/, '');
     }
 
-    // Exact-pair Wildcards win even if the room splits (classic party thrill)
-    for (const wc of wildcards) {
-      if ((allWords[wc.word]?.length || 0) === 2) {
-        rewards.push(makeReward(wc.uid, 'ledger', rewardMode, 'Wavelength Rare Pair'));
-      }
+    // Exact-pair Wildcards win even if the room splits — capped to 1 random winner to prevent pair-farming
+    const winningWildcards = wildcards.filter((wc) => (allWords[wc.word]?.length || 0) === 2);
+    if (winningWildcards.length > 0) {
+      const lucky = shuffle(winningWildcards)[0];
+      rewards.push(makeReward(lucky.uid, 'ledger', rewardMode, 'Wavelength Rare Pair'));
     }
 
     if (passed) {
@@ -1106,6 +1108,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
   if (missionId === 'blind_stop') {
     const bullseyeHits: Array<{ uid: string; diff: number }> = [];
     const allHits: Array<{ uid: string; diff: number }> = [];
+    let hasCustomTarget = false;
 
     for (const u of livingUids) {
       const parsed = parseBlindStopChoice(submissions[u]?.choice);
@@ -1113,15 +1116,18 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         publicReveals.push({ uid: u, name: nameOf(u), display: 'No tap ✗' });
         continue;
       }
-      const diff = Math.abs(parsed.ms - BLIND_STOP_TARGET_MS);
+      const targetMs = Number(ctx.blindStopTargets?.[u]) || BLIND_STOP_TARGET_MS;
+      if (targetMs !== BLIND_STOP_TARGET_MS) hasCustomTarget = true;
+      const diff = Math.abs(parsed.ms - targetMs);
       const limit = parsed.mode === 'bullseye' ? BLIND_STOP_BULLSEYE_MS : BLIND_STOP_WINDOW_MS;
       const ok = diff <= limit;
       const sec = (parsed.ms / 1000).toFixed(2);
+      const targetLabel = targetMs !== BLIND_STOP_TARGET_MS ? ` / ${(targetMs / 1000).toFixed(2)}s` : '';
       const badge = parsed.mode === 'bullseye' ? ' (Bullseye)' : '';
       publicReveals.push({
         uid: u,
         name: nameOf(u),
-        display: `${sec}s ${ok ? '✓' : '✗'}${badge}`,
+        display: `${sec}s${targetLabel} ${ok ? '✓' : '✗'}${badge}`,
       });
       if (ok) {
         allHits.push({ uid: u, diff });
@@ -1152,7 +1158,9 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `Right on Time! ${allHits.length}/${needed} hit the 5.00s mark.`,
+        publicSummary: hasCustomTarget
+          ? `Right on Time! ${allHits.length}/${needed} hit their target.`
+          : `Right on Time! ${allHits.length}/${needed} hit the 5.00s mark.`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,
@@ -1548,13 +1556,19 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
   const shelterByUid: Record<string, string> = {};
   const caughtAllies: string[] = [];
   for (const a of allies) {
-    const picked = String(submissions[a]?.choice || houseIds[Math.floor(Math.random() * houseIds.length)]);
+    const rawPicked = String(submissions[a]?.choice || '');
+    const picked = houseIds.includes(rawPicked)
+      ? rawPicked
+      : houseIds[Math.floor(Math.random() * houseIds.length)];
     if (raided.has(picked)) caughtAllies.push(a);
     else safeAllies.push(a);
     shelterByUid[a] = picked;
   }
   for (const h of hiddens) {
-    shelterByUid[h] = String(submissions[h]?.choice || houseIds[Math.floor(Math.random() * houseIds.length)]);
+    const rawPicked = String(submissions[h]?.choice || '');
+    shelterByUid[h] = houseIds.includes(rawPicked)
+      ? rawPicked
+      : houseIds[Math.floor(Math.random() * houseIds.length)];
   }
   // Listed in the lobby's player order: grouping by side would name every Traitor
   for (const u of livingUids) {

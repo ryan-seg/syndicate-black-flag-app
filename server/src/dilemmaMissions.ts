@@ -603,9 +603,16 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     const stashPickers: string[] = [];
     let hiddenTrapOrStash = false;
 
+    const VALID_SAFEHOUSE_LOCS = new Set<SafehouseLocation>([
+      'docks',
+      'clocktower',
+      'cellar',
+      'greenhouse',
+    ]);
     for (const uid of squadUids) {
       const defaultSafe = layout.safe[Math.floor(Math.random() * layout.safe.length)];
-      const loc = (submissions[uid]?.choice || defaultSafe) as SafehouseLocation;
+      const rawLoc = String(submissions[uid]?.choice || '') as SafehouseLocation;
+      const loc: SafehouseLocation = VALID_SAFEHOUSE_LOCS.has(rawLoc) ? rawLoc : defaultSafe;
       publicReveals.push({
         uid,
         name: nameOf(uid),

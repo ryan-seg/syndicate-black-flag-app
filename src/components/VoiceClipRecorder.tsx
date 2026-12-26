@@ -1,10 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, RotateCcw, Square, Trash2 } from 'lucide-react';
 import { WiretapPlayer } from './WiretapPlayer';
+import { preBakeDisguisedAudio } from '../services/audioDisguise';
+
+export interface RecordedVoiceClip {
+  audioDataUrl: string;
+  mimeType: string;
+  reversedAudioDataUrl?: string;
+  pitchedAudioDataUrl?: string;
+}
 
 interface VoiceClipRecorderProps {
-  value: { audioDataUrl: string; mimeType: string } | null;
-  onChange: (clip: { audioDataUrl: string; mimeType: string } | null) => void;
+  value: RecordedVoiceClip | null;
+  onChange: (clip: RecordedVoiceClip | null) => void;
   disabled?: boolean;
 }
 
@@ -100,16 +108,19 @@ export const VoiceClipRecorder: React.FC<VoiceClipRecorderProps> = ({
         }
         const reader = new FileReader();
         reader.onloadend = () => {
-          const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-          if (!dataUrl.startsWith('data:audio/')) {
-            setError('Could not read audio clip on this device — you can skip it.');
-            return;
-          }
-          if (dataUrl.length >= 220_000) {
-            setError('Clip was too large — please try a shorter 2-second burst.');
-            return;
-          }
-          onChange({ audioDataUrl: dataUrl, mimeType: finalMime });
+          void (async () => {
+            const dataUrl = typeof reader.result === 'string' ? reader.result : '';
+            if (!dataUrl.startsWith('data:audio/')) {
+              setError('Could not read audio clip on this device — you can skip it.');
+              return;
+            }
+            if (dataUrl.length >= 220_000) {
+              setError('Clip was too large — please try a shorter 2-second burst.');
+              return;
+            }
+            const baked = await preBakeDisguisedAudio(blob);
+            onChange({ audioDataUrl: dataUrl, mimeType: finalMime, ...baked });
+          })();
         };
         reader.onerror = () => {
           setError('Could not save audio clip — you can skip it.');

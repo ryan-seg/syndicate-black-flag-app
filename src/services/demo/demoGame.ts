@@ -33,6 +33,12 @@ import { finalPleaUpdates, finaleTimeUpdates, publishPleas } from '../../../serv
 import { teamPickUpdates } from '../../../server/src/game/teamLeader.ts';
 import { readUpdates } from '../../../server/src/game/reads.ts';
 import { predictionUpdates } from '../../../server/src/game/predictions.ts';
+import {
+  resolveBlindStopCommit,
+  resolveDeadMansCommit,
+  rollBlindStopTargetMs,
+  rollDeadMansOverload,
+} from '../../../server/src/game/varietyMissions.ts';
 import { mySubmissionsFor, normalizeConfig, normalizePublicState } from '../bundleShape.ts';
 import { normalizeSecret } from '../normalize.ts';
 import { getSavedProfileName, saveLocalProfileName } from '../profileStore.ts';
@@ -681,8 +687,20 @@ class DemoGame {
     rolePreference: RolePreference,
     twoTruths?: { truths: [string, string]; lie: string } | null,
     media?: {
-      evidencePhoto?: { promptId: string; prompt: string; imageDataUrl: string } | null;
-      voiceClip?: { promptId: string; prompt: string; audioDataUrl: string; mimeType: string } | null;
+      evidencePhoto?: {
+        promptId: string;
+        prompt: string;
+        imageDataUrl: string;
+        macroCropDataUrl?: string | null;
+      } | null;
+      voiceClip?: {
+        promptId: string;
+        prompt: string;
+        audioDataUrl: string;
+        mimeType: string;
+        reversedAudioDataUrl?: string | null;
+        pitchedAudioDataUrl?: string | null;
+      } | null;
     }
   ): void {
     this.apply({
@@ -699,6 +717,110 @@ class DemoGame {
       [`public/players/${this.myUid}/hasSubmittedPhase`]: true,
       ...(avatarUrl ? { [`public/players/${this.myUid}/avatarUrl`]: avatarUrl } : {}),
     });
+  }
+
+  public startBlindStop(): {
+    startedAt: number;
+    targetMs: number;
+    delayMs: number;
+    serverNow: number;
+    alreadyStarted?: boolean;
+  } {
+    const g = this.game();
+    const day = this.day();
+    const now = Date.now();
+    const existingRun = g.serverMeta?.tactileRuns?.[`day_${day}`]?.[this.myUid] as
+      | { startedAt: number; targetMs: number }
+      | undefined;
+    if (existingRun) {
+      return {
+        startedAt: existingRun.startedAt,
+        targetMs: existingRun.targetMs,
+        delayMs: Math.max(0, existingRun.startedAt - now),
+        serverNow: now,
+        alreadyStarted: true,
+      };
+    }
+    const targetMs =
+      Number(g.serverMeta?.blindStopTargets?.[`day_${day}`]?.[this.myUid]) ||
+      rollBlindStopTargetMs();
+    const delayMs = 600 + Math.floor(Math.random() * 800);
+    const run = { startedAt: now + delayMs, targetMs, delayMs };
+    this.apply({
+      [`serverMeta/tactileRuns/day_${day}/${this.myUid}`]: run,
+    });
+    return {
+      startedAt: run.startedAt,
+      targetMs: run.targetMs,
+      delayMs,
+      serverNow: now,
+      alreadyStarted: false,
+    };
+  }
+
+  public commitTactileMission(
+    payload:
+      | { missionId: 'blind_stop'; mode: 'std' | 'bullseye'; clientMs: number }
+      | { missionId: 'dead_mans_switch'; rawCharge: number; shortCircuit: boolean }
+  ): {
+    choice: string;
+    outcome?: 'bank' | 'bust' | 'short_circuit';
+    pts?: number;
+    finalMs?: number;
+    targetMs?: number;
+    hit?: boolean;
+  } {
+    const g = this.game();
+    const day = this.day();
+    const existingSub = g.submissions?.[`day_${day}`]?.mission?.[this.myUid];
+    if (existingSub) {
+      throw new Error('You already locked in your one try today.');
+    }
+    const now = Date.now();
+    if (payload.missionId === 'blind_stop') {
+      const run = g.serverMeta?.tactileRuns?.[`day_${day}`]?.[this.myUid] as
+        | { startedAt?: number; targetMs?: number }
+        | undefined;
+      if (!run || !Number.isFinite(run.startedAt)) {
+        throw new Error('Start the timer first.');
+      }
+      const targetMs = Number(run.targetMs) || rollBlindStopTargetMs();
+      const out = resolveBlindStopCommit({
+        mode: payload.mode,
+        clientMs: payload.clientMs,
+        serverStartedAt: Number(run.startedAt),
+        nowMs: now,
+        targetMs,
+      });
+      this.apply({
+        [`submissions/day_${day}/mission/${this.myUid}`]: {
+          choice: out.choice,
+          sabotage: false,
+          updatedAt: now,
+        },
+        [`public/players/${this.myUid}/hasSubmittedPhase`]: true,
+      });
+      return out;
+    }
+    const overloadAt =
+      Number(g.serverMeta?.deadMansOverload?.[`day_${day}`]?.[this.myUid]) ||
+      rollDeadMansOverload();
+    const isHidden = g.secrets?.[this.myUid]?.faction === 'HIDDEN';
+    const out = resolveDeadMansCommit({
+      rawCharge: payload.rawCharge,
+      overloadAt,
+      shortCircuit: payload.shortCircuit,
+      isHidden,
+    });
+    this.apply({
+      [`submissions/day_${day}/mission/${this.myUid}`]: {
+        choice: out.choice,
+        sabotage: out.outcome === 'short_circuit',
+        updatedAt: now,
+      },
+      [`public/players/${this.myUid}/hasSubmittedPhase`]: true,
+    });
+    return out;
   }
 
   public submitMission(

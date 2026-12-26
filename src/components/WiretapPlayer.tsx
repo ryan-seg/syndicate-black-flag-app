@@ -6,6 +6,7 @@ interface WiretapPlayerProps {
   mimeType?: string;
   pitchRate: number;
   reverse?: boolean;
+  preProcessed?: boolean;
   label?: string;
   compact?: boolean;
 }
@@ -23,15 +24,20 @@ export const WiretapPlayer: React.FC<WiretapPlayerProps> = ({
   audioDataUrl,
   pitchRate,
   reverse = false,
+  preProcessed = false,
   label,
   compact = false,
 }) => {
+  const effectivePitch = preProcessed ? 1 : pitchRate;
+  const applyReverse = reverse && !preProcessed;
   const effectiveLabel = label ?? (reverse ? 'Play Reversed Clip' : 'Play Mystery Clip');
   const subtitle = reverse
     ? 'Played backwards · listen for cadence & rhythm'
-    : pitchRate === 1
-      ? 'Original playback'
-      : `Pitch-shifted (${pitchRate < 1 ? 'deeper' : 'higher'}) · listen for cadence`;
+    : preProcessed
+      ? 'Disguised clip · listen for cadence'
+      : effectivePitch === 1
+        ? 'Original playback'
+        : `Pitch-shifted (${effectivePitch < 1 ? 'deeper' : 'higher'}) · listen for cadence`;
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
@@ -73,7 +79,7 @@ export const WiretapPlayer: React.FC<WiretapPlayerProps> = ({
     anyEl.preservesPitch = false;
     anyEl.mozPreservesPitch = false;
     anyEl.webkitPreservesPitch = false;
-    el.playbackRate = pitchRate;
+    el.playbackRate = effectivePitch;
     audioRef.current = el;
     el.onended = () => {
       audioRef.current = null;
@@ -106,14 +112,14 @@ export const WiretapPlayer: React.FC<WiretapPlayerProps> = ({
         if (ctx.state === 'suspended') await ctx.resume();
         const buf = dataUrlToArrayBuffer(audioDataUrl);
         const decoded = await ctx.decodeAudioData(buf);
-        if (reverse) {
+        if (applyReverse) {
           for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
             decoded.getChannelData(ch).reverse();
           }
         }
         const src = ctx.createBufferSource();
         src.buffer = decoded;
-        src.playbackRate.value = pitchRate;
+        src.playbackRate.value = effectivePitch;
         src.connect(ctx.destination);
         sourceRef.current = src;
         src.onended = () => {
@@ -126,8 +132,13 @@ export const WiretapPlayer: React.FC<WiretapPlayerProps> = ({
         src.start(0);
         return;
       } catch {
-        // Fall through to HTMLAudioElement playback
+        // Fall through to HTMLAudioElement playback only when safe
       }
+    }
+    if (applyReverse) {
+      setPlaying(false);
+      setError("Reversed playback isn't supported on this browser.");
+      return;
     }
     try {
       await playFallbackAudio();
