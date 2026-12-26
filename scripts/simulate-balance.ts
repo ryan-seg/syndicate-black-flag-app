@@ -111,10 +111,14 @@ function submissions(g: any, uids: string[]): Record<string, any> {
           watch_duty: { choice: 'barricade' }, the_courier: { choice: 'take_cut' }, silent_veto: { choice: 'keep' },
           blackmail_file: { choice: 'shield_a' }, scapegoat_pact: { choice: 'skim_protection' },
           the_hand_off: { choice: 'skim_crate' }, the_stash: { choice: 'reach' }, the_hot_seat: { choice: 'snipe' },
+          evidence_locker: { choice: 'snipe' }, the_wiretap: { choice: 'snipe' },
+          macro_crop: { choice: 'snipe' }, reversed_tape: { choice: 'snipe' },
+          blind_sketch: { choice: 'best_in_show' }, wavelength: { choice: 'sync:zebra' },
+          blind_stop: { choice: 'std:6200' }, dead_mans_switch: { choice: 'bust' },
         };
         const team = pub.currentSquads.find((s: any) => s.memberUids.includes(u));
         const layout = g.serverMeta?.safehouseLayouts?.[`day_${pub.day}`]?.[team?.squadId];
-        if (mission === 'safehouse_drop' && layout) slip[mission] = { choice: Math.random() < 0.5 ? layout.stash : layout.trap };
+        if (mission === 'safehouse_drop' && layout) slip[mission] = { choice: Math.random() < 0.85 ? layout.stash : layout.trap };
         Object.assign(sub, slip[mission] || {});
       }
     }

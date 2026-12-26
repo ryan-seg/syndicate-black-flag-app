@@ -250,7 +250,7 @@ export function describeActiveGameSettings(
     });
   }
 
-  if (config.missionStakes) {
+  if (config.missionStakes && !v8) {
     activeRules.push({
       key: 'missionStakes',
       label: 'Real mission stakes',
@@ -260,7 +260,7 @@ export function describeActiveGameSettings(
     });
   }
 
-  if (discussionAidOn(config, 'suspicionBoard')) {
+  if (!v11 && discussionAidOn(config, 'suspicionBoard')) {
     activeRules.push({
       key: 'suspicionBoard',
       label: 'Morning suspicion board',
@@ -341,6 +341,12 @@ export function describeActiveGameSettings(
               },
             ]
           : []),
+        {
+          key: 'varietyMissions',
+          label: 'Variety & bonus clue missions',
+          detail:
+            'Whole-group days mix social dilemmas with quick drawing, word-sync, and timing games — plus photo & voice rounds when 3+ players add Day 0 Bonus Clues.',
+        },
         {
           key: 'meetings',
           label: 'Private meetings',
@@ -480,13 +486,17 @@ export function describeActiveGameSettings(
  * Accurate empty-state sentence for the Private Ledger based ONLY on what is enabled in this game.
  */
 export function ledgerEmptyHint(config: GameConfig, copy: ThemeCopy): string {
-  const items: string[] = ['night suspect picks'];
+  const v8 = Number(config.rulesVersion ?? 0) >= 8;
+  const v11 = Number(config.rulesVersion ?? 0) >= 11;
+  const items: string[] = v11
+    ? ['private intel', 'earned tools', 'night guesses']
+    : ['night suspect picks'];
   if (config.specialistsEnabled && Number(config.scaling?.loyalSpecialists || 0) > 0) {
     items.push('specialist intel');
   }
   if (config.signatureMechanicEnabled) {
     items.push(`${copy.currencyName} receipts`);
-  } else if (config.missionStakes) {
+  } else if (config.missionStakes && !v8) {
     items.push('Night Shield draws');
   }
   if (config.missionSquad) {

@@ -1,7 +1,6 @@
 import { plainReceipt } from '../services/plainWords';
 import React, { useEffect, useState } from 'react';
 import { Lock, NotebookPen, Send, ShieldCheck, Sparkles } from 'lucide-react';
-import { MISSIONS } from '../config/missions';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
@@ -40,20 +39,6 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
   const [counterMode, setCounterMode] = useState<'spoof' | 'delay_spike'>('delay_spike');
   const [ghostPick, setGhostPick] = useState<string>(me?.ghostPredictionUid || '');
   const [ghostSaved, setGhostSaved] = useState(false);
-  const [shadowScore, setShadowScore] = useState<number>(() => {
-    try {
-      return Number(localStorage.getItem(`alibi_shadow_score_${pub.gameId}_${myUid}`) || 0);
-    } catch {
-      return 0;
-    }
-  });
-  const [shadowPlayedDay, setShadowPlayedDay] = useState<number>(() => {
-    try {
-      return Number(localStorage.getItem(`alibi_shadow_day_${pub.gameId}_${myUid}`) || 0);
-    } catch {
-      return 0;
-    }
-  });
   const [spoofTargetUid, setSpoofTargetUid] = useState<string>('');
 
   const isEliminated = me?.status === 'ELIMINATED';
@@ -175,55 +160,6 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                 </button>
               </div>
             </div>
-
-            {pub.currentSquads.length > 0 && (() => {
-              const shadowMission =
-                MISSIONS.find((m) => m.id === pub.currentSquads[0].missionId) ?? MISSIONS[0];
-              const playedToday = shadowPlayedDay === pub.day;
-              return (
-                <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <span className="text-accent-2 uppercase font-bold">
-                      Shadow Leaderboard (Day {pub.day})
-                    </span>
-                    <span className="text-ink-muted">Score: {shadowScore} pts</span>
-                  </div>
-                  <p className="text-[11px] text-ink-muted">
-                    Play today&apos;s mission ({shadowMission.title}) for fun — isolated from live{' '}
-                    {copy.dangerMeterName} and active squad tallies.
-                  </p>
-                  {playedToday ? (
-                    <div className="text-xs text-success font-medium">
-                      Shadow attempt logged for Day {pub.day}!
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextScore = shadowScore + 100;
-                        setShadowScore(nextScore);
-                        setShadowPlayedDay(pub.day);
-                        try {
-                          localStorage.setItem(
-                            `alibi_shadow_score_${pub.gameId}_${myUid}`,
-                            String(nextScore)
-                          );
-                          localStorage.setItem(
-                            `alibi_shadow_day_${pub.gameId}_${myUid}`,
-                            String(pub.day)
-                          );
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                      className="w-full rounded-lg border border-border bg-bg py-2 text-xs font-semibold text-ink hover:bg-surface-alt"
-                    >
-                      Play Today&apos;s Shadow Challenge (+100 pts)
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
 
             <div className="rounded-xl border border-border bg-surface p-3 space-y-3">
               {me?.dyingDeclaration && (

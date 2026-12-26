@@ -4,9 +4,9 @@ import { computeServerScaling } from '../scaling.ts';
 import { enforceSetupLimits } from '../setupRules.ts';
 import { CURRENT_RULES_VERSION, pickWeightedHiddenUids, resolveTheme, shuffle } from './core.ts';
 
-function dayThreeDraw(): { chestDay?: number; hotSpotDay?: number } {
+function dayThreeDraw(): { chestDay?: number; hotSpotDay?: number; varietyDay?: number } {
   const roll = Math.random();
-  return roll < 1 / 3 ? { chestDay: 3 } : roll < 2 / 3 ? { hotSpotDay: 3 } : {};
+  return roll < 0.25 ? { chestDay: 3 } : roll < 0.5 ? { hotSpotDay: 3 } : roll < 0.75 ? { varietyDay: 3 } : {};
 }
 
 export async function dealRolesServer(gameRef: admin.database.Reference, game: any): Promise<void> {

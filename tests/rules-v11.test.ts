@@ -385,4 +385,22 @@ describe('Mission results never single out the saboteur', () => {
     // Games dealt earlier keep their rules
     assert.equal(play('a', false).passed, true);
   });
+
+  it('retuned Courier (4p squad): non-Courier sinker fails only if Courier or an Ally takes a cut', () => {
+    const squadUids = ['a', 'b', 'c', 't'];
+    const run4 = (courier: string, choices: Record<string, string>) =>
+      run('the_courier', {}, {
+        squadUids,
+        retunedMissions: true,
+        submissions: Object.fromEntries(
+          squadUids.map((u) => [
+            u,
+            { choice: choices[u], targetUid: u === courier ? (courier === 'a' ? 'b' : 'a') : courier },
+          ])
+        ),
+      });
+    assert.equal(run4('a', { a: 'back_squad', b: 'back_squad', c: 'back_squad', t: 'sink_delivery' }).passed, true);
+    assert.equal(run4('a', { a: 'back_squad', b: 'take_cut', c: 'back_squad', t: 'sink_delivery' }).passed, false);
+    assert.equal(run4('t', { a: 'back_squad', b: 'back_squad', c: 'back_squad', t: 'sink_delivery' }).passed, false);
+  });
 });

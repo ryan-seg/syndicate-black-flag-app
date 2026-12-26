@@ -136,6 +136,26 @@ describe('Settings-aware summaries & active roles', () => {
     assert.doesNotMatch(stakes2!.detail, /Night Shield/i);
   });
 
+  it('omits retired missionStakes and suspicionBoard in rules v11 Field Manual and ledger hint', () => {
+    const cfgV11 = makeConfig({
+      rulesVersion: 11,
+      missionStakes: true,
+      suspicionBoard: true,
+      signatureMechanicEnabled: false,
+      scaling: { ...makeConfig().scaling, nameWheel: true, earnedMeetings: true },
+    });
+    const pub: any = { phase: 'DAY_0', day: 0, players: makePlayers(8), history: { days: {} } };
+    const summary = describeActiveGameSettings(cfgV11, pub, traitorsCopy);
+    const keys = summary.activeRules.map((r) => r.key);
+    assert.ok(!keys.includes('missionStakes'), 'v11 should omit legacy missionStakes');
+    assert.ok(!keys.includes('suspicionBoard'), 'v11 should omit disabled suspicionBoard');
+    assert.ok(keys.includes('nightGuess'), 'v11 should include nightGuess');
+    assert.ok(keys.includes('varietyMissions'), 'v11 should include varietyMissions');
+    const hint = ledgerEmptyHint(cfgV11, traitorsCopy);
+    assert.doesNotMatch(hint, /Night Shield draws/i);
+    assert.match(hint, /night guesses/i);
+  });
+
   it('includes all enabled Veteran extras for a 12-player game', () => {
     const cfg = makeConfig({
       simpleMode: false,
