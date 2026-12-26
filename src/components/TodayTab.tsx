@@ -45,6 +45,8 @@ import { playerEvidence } from '../services/evidence';
 import { InfoTip } from './InfoTip';
 import { FinaleCard } from './FinaleCards';
 import { DraftCard, draftMatters, ObserverCard } from './MissionSquad';
+import { FakeArtistGallery } from './FakeArtistPad';
+import { WiretapPlayer } from './WiretapPlayer';
 import { MeetingCard } from './MeetingCard';
 import { MissionLeadCard } from './MissionLeadCard';
 import { TeamLeaderCard } from './TeamLeaderCard';
@@ -1787,10 +1789,43 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               className={`rounded-xl border p-3 space-y-2 ${
                 r.outcome === 'SABOTAGED'
                   ? 'border-danger/60 bg-danger/10'
-                  : 'border-emerald-600/40 bg-emerald-950/20'
+                  : 'border-success/50 bg-success/10'
               }`}
             >
               <div className="font-semibold">{r.summary}</div>
+              {r.revealPhoto && (
+                <figure className="space-y-1 border-t border-border/60 pt-2">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+                    Full Photo Reveal
+                  </div>
+                  <img
+                    src={r.revealPhoto.imageDataUrl}
+                    alt={r.revealPhoto.caption}
+                    className="w-52 h-52 mx-auto rounded-lg object-cover border border-border"
+                  />
+                  <figcaption className="text-[11px] text-ink-muted text-center">
+                    {r.revealPhoto.caption}
+                  </figcaption>
+                </figure>
+              )}
+              {r.revealAudio && (
+                <div className="space-y-1 border-t border-border/60 pt-2">
+                  <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+                    Original Clip Reveal
+                  </div>
+                  <WiretapPlayer
+                    audioDataUrl={r.revealAudio.audioDataUrl}
+                    mimeType={r.revealAudio.mimeType}
+                    pitchRate={1}
+                    label="Play Forward (Original)"
+                    compact
+                  />
+                  <p className="text-[11px] text-ink-muted">{r.revealAudio.caption}</p>
+                </div>
+              )}
+              {Array.isArray(r.sketches) && r.sketches.length > 0 && (
+                <FakeArtistGallery sketches={r.sketches} />
+              )}
               {Array.isArray(r.dilemmaReveals) && r.dilemmaReveals.length > 0 && (
                 <ul className="space-y-1 border-t border-border/60 pt-2">
                   {r.dilemmaReveals.map((rev) => (

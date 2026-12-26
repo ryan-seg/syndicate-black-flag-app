@@ -1,0 +1,205 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  blindSketchLimit,
+  blindStopTarget,
+  deadMansTarget,
+  normalizeWavelengthWord,
+  parseBlindStopChoice,
+  parseDeadMansChoice,
+  parseWavelengthChoice,
+  wavelengthTarget,
+} from '../server/src/game/varietyMissions.ts';
+import { resolveV8Mission, v11MissionOptions } from '../server/src/game/socialMissions.ts';
+
+describe('Variety mission helpers & scheduling', () => {
+  it('normalizes wavelength words and parses choices safely', () => {
+    assert.equal(normalizeWavelengthWord('  Coffee! '), 'coffee');
+    assert.equal(normalizeWavelengthWord('Eggs'), 'egg');
+    assert.equal(normalizeWavelengthWord('Glass'), 'glass');
+    assert.equal(normalizeWavelengthWord('hot chocolate'), 'hot');
+    assert.deepEqual(parseWavelengthChoice('sync:Coffee!'), { mode: 'sync', word: 'coffee' });
+    assert.deepEqual(parseWavelengthChoice('ghost:eggs'), { mode: 'ghost', word: 'egg' });
+    assert.equal(parseWavelengthChoice('bad:coffee'), null);
+    assert.equal(wavelengthTarget(5), 3);
+    assert.equal(wavelengthTarget(8), 5);
+  });
+
+  it('parses Blind Stop & Dead Man’s Switch choices and computes limits', () => {
+    assert.deepEqual(parseBlindStopChoice('std:4950'), { mode: 'std', ms: 4950 });
+    assert.deepEqual(parseBlindStopChoice('bullseye:99999'), { mode: 'bullseye', ms: 15000 });
+    assert.equal(parseBlindStopChoice('std:nope'), null);
+    assert.equal(blindStopTarget(5), 3);
+    assert.equal(blindSketchLimit(5), 1);
+    assert.equal(blindSketchLimit(8), 2);
+    assert.equal(blindSketchLimit(12), 3);
+    assert.equal(deadMansTarget(3), 12);
+    assert.deepEqual(parseDeadMansChoice('bank:6'), { kind: 'bank', pts: 6 });
+    assert.deepEqual(parseDeadMansChoice('bank:99'), { kind: 'bank', pts: 8 });
+    assert.deepEqual(parseDeadMansChoice('bust'), { kind: 'bust' });
+    assert.deepEqual(parseDeadMansChoice('short_circuit'), { kind: 'short_circuit' });
+  });
+
+  it('gates new missions behind varietyMissions in v11MissionOptions', () => {
+    const recent = ['split_clues'];
+    const off = v11MissionOptions(3, 8, 8, recent, { hasEvidencePhoto: true, hasVoiceClip: true });
+    assert.ok(!off.includes('macro_crop'));
+    assert.ok(!off.includes('blind_sketch'));
+
+    const on = v11MissionOptions(3, 8, 8, recent, {
+      hasEvidencePhoto: true,
+      hasVoiceClip: true,
+      varietyMissions: true,
+    });
+    assert.ok(on.includes('macro_crop'));
+    assert.ok(on.includes('reversed_tape'));
+    assert.ok(on.includes('blind_sketch'));
+    assert.ok(on.includes('wavelength'));
+    assert.ok(on.includes('blind_stop'));
+
+    const squad = v11MissionOptions(2, 8, 8, [], { varietyMissions: true });
+    assert.ok(squad.includes('dead_mans_switch'));
+  });
+});
+
+describe('Variety mission resolution', () => {
+  const living = ['a', 'b', 'c', 'd', 'h1'];
+  const names = { a: 'Alice', b: 'Bob', c: 'Cara', d: 'Dan', h1: 'Hector' };
+  const factions = { a: 'LOYAL', b: 'LOYAL', c: 'LOYAL', d: 'LOYAL', h1: 'HIDDEN' } as const;
+
+  const baseCtx = (missionId: any, submissions: Record<string, any>, extra: Record<string, any> = {}) => ({
+    missionId,
+    squadUids: living,
+    submissions,
+    factions: { ...factions },
+    playerNames: names,
+    rewardMode: 'direct_perks' as const,
+    failDangerDelta: 15,
+    dailyMissionCap: 30,
+    livingUids: living,
+    evidenceAuthorUid: 'b',
+    wiretapAuthorUid: 'c',
+    macroCropReveal: { imageDataUrl: 'data:image/jpeg;base64,FULL', caption: 'Mug — Bob' },
+    reversedTapeReveal: { audioDataUrl: 'data:audio/webm;base64,ORIG', mimeType: 'audio/webm', caption: 'Owl — Cara' },
+    buildBlurryIntel: () => 'blurry clue',
+    ...extra,
+  });
+
+  it('Macro Crop and Reversed Tape attach full photo / original audio reveals', () => {
+    const mc = resolveV8Mission(
+      baseCtx('macro_crop', {
+        a: { choice: 'crowd', targetUid: 'b' },
+        b: { choice: 'crowd', targetUid: 'b' },
+        c: { choice: 'snipe', targetUid: 'b' },
+        d: { choice: 'crowd', targetUid: 'b' },
+        h1: { choice: 'crowd', targetUid: 'a' },
+      })
+    );
+    assert.equal(mc.passed, true);
+    assert.equal(mc.revealPhoto?.caption, 'Mug — Bob');
+    assert.match(mc.publicSummary, /Owner: Bob/);
+    assert.deepEqual(mc.rewards.map((r) => r.uid), ['c']);
+
+    const rt = resolveV8Mission(
+      baseCtx('reversed_tape', {
+        a: { choice: 'crowd', targetUid: 'c' },
+        b: { choice: 'crowd', targetUid: 'c' },
+        c: { choice: 'crowd', targetUid: 'a' },
+        d: { choice: 'snipe', targetUid: 'c' },
+        h1: { choice: 'muddy', targetUid: 'c' },
+      })
+    );
+    assert.equal(rt.passed, false);
+    assert.equal(rt.hiddenCausedFailure, true);
+    assert.equal(rt.revealAudio?.caption, 'Owl — Cara');
+    assert.match(rt.publicSummary, /Voice: Cara/);
+  });
+
+  it('Blind Sketch keeps gallery in lobby order and masks Smudge as Submitted Straight', () => {
+    const mk = (extra: Record<string, string>) =>
+      Object.fromEntries(
+        living.map((u, i) => [u, { choice: extra[u] ?? 'straight', sketchDataUrl: `data:image/png;base64,S${i}` }])
+      );
+
+    const pass = resolveV8Mission(baseCtx('blind_sketch', mk({ a: 'best_in_show' })));
+    assert.equal(pass.passed, true);
+    assert.deepEqual(pass.sketches?.map((s) => s.uid), living);
+    assert.equal(pass.rewards[0]?.uid, 'a');
+
+    const fail = resolveV8Mission(baseCtx('blind_sketch', mk({ a: 'best_in_show', h1: 'smudge' })));
+    assert.equal(fail.passed, false);
+    assert.equal(fail.hiddenCausedFailure, true);
+    assert.equal(fail.nearMiss, true);
+    assert.equal(fail.publicReveals.find((r) => r.uid === 'h1')?.display, 'Submitted Straight');
+  });
+
+  it('Wavelength rewards matching Sync clusters, Wildcard exact pairs, and hides Ghost Word on fail', () => {
+    const pass = resolveV8Mission(
+      baseCtx('wavelength', {
+        a: { choice: 'sync:coffee' },
+        b: { choice: 'sync:coffees' },
+        c: { choice: 'sync:coffee' },
+        d: { choice: 'wildcard:toast' },
+        h1: { choice: 'wildcard:toast' },
+      })
+    );
+    assert.equal(pass.passed, true);
+    assert.ok(pass.rewards.some((r) => r.uid === 'd' && r.perk === 'ledger'));
+
+    const fail = resolveV8Mission(
+      baseCtx('wavelength', {
+        a: { choice: 'sync:coffee' },
+        b: { choice: 'sync:coffee' },
+        c: { choice: 'sync:tea' },
+        d: { choice: 'sync:milk' },
+        h1: { choice: 'ghost:coffee' },
+      })
+    );
+    assert.equal(fail.passed, false);
+    assert.equal(fail.hiddenCausedFailure, true);
+    assert.equal(fail.nearMiss, true);
+    assert.equal(fail.publicReveals.find((r) => r.uid === 'h1')?.display, 'Coffee');
+  });
+
+  it('Blind Stop scores honestly and awards Bullseye winner over closest standard run', () => {
+    const pass = resolveV8Mission(
+      baseCtx('blind_stop', {
+        a: { choice: 'std:5000' },
+        b: { choice: 'bullseye:5200' },
+        c: { choice: 'std:4600' },
+        d: { choice: 'std:3900' },
+        h1: { choice: 'std:6200' },
+      })
+    );
+    assert.equal(pass.passed, true);
+    assert.equal(pass.rewards[0]?.uid, 'b');
+    assert.equal(pass.publicReveals.find((r) => r.uid === 'h1')?.display, '6.20s ✗');
+  });
+
+  it('Dead Man’s Switch runs as a squad mission and disguises Short-Circuit as Overloaded (0)', () => {
+    const squad = ['a', 'b', 'h1'];
+    const pass = resolveV8Mission(
+      baseCtx(
+        'dead_mans_switch',
+        { a: { choice: 'bank:7' }, b: { choice: 'bank:5' }, h1: { choice: 'bank:0' } },
+        { squadUids: squad }
+      )
+    );
+    assert.equal(pass.passed, true);
+    assert.equal(pass.rewards[0]?.uid, 'a');
+    assert.ok(pass.privateIntelByUid.a?.length === 1);
+
+    const fail = resolveV8Mission(
+      baseCtx(
+        'dead_mans_switch',
+        { a: { choice: 'bank:6' }, b: { choice: 'bank:5' }, h1: { choice: 'short_circuit' } },
+        { squadUids: squad }
+      )
+    );
+    assert.equal(fail.passed, false);
+    assert.equal(fail.dangerDelta, 15);
+    assert.equal(fail.nearMiss, true);
+    assert.equal(fail.hiddenCausedFailure, true);
+    assert.equal(fail.publicReveals.find((r) => r.uid === 'h1')?.display, 'Overloaded (0)');
+  });
+});

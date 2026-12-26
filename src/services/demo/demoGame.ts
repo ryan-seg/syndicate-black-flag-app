@@ -679,7 +679,11 @@ class DemoGame {
     avatarUrl: string,
     answers: Record<string, string> | undefined,
     rolePreference: RolePreference,
-    twoTruths?: { truths: [string, string]; lie: string } | null
+    twoTruths?: { truths: [string, string]; lie: string } | null,
+    media?: {
+      evidencePhoto?: { promptId: string; prompt: string; imageDataUrl: string } | null;
+      voiceClip?: { promptId: string; prompt: string; audioDataUrl: string; mimeType: string } | null;
+    }
   ): void {
     this.apply({
       [`submissions/day_0/intake/${this.myUid}`]: {
@@ -687,6 +691,8 @@ class DemoGame {
         answers: answers ?? {},
         rolePreference,
         twoTruths: twoTruths ?? null,
+        evidencePhoto: media?.evidencePhoto ?? null,
+        voiceClip: media?.voiceClip ?? null,
         completedAt: Date.now(),
       },
       [`public/players/${this.myUid}/day0Completed`]: true,

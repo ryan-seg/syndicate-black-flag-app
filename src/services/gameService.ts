@@ -748,10 +748,14 @@ export class GameService {
     avatarUrl: string,
     answers?: Record<string, string>,
     rolePreference: RolePreference = 'either',
-    twoTruths?: { truths: [string, string]; lie: string }
+    twoTruths?: { truths: [string, string]; lie: string },
+    media?: {
+      evidencePhoto?: { promptId: string; prompt: string; imageDataUrl: string } | null;
+      voiceClip?: { promptId: string; prompt: string; audioDataUrl: string; mimeType: string } | null;
+    }
   ): Promise<void> {
     if (!db || isLocalGame(gameId)) {
-      localDemoEngine.submitDay0(avatarUrl, answers, rolePreference, twoTruths);
+      localDemoEngine.submitDay0(avatarUrl, answers, rolePreference, twoTruths, media);
       return;
     }
     await set(ref(db, `games/${gameId}/submissions/day_0/intake/${uid}`), {
@@ -759,6 +763,8 @@ export class GameService {
       answers: answers ?? {},
       rolePreference,
       twoTruths: twoTruths ?? null,
+      evidencePhoto: media?.evidencePhoto ?? null,
+      voiceClip: media?.voiceClip ?? null,
       completedAt: Date.now(),
     });
     await callBackend('syncSubmissionFlag', { gameId, day: 0, type: 'intake', avatarUrl }).catch(
@@ -774,6 +780,8 @@ export class GameService {
     answers?: Record<string, string>;
     rolePreference?: RolePreference;
     twoTruths?: { truths: [string, string]; lie: string } | null;
+    evidencePhoto?: { promptId: string; prompt: string; imageDataUrl: string } | null;
+    voiceClip?: { promptId: string; prompt: string; audioDataUrl: string; mimeType: string } | null;
   } | null> {
     if (!isFirebaseConfigured || !db || gameId.startsWith('demo_')) {
       return null;
@@ -786,6 +794,8 @@ export class GameService {
         answers?: Record<string, string>;
         rolePreference?: RolePreference;
         twoTruths?: { truths: [string, string]; lie: string } | null;
+        evidencePhoto?: { promptId: string; prompt: string; imageDataUrl: string } | null;
+        voiceClip?: { promptId: string; prompt: string; audioDataUrl: string; mimeType: string } | null;
       };
     } catch {
       return null;
@@ -799,7 +809,12 @@ export class GameService {
     choice: string,
     sabotage: boolean,
     grab = false,
-    extra?: { targetUid?: string | null; spoilIfElected?: boolean; spoofDisplay?: string }
+    extra?: {
+      targetUid?: string | null;
+      spoilIfElected?: boolean;
+      spoofDisplay?: string;
+      sketchDataUrl?: string | null;
+    }
   ): Promise<void> {
     if (!isFirebaseConfigured || !db || gameId.startsWith('demo_')) {
       localDemoEngine.submitMission(choice, sabotage, grab, extra);
@@ -812,6 +827,7 @@ export class GameService {
       ...(extra?.targetUid ? { targetUid: extra.targetUid } : {}),
       ...(extra?.spoilIfElected ? { spoilIfElected: true } : {}),
       ...(extra?.spoofDisplay ? { spoofDisplay: extra.spoofDisplay } : {}),
+      ...(extra?.sketchDataUrl ? { sketchDataUrl: extra.sketchDataUrl } : {}),
       updatedAt: Date.now(),
     });
     await callBackend('syncSubmissionFlag', { gameId, day, type: 'mission' }).catch(() => undefined);

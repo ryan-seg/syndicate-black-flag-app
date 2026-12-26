@@ -9,6 +9,12 @@ import {
 import { chestTarget } from '../../server/src/game/chest.ts';
 import { hotSpotNeeded } from '../../server/src/game/hotSpot.ts';
 import { splitCluesNeeded } from '../../server/src/game/splitClues.ts';
+import {
+  blindSketchLimit,
+  blindStopTarget,
+  deadMansTarget,
+  wavelengthTarget,
+} from '../../server/src/game/varietyMissions.ts';
 import { normalizePreset } from '../../server/src/setupRules.ts';
 import { THEMES } from '../config/themes.ts';
 import { hasDangerMeter } from '../config/unlocks.ts';
@@ -75,6 +81,26 @@ export function passGoal(id: GuidedMissionId, size: number, { public: pub, confi
       return `At least ${hotSpotNeeded(size - 1)} right calls if all ${size - 1} of the others make one`;
     case 'the_chest':
       return `The cards must add up to at least ${chestTarget(size)} if all ${size} of you add one`;
+    case 'evidence_locker':
+      return `At least ${Math.max(2, Math.ceil(0.4 * living))} Crowd votes for the same suspect`;
+    case 'the_wiretap':
+      return `At least ${Math.max(2, Math.ceil(0.4 * living))} Crowd votes for the same suspect`;
+    case 'fake_artist': {
+      const netSize = dragnetNetSize(living);
+      return `At least one ${copy.hiddenRank} must be ${netSize === 1 ? 'the most-tagged player' : `among the ${netSize} most-tagged players`}`;
+    }
+    case 'macro_crop':
+      return `At least ${Math.max(2, Math.ceil(0.4 * living))} Crowd votes for the same suspect`;
+    case 'reversed_tape':
+      return `At least ${Math.max(2, Math.ceil(0.4 * living))} Crowd votes for the same suspect`;
+    case 'blind_sketch':
+      return `No more than ${blindSketchLimit(living)} Best-in-Show entries in total`;
+    case 'wavelength':
+      return `At least ${wavelengthTarget(living)} Sync players sharing a word with at least one other Sync player`;
+    case 'blind_stop':
+      return `At least ${blindStopTarget(living)} players stopping inside their 5.00s window`;
+    case 'dead_mans_switch':
+      return `Combined banked points of at least ${deadMansTarget(size)}`;
   }
 }
 
@@ -186,6 +212,51 @@ export function missionGuide(id: string, size: number, bundle: Pub): MissionGuid
       'One player answers a question in WhatsApp. A secret card tells them to be honest or make it up. Everyone else calls it.',
       `Pass and someone who called it right wins ${WORDS.tool}. If you fail, the player on the spot does.`,
       'the card is dealt by chance, so bluffing doesn’t make someone guilty.',
+    ],
+    evidence_locker: [
+      'Someone snapped this object photo before the game. Vote with the crowd, or snipe the photographer.',
+      `A right snipe, or a crowd vote, can win ${WORDS.ballot}${classic ? '' : ' or another secret reward'}.`,
+      `a ${them} can secretly cancel out crowd votes.`,
+    ],
+    the_wiretap: [
+      'Listen to the pitch-shifted 2-second clip. Vote with the crowd, or snipe who recorded it.',
+      `A right snipe, or a crowd vote, can win ${WORDS.ballot}${classic ? '' : ' or another secret reward'}.`,
+      `a ${them} can secretly cancel out crowd votes.`,
+    ],
+    fake_artist: [
+      'Draw a 15-second doodle of the secret word, share it in WhatsApp if you like, then tag who you think is faking it.',
+      `Catch one and one player who tagged them secretly wins ${classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.audit}`}.`,
+      `${copy.hiddenFaction} only see 4 possible words — watch whose sketch plays it too safe.`,
+    ],
+    macro_crop: [
+      'Guess who took this zoomed-in Day 0 photo. Vote with the crowd, or snipe the owner.',
+      `A right snipe, or a crowd vote, can win ${WORDS.ballot}${classic ? '' : ' or another secret reward'}. The full photo unlocks tonight.`,
+      `${copy.hiddenFaction} can secretly cancel out crowd votes.`,
+    ],
+    reversed_tape: [
+      'Listen to a Day 0 clip played backwards. Vote with the crowd, or snipe the speaker.',
+      `A right snipe, or a crowd vote, can win ${WORDS.ballot}${classic ? '' : ' or another secret reward'}. The original unlocks tonight.`,
+      `${copy.hiddenFaction} can secretly cancel out crowd votes.`,
+    ],
+    blind_sketch: [
+      'Sketch the prompt with ink that fades 0.6s after each stroke, then submit straight or enter Best-in-Show.',
+      `Keep entries under the limit and winners earn ${classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.audit}`}, while one straight artist gets ${WORDS.clue}.`,
+      `${copy.hiddenFaction} can secretly add hidden ego while looking straight.`,
+    ],
+    wavelength: [
+      'Type one word you think others will type for the trigger word. Play Sync to help pass, or chase a Wildcard pair of exactly 2.',
+      `Pass and one top-cluster voter wins ${WORDS.ballot} or ${WORDS.shield}. Exact Wildcard pairs win ${classic ? WORDS.ballot : WORDS.ledger}.`,
+      `${copy.hiddenFaction} can play a Ghost Word that shows normally without counting toward passing.`,
+    ],
+    blind_stop: [
+      'Start the timer (it disappears at 2.00s) and tap STOP as close to 5.00s as you can. One try only.',
+      `Pass and the closest Bullseye (±0.30s) wins ${classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.audit}`}; otherwise the closest run wins ${WORDS.ballot}.`,
+      'every tap time is shown honestly — anyone could miss the beat by half a second.',
+    ],
+    dead_mans_switch: [
+      'Hold to charge the vault meter and release to bank points before your hidden overload point (7–9).',
+      `Crack the vault and the top banker (6+) wins ${classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.ledger}`}. ${teamClue}`,
+      `${copy.hiddenFaction} can force a clean-looking overload (0 pts).`,
     ],
   };
   const [play, win, watchOut] = text[id as GuidedMissionId];

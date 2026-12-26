@@ -42,6 +42,24 @@ export function eveningStarter(pub: PublicGameState): string | null {
   if (whole?.missionId === 'split_clues')
     return failedWhole ? 'We didn’t solve Split Clues. Whose piece didn’t add up?' : 'We solved Split Clues. Did anyone’s piece not fit the answer?';
   if (whole?.missionId === 'the_chest' && failedWhole) return 'The chest came up short. Whose claim don’t you believe?';
+  if (whole?.missionId === 'evidence_locker')
+    return failedWhole ? 'We missed The Evidence Locker. Who led everyone away from the real owner?' : 'Did anyone guess whose photo that was straight away?';
+  if (whole?.missionId === 'the_wiretap')
+    return failedWhole ? 'The Wiretap threw us off. Who sounded way too confident in the wrong guess?' : 'Who knew that voice straight through the disguise?';
+  if (whole?.missionId === 'fake_artist')
+    return failedWhole ? 'The Fake Artist blended right in. Whose sketch looks suspiciously vague?' : 'Check the Sketch Gallery — whose doodle gave them away?';
+  if (whole?.missionId === 'macro_crop')
+    return failedWhole ? 'That zoomed-in photo fooled us. Who swore it was the wrong object?' : 'Be honest — did you actually know what that zoomed photo was?';
+  if (whole?.missionId === 'reversed_tape')
+    return failedWhole ? 'The backwards tape scrambled everyone. Who played it way too cool?' : 'Play the original clip — how close was your guess?';
+  if (whole?.missionId === 'blind_sketch')
+    return failedWhole ? 'Too many went for Best-in-Show! Whose blind drawing is the funniest?' : 'Check the Blind Sketch Gallery — who actually nailed it blind?';
+  if (whole?.missionId === 'wavelength')
+    return failedWhole ? 'We missed Wavelength. Whose word came completely out of nowhere?' : 'Who else was on the exact same wavelength today?';
+  if (whole?.missionId === 'blind_stop')
+    return failedWhole ? 'We missed 5.00s. Who’s blaming their thumbs?' : 'Look at those stop times — who has the calmest nerves here?';
+  if (whole?.missionId === 'dead_mans_switch')
+    return failedWhole ? 'The vault stayed locked. Who overloaded trying to be a hero?' : 'Vault cracked! Who played it safest and who pushed their luck?';
   return null;
 }
 

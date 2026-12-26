@@ -81,6 +81,37 @@
                     ".validate": false
                   }
                 },
+                "evidencePhoto": {
+                  "promptId": {
+                    ".validate": "newData.isString() && newData.val().length <= 60"
+                  },
+                  "prompt": {
+                    ".validate": "newData.isString() && newData.val().length <= 200"
+                  },
+                  "imageDataUrl": {
+                    ".validate": "newData.isString() && newData.val().length < 220000"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                },
+                "voiceClip": {
+                  "promptId": {
+                    ".validate": "newData.isString() && newData.val().length <= 60"
+                  },
+                  "prompt": {
+                    ".validate": "newData.isString() && newData.val().length <= 200"
+                  },
+                  "audioDataUrl": {
+                    ".validate": "newData.isString() && newData.val().length < 220000"
+                  },
+                  "mimeType": {
+                    ".validate": "newData.isString() && newData.val().length <= 80"
+                  },
+                  "$other": {
+                    ".validate": false
+                  }
+                },
                 "completedAt": {
                   ".validate": "newData.isNumber()"
                 },
@@ -117,6 +148,9 @@
                 },
                 "spoofDisplay": {
                   ".validate": "newData.isString() && newData.val().length <= 40 && root.child('games/' + $gid + '/secrets/' + auth.uid + '/faction').val() === 'HIDDEN'"
+                },
+                "sketchDataUrl": {
+                  ".validate": "newData.isString() && newData.val().length < 60000"
                 },
                 "$other": {
                   ".validate": false

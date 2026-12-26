@@ -6,6 +6,21 @@ import { wheelSpin, type WheelSpin } from './wheel.ts';
 import { CHEST_MIN, chestCard, chestCardLabel, chestTarget, readChestChoice, spyglassView, type ChestCard } from './chest.ts';
 import { HOT_SPOT_MIN, hotSpotNeeded, readHotSpotCall } from './hotSpot.ts';
 import { SPLIT_CLUES_MAX, SPLIT_CLUES_MIN, splitAnswerLabel, splitCluesNeeded } from './splitClues.ts';
+import { FAKE_ARTIST_MIN, type SketchEntry } from './mediaMissions.ts';
+import {
+  BLIND_STOP_BULLSEYE_MS,
+  BLIND_STOP_TARGET_MS,
+  BLIND_STOP_WINDOW_MS,
+  blindSketchLimit,
+  blindStopTarget,
+  deadMansTarget,
+  parseBlindStopChoice,
+  parseDeadMansChoice,
+  parseWavelengthChoice,
+  wavelengthTarget,
+  type MediaRevealAudio,
+  type MediaRevealPhoto,
+} from './varietyMissions.ts';
 
 export type V8MissionId =
   | 'pecking_order'
@@ -16,7 +31,16 @@ export type V8MissionId =
   | 'the_safe_harbour'
   | 'split_clues'
   | 'the_chest'
-  | 'hot_spot';
+  | 'hot_spot'
+  | 'evidence_locker'
+  | 'the_wiretap'
+  | 'fake_artist'
+  | 'macro_crop'
+  | 'reversed_tape'
+  | 'blind_sketch'
+  | 'wavelength'
+  | 'blind_stop'
+  | 'dead_mans_switch';
 
 export type MissionArrangement = 'squad' | 'all_against_all' | 'everyone_vs_traitors';
 
@@ -28,6 +52,14 @@ export const WHOLE_LOBBY_MISSIONS = new Set<string>([
   'split_clues',
   'the_chest',
   'hot_spot',
+  'evidence_locker',
+  'the_wiretap',
+  'fake_artist',
+  'macro_crop',
+  'reversed_tape',
+  'blind_sketch',
+  'wavelength',
+  'blind_stop',
 ]);
 
 export const V8_MISSION_META: Array<{
@@ -99,6 +131,69 @@ export const V8_MISSION_META: Array<{
     stage: 'mid',
     arrangement: 'everyone_vs_traitors',
     summary: 'The wheel puts one player on the spot. They answer a question in WhatsApp, truthfully or not as their secret card says, and everyone else calls it.',
+  },
+  {
+    id: 'evidence_locker',
+    title: 'The Evidence Locker',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Match the room on 1 anonymous Day 0 object photo — or Snipe the photographer for a Tool.',
+  },
+  {
+    id: 'the_wiretap',
+    title: 'The Wiretap',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Match the room on 1 pitch-shifted 2-second voice clip — or Snipe the speaker for a Tool.',
+  },
+  {
+    id: 'fake_artist',
+    title: 'The Fake Artist',
+    stage: 'mid',
+    arrangement: 'everyone_vs_traitors',
+    summary: 'Draw a 15-second doodle of the secret word (Hidden only see 4 guesses), then tag the faker.',
+  },
+  {
+    id: 'macro_crop',
+    title: 'The Macro Crop',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'A tight zoom on a Day 0 object photo — match the crowd or snipe the owner for a Tool.',
+  },
+  {
+    id: 'reversed_tape',
+    title: 'The Reversed Tape',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'A Day 0 voice clip played backwards — match the crowd or snipe the speaker for a Tool.',
+  },
+  {
+    id: 'blind_sketch',
+    title: 'The Blind Sketch',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Draw blind with fading ink. Keep Best-in-Show entries under the Ego Limit to win a Shield.',
+  },
+  {
+    id: 'wavelength',
+    title: 'Wavelength',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Type 1 word to match a trigger word and form matching pairs — or risk a rare Wildcard pair.',
+  },
+  {
+    id: 'blind_stop',
+    title: 'Blind 5-Second Stop',
+    stage: 'mid',
+    arrangement: 'all_against_all',
+    summary: 'Stopwatch fades at 2s — tap STOP close to 5.00s. Bet Bullseye (±0.30s) for a top Tool.',
+  },
+  {
+    id: 'dead_mans_switch',
+    title: 'The Dead Man’s Switch',
+    stage: 'early_mid',
+    arrangement: 'squad',
+    summary: 'Hold to charge the vault before your hidden overload point — highest banked score wins a Tool.',
   },
 ];
 
@@ -278,18 +373,32 @@ export function v11MissionOptions(
       ...(small ? [] : ['the_safe_harbour']),
       ...(extras.chest && chestFits ? ['the_chest'] : []),
       ...(extras.hotSpot && hotSpotFits ? ['hot_spot'] : []),
+      ...(extras.hasEvidencePhoto ? ['evidence_locker'] : []),
+      ...(extras.hasVoiceClip ? ['the_wiretap'] : []),
+      ...(extras.fakeArtist && livingCount >= FAKE_ARTIST_MIN ? ['fake_artist'] : []),
+      ...(extras.varietyMissions && extras.hasEvidencePhoto ? ['macro_crop'] : []),
+      ...(extras.varietyMissions && extras.hasVoiceClip ? ['reversed_tape'] : []),
+      ...(extras.varietyMissions ? ['blind_sketch', 'wavelength', 'blind_stop'] : []),
     ]);
   }
   if (small) {
-    if (day === 2) return pickFresh(['short_straw', 'watch_duty']);
-    if (day === 3 || day === 4) return pickFresh(['alibi_lineup', 'pecking_order', 'the_courier', 'safehouse_drop']);
+    if (day === 2) return pickFresh(['short_straw', 'watch_duty', ...(extras.varietyMissions ? ['dead_mans_switch'] : [])]);
+    if (day === 3 || day === 4) {
+      return pickFresh([
+        'alibi_lineup',
+        'pecking_order',
+        'the_courier',
+        'safehouse_drop',
+        ...(extras.varietyMissions ? ['dead_mans_switch'] : []),
+      ]);
+    }
     return pickFresh(
       livingCount <= 5 ? ['silent_veto', 'scapegoat_pact'] : ['silent_veto', 'scapegoat_pact', 'blackmail_file']
     );
   }
   if (day <= 1) return pickFresh(['alibi_lineup', 'pecking_order']);
-  if (day === 2) return pickFresh(['short_straw', 'watch_duty', 'the_courier']);
-  if (day === 4) return pickFresh(['the_hand_off', 'the_courier', 'safehouse_drop']);
+  if (day === 2) return pickFresh(['short_straw', 'watch_duty', 'the_courier', ...(extras.varietyMissions ? ['dead_mans_switch'] : [])]);
+  if (day === 4) return pickFresh(['the_hand_off', 'the_courier', 'safehouse_drop', ...(extras.varietyMissions ? ['dead_mans_switch'] : [])]);
   if (day === 6) return pickFresh(['silent_veto', 'blackmail_file', 'scapegoat_pact']);
   return pickFresh(['short_straw', 'watch_duty', 'safehouse_drop', 'silent_veto', 'blackmail_file', 'scapegoat_pact']);
 }
@@ -299,6 +408,10 @@ export interface V11MissionExtras {
   chestDay?: number | null;
   hotSpot?: boolean;
   hotSpotDay?: number | null;
+  hasEvidencePhoto?: boolean;
+  hasVoiceClip?: boolean;
+  fakeArtist?: boolean;
+  varietyMissions?: boolean;
 }
 
 /** The Chest or Hot Spot, when a small game was dealt it for this day. */
@@ -333,6 +446,16 @@ export interface V8MissionInput {
   dailyMissionCap: number;
   livingUids: string[];
   hotSeatAuthorUid?: string | null;
+  /** The Evidence Locker: author UID of the photo, from serverMeta. */
+  evidenceAuthorUid?: string | null;
+  /** The Wiretap: author UID of the voice clip, from serverMeta. */
+  wiretapAuthorUid?: string | null;
+  /** The Fake Artist: secret word for the round, from serverMeta. */
+  fakeArtistWord?: string | null;
+  /** The Macro Crop: full uncropped photo reveal shown at Evening. */
+  macroCropReveal?: MediaRevealPhoto | null;
+  /** The Reversed Tape: forward original clip reveal shown at Evening. */
+  reversedTapeReveal?: MediaRevealAudio | null;
   /** Split Clues: the whole answer, from serverMeta. */
   splitAnswer?: string | null;
   /** Split Clues: scenario pack id, from serverMeta. */
@@ -378,6 +501,12 @@ export interface V8MissionOutput {
   publicRoomClue?: string;
   caughtUids?: string[];
   prizeSpin?: WheelSpin | null;
+  /** The Fake Artist / Blind Sketch: sketches collected in livingUids order for the Evening gallery. */
+  sketches?: SketchEntry[];
+  /** The Macro Crop: full uncropped photo reveal for Evening. */
+  revealPhoto?: MediaRevealPhoto | null;
+  /** The Reversed Tape: forward audio reveal for Evening. */
+  revealAudio?: MediaRevealAudio | null;
 }
 
 /** One choice short of the target, with at least one choice that counted towards it. */
@@ -671,7 +800,42 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     };
   }
 
-  if (missionId === 'the_hot_seat') {
+  if (
+    missionId === 'the_hot_seat' ||
+    missionId === 'evidence_locker' ||
+    missionId === 'the_wiretap' ||
+    missionId === 'macro_crop' ||
+    missionId === 'reversed_tape'
+  ) {
+    const sourceUid =
+      missionId === 'evidence_locker' || missionId === 'macro_crop'
+        ? ctx.evidenceAuthorUid
+        : missionId === 'the_wiretap' || missionId === 'reversed_tape'
+          ? ctx.wiretapAuthorUid
+          : ctx.hotSeatAuthorUid;
+    const sourceLabel =
+      missionId === 'evidence_locker'
+        ? 'Photographer'
+        : missionId === 'macro_crop'
+          ? 'Owner'
+          : missionId === 'the_wiretap' || missionId === 'reversed_tape'
+            ? 'Voice'
+            : 'Author';
+    const rewardPrefix =
+      missionId === 'evidence_locker'
+        ? 'Evidence Locker'
+        : missionId === 'macro_crop'
+          ? 'The Macro Crop'
+          : missionId === 'the_wiretap'
+            ? 'The Wiretap'
+            : missionId === 'reversed_tape'
+              ? 'The Reversed Tape'
+              : 'Who Wrote It?';
+    const snipeAltTool = missionId === 'reversed_tape' ? 'audit' : 'ledger';
+    const mediaReveals = {
+      ...(missionId === 'macro_crop' && ctx.macroCropReveal ? { revealPhoto: ctx.macroCropReveal } : {}),
+      ...(missionId === 'reversed_tape' && ctx.reversedTapeReveal ? { revealAudio: ctx.reversedTapeReveal } : {}),
+    };
     const crowdCounts: Record<string, number> = {};
     const correctSnipers: string[] = [];
     let muddyUsed = false;
@@ -688,8 +852,8 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
           display: `${pick ? nameOf(pick) : '—'} (Crowd)`,
         });
       } else if (ch === 'snipe') {
-        // The author knows the answer, so betting on themselves wins nothing
-        if (ctx.hotSeatAuthorUid && pick === ctx.hotSeatAuthorUid && u !== pick) correctSnipers.push(u);
+        // The source knows the answer, so betting on themselves wins nothing
+        if (sourceUid && pick === sourceUid && u !== pick) correctSnipers.push(u);
         publicReveals.push({
           uid: u,
           name: nameOf(u),
@@ -720,9 +884,9 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
           rewards.push(
             makeReward(
               s,
-              Math.random() < 0.5 ? 'extra_ballot' : 'ledger',
+              Math.random() < 0.5 ? 'extra_ballot' : snipeAltTool,
               rewardMode,
-              'Who Wrote It? Snipe'
+              `${rewardPrefix} Snipe`
             )
           );
         }
@@ -730,7 +894,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         const crowdVoters = livingUids.filter((u) => (submissions[u]?.choice || 'crowd') === 'crowd');
         if (crowdVoters.length > 0) {
           const lucky = shuffle(crowdVoters)[0];
-          rewards.push(makeReward(lucky, 'extra_ballot', rewardMode, 'Who Wrote It? Crowd Bonus'));
+          rewards.push(makeReward(lucky, 'extra_ballot', rewardMode, `${rewardPrefix} Crowd Bonus`));
         }
       }
       return {
@@ -738,32 +902,399 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `Room Passed: enough of you agreed. Author: ${
-          ctx.hotSeatAuthorUid ? nameOf(ctx.hotSeatAuthorUid) : 'Unknown'
+        publicSummary: `Room Passed: enough of you agreed. ${sourceLabel}: ${
+          sourceUid ? nameOf(sourceUid) : 'Unknown'
         }.`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,
+        ...mediaReveals,
       };
     }
 
     // Guardrail: on Room Fail, at most 1 random correct Sniper gets a consolation Extra Ballot (or Bonus Gold)
     if (correctSnipers.length > 0) {
       const consolation = shuffle(correctSnipers)[0];
-      rewards.push(makeReward(consolation, 'extra_ballot', rewardMode, 'Who Wrote It? Consolation'));
+      rewards.push(makeReward(consolation, 'extra_ballot', rewardMode, `${rewardPrefix} Consolation`));
     }
     return {
       passed: false,
       dangerDelta: dailyMissionCap,
       failureReason: `Room Failed: needed ${needed} matching Crowd votes.`,
       publicReveals,
-      publicSummary: `Room Failed: needed ${needed} matching Crowd votes. Author: ${
-        ctx.hotSeatAuthorUid ? nameOf(ctx.hotSeatAuthorUid) : 'Unknown'
+      publicSummary: `Room Failed: needed ${needed} matching Crowd votes. ${sourceLabel}: ${
+        sourceUid ? nameOf(sourceUid) : 'Unknown'
       }.`,
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: muddyUsed,
       nearMiss: isNearMiss(topCount, needed),
+      ...mediaReveals,
+    };
+  }
+
+  if (missionId === 'blind_sketch') {
+    const sketches: SketchEntry[] = [];
+    const straightUids: string[] = [];
+    const entrants: string[] = [];
+    let smudgeCount = 0;
+    const limit = blindSketchLimit(livingUids.length);
+
+    for (const u of livingUids) {
+      const sub = submissions[u];
+      const dataUrl = typeof sub?.sketchDataUrl === 'string' ? sub.sketchDataUrl : '';
+      if (dataUrl.startsWith('data:image/') && dataUrl.length < 60_000) {
+        sketches.push({ uid: u, name: nameOf(u), dataUrl });
+      }
+      const ch = sub?.choice || 'straight';
+      if (ch === 'smudge' && isHidden(u)) {
+        smudgeCount += 1;
+        straightUids.push(u);
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Submitted Straight' });
+      } else if (ch === 'best_in_show') {
+        entrants.push(u);
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Best-in-Show' });
+      } else {
+        straightUids.push(u);
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Submitted Straight' });
+      }
+    }
+
+    const totalEgo = entrants.length + smudgeCount;
+    const passed = totalEgo <= limit;
+
+    if (passed) {
+      const prizeCount = livingUids.length >= 12 ? 2 : 1;
+      for (const w of shuffle(entrants).slice(0, prizeCount)) {
+        rewards.push(
+          makeReward(
+            w,
+            Math.random() < 0.5 ? 'night_shield' : 'audit',
+            rewardMode,
+            'Blind Sketch Best-in-Show'
+          )
+        );
+      }
+      if (straightUids.length > 0) {
+        const clueWinner = shuffle(straightUids)[0];
+        privateIntelByUid[clueWinner] = [ctx.buildBlurryIntel()];
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `Gallery Opened! ${entrants.length} entered Best-in-Show (Limit ${limit}).`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+        sketches,
+      };
+    }
+
+    return {
+      passed: false,
+      dangerDelta: dailyMissionCap,
+      failureReason: `Too many egos! Limit was ${limit}.`,
+      publicReveals,
+      publicSummary: `Gallery Overbooked! ${entrants.length} publicly entered Best-in-Show, Limit ${limit}.`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: smudgeCount > 0,
+      nearMiss: totalEgo - limit === 1,
+      sketches,
+    };
+  }
+
+  if (missionId === 'wavelength') {
+    const allWords: Record<string, string[]> = {};
+    const syncWords: Record<string, string[]> = {};
+    const wildcards: Array<{ uid: string; word: string }> = [];
+    let ghostUsed = false;
+
+    for (const u of livingUids) {
+      const parsed = parseWavelengthChoice(submissions[u]?.choice);
+      if (!parsed) {
+        publicReveals.push({ uid: u, name: nameOf(u), display: '—' });
+        continue;
+      }
+      const mode = parsed.mode === 'ghost' && !isHidden(u) ? 'sync' : parsed.mode;
+      (allWords[parsed.word] ||= []).push(u);
+      const shownWord = parsed.word.charAt(0).toUpperCase() + parsed.word.slice(1);
+      if (mode === 'ghost') {
+        ghostUsed = true;
+        publicReveals.push({ uid: u, name: nameOf(u), display: `${shownWord} (Sync)` });
+      } else if (mode === 'wildcard') {
+        wildcards.push({ uid: u, word: parsed.word });
+        publicReveals.push({ uid: u, name: nameOf(u), display: `${shownWord} (Wildcard)` });
+      } else {
+        (syncWords[parsed.word] ||= []).push(u);
+        publicReveals.push({ uid: u, name: nameOf(u), display: `${shownWord} (Sync)` });
+      }
+    }
+
+    const clusters = Object.entries(syncWords)
+      .filter(([, uids]) => uids.length >= 2)
+      .sort((a, b) => b[1].length - a[1].length);
+    const matchedSyncUids = clusters.flatMap(([, uids]) => uids);
+    const needed = wavelengthTarget(livingUids.length);
+    const passed = matchedSyncUids.length >= needed;
+    const summaryWords = Object.entries(allWords)
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 4)
+      .map(([w, uids]) => `${w.charAt(0).toUpperCase() + w.slice(1)} ×${uids.length}`)
+      .join(' · ');
+
+    if (!passed) {
+      // Hide (Sync)/(Wildcard) on fail so Ghost Word stays completely invisible
+      for (const r of publicReveals) r.display = r.display.replace(/ \((Sync|Wildcard)\)$/, '');
+    }
+
+    // Exact-pair Wildcards win even if the room splits (classic party thrill)
+    for (const wc of wildcards) {
+      if ((allWords[wc.word]?.length || 0) === 2) {
+        rewards.push(makeReward(wc.uid, 'ledger', rewardMode, 'Wavelength Rare Pair'));
+      }
+    }
+
+    if (passed) {
+      const topCluster = clusters[0]?.[1] || [];
+      if (topCluster.length > 0) {
+        const lucky = shuffle(topCluster)[0];
+        rewards.push(
+          makeReward(
+            lucky,
+            Math.random() < 0.5 ? 'extra_ballot' : 'night_shield',
+            rewardMode,
+            'Wavelength Sync'
+          )
+        );
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `In Sync! ${matchedSyncUids.length}/${needed} matched (${summaryWords || 'none'}).`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+
+    return {
+      passed: false,
+      dangerDelta: dailyMissionCap,
+      failureReason: `Wavelength missed: ${matchedSyncUids.length}/${needed} matched.`,
+      publicReveals,
+      publicSummary: `Out of Sync! Needed ${needed} matched words${summaryWords ? ` (${summaryWords})` : ''}.`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: ghostUsed,
+      nearMiss: isNearMiss(matchedSyncUids.length, needed),
+    };
+  }
+
+  if (missionId === 'blind_stop') {
+    const bullseyeHits: Array<{ uid: string; diff: number }> = [];
+    const allHits: Array<{ uid: string; diff: number }> = [];
+
+    for (const u of livingUids) {
+      const parsed = parseBlindStopChoice(submissions[u]?.choice);
+      if (!parsed) {
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'No tap ✗' });
+        continue;
+      }
+      const diff = Math.abs(parsed.ms - BLIND_STOP_TARGET_MS);
+      const limit = parsed.mode === 'bullseye' ? BLIND_STOP_BULLSEYE_MS : BLIND_STOP_WINDOW_MS;
+      const ok = diff <= limit;
+      const sec = (parsed.ms / 1000).toFixed(2);
+      const badge = parsed.mode === 'bullseye' ? ' (Bullseye)' : '';
+      publicReveals.push({
+        uid: u,
+        name: nameOf(u),
+        display: `${sec}s ${ok ? '✓' : '✗'}${badge}`,
+      });
+      if (ok) {
+        allHits.push({ uid: u, diff });
+        if (parsed.mode === 'bullseye') bullseyeHits.push({ uid: u, diff });
+      }
+    }
+
+    const needed = blindStopTarget(livingUids.length);
+    const passed = allHits.length >= needed;
+
+    if (passed) {
+      if (bullseyeHits.length > 0) {
+        const best = bullseyeHits.sort((a, b) => a.diff - b.diff)[0];
+        rewards.push(
+          makeReward(
+            best.uid,
+            Math.random() < 0.5 ? 'night_shield' : 'audit',
+            rewardMode,
+            'Blind Stop Bullseye'
+          )
+        );
+      } else if (allHits.length > 0) {
+        const best = allHits.sort((a, b) => a.diff - b.diff)[0];
+        rewards.push(makeReward(best.uid, 'extra_ballot', rewardMode, 'Blind Stop Closest'));
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `Right on Time! ${allHits.length}/${needed} hit the 5.00s mark.`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+
+    return {
+      passed: false,
+      dangerDelta: dailyMissionCap,
+      failureReason: `Missed the beat: ${allHits.length}/${needed} on time.`,
+      publicReveals,
+      publicSummary: `Off the Beat! Only ${allHits.length}/${needed} landed inside the window.`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: false,
+      nearMiss: isNearMiss(allHits.length, needed),
+    };
+  }
+
+  if (missionId === 'dead_mans_switch') {
+    const target = deadMansTarget(squadUids.length);
+    let total = 0;
+    let shortCircuitUsed = false;
+    const bankers: Array<{ uid: string; pts: number }> = [];
+
+    for (const u of squadUids) {
+      const parsed = parseDeadMansChoice(submissions[u]?.choice);
+      if (!parsed) {
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Missed (0)' });
+        continue;
+      }
+      if (parsed.kind === 'short_circuit' && isHidden(u)) {
+        shortCircuitUsed = true;
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Overloaded (0)' });
+      } else if (parsed.kind === 'bust' || parsed.kind === 'short_circuit') {
+        publicReveals.push({ uid: u, name: nameOf(u), display: 'Overloaded (0)' });
+      } else {
+        total += parsed.pts;
+        bankers.push({ uid: u, pts: parsed.pts });
+        publicReveals.push({ uid: u, name: nameOf(u), display: `Banked ${parsed.pts}` });
+      }
+    }
+
+    const passed = total >= target;
+    if (passed) {
+      const high = bankers.filter((b) => b.pts >= 6).sort((a, b) => b.pts - a.pts);
+      if (high.length > 0) {
+        const topScore = high[0].pts;
+        const winner = shuffle(high.filter((b) => b.pts === topScore))[0];
+        rewards.push(
+          makeReward(
+            winner.uid,
+            Math.random() < 0.5 ? 'night_shield' : 'ledger',
+            rewardMode,
+            'Dead Man’s Switch Top Bank'
+          )
+        );
+      }
+      const clue = ctx.buildBlurryIntel();
+      for (const u of squadUids) {
+        privateIntelByUid[u] = [clue];
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals,
+        publicSummary: `Vault Cracked! Banked ${total}/${target} pts.`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+      };
+    }
+
+    return {
+      passed: false,
+      dangerDelta: failDangerDelta,
+      failureReason: `Vault stayed shut (${total}/${target} pts).`,
+      publicReveals,
+      publicSummary: `Vault Locked! Banked ${total}/${target} pts.`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: shortCircuitUsed,
+      nearMiss: total > 0 && target - total <= 2,
+    };
+  }
+
+  if (missionId === 'fake_artist') {
+    const sketches: SketchEntry[] = [];
+    const tags: Record<string, number> = {};
+    const accusedByTarget: Record<string, string[]> = {};
+    // Always preserve livingUids order so sketches are never grouped by side
+    for (const u of livingUids) {
+      const sub = submissions[u];
+      const dataUrl = typeof sub?.sketchDataUrl === 'string' ? sub.sketchDataUrl : '';
+      if (dataUrl.startsWith('data:image/') && dataUrl.length < 60_000) {
+        sketches.push({ uid: u, name: nameOf(u), dataUrl });
+      }
+      const target = String(sub?.targetUid || '');
+      if (target && target !== u && livingUids.includes(target)) {
+        tags[target] = (tags[target] || 0) + 1;
+        (accusedByTarget[target] ||= []).push(u);
+      }
+    }
+    const netSize = dragnetNetSize(livingUids.length);
+    const topUids = shuffle(Object.entries(tags))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, netSize)
+      .map(([uid]) => uid);
+    const caughtHidden = topUids.filter((u) => isHidden(u));
+    const passed = caughtHidden.length > 0;
+    const wordSuffix = ctx.fakeArtistWord ? ` Secret word: ${ctx.fakeArtistWord}.` : '';
+
+    if (passed) {
+      const names = topUids.map(nameOf).join(', ');
+      const voters = [...new Set(caughtHidden.flatMap((h) => accusedByTarget[h] || []))];
+      if (voters.length > 0) {
+        const winner = shuffle(voters)[0];
+        rewards.push(
+          makeReward(
+            winner,
+            Math.random() < 0.5 ? 'night_shield' : 'audit',
+            rewardMode,
+            'Fake Artist Catch'
+          )
+        );
+      }
+      return {
+        passed: true,
+        dangerDelta: 0,
+        failureReason: null,
+        publicReveals: [{ uid: 'room', name: 'Fake Artist Result', display: `Caught: [${names}]` }],
+        publicSummary: `Fake Artist Caught! At least 1 Hidden player is among ${names}.${wordSuffix}`,
+        rewards,
+        privateIntelByUid,
+        hiddenCausedFailure: false,
+        sketches,
+      };
+    }
+
+    return {
+      passed: false,
+      dangerDelta: dailyMissionCap,
+      failureReason: 'The Fake Artist blended in.',
+      publicReveals: [],
+      publicSummary: `The Fake Artist blended in!${wordSuffix} (Suspect tags stay sealed.)`,
+      rewards,
+      privateIntelByUid,
+      hiddenCausedFailure: false,
+      sketches,
     };
   }
 
