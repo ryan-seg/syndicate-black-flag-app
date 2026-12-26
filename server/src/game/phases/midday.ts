@@ -309,6 +309,19 @@ export async function handleMiddayResolution(
   };
   const pendingNightRewards: any[] = [];
   let meetingPassAwarded = false;
+  const maybeAwardMeetingPass = (members: string[], squadName: string) => {
+    if (!config.scaling?.earnedMeetings || meetingPassAwarded) return;
+    const eligible = members.filter(
+      (uid) =>
+        !secrets[uid]?.activePerks?.meetingPass &&
+        updates[`secrets/${uid}/activePerks/meetingPass`] !== true
+    );
+    if (eligible.length === 0) return;
+    const winner = eligible[Math.floor(Math.random() * eligible.length)];
+    updates[`secrets/${winner}/activePerks/meetingPass`] = true;
+    meetingPassAwarded = true;
+    addReceipt(winner, `${squadName}: Earned a private Meeting Pass (1-on-1 WhatsApp chat).`);
+  };
   const v9 = rulesVersionOf(config) >= 9;
   const v10 = isV10Rules(config);
   // With one Traitor among 6, a Day 1 clue decides too many games
@@ -438,6 +451,10 @@ export async function handleMiddayResolution(
         };
       }
 
+      if (res.passed) {
+        maybeAwardMeetingPass(members, sq.name);
+      }
+
       for (const uid of members) {
         if (!receipts[uid]) {
           addReceipt(
@@ -563,18 +580,8 @@ export async function handleMiddayResolution(
       for (const uid of res.surrenderedVoteUids) daySurrenderedVotes.push(uid);
       for (const uid of res.noProtectionUids) dayNoProtection.push(uid);
 
-      if (config.scaling?.earnedMeetings && !meetingPassAwarded && res.passed) {
-        const eligible = members.filter(
-          (uid) =>
-            !secrets[uid]?.activePerks?.meetingPass &&
-            updates[`secrets/${uid}/activePerks/meetingPass`] !== true
-        );
-        if (eligible.length > 0) {
-          const winner = eligible[Math.floor(Math.random() * eligible.length)];
-          updates[`secrets/${winner}/activePerks/meetingPass`] = true;
-          meetingPassAwarded = true;
-          addReceipt(winner, `${sq.name}: Earned a private Meeting Pass (1-on-1 WhatsApp chat).`);
-        }
+      if (res.passed) {
+        maybeAwardMeetingPass(members, sq.name);
       }
 
       for (const uid of members) {

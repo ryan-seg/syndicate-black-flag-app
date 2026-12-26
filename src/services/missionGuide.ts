@@ -36,8 +36,8 @@ export function passGoal(id: GuidedMissionId, size: number, { public: pub, confi
     case 'short_straw': {
       const q = shortStrawQuota(size, retuned);
       return retuned
-        ? `At least ${q} points: everyone Steady is just enough, and each Carry covers one slip`
-        : `Need ${q}+ total to pass`;
+        ? `Hit ${q}+ pts together (everyone adding 1 pt passes; each 2-pt Carry covers one 0-pt pick)`
+        : `Hit ${q}+ pts together`;
     }
     case 'watch_duty':
       return 'At least one Keep Watch, at least one Run Supplies, and no more than one Barricade';
@@ -106,9 +106,9 @@ export function missionGuide(id: string, size: number, bundle: Pub): MissionGuid
       `a ${them} on the team can secretly cancel out a vote.`,
     ],
     short_straw: [
-      'Choose how much to carry: 2 points, 1 point, or none.',
-      `Carry nothing and, if the team still passes, you could win ${WORDS.shield}. ${teamClue}`,
-      `a ${them} can add less than they claim. If you carry 2, a shield can’t protect you tonight.`,
+      'Everyone secretly picks 2, 1, or 0 points toward the team total.',
+      `Pick 0 (Ticket) and, if the team still hits the total, you could win ${WORDS.shield}. ${teamClue}`,
+      `a ${them} can secretly ${config.scaling?.retunedMissions ? 'add 0' : 'subtract 1'} while looking like 1. If you pick 2 (Carry), a shield can’t save you tonight.`,
     ],
     watch_duty: [
       'Pick a job: keep watch, run supplies, or barricade yourself in.',

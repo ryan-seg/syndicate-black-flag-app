@@ -2,7 +2,7 @@ import React, { useRef, useState } from 'react';
 
 interface PressHoldButtonProps {
   label: string;
-  onConfirm: () => void;
+  onConfirm: () => unknown;
   disabled?: boolean;
   variant?: 'accent' | 'danger' | 'neutral';
   durationMs?: number;
@@ -18,6 +18,8 @@ export const PressHoldButton: React.FC<PressHoldButtonProps> = ({
   className = '',
 }) => {
   const [progress, setProgress] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const timerRef = useRef<number | null>(null);
   const startRef = useRef<number>(0);
 
@@ -29,8 +31,22 @@ export const PressHoldButton: React.FC<PressHoldButtonProps> = ({
     setProgress(0);
   };
 
+  const runConfirm = () => {
+    setBusy(true);
+    setError(null);
+    Promise.resolve()
+      .then(() => onConfirm())
+      .catch((err: unknown) => {
+        setError(err instanceof Error ? err.message : 'Could not save that. Please try again.');
+      })
+      .finally(() => {
+        setBusy(false);
+      });
+  };
+
   const startHold = () => {
-    if (disabled || timerRef.current) return;
+    if (disabled || busy || timerRef.current) return;
+    setError(null);
     startRef.current = performance.now();
     timerRef.current = window.setInterval(() => {
       const elapsed = performance.now() - startRef.current;
@@ -39,7 +55,7 @@ export const PressHoldButton: React.FC<PressHoldButtonProps> = ({
       if (pct >= 100) {
         stopHold();
         if (navigator.vibrate) navigator.vibrate([30, 20, 40]);
-        onConfirm();
+        runConfirm();
       }
     }, 30);
   };
@@ -52,23 +68,30 @@ export const PressHoldButton: React.FC<PressHoldButtonProps> = ({
       : 'bg-accent text-white border-accent';
 
   return (
-    <button
-      type="button"
-      disabled={disabled}
-      onPointerDown={startHold}
-      onPointerUp={stopHold}
-      onPointerLeave={stopHold}
-      onPointerCancel={stopHold}
-      className={`relative overflow-hidden select-none rounded-lg border px-4 py-3 font-semibold text-sm tracking-wide transition active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none ${bgClass} ${className}`}
-    >
-      <span
-        className="absolute inset-y-0 left-0 bg-white/25 transition-none pointer-events-none"
-        style={{ width: `${progress}%` }}
-      />
-      <span className="relative z-10 flex items-center justify-center gap-2">
-        <span>{label}</span>
-        <span className="text-[11px] font-mono opacity-80">(Hold 1.5s)</span>
-      </span>
-    </button>
+    <div className={className}>
+      <button
+        type="button"
+        disabled={disabled || busy}
+        onPointerDown={startHold}
+        onPointerUp={stopHold}
+        onPointerLeave={stopHold}
+        onPointerCancel={stopHold}
+        className={`relative w-full overflow-hidden select-none rounded-lg border px-4 py-3 font-semibold text-sm tracking-wide transition active:scale-[0.98] disabled:opacity-45 disabled:pointer-events-none ${bgClass}`}
+      >
+        <span
+          className="absolute inset-y-0 left-0 bg-white/25 transition-none pointer-events-none"
+          style={{ width: `${progress}%` }}
+        />
+        <span className="relative z-10 flex items-center justify-center gap-2">
+          <span>{busy ? 'Saving…' : label}</span>
+          {!busy && <span className="text-[11px] font-mono opacity-80">(Hold 1.5s)</span>}
+        </span>
+      </button>
+      {error && (
+        <p role="alert" className="text-[11px] text-danger mt-1 text-center leading-snug">
+          {error}
+        </p>
+      )}
+    </div>
   );
 };

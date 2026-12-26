@@ -63,6 +63,7 @@ export function getActiveRolesForGame(config: GameConfig, playerCount: number): 
       continue;
     }
     if (r.archetype === 'counter_intel') {
+      if (isV10(config)) continue;
       out.push(
         specialistsOn
           ? r

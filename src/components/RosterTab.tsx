@@ -1,38 +1,37 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, NotebookPen } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { generatePresetAvatar } from '../services/avatarFilter';
-import { GameBundle, LocalSuspectNote } from '../types/game';
+import {
+  loadSuspectNotes,
+  saveSuspectNotes,
+  subscribeSuspectNotes,
+  type SuspectNoteEntry,
+} from '../services/suspectNotes';
+import { GameBundle } from '../types/game';
 import { outLabel } from '../services/wording';
 
 interface RosterTabProps {
   bundle: GameBundle;
 }
 
-const NOTES_STORAGE_KEY = 'sbf_suspect_notes_v1';
-
-function loadNotes(): Record<string, LocalSuspectNote> {
-  try {
-    return JSON.parse(localStorage.getItem(NOTES_STORAGE_KEY) || '{}');
-  } catch {
-    return {};
-  }
-}
-
 export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
   const { config, public: pub } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
-  const [notes, setNotes] = useState<Record<string, LocalSuspectNote>>(loadNotes);
+  const [notes, setNotes] = useState<Record<string, SuspectNoteEntry>>(() =>
+    loadSuspectNotes(pub.gameId)
+  );
   const [editingUid, setEditingUid] = useState<string | null>(null);
 
-  const saveNote = (uid: string, next: LocalSuspectNote) => {
+  useEffect(() => {
+    setNotes(loadSuspectNotes(pub.gameId));
+    return subscribeSuspectNotes(pub.gameId, () => setNotes(loadSuspectNotes(pub.gameId)));
+  }, [pub.gameId]);
+
+  const saveNote = (uid: string, next: SuspectNoteEntry) => {
     const updated = { ...notes, [uid]: next };
     setNotes(updated);
-    try {
-      localStorage.setItem(NOTES_STORAGE_KEY, JSON.stringify(updated));
-    } catch {
-      // ignore
-    }
+    saveSuspectNotes(pub.gameId, updated);
   };
 
   const allPlayers = Object.values(pub.players);

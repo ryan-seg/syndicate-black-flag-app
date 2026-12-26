@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Info } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
-import { compromisedPenaltyOn } from '../services/options';
+import { compromisedPenaltyOn, extraOptionOn } from '../services/options';
 import { buildPlayerNotices } from '../services/playerNotices';
 import { GameBundle } from '../types/game';
 
@@ -28,9 +28,9 @@ export const PlayerNoticeModal: React.FC<{ bundle: GameBundle; coverIdActive: bo
         copy,
         totalPlayers: Object.keys(pub.players).length,
         heldBack: compromisedPenaltyOn(config),
-        hauntingOn: config.ghostHaunting !== false,
+        hauntingOn: extraOptionOn(config, pub.phase, 'ghostHaunting'),
       }),
-    [secret?.notices, me, copy, pub.players, config]
+    [secret?.notices, me, copy, pub.players, pub.phase, config]
   );
   const current = notices.find((n) => !dismissed.has(n.id));
   if (!current || coverIdActive || pub.phase === 'LOBBY') return null;

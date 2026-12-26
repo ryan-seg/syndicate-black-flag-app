@@ -17,9 +17,16 @@ export const TeamLeaderCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => 
   if ((pub.phase !== 'EVENING' && pub.phase !== 'NIGHT') || !lead || lead.forDay !== pub.day + 1) return null;
   const name = (u: string) => (u === myUid ? 'You' : pub.players[u]?.displayName ?? 'Someone');
   const heading = (
-    <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
-      <Crown className="w-3.5 h-3.5" />
-      {lead.uid ? `Tomorrow’s leader: ${name(lead.uid)}` : 'Tomorrow’s mission'}
+    <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2 min-w-0">
+        <Crown className="w-3.5 h-3.5 shrink-0" />
+        <span className="truncate">{lead.uid ? `Tomorrow’s leader: ${name(lead.uid)}` : 'Tomorrow’s mission'}</span>
+      </div>
+      {lead.uid && (
+        <span className="rounded-full border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-ink-muted shrink-0">
+          Team pick
+        </span>
+      )}
     </div>
   );
   if (!lead.uid) {
