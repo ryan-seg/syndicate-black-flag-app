@@ -8,8 +8,11 @@ import {
   parseBlindStopChoice,
   parseDeadMansChoice,
   parseWavelengthChoice,
+  resolveBlindStopCommit,
+  resolveDeadMansCommit,
   wavelengthTarget,
 } from '../server/src/game/varietyMissions.ts';
+import { resolveDilemmaMission } from '../server/src/dilemmaMissions.ts';
 import { resolveV8Mission, v11MissionOptions } from '../server/src/game/socialMissions.ts';
 
 describe('Variety mission helpers & scheduling', () => {
@@ -172,7 +175,9 @@ describe('Variety mission resolution', () => {
       })
     );
     assert.equal(pass.passed, true);
-    assert.ok(pass.rewards.some((r) => r.uid === 'd' && r.perk === 'ledger'));
+    const wcWinners = pass.rewards.filter((r) => r.perk === 'ledger');
+    assert.equal(wcWinners.length, 1);
+    assert.ok(wcWinners[0].uid === 'd' || wcWinners[0].uid === 'h1');
 
     const fail = resolveV8Mission(
       baseCtx('wavelength', {
@@ -229,5 +234,97 @@ describe('Variety mission resolution', () => {
     assert.equal(fail.nearMiss, true);
     assert.equal(fail.hiddenCausedFailure, true);
     assert.equal(fail.publicReveals.find((r) => r.uid === 'h1')?.display, 'Overloaded (0)');
+  });
+
+  it('Anti-cheat hardening: tactile commit verification, wildcard cap, and valid location checks', () => {
+    assert.deepEqual(
+      resolveDeadMansCommit({ rawCharge: 6.4, overloadAt: 7, shortCircuit: false, isHidden: false }),
+      { choice: 'bank:6', outcome: 'bank', pts: 6 }
+    );
+    assert.deepEqual(
+      resolveDeadMansCommit({ rawCharge: 7.1, overloadAt: 7, shortCircuit: false, isHidden: false }),
+      { choice: 'bust', outcome: 'bust', pts: 0 }
+    );
+    assert.deepEqual(
+      resolveDeadMansCommit({ rawCharge: 5.2, overloadAt: 7, shortCircuit: true, isHidden: true }),
+      { choice: 'short_circuit', outcome: 'short_circuit', pts: 0 }
+    );
+    assert.deepEqual(
+      resolveDeadMansCommit({ rawCharge: 5.2, overloadAt: 7, shortCircuit: true, isHidden: false }),
+      { choice: 'bank:5', outcome: 'bank', pts: 5 }
+    );
+
+    const legitStop = resolveBlindStopCommit({
+      mode: 'bullseye',
+      clientMs: 6450,
+      serverStartedAt: 1000,
+      nowMs: 7600,
+      targetMs: 6500,
+    });
+    assert.equal(legitStop.finalMs, 6450);
+    assert.equal(legitStop.hit, true);
+
+    const forgedStop = resolveBlindStopCommit({
+      mode: 'bullseye',
+      clientMs: 6500,
+      serverStartedAt: 1000,
+      nowMs: 11000,
+      targetMs: 6500,
+    });
+    assert.equal(forgedStop.finalMs, 10000);
+    assert.equal(forgedStop.hit, false);
+
+    const customTargetRes = resolveV8Mission(
+      baseCtx(
+        'blind_stop',
+        {
+          a: { choice: 'bullseye:6450' },
+          b: { choice: 'std:5050' },
+          c: { choice: 'std:5900' },
+          d: { choice: 'std:2000' },
+          h1: { choice: 'std:1000' },
+        },
+        { blindStopTargets: { a: 6500, b: 5000, c: 5500, d: 6000, h1: 7000 } }
+      )
+    );
+    assert.equal(customTargetRes.passed, true);
+    assert.equal(customTargetRes.publicReveals.find((r) => r.uid === 'a')?.display, '6.45s / 6.50s ✓ (Bullseye)');
+
+    const wildcardCap = resolveV8Mission(
+      baseCtx('wavelength', {
+        a: { choice: 'wildcard:owl' },
+        b: { choice: 'wildcard:owl' },
+        c: { choice: 'wildcard:fox' },
+        d: { choice: 'wildcard:fox' },
+        h1: { choice: 'sync:cat' },
+      })
+    );
+    assert.equal(wildcardCap.rewards.filter((r) => r.perk === 'ledger').length, 1);
+
+    const harbour = resolveV8Mission(
+      baseCtx('the_safe_harbour', {
+        a: { choice: 'house_99' },
+        b: { choice: 'house_1' },
+        c: { choice: 'house_2' },
+        d: { choice: 'house_3' },
+        h1: { choice: 'house_99', targetUid: 'house_1' },
+      })
+    );
+    for (const r of harbour.publicReveals) {
+      assert.doesNotMatch(r.display, /HOUSE 99/);
+    }
+
+    const safehouse = resolveDilemmaMission({
+      missionId: 'safehouse_drop',
+      squadUids: ['a', 'b', 'h1'],
+      submissions: { a: { choice: 'mars' }, b: { choice: 'docks' }, h1: { choice: 'cellar' } },
+      factions: { a: 'LOYAL', b: 'LOYAL', h1: 'HIDDEN' },
+      playerNames: names,
+      rewardMode: 'direct_perks',
+      failDangerDelta: 15,
+      livingUids: living,
+      safehouseLayout: { trap: 'docks', stash: 'cellar', safe: ['clocktower', 'greenhouse'] },
+    });
+    assert.ok(safehouse.publicReveals.every((r) => r.display !== 'Mars'));
   });
 });

@@ -750,8 +750,20 @@ export class GameService {
     rolePreference: RolePreference = 'either',
     twoTruths?: { truths: [string, string]; lie: string },
     media?: {
-      evidencePhoto?: { promptId: string; prompt: string; imageDataUrl: string } | null;
-      voiceClip?: { promptId: string; prompt: string; audioDataUrl: string; mimeType: string } | null;
+      evidencePhoto?: {
+        promptId: string;
+        prompt: string;
+        imageDataUrl: string;
+        macroCropDataUrl?: string | null;
+      } | null;
+      voiceClip?: {
+        promptId: string;
+        prompt: string;
+        audioDataUrl: string;
+        mimeType: string;
+        reversedAudioDataUrl?: string | null;
+        pitchedAudioDataUrl?: string | null;
+      } | null;
     }
   ): Promise<void> {
     if (!db || isLocalGame(gameId)) {
@@ -780,8 +792,20 @@ export class GameService {
     answers?: Record<string, string>;
     rolePreference?: RolePreference;
     twoTruths?: { truths: [string, string]; lie: string } | null;
-    evidencePhoto?: { promptId: string; prompt: string; imageDataUrl: string } | null;
-    voiceClip?: { promptId: string; prompt: string; audioDataUrl: string; mimeType: string } | null;
+    evidencePhoto?: {
+      promptId: string;
+      prompt: string;
+      imageDataUrl: string;
+      macroCropDataUrl?: string | null;
+    } | null;
+    voiceClip?: {
+      promptId: string;
+      prompt: string;
+      audioDataUrl: string;
+      mimeType: string;
+      reversedAudioDataUrl?: string | null;
+      pitchedAudioDataUrl?: string | null;
+    } | null;
   } | null> {
     if (!isFirebaseConfigured || !db || gameId.startsWith('demo_')) {
       return null;
@@ -794,12 +818,73 @@ export class GameService {
         answers?: Record<string, string>;
         rolePreference?: RolePreference;
         twoTruths?: { truths: [string, string]; lie: string } | null;
-        evidencePhoto?: { promptId: string; prompt: string; imageDataUrl: string } | null;
-        voiceClip?: { promptId: string; prompt: string; audioDataUrl: string; mimeType: string } | null;
+        evidencePhoto?: {
+          promptId: string;
+          prompt: string;
+          imageDataUrl: string;
+          macroCropDataUrl?: string | null;
+        } | null;
+        voiceClip?: {
+          promptId: string;
+          prompt: string;
+          audioDataUrl: string;
+          mimeType: string;
+          reversedAudioDataUrl?: string | null;
+          pitchedAudioDataUrl?: string | null;
+        } | null;
       };
     } catch {
       return null;
     }
+  }
+
+  public async startBlindStop(
+    gameId: string,
+    day: number
+  ): Promise<{
+    startedAt: number;
+    targetMs: number;
+    delayMs: number;
+    serverNow: number;
+    alreadyStarted?: boolean;
+  }> {
+    if (!isFirebaseConfigured || !db || gameId.startsWith('demo_')) {
+      return localDemoEngine.startBlindStop();
+    }
+    return (await callBackend('tactileStart', { gameId, day })) as {
+      startedAt: number;
+      targetMs: number;
+      delayMs: number;
+      serverNow: number;
+      alreadyStarted?: boolean;
+    };
+  }
+
+  public async commitTactileMission(
+    gameId: string,
+    day: number,
+    payload:
+      | { missionId: 'blind_stop'; mode: 'std' | 'bullseye'; clientMs: number }
+      | { missionId: 'dead_mans_switch'; rawCharge: number; shortCircuit: boolean }
+  ): Promise<{
+    choice: string;
+    outcome?: 'bank' | 'bust' | 'short_circuit';
+    pts?: number;
+    finalMs?: number;
+    targetMs?: number;
+    hit?: boolean;
+  }> {
+    if (!isFirebaseConfigured || !db || gameId.startsWith('demo_')) {
+      return localDemoEngine.commitTactileMission(payload);
+    }
+    return (await callBackend('tactileCommit', { gameId, day, ...payload })) as {
+      choice: string;
+      outcome?: 'bank' | 'bust' | 'short_circuit';
+      pts?: number;
+      finalMs?: number;
+      targetMs?: number;
+      hit?: boolean;
+    };
   }
 
   public async submitMission(

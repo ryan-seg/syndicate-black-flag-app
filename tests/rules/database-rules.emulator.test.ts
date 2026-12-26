@@ -205,8 +205,20 @@ describe('RTDB rules: intake & gossip', () => {
     await allowed(
       set(ref(as('l1'), sub('intake', 0, 'l1')), {
         ...base,
-        evidencePhoto: { promptId: 'photo_mug', prompt: 'Your mug', imageDataUrl: 'data:image/jpeg;base64,abc' },
-        voiceClip: { promptId: 'sfx_owl', prompt: 'Owl hoot', audioDataUrl: 'data:audio/webm;base64,abc', mimeType: 'audio/webm' },
+        evidencePhoto: {
+          promptId: 'photo_mug',
+          prompt: 'Your mug',
+          imageDataUrl: 'data:image/jpeg;base64,abc',
+          macroCropDataUrl: 'data:image/jpeg;base64,crop',
+        },
+        voiceClip: {
+          promptId: 'sfx_owl',
+          prompt: 'Owl hoot',
+          audioDataUrl: 'data:audio/webm;base64,abc',
+          mimeType: 'audio/webm',
+          reversedAudioDataUrl: 'data:audio/wav;base64,rev',
+          pitchedAudioDataUrl: 'data:audio/wav;base64,pitch',
+        },
       })
     );
     await denied(
@@ -237,6 +249,25 @@ describe('RTDB rules: intake & gossip', () => {
         targetUid: 'h1',
         sketchDataUrl: 'x'.repeat(60001),
       })
+    );
+  });
+
+  it('blocks direct client writes on one-shot tactile missions except Observer WATCH calls', async () => {
+    await admin('PUT', `games/${G}`, seedGame('MIDDAY', 2));
+    await admin('PATCH', `games/${G}/public`, {
+      currentSquads: [{ squadId: 'sq1', missionId: 'blind_stop', memberUids: ['l1', 'l2', 'h1'] }],
+    });
+    await denied(
+      set(ref(as('l1'), sub('mission', 2, 'l1')), { choice: 'bullseye:5000', sabotage: false, updatedAt: 1 })
+    );
+    await admin('PATCH', `games/${G}/public`, {
+      currentSquads: [{ squadId: 'sq1', missionId: 'dead_mans_switch', memberUids: ['l1', 'h1'] }],
+    });
+    await denied(
+      set(ref(as('l1'), sub('mission', 2, 'l1')), { choice: 'bank:8', sabotage: false, updatedAt: 1 })
+    );
+    await allowed(
+      set(ref(as('l2'), sub('mission', 2, 'l2')), { choice: 'WATCH:CLEAN', sabotage: false, updatedAt: 1 })
     );
   });
 

@@ -10,6 +10,8 @@ export interface EvidencePhotoIntake {
   promptId: string;
   prompt: string;
   imageDataUrl: string;
+  /** Pre-baked tight square crop used by Macro Crop so full photo never hits public/. */
+  macroCropDataUrl?: string | null;
 }
 
 export interface VoiceClipIntake {
@@ -17,6 +19,10 @@ export interface VoiceClipIntake {
   prompt: string;
   audioDataUrl: string;
   mimeType: string;
+  /** Pre-baked reversed mono WAV clip for Reversed Tape. */
+  reversedAudioDataUrl?: string | null;
+  /** Pre-baked pitch-shifted mono WAV clip for The Wiretap. */
+  pitchedAudioDataUrl?: string | null;
 }
 
 export interface EvidenceLockerCard {
@@ -32,6 +38,8 @@ export interface WiretapCard {
   audioDataUrl: string;
   mimeType: string;
   pitchRate: number;
+  /** True when audioDataUrl is already pitch-shifted. */
+  prePitched?: boolean;
   nominees: string[];
 }
 
@@ -101,12 +109,6 @@ export const FAKE_ARTIST_PACKS: Array<{ category: string; words: [string, string
   { category: 'Party', words: ['Birthday Cake', 'Balloons', 'Crown', 'Disco Ball'] },
 ];
 
-function hashStr(s: string): number {
-  let h = 0;
-  for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 9973;
-  return h;
-}
-
 function pickFrom<T>(items: T[], rng: () => number): T {
   return items[Math.floor(rng() * items.length)];
 }
@@ -142,19 +144,35 @@ export function pickEvidencePhotoCard(
   livingUids: string[],
   usedAuthors: string[] = [],
   rng: () => number = Math.random
-): { authorUid: string; promptId: string; prompt: string; imageDataUrl: string } | null {
+): {
+  authorUid: string;
+  promptId: string;
+  prompt: string;
+  imageDataUrl: string;
+  macroCropDataUrl?: string | null;
+} | null {
   if (!intakeSubs) return null;
   const used = new Set(usedAuthors);
-  const all: Array<{ authorUid: string; promptId: string; prompt: string; imageDataUrl: string }> = [];
+  const all: Array<{
+    authorUid: string;
+    promptId: string;
+    prompt: string;
+    imageDataUrl: string;
+    macroCropDataUrl?: string | null;
+  }> = [];
   for (const uid of livingUids) {
     const photo = intakeSubs[uid]?.evidencePhoto;
     const url = typeof photo?.imageDataUrl === 'string' ? photo.imageDataUrl : '';
     if (!url.startsWith('data:image/') || url.length >= 220_000) continue;
+    const rawCrop = typeof photo?.macroCropDataUrl === 'string' ? photo.macroCropDataUrl : '';
+    const macroCropDataUrl =
+      rawCrop.startsWith('data:image/') && rawCrop.length < 120_000 ? rawCrop : null;
     all.push({
       authorUid: uid,
       promptId: String(photo?.promptId || 'photo_custom').slice(0, 60),
       prompt: String(photo?.prompt || 'Mystery object photo').slice(0, 200),
       imageDataUrl: url,
+      ...(macroCropDataUrl ? { macroCropDataUrl } : {}),
     });
   }
   if (all.length === 0) return null;
@@ -175,6 +193,8 @@ export function pickWiretapCard(
   audioDataUrl: string;
   mimeType: string;
   pitchRate: number;
+  reversedAudioDataUrl?: string | null;
+  pitchedAudioDataUrl?: string | null;
 } | null {
   if (!intakeSubs) return null;
   const used = new Set(usedAuthors);
@@ -184,17 +204,27 @@ export function pickWiretapCard(
     prompt: string;
     audioDataUrl: string;
     mimeType: string;
+    reversedAudioDataUrl?: string | null;
+    pitchedAudioDataUrl?: string | null;
   }> = [];
   for (const uid of livingUids) {
     const clip = intakeSubs[uid]?.voiceClip;
     const url = typeof clip?.audioDataUrl === 'string' ? clip.audioDataUrl : '';
     if (!url.startsWith('data:audio/') || url.length >= 220_000) continue;
+    const rawRev = typeof clip?.reversedAudioDataUrl === 'string' ? clip.reversedAudioDataUrl : '';
+    const reversedAudioDataUrl =
+      rawRev.startsWith('data:audio/') && rawRev.length < 160_000 ? rawRev : null;
+    const rawPitch = typeof clip?.pitchedAudioDataUrl === 'string' ? clip.pitchedAudioDataUrl : '';
+    const pitchedAudioDataUrl =
+      rawPitch.startsWith('data:audio/') && rawPitch.length < 160_000 ? rawPitch : null;
     all.push({
       authorUid: uid,
       promptId: String(clip?.promptId || 'wiretap_custom').slice(0, 60),
       prompt: String(clip?.prompt || '2-second mystery sound clip').slice(0, 200),
       audioDataUrl: url,
       mimeType: String(clip?.mimeType || 'audio/webm').slice(0, 80),
+      ...(reversedAudioDataUrl ? { reversedAudioDataUrl } : {}),
+      ...(pitchedAudioDataUrl ? { pitchedAudioDataUrl } : {}),
     });
   }
   if (all.length === 0) return null;
@@ -204,11 +234,11 @@ export function pickWiretapCard(
   return { ...picked, pitchRate };
 }
 
-/** Deals The Fake Artist deterministically by (gameId, day): Loyal see the exact word; Hidden see 4 candidates. */
+/** Deals The Fake Artist randomly via rng: Loyal see the exact word; Hidden see 4 candidates. */
 export function dealFakeArtist(
   memberUids: string[],
   factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>,
-  gameId: string,
+  _gameId: string,
   day: number,
   rng: () => number = Math.random
 ): {
@@ -216,9 +246,8 @@ export function dealFakeArtist(
   secretWord: string;
   cardsByUid: Record<string, FakeArtistCard>;
 } {
-  const seed = hashStr(`${gameId}:${day}:fake_artist`);
-  const pack = FAKE_ARTIST_PACKS[seed % FAKE_ARTIST_PACKS.length];
-  const secretWord = pack.words[(seed + Math.max(0, day)) % pack.words.length];
+  const pack = pickFrom(FAKE_ARTIST_PACKS, rng);
+  const secretWord = pickFrom(pack.words, rng);
   const shuffledCandidates = shuffleWith([...pack.words], rng);
   const cardsByUid: Record<string, FakeArtistCard> = {};
   for (const uid of memberUids) {

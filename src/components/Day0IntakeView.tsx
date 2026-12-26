@@ -4,7 +4,7 @@ import { pickFreshDay0Prompts, THEMES } from '../config/themes';
 import { pickDay0PromptPair, PROMPT_BY_ID, swapDay0Prompt, type ZeroRecallPrompt } from '../config/day0Prompts';
 import { pickEvidencePhotoPrompt, pickWiretapPrompt } from '../../server/src/game/mediaMissions.ts';
 import { useCountdown } from '../hooks/useCountdown';
-import { stylizeEvidencePhoto } from '../services/avatarFilter';
+import { stylizeEvidencePhotoWithCrop } from '../services/avatarFilter';
 import { gameService } from '../services/gameService';
 import { GameBundle, RolePreference } from '../types/game';
 import { HowToPlayCard } from './Extras';
@@ -12,7 +12,7 @@ import { GamePlanCard } from './GamePlanCard';
 import { InfoTip } from './InfoTip';
 import { ModalSheet } from './ModalSheet';
 import { SelfieCropModal } from './SelfieCropModal';
-import { VoiceClipRecorder } from './VoiceClipRecorder';
+import { VoiceClipRecorder, type RecordedVoiceClip } from './VoiceClipRecorder';
 
 interface Day0IntakeViewProps {
   bundle: GameBundle;
@@ -37,9 +37,10 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [photoPrompt, setPhotoPrompt] = useState(() => pickEvidencePhotoPrompt());
   const [evidencePhotoUrl, setEvidencePhotoUrl] = useState<string | null>(null);
+  const [evidenceCropUrl, setEvidenceCropUrl] = useState<string | null>(null);
   const [processingPhoto, setProcessingPhoto] = useState(false);
   const [voicePrompt, setVoicePrompt] = useState(() => pickWiretapPrompt());
-  const [voiceClip, setVoiceClip] = useState<{ audioDataUrl: string; mimeType: string } | null>(null);
+  const [voiceClip, setVoiceClip] = useState<RecordedVoiceClip | null>(null);
 
   const countdown = useCountdown(pub.phaseEndsAt, pub.paused);
   const closesAtLabel =
@@ -111,6 +112,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
             prompt: existing.evidencePhoto.prompt,
           });
           setEvidencePhotoUrl(existing.evidencePhoto.imageDataUrl);
+          setEvidenceCropUrl(existing.evidencePhoto.macroCropDataUrl ?? null);
         }
         if (existing.voiceClip?.audioDataUrl) {
           setVoicePrompt({
@@ -121,6 +123,12 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           setVoiceClip({
             audioDataUrl: existing.voiceClip.audioDataUrl,
             mimeType: existing.voiceClip.mimeType,
+            ...(existing.voiceClip.reversedAudioDataUrl
+              ? { reversedAudioDataUrl: existing.voiceClip.reversedAudioDataUrl }
+              : {}),
+            ...(existing.voiceClip.pitchedAudioDataUrl
+              ? { pitchedAudioDataUrl: existing.voiceClip.pitchedAudioDataUrl }
+              : {}),
           });
         }
       })
@@ -163,9 +171,10 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
     setProcessingPhoto(true);
     setValidationError(null);
     try {
-      const url = await stylizeEvidencePhoto(file, config.theme);
-      if (!url) throw new Error('Could not read that photo.');
-      setEvidencePhotoUrl(url);
+      const { imageDataUrl, macroCropDataUrl } = await stylizeEvidencePhotoWithCrop(file, config.theme);
+      if (!imageDataUrl) throw new Error('Could not read that photo.');
+      setEvidencePhotoUrl(imageDataUrl);
+      setEvidenceCropUrl(macroCropDataUrl || null);
       setSavedNotice(null);
     } catch {
       setValidationError('Could not read that mystery photo. Try another JPEG or PNG image.');
@@ -195,7 +204,12 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           : undefined;
       const media = {
         evidencePhoto: evidencePhotoUrl
-          ? { promptId: photoPrompt.id, prompt: photoPrompt.prompt, imageDataUrl: evidencePhotoUrl }
+          ? {
+              promptId: photoPrompt.id,
+              prompt: photoPrompt.prompt,
+              imageDataUrl: evidencePhotoUrl,
+              ...(evidenceCropUrl ? { macroCropDataUrl: evidenceCropUrl } : {}),
+            }
           : null,
         voiceClip: voiceClip
           ? {
@@ -203,6 +217,12 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
               prompt: voicePrompt.prompt,
               audioDataUrl: voiceClip.audioDataUrl,
               mimeType: voiceClip.mimeType,
+              ...(voiceClip.reversedAudioDataUrl
+                ? { reversedAudioDataUrl: voiceClip.reversedAudioDataUrl }
+                : {}),
+              ...(voiceClip.pitchedAudioDataUrl
+                ? { pitchedAudioDataUrl: voiceClip.pitchedAudioDataUrl }
+                : {}),
             }
           : null,
       };
@@ -522,7 +542,10 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
               {evidencePhotoUrl && !isClosed && (
                 <button
                   type="button"
-                  onClick={() => setEvidencePhotoUrl(null)}
+                  onClick={() => {
+                    setEvidencePhotoUrl(null);
+                    setEvidenceCropUrl(null);
+                  }}
                   className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-mono text-ink-muted hover:text-danger"
                 >
                   <Trash2 className="w-3 h-3" />

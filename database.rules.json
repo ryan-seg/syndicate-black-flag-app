@@ -91,6 +91,9 @@
                   "imageDataUrl": {
                     ".validate": "newData.isString() && newData.val().length < 220000"
                   },
+                  "macroCropDataUrl": {
+                    ".validate": "newData.isString() && newData.val().length < 120000"
+                  },
                   "$other": {
                     ".validate": false
                   }
@@ -108,6 +111,12 @@
                   "mimeType": {
                     ".validate": "newData.isString() && newData.val().length <= 80"
                   },
+                  "reversedAudioDataUrl": {
+                    ".validate": "newData.isString() && newData.val().length < 160000"
+                  },
+                  "pitchedAudioDataUrl": {
+                    ".validate": "newData.isString() && newData.val().length < 160000"
+                  },
                   "$other": {
                     ".validate": false
                   }
@@ -123,7 +132,7 @@
             "mission": {
               "$uid": {
                 ".read": "auth != null && auth.uid === $uid",
-                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && (root.child('games/' + $gid + '/public/phase').val() === 'MORNING' || root.child('games/' + $gid + '/public/phase').val() === 'MIDDAY')",
+                ".write": "auth != null && auth.uid === $uid && now < root.child('games/' + $gid + '/public/phaseEndsAt').val() && (root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'ACTIVE' || root.child('games/' + $gid + '/public/players/' + auth.uid + '/status').val() === 'COMPROMISED') && $dayKey === 'day_' + root.child('games/' + $gid + '/public/day').val() && (root.child('games/' + $gid + '/public/phase').val() === 'MORNING' || root.child('games/' + $gid + '/public/phase').val() === 'MIDDAY') && root.child('games/' + $gid + '/public/currentSquads/0/missionId').val() !== 'blind_stop' && (root.child('games/' + $gid + '/public/currentSquads/0/missionId').val() !== 'dead_mans_switch' || (newData.child('choice').isString() && newData.child('choice').val().beginsWith('WATCH:')))",
                 ".validate": "newData.hasChildren(['choice', 'sabotage'])",
                 "choice": {
                   ".validate": "newData.isString() && newData.val().length <= 200"

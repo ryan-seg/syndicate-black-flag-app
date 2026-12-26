@@ -10,6 +10,12 @@ import { predictionUpdates } from '../game/predictions.ts';
 import { answerMeeting, askToMeet } from '../game/meetings.ts';
 import { teamPickUpdates } from '../game/teamLeader.ts';
 import { withPhaseLock } from '../game/core.ts';
+import {
+  resolveBlindStopCommit,
+  resolveDeadMansCommit,
+  rollBlindStopTargetMs,
+  rollDeadMansOverload,
+} from '../game/varietyMissions.ts';
 import { AuthedRequest, app, isSafeKey, requireAuth } from '../http/common';
 
 // ---- Push alerts ----
@@ -150,6 +156,172 @@ app.post('/api/syncSubmissionFlag', requireAuth, async (req: AuthedRequest, res:
   }
   await db.ref(`games/${gameId}`).update(updates);
   res.json({ ok: true });
+});
+
+app.post('/api/tactileStart', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, day } = req.body;
+  const uid = req.uid!;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'Invalid gameId' });
+    return;
+  }
+  const dayNum = Number(day);
+  const db = admin.database();
+  const [phaseSnap, daySnap, endsSnap, statusSnap, squadsSnap, existingSnap, targetSnap] =
+    await Promise.all([
+      db.ref(`games/${gameId}/public/phase`).get(),
+      db.ref(`games/${gameId}/public/day`).get(),
+      db.ref(`games/${gameId}/public/phaseEndsAt`).get(),
+      db.ref(`games/${gameId}/public/players/${uid}/status`).get(),
+      db.ref(`games/${gameId}/public/currentSquads`).get(),
+      db.ref(`games/${gameId}/submissions/day_${dayNum}/mission/${uid}`).get(),
+      db.ref(`games/${gameId}/serverMeta/blindStopTargets/day_${dayNum}/${uid}`).get(),
+    ]);
+  const phase = String(phaseSnap.val() || '');
+  const now = Date.now();
+  if (
+    (phase !== 'MORNING' && phase !== 'MIDDAY') ||
+    Number(daySnap.val() || 0) !== dayNum ||
+    now >= Number(endsSnap.val() || 0)
+  ) {
+    res.status(409).json({ error: 'That phase has already moved on' });
+    return;
+  }
+  const status = String(statusSnap.val() || '');
+  if (status !== 'ACTIVE' && status !== 'COMPROMISED') {
+    res.status(403).json({ error: 'Only active players can play this mission' });
+    return;
+  }
+  const squads: any[] = Array.isArray(squadsSnap.val()) ? squadsSnap.val() : [];
+  const inBlindStop = squads.some(
+    (s) => s?.missionId === 'blind_stop' && Array.isArray(s.memberUids) && s.memberUids.includes(uid)
+  );
+  if (!inBlindStop) {
+    res.status(400).json({ error: 'Blind Stop is not active for your seat today' });
+    return;
+  }
+  if (existingSnap.exists()) {
+    res.status(409).json({ error: 'You already locked in your one try today' });
+    return;
+  }
+  const targetMs = Number(targetSnap.val()) || rollBlindStopTargetMs();
+  const delayMs = 600 + Math.floor(Math.random() * 800);
+  const runRef = db.ref(`games/${gameId}/serverMeta/tactileRuns/day_${dayNum}/${uid}`);
+  const tx = await runRef.transaction(
+    (cur) => cur ?? { startedAt: now + delayMs, targetMs, delayMs }
+  );
+  const run = tx.snapshot.val() as { startedAt: number; targetMs: number; delayMs?: number };
+  res.json({
+    startedAt: run.startedAt,
+    targetMs: run.targetMs,
+    delayMs: Math.max(0, run.startedAt - now),
+    serverNow: now,
+    alreadyStarted: !tx.committed,
+  });
+});
+
+app.post('/api/tactileCommit', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, day, missionId, mode, clientMs, rawCharge, shortCircuit } = req.body;
+  const uid = req.uid!;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'Invalid gameId' });
+    return;
+  }
+  if (missionId !== 'dead_mans_switch' && missionId !== 'blind_stop') {
+    res.status(400).json({ error: 'Invalid tactile mission' });
+    return;
+  }
+  const dayNum = Number(day);
+  const db = admin.database();
+  const [phaseSnap, daySnap, endsSnap, statusSnap, squadsSnap, existingSnap] = await Promise.all([
+    db.ref(`games/${gameId}/public/phase`).get(),
+    db.ref(`games/${gameId}/public/day`).get(),
+    db.ref(`games/${gameId}/public/phaseEndsAt`).get(),
+    db.ref(`games/${gameId}/public/players/${uid}/status`).get(),
+    db.ref(`games/${gameId}/public/currentSquads`).get(),
+    db.ref(`games/${gameId}/submissions/day_${dayNum}/mission/${uid}`).get(),
+  ]);
+  const phase = String(phaseSnap.val() || '');
+  const now = Date.now();
+  if (
+    (phase !== 'MORNING' && phase !== 'MIDDAY') ||
+    Number(daySnap.val() || 0) !== dayNum ||
+    now >= Number(endsSnap.val() || 0)
+  ) {
+    res.status(409).json({ error: 'That phase has already moved on' });
+    return;
+  }
+  const status = String(statusSnap.val() || '');
+  if (status !== 'ACTIVE' && status !== 'COMPROMISED') {
+    res.status(403).json({ error: 'Only active players can play this mission' });
+    return;
+  }
+  const squads: any[] = Array.isArray(squadsSnap.val()) ? squadsSnap.val() : [];
+  const inMission = squads.some(
+    (s) => s?.missionId === missionId && Array.isArray(s.memberUids) && s.memberUids.includes(uid)
+  );
+  if (!inMission) {
+    res.status(400).json({ error: 'That mission is not active for your seat today' });
+    return;
+  }
+  if (existingSnap.exists()) {
+    res.status(409).json({ error: 'You already locked in your one try today' });
+    return;
+  }
+  const subRef = db.ref(`games/${gameId}/submissions/day_${dayNum}/mission/${uid}`);
+
+  if (missionId === 'blind_stop') {
+    const runSnap = await db
+      .ref(`games/${gameId}/serverMeta/tactileRuns/day_${dayNum}/${uid}`)
+      .get();
+    const run = runSnap.val() as { startedAt?: number; targetMs?: number } | null;
+    if (!run || !Number.isFinite(run.startedAt)) {
+      res.status(400).json({ error: 'Start the timer first' });
+      return;
+    }
+    const targetMs = Number(run.targetMs) || rollBlindStopTargetMs();
+    const out = resolveBlindStopCommit({
+      mode: String(mode || 'std'),
+      clientMs: Number(clientMs),
+      serverStartedAt: Number(run.startedAt),
+      nowMs: now,
+      targetMs,
+    });
+    const tx = await subRef.transaction((cur) =>
+      cur ? undefined : { choice: out.choice, sabotage: false, updatedAt: now }
+    );
+    if (!tx.committed) {
+      res.status(409).json({ error: 'You already locked in your one try today' });
+      return;
+    }
+    await db.ref(`games/${gameId}/public/players/${uid}/hasSubmittedPhase`).set(true);
+    res.json(out);
+    return;
+  }
+
+  const [overloadSnap, factionSnap] = await Promise.all([
+    db.ref(`games/${gameId}/serverMeta/deadMansOverload/day_${dayNum}/${uid}`).get(),
+    db.ref(`games/${gameId}/secrets/${uid}/faction`).get(),
+  ]);
+  const overloadAt = Number(overloadSnap.val()) || rollDeadMansOverload();
+  const isHidden = factionSnap.val() === 'HIDDEN';
+  const out = resolveDeadMansCommit({
+    rawCharge: Number(rawCharge),
+    overloadAt,
+    shortCircuit: Boolean(shortCircuit),
+    isHidden,
+  });
+  const tx = await subRef.transaction((cur) =>
+    cur
+      ? undefined
+      : { choice: out.choice, sabotage: out.outcome === 'short_circuit', updatedAt: now }
+  );
+  if (!tx.committed) {
+    res.status(409).json({ error: 'You already locked in your one try today' });
+    return;
+  }
+  await db.ref(`games/${gameId}/public/players/${uid}/hasSubmittedPhase`).set(true);
+  res.json(out);
 });
 
 app.post('/api/submitDyingDeclaration', requireAuth, async (req: AuthedRequest, res: Response) => {

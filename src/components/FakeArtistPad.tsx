@@ -36,6 +36,7 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const backupCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fadeTimerRef = useRef<number | null>(null);
+  const activeFadeRef = useRef<number | null>(null);
   const drawingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const historyRef = useRef<string[]>([]);
@@ -45,6 +46,13 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   const [shareNote, setShareNote] = useState<string | null>(null);
 
   const exportTarget = () => (blindFade ? backupCanvasRef.current : canvasRef.current);
+
+  const stopActiveFade = () => {
+    if (activeFadeRef.current) {
+      window.clearInterval(activeFadeRef.current);
+      activeFadeRef.current = null;
+    }
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -63,6 +71,7 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
     }
     return () => {
       if (fadeTimerRef.current) window.clearTimeout(fadeTimerRef.current);
+      stopActiveFade();
     };
   }, [blindFade]);
 
@@ -102,6 +111,14 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
     if (fadeTimerRef.current) {
       window.clearTimeout(fadeTimerRef.current);
       fadeTimerRef.current = null;
+    }
+    if (blindFade && !activeFadeRef.current) {
+      activeFadeRef.current = window.setInterval(() => {
+        const c = canvasRef.current?.getContext('2d');
+        if (!c) return;
+        c.fillStyle = 'rgba(250, 247, 240, 0.24)';
+        c.fillRect(0, 0, PAD_SIZE, PAD_SIZE);
+      }, 120);
     }
     canvas.setPointerCapture(e.pointerId);
     historyRef.current.push(target.toDataURL('image/png'));
@@ -143,6 +160,7 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
     if (!drawingRef.current) return;
     drawingRef.current = false;
     lastPointRef.current = null;
+    stopActiveFade();
     setStrokeCount((c) => c + 1);
     emitCanvas();
     if (blindFade) {
@@ -245,7 +263,7 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
       </div>
       {blindFade && !skipped && (
         <p className="text-[11px] text-accent-2 leading-snug">
-          Blind ink: each stroke fades 0.6s after you lift — your full drawing is revealed at Evening!
+          Blind ink: strokes fade as you draw — your full drawing is revealed at Evening!
         </p>
       )}
 
@@ -264,15 +282,17 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
             className="w-[240px] h-[240px] rounded-xl border-2 border-border cursor-crosshair shadow-inner"
           />
           <div className="flex flex-wrap items-center justify-center gap-1.5">
-            <button
-              type="button"
-              disabled={strokeCount === 0}
-              onClick={handleUndo}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-2.5 py-1 text-[11px] font-mono text-ink hover:bg-surface-alt disabled:opacity-40"
-            >
-              <Undo2 className="w-3 h-3" />
-              Undo
-            </button>
+            {!blindFade && (
+              <button
+                type="button"
+                disabled={strokeCount === 0}
+                onClick={handleUndo}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-2.5 py-1 text-[11px] font-mono text-ink hover:bg-surface-alt disabled:opacity-40"
+              >
+                <Undo2 className="w-3 h-3" />
+                Undo
+              </button>
+            )}
             <button
               type="button"
               disabled={strokeCount === 0}
