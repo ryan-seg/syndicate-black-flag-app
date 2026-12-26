@@ -5,6 +5,7 @@ interface WiretapPlayerProps {
   audioDataUrl: string;
   mimeType?: string;
   pitchRate: number;
+  reverse?: boolean;
   label?: string;
   compact?: boolean;
 }
@@ -21,9 +22,16 @@ function dataUrlToArrayBuffer(dataUrl: string): ArrayBuffer {
 export const WiretapPlayer: React.FC<WiretapPlayerProps> = ({
   audioDataUrl,
   pitchRate,
-  label = 'Play Mystery Clip',
+  reverse = false,
+  label,
   compact = false,
 }) => {
+  const effectiveLabel = label ?? (reverse ? 'Play Reversed Clip' : 'Play Mystery Clip');
+  const subtitle = reverse
+    ? 'Played backwards · listen for cadence & rhythm'
+    : pitchRate === 1
+      ? 'Original playback'
+      : `Pitch-shifted (${pitchRate < 1 ? 'deeper' : 'higher'}) · listen for cadence`;
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
@@ -98,6 +106,11 @@ export const WiretapPlayer: React.FC<WiretapPlayerProps> = ({
         if (ctx.state === 'suspended') await ctx.resume();
         const buf = dataUrlToArrayBuffer(audioDataUrl);
         const decoded = await ctx.decodeAudioData(buf);
+        if (reverse) {
+          for (let ch = 0; ch < decoded.numberOfChannels; ch++) {
+            decoded.getChannelData(ch).reverse();
+          }
+        }
         const src = ctx.createBufferSource();
         src.buffer = decoded;
         src.playbackRate.value = pitchRate;
@@ -135,12 +148,10 @@ export const WiretapPlayer: React.FC<WiretapPlayerProps> = ({
           <Volume2 className={`${compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-accent-2 shrink-0`} />
           <div className="min-w-0">
             <div className={`${compact ? 'text-[11px]' : 'text-xs'} font-semibold text-ink truncate`}>
-              {playing ? 'Playing disguised clip…' : label}
+              {playing ? (reverse ? 'Playing reversed clip…' : 'Playing clip…') : effectiveLabel}
             </div>
             {!compact && (
-              <div className="text-[10px] font-mono text-ink-muted">
-                Pitch-shifted ({pitchRate < 1 ? 'deeper' : 'higher'}) · listen for cadence
-              </div>
+              <div className="text-[10px] font-mono text-ink-muted">{subtitle}</div>
             )}
           </div>
         </div>

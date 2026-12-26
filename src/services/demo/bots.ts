@@ -143,6 +143,30 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
       const target = pick(livingUids.filter((u) => u !== uid)) ?? livingUids[0];
       return { choice: 'accuse', targetUid: target };
     }
+    case 'macro_crop': {
+      const nom = (sq.macroCropCard?.nominees || sq.dilemmaNominees || livingUids)[0];
+      return sabotage ? { choice: 'muddy', targetUid: nom } : { choice: 'crowd', targetUid: nom };
+    }
+    case 'reversed_tape': {
+      const nom = (sq.reversedTapeCard?.nominees || sq.dilemmaNominees || livingUids)[0];
+      return sabotage ? { choice: 'muddy', targetUid: nom } : { choice: 'crowd', targetUid: nom };
+    }
+    case 'blind_sketch':
+      return sabotage
+        ? { choice: 'smudge' }
+        : { choice: idx === 0 ? 'best_in_show' : 'straight' };
+    case 'wavelength': {
+      const word = idx % 3 === 0 ? 'coffee' : 'toast';
+      return sabotage
+        ? { choice: `ghost:${word}` }
+        : { choice: `sync:${word}` };
+    }
+    case 'blind_stop': {
+      const ms = sabotage ? (Math.random() < 0.5 ? 3900 : 6100) : 4600 + Math.floor(Math.random() * 800);
+      return { choice: `std:${ms}` };
+    }
+    case 'dead_mans_switch':
+      return sabotage ? { choice: 'short_circuit' } : { choice: `bank:${idx === 0 ? 6 : 5}` };
     case 'the_dragnet': {
       const target = pick(livingUids.filter((u) => u !== uid)) ?? livingUids[0];
       return { choice: 'tag', targetUid: target };

@@ -7,6 +7,8 @@ interface FakeArtistPadProps {
   onChange: (dataUrl: string | null) => void;
   skipped: boolean;
   onSkipChange: (skipped: boolean) => void;
+  blindFade?: boolean;
+  stepLabel?: string;
 }
 
 const PAD_SIZE = 240;
@@ -28,8 +30,12 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   onChange,
   skipped,
   onSkipChange,
+  blindFade = false,
+  stepLabel = '1. Draw your 15-second clue',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const backupCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fadeTimerRef = useRef<number | null>(null);
   const drawingRef = useRef(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
   const historyRef = useRef<string[]>([]);
@@ -38,13 +44,27 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   const [secondsLeft, setSecondsLeft] = useState(SOFT_LIMIT_SECONDS);
   const [shareNote, setShareNote] = useState<string | null>(null);
 
+  const exportTarget = () => (blindFade ? backupCanvasRef.current : canvasRef.current);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    initCanvas(ctx);
-  }, []);
+    if (ctx) initCanvas(ctx);
+    if (blindFade) {
+      const off = document.createElement('canvas');
+      off.width = PAD_SIZE;
+      off.height = PAD_SIZE;
+      const octx = off.getContext('2d');
+      if (octx) initCanvas(octx);
+      backupCanvasRef.current = off;
+    } else {
+      backupCanvasRef.current = null;
+    }
+    return () => {
+      if (fadeTimerRef.current) window.clearTimeout(fadeTimerRef.current);
+    };
+  }, [blindFade]);
 
   useEffect(() => {
     if (!started || secondsLeft <= 0 || skipped) return;
@@ -64,47 +84,58 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   };
 
   const emitCanvas = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    let url = canvas.toDataURL('image/png');
-    if (url.length >= 60_000) url = canvas.toDataURL('image/jpeg', 0.72);
+    const target = exportTarget();
+    if (!target) return;
+    let url = target.toDataURL('image/png');
+    if (url.length >= 60_000) url = target.toDataURL('image/jpeg', 0.72);
     onChange(url);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (skipped) return;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    const target = exportTarget();
+    if (!canvas || !target) return;
     const ctx = canvas.getContext('2d');
+    const bctx = blindFade ? backupCanvasRef.current?.getContext('2d') : null;
     if (!ctx) return;
+    if (fadeTimerRef.current) {
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
     canvas.setPointerCapture(e.pointerId);
-    historyRef.current.push(canvas.toDataURL('image/png'));
+    historyRef.current.push(target.toDataURL('image/png'));
     if (historyRef.current.length > 20) historyRef.current.shift();
     const pt = pointFromEvent(e);
     drawingRef.current = true;
     lastPointRef.current = pt;
     if (!started) setStarted(true);
-    ctx.strokeStyle = PAD_INK;
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(pt.x, pt.y);
-    ctx.lineTo(pt.x + 0.1, pt.y + 0.1);
-    ctx.stroke();
+    for (const c of bctx ? [ctx, bctx] : [ctx]) {
+      c.strokeStyle = PAD_INK;
+      c.lineWidth = 4;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.beginPath();
+      c.moveTo(pt.x, pt.y);
+      c.lineTo(pt.x + 0.1, pt.y + 0.1);
+      c.stroke();
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawingRef.current || skipped) return;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
+    const bctx = blindFade ? backupCanvasRef.current?.getContext('2d') : null;
     const prev = lastPointRef.current;
     if (!canvas || !ctx || !prev) return;
     const pt = pointFromEvent(e);
-    ctx.beginPath();
-    ctx.moveTo(prev.x, prev.y);
-    ctx.lineTo(pt.x, pt.y);
-    ctx.stroke();
+    for (const c of bctx ? [ctx, bctx] : [ctx]) {
+      c.beginPath();
+      c.moveTo(prev.x, prev.y);
+      c.lineTo(pt.x, pt.y);
+      c.stroke();
+    }
     lastPointRef.current = pt;
   };
 
@@ -114,23 +145,37 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
     lastPointRef.current = null;
     setStrokeCount((c) => c + 1);
     emitCanvas();
+    if (blindFade) {
+      const ctx = canvasRef.current?.getContext('2d');
+      fadeTimerRef.current = window.setTimeout(() => {
+        if (ctx) initCanvas(ctx);
+      }, 600);
+    }
   };
 
   const handleUndo = () => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
+    const bctx = blindFade ? backupCanvasRef.current?.getContext('2d') : null;
     const prevUrl = historyRef.current.pop();
     if (!canvas || !ctx) return;
     if (!prevUrl) {
       initCanvas(ctx);
+      if (bctx) initCanvas(bctx);
       setStrokeCount(0);
       onChange(null);
       return;
     }
     const img = new Image();
     img.onload = () => {
-      initCanvas(ctx);
-      ctx.drawImage(img, 0, 0);
+      if (blindFade && bctx) {
+        initCanvas(bctx);
+        bctx.drawImage(img, 0, 0);
+        initCanvas(ctx);
+      } else {
+        initCanvas(ctx);
+        ctx.drawImage(img, 0, 0);
+      }
       const nextCount = Math.max(0, strokeCount - 1);
       setStrokeCount(nextCount);
       if (nextCount === 0 && historyRef.current.length === 0) onChange(null);
@@ -140,11 +185,16 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   };
 
   const handleClear = () => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
+    if (fadeTimerRef.current) {
+      window.clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = null;
+    }
+    const ctx = canvasRef.current?.getContext('2d');
+    const bctx = blindFade ? backupCanvasRef.current?.getContext('2d') : null;
+    if (!ctx) return;
     historyRef.current = [];
     initCanvas(ctx);
+    if (bctx) initCanvas(bctx);
     setStrokeCount(0);
     setStarted(false);
     setSecondsLeft(SOFT_LIMIT_SECONDS);
@@ -152,10 +202,10 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   };
 
   const handleShare = async () => {
-    const canvas = canvasRef.current;
-    if (!canvas || !value) return;
+    const target = exportTarget();
+    if (!target || !value) return;
     setShareNote(null);
-    canvas.toBlob(async (blob) => {
+    target.toBlob(async (blob) => {
       if (!blob) return;
       const file = new File([blob], 'alibi-sketch.png', { type: 'image/png' });
       try {
@@ -182,7 +232,7 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="font-semibold text-ink">1. Draw your 15-second clue</span>
+        <span className="font-semibold text-ink">{stepLabel}</span>
         <span className="text-[11px] font-mono text-ink-muted">
           {skipped
             ? 'Skipped'
@@ -193,6 +243,11 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
               : '15s soft timer'}
         </span>
       </div>
+      {blindFade && !skipped && (
+        <p className="text-[11px] text-accent-2 leading-snug">
+          Blind ink: each stroke fades 0.6s after you lift — your full drawing is revealed at Evening!
+        </p>
+      )}
 
       {!skipped && (
         <div className="flex flex-col items-center gap-2">
@@ -227,15 +282,17 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
               <Trash2 className="w-3 h-3" />
               Clear
             </button>
-            <button
-              type="button"
-              disabled={!value}
-              onClick={() => void handleShare()}
-              className="inline-flex items-center gap-1 rounded-lg border border-accent-2/60 bg-surface-alt px-2.5 py-1 text-[11px] font-mono text-accent-2 hover:bg-accent-2/15 disabled:opacity-40"
-            >
-              <Share2 className="w-3 h-3" />
-              Share Sketch to WhatsApp
-            </button>
+            {!blindFade && (
+              <button
+                type="button"
+                disabled={!value}
+                onClick={() => void handleShare()}
+                className="inline-flex items-center gap-1 rounded-lg border border-accent-2/60 bg-surface-alt px-2.5 py-1 text-[11px] font-mono text-accent-2 hover:bg-accent-2/15 disabled:opacity-40"
+              >
+                <Share2 className="w-3 h-3" />
+                Share Sketch to WhatsApp
+              </button>
+            )}
           </div>
           {shareNote && <p className="text-[11px] text-success">{shareNote}</p>}
         </div>
@@ -251,7 +308,7 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
             else if (strokeCount > 0) emitCanvas();
           }}
         />
-        <span>Skip sketch this round (tag a suspect without drawing)</span>
+        <span>Skip sketch this round</span>
       </label>
     </div>
   );

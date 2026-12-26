@@ -17,7 +17,13 @@ import { readChestChoice } from '../../server/src/game/chest.ts';
 import { ChestClaim, ChestPicker } from './ChestCards';
 import { HotSpotPanel, HotSpotPicker } from './HotSpotCards';
 import { FakeArtistPad } from './FakeArtistPad';
+import { BlindStopPad, DeadMansSwitchPad } from './TactileMissionPads';
 import { WiretapPlayer } from './WiretapPlayer';
+import {
+  blindSketchLimit,
+  deadMansTarget,
+  normalizeWavelengthWord,
+} from '../../server/src/game/varietyMissions.ts';
 import { ModalSheet } from './ModalSheet';
 import { spinOf, spinSeen } from '../services/wheel';
 import { missionGold, normalizePreset, resolveGameRules } from '../../server/src/setupRules.ts';
@@ -111,10 +117,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   const [guideOpen, setGuideOpen] = useState(false);
   const [sketchDataUrl, setSketchDataUrl] = useState<string | null>(null);
   const [skipSketch, setSkipSketch] = useState(false);
+  const [wavelengthWord, setWavelengthWord] = useState('');
+  const [wavelengthMode, setWavelengthMode] = useState<'sync' | 'wildcard' | 'ghost'>('sync');
 
   const playerName = (uid: string) => pub.players[uid]?.displayName || 'Player';
+  const effectiveWavelengthWord = normalizeWavelengthWord(wavelengthWord);
 
   const canSubmit = useMemo(() => {
+    if (missionId === 'wavelength') return effectiveWavelengthWord.length > 0;
     if (!choice) return false;
     if (missionId === 'alibi_lineup' && !targetUid) return false;
     if (missionId === 'pecking_order' && !targetUid) return false;
@@ -123,47 +133,68 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     if (missionId === 'the_hot_seat' && !targetUid) return false;
     if (missionId === 'evidence_locker' && !targetUid) return false;
     if (missionId === 'the_wiretap' && !targetUid) return false;
+    if (missionId === 'macro_crop' && !targetUid) return false;
+    if (missionId === 'reversed_tape' && !targetUid) return false;
     if (missionId === 'fake_artist' && (!targetUid || (!sketchDataUrl && !skipSketch))) return false;
+    if (missionId === 'blind_sketch' && !sketchDataUrl && !skipSketch) return false;
     if (missionId === 'the_dragnet' && !targetUid) return false;
     if (missionId === 'the_safe_harbour' && showHiddenOptions && !targetUid) return false;
     if (missionId === 'the_courier' && squadMates.length > 0 && !targetUid) return false;
     if (missionId === 'scapegoat_pact' && squadMates.length > 0 && !targetUid) return false;
     return true;
-  }, [choice, targetUid, missionId, squadMates.length, showHiddenOptions, sketchDataUrl, skipSketch]);
+  }, [
+    choice,
+    targetUid,
+    missionId,
+    squadMates.length,
+    showHiddenOptions,
+    sketchDataUrl,
+    skipSketch,
+    effectiveWavelengthWord,
+  ]);
 
   const handleSubmit = async () => {
     if (!canSubmit || submitting) return;
     setSubmitting(true);
     setError('');
     try {
+      const submittedChoice =
+        missionId === 'wavelength'
+          ? `${showHiddenOptions && wavelengthMode === 'ghost' ? 'ghost' : wavelengthMode === 'wildcard' ? 'wildcard' : 'sync'}:${effectiveWavelengthWord}`
+          : choice;
       const isDecoyChoice =
-        choice === 'split_ballot' ||
-        choice === 'skim' ||
-        choice === 'ghost_shift' ||
-        choice === 'phantom_martyr' ||
-        choice === 'spoil_ballot' ||
-        choice === 'rig_crate' ||
-        choice === 'double_dip' ||
-        choice === 'muddy' ||
-        choice === 'sink_delivery' ||
+        submittedChoice === 'split_ballot' ||
+        submittedChoice === 'skim' ||
+        submittedChoice === 'ghost_shift' ||
+        submittedChoice === 'phantom_martyr' ||
+        submittedChoice === 'spoil_ballot' ||
+        submittedChoice === 'rig_crate' ||
+        submittedChoice === 'double_dip' ||
+        submittedChoice === 'muddy' ||
+        submittedChoice === 'smudge' ||
+        submittedChoice === 'short_circuit' ||
+        submittedChoice.startsWith('ghost:') ||
+        submittedChoice === 'sink_delivery' ||
         spoilIfElected;
       await gameService.submitMission(
         pub.gameId,
         pub.day,
         myUid,
-        choice,
+        submittedChoice,
         (showHiddenOptions && isDecoyChoice) ||
-          (missionId === 'the_chest' && isHidden && readChestChoice(choice)?.card === 'curse'),
+          (missionId === 'the_chest' && isHidden && readChestChoice(submittedChoice)?.card === 'curse'),
         false,
         {
           targetUid: targetUid || null,
           ...(missionId === 'the_courier' && showHiddenOptions && spoilIfElected
             ? { spoilIfElected: true }
             : {}),
-          ...(missionId === 'watch_duty' && showHiddenOptions && choice === 'ghost_shift'
+          ...(missionId === 'watch_duty' && showHiddenOptions && submittedChoice === 'ghost_shift'
             ? { spoofDisplay }
             : {}),
-          ...(missionId === 'fake_artist' && sketchDataUrl ? { sketchDataUrl } : {}),
+          ...((missionId === 'fake_artist' || missionId === 'blind_sketch') && sketchDataUrl
+            ? { sketchDataUrl }
+            : {}),
         }
       );
       setEditing(false);
@@ -1702,6 +1733,415 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {/* 21. The Macro Crop (macro_crop) */}
+      {missionId === 'macro_crop' && (
+        <div className="space-y-3">
+          {squad.macroCropCard && (
+            <div className="p-2.5 rounded-xl bg-surface-alt border border-accent-2/50 space-y-2">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+                Zoomed-In Clue · {squad.macroCropCard.prompt}
+              </div>
+              <div className="w-56 h-56 mx-auto rounded-lg overflow-hidden border border-border bg-bg">
+                <img
+                  src={squad.macroCropCard.imageDataUrl}
+                  alt="Zoomed-in mystery object"
+                  className="w-full h-full object-cover"
+                  style={{
+                    transform: 'scale(2.4)',
+                    transformOrigin: `${squad.macroCropCard.cropX}% ${squad.macroCropCard.cropY}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
+          <div>
+            <div className="text-xs font-semibold text-ink mb-1.5">1. Pick a suspect:</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(squad.macroCropCard?.nominees ?? nominees).map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                    targetUid === uid
+                      ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                      : 'bg-bg border-border text-ink hover:bg-surface-alt'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-ink">2. Match the crowd or bet on the real owner:</div>
+            <button
+              type="button"
+              onClick={() => setChoice('crowd')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'crowd'
+                  ? 'bg-success/15 border-success text-ink ring-1 ring-success/40'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Vote With the Crowd</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Helps pass
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                Counts toward passing — if nobody snipes right, one Crowd voter wins {rewardHint(WORDS.ballot, 2)}.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('snipe')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'snipe'
+                  ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Snipe the Owner</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Reward if right
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                Bet on whose photo this is for {rewardHint(classic ? WORDS.ballot : `${WORDS.ballot} or ${WORDS.ledger}`, 2)} even if the room fails.
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('muddy')}
+                className={`w-full p-2.5 rounded-xl border text-left transition ${
+                  choice === 'muddy'
+                    ? 'bg-danger/20 border-danger text-ink ring-1 ring-danger/50'
+                    : 'bg-danger/10 border-danger/60 text-ink hover:bg-danger/15'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 text-danger" />
+                    Muddy the Waters
+                  </span>
+                  <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/50">
+                    Cancels Crowd vote
+                  </span>
+                </div>
+                <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                  Cancels out {livingUids.length >= 14 ? '2 Crowd votes' : '1 Crowd vote'} while showing as a Crowd voter.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 22. The Reversed Tape (reversed_tape) */}
+      {missionId === 'reversed_tape' && (
+        <div className="space-y-3">
+          {squad.reversedTapeCard && (
+            <div className="p-2.5 rounded-xl bg-surface-alt border border-accent-2/50 space-y-2">
+              <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+                Backwards Tape · {squad.reversedTapeCard.prompt}
+              </div>
+              <WiretapPlayer
+                audioDataUrl={squad.reversedTapeCard.audioDataUrl}
+                mimeType={squad.reversedTapeCard.mimeType}
+                pitchRate={1}
+                reverse
+              />
+            </div>
+          )}
+          <div>
+            <div className="text-xs font-semibold text-ink mb-1.5">1. Pick a suspect:</div>
+            <div className="grid grid-cols-2 gap-2">
+              {(squad.reversedTapeCard?.nominees ?? nominees).map((uid) => (
+                <button
+                  key={uid}
+                  type="button"
+                  onClick={() => setTargetUid(uid)}
+                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                    targetUid === uid
+                      ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                      : 'bg-bg border-border text-ink hover:bg-surface-alt'
+                  }`}
+                >
+                  {playerName(uid)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-ink">2. Match the crowd or bet on the real voice:</div>
+            <button
+              type="button"
+              onClick={() => setChoice('crowd')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'crowd'
+                  ? 'bg-success/15 border-success text-ink ring-1 ring-success/40'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Vote With the Crowd</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Helps pass
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                Counts toward passing — if nobody snipes right, one Crowd voter wins {rewardHint(WORDS.ballot, 2)}.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('snipe')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'snipe'
+                  ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Snipe the Voice</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Reward if right
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                Bet on who recorded it for {rewardHint(classic ? WORDS.ballot : `${WORDS.ballot} or ${WORDS.audit}`, 2)} even if the room fails.
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('muddy')}
+                className={`w-full p-2.5 rounded-xl border text-left transition ${
+                  choice === 'muddy'
+                    ? 'bg-danger/20 border-danger text-ink ring-1 ring-danger/50'
+                    : 'bg-danger/10 border-danger/60 text-ink hover:bg-danger/15'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 text-danger" />
+                    Muddy the Waters
+                  </span>
+                  <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/50">
+                    Cancels Crowd vote
+                  </span>
+                </div>
+                <div className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                  Cancels out {livingUids.length >= 14 ? '2 Crowd votes' : '1 Crowd vote'} while showing as a Crowd voter.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 23. The Blind Sketch (blind_sketch) */}
+      {missionId === 'blind_sketch' && (
+        <div className="space-y-3">
+          <div className="p-2.5 rounded-xl bg-surface-alt border border-accent-2/50 space-y-0.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+              Draw This Blind · Ego Limit: {blindSketchLimit(livingUids.length)}
+            </div>
+            <div className="text-sm font-bold text-ink">
+              {squad.blindSketch?.prompt ?? 'A pirate cat wearing an eyepatch'}
+            </div>
+          </div>
+
+          <FakeArtistPad
+            value={sketchDataUrl}
+            onChange={setSketchDataUrl}
+            skipped={skipSketch}
+            onSkipChange={setSkipSketch}
+            blindFade
+            stepLabel="1. Sketch it (ink fades after each stroke!)"
+          />
+
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-ink">2. Enter the Evening Gallery:</div>
+            <button
+              type="button"
+              onClick={() => setChoice('straight')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'straight'
+                  ? 'bg-success/15 border-success text-ink ring-1 ring-success/40'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Submit Straight</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Safe · keeps limit low
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5">
+                If the gallery opens, one straight artist gets private {WORDS.clue}.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setChoice('best_in_show')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                choice === 'best_in_show'
+                  ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Enter Best-in-Show</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  +1 Ego · prize draw
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5">
+                If total entries stay at or under {blindSketchLimit(livingUids.length)}, winners earn{' '}
+                {rewardHint(classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.audit}`, 2)}.
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setChoice('smudge')}
+                className={`w-full p-2.5 rounded-xl border text-left transition ${
+                  choice === 'smudge'
+                    ? 'bg-danger/20 border-danger text-ink ring-1 ring-danger/50'
+                    : 'bg-danger/10 border-danger/60 text-ink hover:bg-danger/15'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 text-danger" />
+                    Smudge the Ink
+                  </span>
+                  <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/50">
+                    +1 Hidden Ego
+                  </span>
+                </div>
+                <div className="text-[11px] text-ink-muted mt-0.5">
+                  Displays as Submit Straight while secretly pushing the Ego Limit closer to busting.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 24. Wavelength (wavelength) */}
+      {missionId === 'wavelength' && (
+        <div className="space-y-3">
+          <div className="p-3 rounded-xl bg-surface-alt border border-accent-2/50 text-center space-y-0.5">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+              Trigger Word
+            </div>
+            <div className="font-display text-2xl font-bold text-ink">
+              {squad.wavelength?.trigger ?? 'Midnight'}
+            </div>
+          </div>
+          <label className="block space-y-1">
+            <span className="text-xs font-semibold text-ink">
+              1. Type one word you think others will say:
+            </span>
+            <input
+              type="text"
+              maxLength={24}
+              value={wavelengthWord}
+              onChange={(e) => setWavelengthWord(e.target.value)}
+              placeholder="e.g. Coffee"
+              className="w-full rounded-xl border border-border bg-bg px-3 py-2.5 text-sm text-ink"
+            />
+          </label>
+          <div className="space-y-1.5">
+            <div className="text-xs font-semibold text-ink">2. Play safe or chase a rare pair:</div>
+            <button
+              type="button"
+              onClick={() => setWavelengthMode('sync')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                wavelengthMode === 'sync'
+                  ? 'bg-success/15 border-success text-ink ring-1 ring-success/40'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Sync With the Room</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Helps pass
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5">
+                Counts toward matching pairs. Top cluster enters a draw for {rewardHint(`${WORDS.ballot} or ${WORDS.shield}`, 2)}.
+              </div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWavelengthMode('wildcard')}
+              className={`w-full p-2.5 rounded-xl border text-left transition ${
+                wavelengthMode === 'wildcard'
+                  ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                  : 'bg-bg border-border text-ink hover:bg-surface-alt'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold">Wildcard Rare Pair</span>
+                <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-accent-2 border border-border">
+                  Exact pair of 2
+                </span>
+              </div>
+              <div className="text-[11px] text-ink-muted mt-0.5">
+                Doesn&apos;t count toward passing — if exactly 2 people type your word, you win{' '}
+                {rewardHint(classic ? WORDS.ballot : WORDS.ledger, 2)}.
+              </div>
+            </button>
+            {showHiddenOptions && (
+              <button
+                type="button"
+                onClick={() => setWavelengthMode('ghost')}
+                className={`w-full p-2.5 rounded-xl border text-left transition ${
+                  wavelengthMode === 'ghost'
+                    ? 'bg-danger/20 border-danger text-ink ring-1 ring-danger/50'
+                    : 'bg-danger/10 border-danger/60 text-ink hover:bg-danger/15'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold">
+                    <ShieldAlert className="w-3.5 h-3.5 text-danger" />
+                    Ghost Word
+                  </span>
+                  <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/50">
+                    Uncounted match
+                  </span>
+                </div>
+                <div className="text-[11px] text-ink-muted mt-0.5">
+                  Displays as Sync with your real word, but secretly doesn&apos;t count toward passing.
+                </div>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 25. Blind 5-Second Stop (blind_stop) */}
+      {missionId === 'blind_stop' && (
+        <BlindStopPad onChange={setChoice} classic={classic} />
+      )}
+
+      {/* 26. The Dead Man's Switch (dead_mans_switch) */}
+      {missionId === 'dead_mans_switch' && (
+        <DeadMansSwitchPad
+          showHiddenOptions={showHiddenOptions}
+          onChange={setChoice}
+          target={deadMansTarget(squad.memberUids.length)}
+          classic={classic}
+        />
       )}
 
       {/* 16. The Chest */}

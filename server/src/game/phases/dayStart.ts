@@ -36,6 +36,14 @@ import {
   type FakeArtistPublic,
   type WiretapCard,
 } from '../mediaMissions.ts';
+import {
+  blindSketchPrompt,
+  wavelengthPrompt,
+  type BlindSketchPublic,
+  type MacroCropCard,
+  type ReversedTapeCard,
+  type WavelengthPublic,
+} from '../varietyMissions.ts';
 import { finalVoteOuts, finaleClosesAt, isOneVoteFinale } from '../finalVote.ts';
 import { WHOLE_LOBBY_MISSIONS, pickV11MissionForDay, pickV8MissionForDay, v11MissionOptions } from '../socialMissions.ts';
 import { dossierArrestCount, dossierArrestCountV10, selectEndgameMode } from '../hybridEndgame.ts';
@@ -238,8 +246,12 @@ export async function handleDayStart(
   const pickedBucket: 'SOCIAL' | 'PUZZLE' | 'STRATEGY' = 'SOCIAL';
   const v11 = isV11Rules(latest.config);
   const intakeSubs = latest.submissions?.day_0?.intake;
-  const usedEvidenceAuthors: string[] = [];
-  const usedWiretapAuthors: string[] = [];
+  const usedEvidenceAuthors: string[] = Object.values(latest.serverMeta?.evidenceAuthor || {}).filter(
+    (v): v is string => typeof v === 'string' && v.length > 0
+  );
+  const usedWiretapAuthors: string[] = Object.values(latest.serverMeta?.wiretapAuthor || {}).filter(
+    (v): v is string => typeof v === 'string' && v.length > 0
+  );
   const hasEvidencePhoto = Boolean(pickEvidencePhotoCard(intakeSubs, activeUids, usedEvidenceAuthors));
   const hasVoiceClip = Boolean(pickWiretapCard(intakeSubs, activeUids, usedWiretapAuthors));
   const extras = {
@@ -250,6 +262,7 @@ export async function handleDayStart(
     hasEvidencePhoto,
     hasVoiceClip,
     fakeArtist: true,
+    varietyMissions: true,
   };
   let missionOptions = v11
     ? v11MissionOptions(nextDay, startingPlayers, activeUids.length, recentMissions, extras)
@@ -312,6 +325,10 @@ export async function handleDayStart(
     } | null,
     evidenceLockerCard: null as EvidenceLockerCard | null,
     wiretapCard: null as WiretapCard | null,
+    macroCropCard: null as MacroCropCard | null,
+    reversedTapeCard: null as ReversedTapeCard | null,
+    blindSketch: null as BlindSketchPublic | null,
+    wavelength: null as WavelengthPublic | null,
     fakeArtist: null as FakeArtistPublic | null,
     hotSpot: null as HotSpotSeat | null,
   }));
@@ -403,6 +420,23 @@ export async function handleDayStart(
       } else {
         sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
       }
+    } else if (sq.missionId === 'macro_crop') {
+      const card = pickEvidencePhotoCard(intakeSubs, activeUids, usedEvidenceAuthors);
+      if (card) {
+        evidenceAuthorUid = card.authorUid;
+        const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
+        sq.macroCropCard = {
+          promptId: card.promptId,
+          prompt: card.prompt,
+          imageDataUrl: card.imageDataUrl,
+          cropX: 25 + Math.floor(Math.random() * 51),
+          cropY: 25 + Math.floor(Math.random() * 51),
+          nominees: shuffle([card.authorUid, ...decoys]),
+        };
+        sq.dilemmaNominees = sq.macroCropCard.nominees;
+      } else {
+        sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
+      }
     } else if (sq.missionId === 'the_wiretap') {
       const card = pickWiretapCard(intakeSubs, activeUids, usedWiretapAuthors);
       if (card) {
@@ -420,6 +454,26 @@ export async function handleDayStart(
       } else {
         sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
       }
+    } else if (sq.missionId === 'reversed_tape') {
+      const card = pickWiretapCard(intakeSubs, activeUids, usedWiretapAuthors);
+      if (card) {
+        wiretapAuthorUid = card.authorUid;
+        const decoys = shuffle(activeUids.filter((u) => u !== card.authorUid)).slice(0, 3);
+        sq.reversedTapeCard = {
+          promptId: card.promptId,
+          prompt: card.prompt,
+          audioDataUrl: card.audioDataUrl,
+          mimeType: card.mimeType,
+          nominees: shuffle([card.authorUid, ...decoys]),
+        };
+        sq.dilemmaNominees = sq.reversedTapeCard.nominees;
+      } else {
+        sq.dilemmaNominees = shuffle(activeUids).slice(0, Math.min(4, activeUids.length));
+      }
+    } else if (sq.missionId === 'blind_sketch') {
+      sq.blindSketch = { prompt: blindSketchPrompt(String(latest.public.gameId || ''), nextDay) };
+    } else if (sq.missionId === 'wavelength') {
+      sq.wavelength = { trigger: wavelengthPrompt(String(latest.public.gameId || ''), nextDay) };
     } else if (sq.missionId === 'fake_artist') {
       const dealt = dealFakeArtist(sq.memberUids, factionsMap, String(latest.public.gameId || ''), nextDay);
       sq.fakeArtist = { category: dealt.category };

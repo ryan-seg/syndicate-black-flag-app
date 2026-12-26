@@ -346,6 +346,23 @@ export async function handleMiddayResolution(
         evidenceAuthorUid: serverMeta.evidenceAuthor?.[`day_${pub.day}`] ?? null,
         wiretapAuthorUid: serverMeta.wiretapAuthor?.[`day_${pub.day}`] ?? null,
         fakeArtistWord: serverMeta.fakeArtistWord?.[`day_${pub.day}`] ?? null,
+        macroCropReveal: sq.macroCropCard
+          ? {
+              imageDataUrl: sq.macroCropCard.imageDataUrl,
+              caption: `${sq.macroCropCard.prompt} — snapped by ${
+                playerNamesMap[serverMeta.evidenceAuthor?.[`day_${pub.day}`] || ''] || 'Unknown'
+              }`,
+            }
+          : null,
+        reversedTapeReveal: sq.reversedTapeCard
+          ? {
+              audioDataUrl: sq.reversedTapeCard.audioDataUrl,
+              mimeType: sq.reversedTapeCard.mimeType,
+              caption: `${sq.reversedTapeCard.prompt} — recorded by ${
+                playerNamesMap[serverMeta.wiretapAuthor?.[`day_${pub.day}`] || ''] || 'Unknown'
+              }`,
+            }
+          : null,
         splitAnswer: serverMeta.splitAnswer?.[`day_${pub.day}`] ?? null,
         splitPackId: serverMeta.splitPackId?.[`day_${pub.day}`] ?? null,
         chestHands: Object.fromEntries(
@@ -482,6 +499,8 @@ export async function handleMiddayResolution(
         dilemmaReveals: res.publicReveals,
         choices: res.publicReveals.map((rev) => ({ name: rev.name, answer: rev.display })),
         ...(res.sketches && res.sketches.length > 0 ? { sketches: res.sketches } : {}),
+        ...(res.revealPhoto ? { revealPhoto: res.revealPhoto } : {}),
+        ...(res.revealAudio ? { revealAudio: res.revealAudio } : {}),
       };
       continue;
     }
