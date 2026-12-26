@@ -1,10 +1,16 @@
 import { plainReceipt } from '../services/plainWords';
-import React, { useState } from 'react';
-import { Lock, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Lock, NotebookPen, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { MISSIONS } from '../config/missions';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
+import {
+  loadSuspectNotes,
+  saveSuspectNotes,
+  subscribeSuspectNotes,
+  type SuspectNoteEntry,
+} from '../services/suspectNotes';
 import { GameBundle } from '../types/game';
 import { InfoTip } from './InfoTip';
 import { PredictionCard } from './PredictionCard';
@@ -437,6 +443,12 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               if (secret.activePerks?.ledger) {
                 perks.push({ label: 'The Ledger', detail: 'Use at night to see one player’s vote or count the Hidden on a team' });
               }
+              if (secret.activePerks?.meetingPass) {
+                perks.push({
+                  label: 'Meeting Pass',
+                  detail: 'Start one extra 1-on-1 WhatsApp chat today (even past the daily cap)',
+                });
+              }
               if (typeof secret.bonusGold === 'number' && secret.bonusGold > 0) {
                 perks.push({
                   label: `+${secret.bonusGold} Bonus Gold`,
@@ -468,7 +480,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
           </div>
         )}
 
-        {/* Private Suspect Notes & Tags Scratchpad (stored locally per game) */}
+        {/* Private Suspect Notes & Tags (synced with Roster, stored locally per game) */}
         <SuspectNotesCard
           gameId={pub.gameId}
           players={activePlayers.filter((p) => p.uid !== myUid)}
@@ -496,97 +508,119 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
   );
 };
 
-type SuspectTag = 'none' | 'trusted' | 'suspect' | 'cleared';
-
-interface SuspectNoteEntry {
-  tag: SuspectTag;
-  note: string;
-}
-
 const SuspectNotesCard: React.FC<{
   gameId: string;
   players: Array<{ uid: string; displayName: string }>;
 }> = ({ gameId, players }) => {
-  const storageKey = `sbf_suspect_notes_${gameId}`;
-  const [notes, setNotes] = useState<Record<string, SuspectNoteEntry>>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [notes, setNotes] = useState<Record<string, SuspectNoteEntry>>(() =>
+    loadSuspectNotes(gameId)
+  );
+  const [editingUid, setEditingUid] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNotes(loadSuspectNotes(gameId));
+    return subscribeSuspectNotes(gameId, () => setNotes(loadSuspectNotes(gameId)));
+  }, [gameId]);
 
   const updateEntry = (uid: string, patch: Partial<SuspectNoteEntry>) => {
-    setNotes((prev) => {
-      const next = {
-        ...prev,
-        [uid]: {
-          tag: prev[uid]?.tag ?? 'none',
-          note: prev[uid]?.note ?? '',
-          ...patch,
-        },
-      };
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(next));
-      } catch {
-        // ignore storage quota errors
-      }
-      return next;
-    });
+    const next = {
+      ...notes,
+      [uid]: {
+        tag: notes[uid]?.tag ?? null,
+        note: notes[uid]?.note ?? '',
+        ...patch,
+      },
+    };
+    setNotes(next);
+    saveSuspectNotes(gameId, next);
   };
 
   if (players.length === 0) return null;
 
   return (
-    <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-xs font-mono uppercase text-accent-2">Suspect Notes &amp; Tags</div>
-        <span className="text-[10px] font-mono text-ink-muted">Private • This device only</span>
-      </div>
-      <div className="space-y-2">
+    <details className="group rounded-xl border border-border bg-surface p-3.5">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
+        <span className="text-xs font-mono uppercase text-accent-2">
+          Suspect Notes &amp; Tags
+        </span>
+        <span className="text-[10px] font-mono text-ink-muted">
+          Synced with Roster • Tap to open
+        </span>
+      </summary>
+      <div className="space-y-1.5 pt-2.5">
         {players.map((p) => {
-          const entry = notes[p.uid] ?? { tag: 'none' as SuspectTag, note: '' };
+          const entry = notes[p.uid] ?? { tag: null, note: '' };
+          const isEditing = editingUid === p.uid;
           return (
             <div key={p.uid} className="rounded-lg border border-border bg-bg p-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink truncate">{p.displayName}</span>
-                <div className="flex items-center gap-1 shrink-0">
-                  {(
-                    [
-                      { id: 'trusted', label: 'Trusted', activeClass: 'border-success text-success bg-success/10' },
-                      { id: 'suspect', label: 'Suspect', activeClass: 'border-danger text-danger bg-danger/10' },
-                      { id: 'cleared', label: 'Cleared', activeClass: 'border-accent-2 text-accent-2 bg-surface-alt' },
-                    ] as const
-                  ).map((t) => {
-                    const active = entry.tag === t.id;
-                    return (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => updateEntry(p.uid, { tag: active ? 'none' : t.id })}
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-mono transition ${
-                          active ? t.activeClass : 'border-border text-ink-muted hover:text-ink'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    );
-                  })}
+                <div className="min-w-0 flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-semibold text-ink truncate">{p.displayName}</span>
+                  {entry.tag && (
+                    <span
+                      className={`text-[10px] font-mono ${
+                        entry.tag === 'TRUST'
+                          ? 'text-success'
+                          : entry.tag === 'SUSPECT'
+                            ? 'text-danger'
+                            : 'text-accent-2'
+                      }`}
+                    >
+                      [{entry.tag === 'TRUST' ? '✓ TRUST' : entry.tag === 'SUSPECT' ? '! SUSPECT' : '~ SHIFTY'}]
+                    </span>
+                  )}
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setEditingUid(isEditing ? null : p.uid)}
+                  aria-label={`Edit note for ${p.displayName}`}
+                  className="p-1 rounded border border-border bg-surface text-ink-muted hover:text-ink shrink-0"
+                >
+                  <NotebookPen className="w-3.5 h-3.5" />
+                </button>
               </div>
-              <input
-                type="text"
-                value={entry.note}
-                onChange={(e) => updateEntry(p.uid, { note: e.target.value })}
-                placeholder={`Private note on ${p.displayName}...`}
-                maxLength={140}
-                className="w-full rounded border border-border bg-surface px-2 py-1 text-[11px] text-ink placeholder:text-ink-muted"
-              />
+              {entry.note && !isEditing && (
+                <p className="text-[11px] text-ink-muted italic truncate">“{entry.note}”</p>
+              )}
+              {isEditing && (
+                <div className="space-y-1.5 pt-1 border-t border-border/60">
+                  <div className="flex gap-1">
+                    {(['TRUST', 'SHIFTY', 'SUSPECT'] as const).map((t) => {
+                      const active = entry.tag === t;
+                      const activeClass =
+                        t === 'TRUST'
+                          ? 'border-success text-success bg-success/10 font-bold'
+                          : t === 'SUSPECT'
+                            ? 'border-danger text-danger bg-danger/10 font-bold'
+                            : 'border-accent-2 text-accent-2 bg-surface-alt font-bold';
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => updateEntry(p.uid, { tag: active ? null : t })}
+                          className={`flex-1 rounded border px-1.5 py-1 text-[10px] font-mono transition ${
+                            active ? activeClass : 'border-border bg-surface text-ink-muted hover:text-ink'
+                          }`}
+                        >
+                          {t === 'TRUST' ? '✓ TRUST' : t === 'SUSPECT' ? '! SUSPECT' : '~ SHIFTY'}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    value={entry.note}
+                    onChange={(e) => updateEntry(p.uid, { note: e.target.value })}
+                    placeholder={`Private note on ${p.displayName}...`}
+                    maxLength={140}
+                    className="w-full rounded border border-border bg-surface px-2 py-1 text-[11px] text-ink placeholder:text-ink-muted"
+                  />
+                </div>
+              )}
             </div>
           );
         })}
       </div>
-    </div>
+    </details>
   );
 };

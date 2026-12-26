@@ -38,26 +38,26 @@ export const HotSpotPanel: React.FC<{
     }
   };
   return (
-    <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-600/40 space-y-2">
-      <div className="flex items-start gap-2 text-sm text-amber-100">
-        <Flame className="w-4 h-4 shrink-0 text-amber-400 mt-0.5" />
+    <div className="p-3 rounded-xl bg-surface-alt border border-accent-2/50 space-y-2">
+      <div className="flex items-start gap-2 text-sm text-ink">
+        <Flame className="w-4 h-4 shrink-0 text-accent-2 mt-0.5" />
         <span>
           {mine ? 'You’re on the Hot Spot' : `${name} is on the Hot Spot`}: <strong>{seat.question}</strong>
         </span>
       </div>
       {mine && card && (
-        <div className="rounded-lg border border-amber-500/60 bg-slate-900/70 p-3 text-center space-y-1">
-          <div className="text-lg font-bold text-amber-100">{card.bluff ? 'Bluff' : 'Truth'}</div>
-          <p className="text-xs text-slate-200">
+        <div className="rounded-lg border border-accent-2/60 bg-bg p-3 text-center space-y-1">
+          <div className="text-lg font-bold text-accent-2">{card.bluff ? 'Bluff' : 'Truth'}</div>
+          <p className="text-xs text-ink">
             {card.bluff ? 'Make up an answer and sell it.' : 'Give a real answer, however odd it sounds.'}
           </p>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-ink-muted">
             Only you see this card, and it was dealt by chance. Don’t tell anyone what it says.
           </p>
         </div>
       )}
       {!mine && (
-        <p className="text-[11px] text-slate-300">
+        <p className="text-[11px] text-ink-muted leading-snug">
           A secret card told them to tell the truth or to bluff.{' '}
           {answered
             ? 'They say they’ve answered, so check WhatsApp.'
@@ -67,11 +67,11 @@ export const HotSpotPanel: React.FC<{
       <button
         type="button"
         onClick={send}
-        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-900/60 border border-slate-700 text-slate-200"
+        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-bg border border-border text-ink hover:bg-surface"
       >
-        <Send className="w-3 h-3" /> {mine ? 'Answer in WhatsApp' : myCall ? 'Say so in WhatsApp' : 'Ask them in WhatsApp'}
+        <Send className="w-3 h-3 text-accent-2" /> {mine ? 'Answer in WhatsApp' : myCall ? 'Say so in WhatsApp' : 'Ask them in WhatsApp'}
       </button>
-      {copied && <p className="text-[11px] text-emerald-300">Copied. Paste it in your WhatsApp group.</p>}
+      {copied && <p className="text-[11px] text-success">Copied. Paste it in your WhatsApp group.</p>}
     </div>
   );
 };
@@ -91,20 +91,20 @@ export const HotSpotPicker: React.FC<{ mine: boolean; choice: string; onChange: 
       type="button"
       aria-pressed={choice === 'answered'}
       onClick={() => onChange('answered')}
-      className={`w-full p-3 rounded-xl border text-left text-xs font-bold ${
+      className={`w-full p-3 rounded-xl border text-left text-xs font-bold transition ${
         choice === 'answered'
-          ? 'bg-amber-600/25 border-amber-500 text-amber-100'
-          : 'bg-slate-900/60 border-slate-700 text-slate-200'
+          ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+          : 'bg-bg border-border text-ink hover:bg-surface-alt'
       }`}
     >
       I’ve answered in WhatsApp
-      <div className="text-[11px] font-normal text-slate-400 mt-0.5">
+      <div className="text-[11px] font-normal text-ink-muted mt-0.5">
         If too few read you right, you win a secret reward. The team only passes if they do.
       </div>
     </button>
   ) : (
     <div className="space-y-1.5">
-      <div className="text-xs font-semibold text-slate-300">Your call (everyone sees it when the vote opens):</div>
+      <div className="text-xs font-semibold text-ink">Your call (everyone sees it when the vote opens):</div>
       <div className="grid grid-cols-2 gap-2">
         {CALLS.map((c) => (
           <button
@@ -112,14 +112,14 @@ export const HotSpotPicker: React.FC<{ mine: boolean; choice: string; onChange: 
             type="button"
             aria-pressed={choice === c.id}
             onClick={() => onChange(c.id)}
-            className={`p-3 rounded-xl border text-left ${
+            className={`p-3 rounded-xl border text-left transition ${
               choice === c.id
-                ? 'bg-amber-600/25 border-amber-500 text-amber-100'
-                : 'bg-slate-900/60 border-slate-700 text-slate-200'
+                ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
+                : 'bg-bg border-border text-ink hover:bg-surface-alt'
             }`}
           >
             <div className="text-xs font-bold">{c.label}</div>
-            <div className="text-[11px] text-slate-400">{c.note}</div>
+            <div className="text-[11px] text-ink-muted">{c.note}</div>
           </button>
         ))}
       </div>

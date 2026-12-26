@@ -11,6 +11,7 @@ import { nameTeamLeader, seatLeaderTeam, teamPickUpdates } from '../server/src/g
 import { dawnSideReveals, nextShortlistSize, scoreNightGuesses } from '../server/src/game/rulesV11.ts';
 import { cleanStandInName, seatReferenceUpdates, standInError, standInOverrides } from '../server/src/game/standIn.ts';
 import { resolveDilemmaMission } from '../server/src/dilemmaMissions.ts';
+import { applyToolGrantToUpdates } from '../server/src/game/tools.ts';
 import { decideTick } from '../server/src/tick.ts';
 import { botSubmissions } from '../src/services/demo/bots.ts';
 import { setupStateForPreset, type GamePreset } from '../src/config/gameSetup.ts';
@@ -253,6 +254,17 @@ describe('Rules v11 — pieces', () => {
     const cfg = base().config;
     assert.deepEqual([3, 4, 5, 6, 7].map((n) => nextShortlistSize(cfg, failed, n)), [2, 3, 3, 4, 4]);
     assert.equal(nextShortlistSize(cfg, { day: 2, history: { days: {} } }, 5), 2);
+  });
+
+  it('keeps Day-1 Night Shields active until Night 2', () => {
+    const u1: Record<string, any> = {};
+    applyToolGrantToUpdates(u1, 'a', 'night_shield', 'classic', 'direct_perks', {}, 1);
+    assert.equal(u1['secrets/a/activePerks/alibi'], true);
+    assert.equal(u1['secrets/a/activePerks/alibiExpiresDay'], 2);
+
+    const u3: Record<string, any> = {};
+    applyToolGrantToUpdates(u3, 'a', 'night_shield', 'classic', 'direct_perks', {}, 3);
+    assert.equal(u3['secrets/a/activePerks/alibiExpiresDay'], 3);
   });
 });
 

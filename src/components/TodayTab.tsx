@@ -496,14 +496,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({
 
   const showProgress = pub.phase !== 'DAY_0' && checkInStatus(pub).kind !== 'none';
 
-  // What this player locked in at night, in plain words. Only the lines every player has, so a
-  // locked screen left open on the table looks the same whichever side you're on.
+  // What this player locked in at night, in plain words. Hidden under Cover ID so a screen
+  // glanced at on the table always shows the same neutral confirmation whichever side you're on.
   const night = mySubmissions.night;
   const nightLines: string[] = [];
-  if (v11 && !isHiddenView && night && (night.suspectPick || !firstNight)) {
-    nightLines.push(`Your guess: ${night.suspectPick ? name(night.suspectPick) : 'nobody gets hit'}`);
-  } else if (!v11 && night?.suspectPick) nightLines.push(`Most suspicious: ${name(night.suspectPick)}`);
-  if (night?.auctionPerk && night.auctionAmount) nightLines.push(`Bid: ${night.auctionAmount} ${copy.currencyName}`);
+  if (!coverIdActive) {
+    if (v11 && !isHiddenView && night && (night.suspectPick || !firstNight)) {
+      nightLines.push(`Your guess: ${night.suspectPick ? name(night.suspectPick) : 'nobody gets hit'}`);
+    } else if (!v11 && night?.suspectPick) nightLines.push(`Most suspicious: ${name(night.suspectPick)}`);
+    if (night?.auctionPerk && night.auctionAmount) nightLines.push(`Bid: ${night.auctionAmount} ${copy.currencyName}`);
+  }
 
   const cluePack = useMemo(() => buildClues(pub, config, copy), [pub, config, copy]);
   const showQuestionOfDay = pub.phase !== 'REVEAL' && canShareDispatch && Boolean(cluePack.question);
@@ -1532,24 +1534,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         onPickTeam={() => setActiveSheet('leader')}
       />
 
-      {/* Compact Quick-Access Pill Bar — 1 tap opens popup modals without pushing the page into scroll */}
+      {/* Compact Quick-Access Pill Bar — action pills first, reference pills after */}
       <div className="flex flex-wrap gap-1.5 pt-0.5">
-        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (() => {
-          const slCount = livingShortlist(bundle).length;
-          if (slCount === 0) return null;
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveSheet('shortlist')}
-              className="inline-flex items-center gap-1 rounded-full border border-danger/50 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-            >
-              <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
-              <span>Shortlist</span>
-              <span className="rounded-full px-1 text-[10px] font-mono bg-danger/15 text-danger">{slCount}</span>
-            </button>
-          );
-        })()}
-
         {pub.phase === 'MIDDAY' && pub.missionLead && pub.missionLead.day === pub.day && (() => {
           const isMyTurn = pub.missionLead.uid === myUid;
           return (
@@ -1568,31 +1554,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             </button>
           );
         })()}
-
-        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle) && (
-          <button
-            type="button"
-            onClick={() => setActiveSheet('draft')}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-          >
-            <Target className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-            <span>Draft</span>
-          </button>
-        )}
-
-        {Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setActiveSheet('intel')}
-            className="inline-flex items-center gap-1 rounded-full border border-accent-2/60 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-            <span>Clues</span>
-            <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">
-              {secret.blurryIntel.length}
-            </span>
-          </button>
-        )}
 
         {v11 && pub.teamLeader?.uid && !leaderHidden && (
           <button
@@ -1650,14 +1611,58 @@ export const TodayTab: React.FC<TodayTabProps> = ({
               type="button"
               onClick={() => setActiveSheet('reads')}
               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
-                needsPick ? 'border-accent-2/70 bg-surface' : 'border-border bg-surface'
+                needsPick ? 'border-accent-2/70 bg-surface-alt' : 'border-border bg-surface'
               }`}
             >
               <Target className="w-3.5 h-3.5 text-accent-2 shrink-0" />
               <span>Reads</span>
+              {needsPick && (
+                <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">Opt</span>
+              )}
             </button>
           );
         })()}
+
+        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle) && (
+          <button
+            type="button"
+            onClick={() => setActiveSheet('draft')}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
+          >
+            <Target className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+            <span>Draft</span>
+          </button>
+        )}
+
+        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (() => {
+          const slCount = livingShortlist(bundle).length;
+          if (slCount === 0) return null;
+          return (
+            <button
+              type="button"
+              onClick={() => setActiveSheet('shortlist')}
+              className="inline-flex items-center gap-1 rounded-full border border-danger/50 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
+            >
+              <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
+              <span>Shortlist</span>
+              <span className="rounded-full px-1 text-[10px] font-mono bg-danger/15 text-danger">{slCount}</span>
+            </button>
+          );
+        })()}
+
+        {Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveSheet('intel')}
+            className="inline-flex items-center gap-1 rounded-full border border-accent-2/60 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+            <span>Clues</span>
+            <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">
+              {secret.blurryIntel.length}
+            </span>
+          </button>
+        )}
 
         <button
           type="button"

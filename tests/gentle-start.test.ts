@@ -82,6 +82,35 @@ describe('A lighter Day 1', () => {
       assert.equal(Boolean(g().secrets.a.activePerks.extraBallot), gentle);
     });
   }
+
+  it('awards a Meeting Pass when passing a v8 social/whole-lobby mission in earnedMeetings games', async () => {
+    const db = new FakeRtdb();
+    setEngineDatabase(() => db as any);
+    const setup = setupStateForPreset('classic', 5);
+    const { record } = buildNewGameRecord(
+      { theme: 'mafia', preset: 'classic', ...setup, organiserName: 'a', seatNames: ['a'], extras: { missionSquad: setup.missionSquad } } as any,
+      { uid: 'a', gameId: 'g', joinCode: 'x', startingCash: 100 }
+    );
+    for (const u of ids) (record as any).public.players[u] = { ...(record as any).public.players.a, uid: u, displayName: u };
+    db.root = { games: { g: record } };
+    const g = () => structuredClone(db.peek('games/g'));
+    for (let i = 0; i < 6 && !(g().public.phase === 'MIDDAY' && g().public.day === 1); i++) {
+      await db.ref('games/g').update(botSubmissions(g(), ids));
+      await advanceGamePhaseServer('g', { force: true });
+    }
+    assert.equal(g().public.phase, 'MIDDAY');
+    assert.equal(g().public.currentSquads[0].missionId, 'split_clues');
+    const answer = g().serverMeta.splitAnswer.day_1;
+    await db.ref('games/g').update({
+      'config/scaling/earnedMeetings': true,
+      ...Object.fromEntries(ids.map((id) => [`submissions/day_1/mission/${id}`, { choice: answer, updatedAt: 1 }])),
+    });
+    await advanceGamePhaseServer('g', { force: true });
+    const after = g();
+    const holders = ids.filter((id) => after.secrets[id]?.activePerks?.meetingPass === true);
+    assert.equal(after.public.history.days[1].squadResults[after.public.history.days[1].squads[0].squadId].outcome, 'CLEAN');
+    assert.equal(holders.length, 1, 'passing split_clues should grant exactly one Meeting Pass');
+  });
 });
 
 describe('Conversation starters', () => {

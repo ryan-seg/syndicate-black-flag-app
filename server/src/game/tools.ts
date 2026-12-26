@@ -73,7 +73,7 @@ export function applyToolGrantToUpdates(
   const finalTool = normalizeToolGrant(mapped, preset, held);
   if (finalTool === 'night_shield') {
     updates[`secrets/${uid}/activePerks/alibi`] = true;
-    updates[`secrets/${uid}/activePerks/alibiExpiresDay`] = day;
+    updates[`secrets/${uid}/activePerks/alibiExpiresDay`] = Math.max(2, day);
   } else if (finalTool === 'extra_ballot') {
     updates[`secrets/${uid}/activePerks/extraBallot`] = true;
   } else if (finalTool === 'audit') {

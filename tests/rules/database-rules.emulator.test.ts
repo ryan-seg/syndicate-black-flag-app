@@ -160,6 +160,16 @@ describe('RTDB rules: night actions & auction', () => {
       set(ref(as('h1'), sub('night', 2, 'h1')), { targetUid: 'l1', useFlip: false, updatedAt: 1 })
     );
     await allowed(set(ref(as('l1'), sub('night', 2, 'l1')), { suspectPick: 'h1', updatedAt: 1 }));
+    // v11 Night Guess lets any living player guess themselves
+    await allowed(set(ref(as('l1'), sub('night', 2, 'l1')), { suspectPick: 'l1', updatedAt: 1 }));
+  });
+
+  it('allows Hidden self-target only when silencing is enabled', async () => {
+    await denied(set(ref(as('h1'), sub('night', 2, 'h1')), { targetUid: 'h1', updatedAt: 1 }));
+    await denied(set(ref(as('l1'), sub('night', 2, 'l1')), { targetUid: 'l1', updatedAt: 1 }));
+    await admin('PATCH', `games/${G}/config/scaling`, { silencing: true });
+    await allowed(set(ref(as('h1'), sub('night', 2, 'h1')), { targetUid: 'h1', updatedAt: 1 }));
+    await denied(set(ref(as('l1'), sub('night', 2, 'l1')), { targetUid: 'l1', updatedAt: 1 }));
   });
 
   it('rejects night targets who are already out', async () => {

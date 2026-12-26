@@ -206,6 +206,9 @@ describe('Settings-aware summaries & active roles', () => {
     const tenRoles = getActiveRolesForGame(fullCfg, 10);
     assert.ok(tenRoles.some((r) => r.id === 'seer'));
     assert.ok(tenRoles.some((r) => r.id === 'double_agent'));
+    assert.ok(tenRoles.some((r) => r.archetype === 'counter_intel'), 'pre-v10 keeps counter_intel role');
+    const v10Roles = getActiveRolesForGame({ ...fullCfg, rulesVersion: 10 }, 10);
+    assert.ok(!v10Roles.some((r) => r.archetype === 'counter_intel'), 'v10+ omits counter_intel role');
   });
 
   it('tailors Private Ledger empty hint and squad format to active settings', () => {
