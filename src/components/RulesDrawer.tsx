@@ -56,6 +56,7 @@ const EXTRAS_ORDER = [
   'splitClues',
   'theChest',
   'hotSpot',
+  'varietyMissions',
   'meetings',
   'reads',
   'voteReasons',

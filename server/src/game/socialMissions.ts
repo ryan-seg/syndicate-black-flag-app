@@ -318,24 +318,30 @@ export function pickV8MissionForDay(
 }
 
 /** The day a small game was dealt an early group mission, if it was. */
-export function dealtGroupDay(scaling: { chestDay?: number | null; hotSpotDay?: number | null } | null | undefined): number | null {
-  return scaling?.chestDay ?? scaling?.hotSpotDay ?? null;
+export function dealtGroupDay(
+  scaling: { chestDay?: number | null; hotSpotDay?: number | null; varietyDay?: number | null } | null | undefined
+): number | null {
+  return scaling?.chestDay ?? scaling?.hotSpotDay ?? scaling?.varietyDay ?? null;
 }
 
 /** Rules v11: days when everyone plays one mission together, so there are no teams to pick. */
 export function isWholeGroupDay(day: number, startingPlayers: number, groupDay?: number | null): boolean {
-  // The Chest or Hot Spot on Day 3 swaps places with Day 4's group mission, so as many leaders get a turn
+  // The Chest, Hot Spot, or variety group mission on Day 3 swaps places with Day 4's group mission, so as many leaders get a turn
   if (startingPlayers <= 7 && groupDay === 3 && (day === 3 || day === 4)) return day === 3;
   if (startingPlayers <= 7) return day === 1 || (day >= 4 && day % 2 === 0);
+  // 8–11p enter Finale on Day 5, so Day 4 provides their open whole-group variety slot after Day 3 Split Clues
+  if (startingPlayers <= 11) return day === 3 || day === 4;
   return day === 3 || day === 5 || day === 8 || day === 10;
 }
 
 /**
  * Rules v11 cadence. Split Clues is played once in every game: on Day 1 with 4-7 players, and with
- * more on the first whole-group day when 12 or fewer are left. Every other day is a team mission,
- * and from Day 2 a leader picks the team. 4-7 player games may be dealt The Chest or Hot Spot on
- * Day 3 (`chestDay`, `hotSpotDay`); otherwise either can come up on a later whole-group day.
- * Returns every mission that fits the day, which is also what the mission wheel shows.
+ * more on the first whole-group day from Day 3 when 12 or fewer are left. 8-11 player games get an
+ * open whole-group variety/media slot on Day 4 (since Finale starts on Day 5), while 12+ player games
+ * use Days 3, 5, 8, and 10. 4-7 player games may be dealt The Chest, Hot Spot, or an open variety
+ * group mission on Day 3 (`chestDay`, `hotSpotDay`, `varietyDay`); otherwise either can come up on
+ * a later whole-group day. Returns every mission that fits the day, which is also what the mission
+ * wheel shows.
  */
 export function v11MissionOptions(
   day: number,
@@ -360,7 +366,8 @@ export function v11MissionOptions(
     ]);
   }
   const groupDay = dealtGroupDay(extras);
-  if (isWholeGroupDay(day, startingPlayers, groupDay) && groupDay !== day) {
+  const forcedDealt = extras.chestDay === day || extras.hotSpotDay === day;
+  if (isWholeGroupDay(day, startingPlayers, groupDay) && !forcedDealt) {
     if (!recentIds.includes('split_clues') && livingCount >= SPLIT_CLUES_MIN && livingCount <= SPLIT_CLUES_MAX) {
       return ['split_clues'];
     }
@@ -408,6 +415,7 @@ export interface V11MissionExtras {
   chestDay?: number | null;
   hotSpot?: boolean;
   hotSpotDay?: number | null;
+  varietyDay?: number | null;
   hasEvidencePhoto?: boolean;
   hasVoiceClip?: boolean;
   fakeArtist?: boolean;

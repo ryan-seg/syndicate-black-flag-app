@@ -22,7 +22,9 @@ describe('Variety mission helpers & scheduling', () => {
     assert.deepEqual(parseWavelengthChoice('ghost:eggs'), { mode: 'ghost', word: 'egg' });
     assert.equal(parseWavelengthChoice('bad:coffee'), null);
     assert.equal(wavelengthTarget(5), 3);
-    assert.equal(wavelengthTarget(8), 5);
+    assert.equal(wavelengthTarget(8), 4);
+    assert.equal(wavelengthTarget(10), 5);
+    assert.equal(wavelengthTarget(12), 6);
   });
 
   it('parses Blind Stop & Dead Man’s Switch choices and computes limits', () => {
@@ -59,6 +61,32 @@ describe('Variety mission helpers & scheduling', () => {
 
     const squad = v11MissionOptions(2, 8, 8, [], { varietyMissions: true });
     assert.ok(squad.includes('dead_mans_switch'));
+  });
+
+  it('keeps 8+p Day 1 as squads, puts Split Clues on Day 3, and opens Day 4 for 8–11p and Day 3 varietyDay for 4–7p', () => {
+    assert.deepEqual(v11MissionOptions(1, 8, 8, [], { varietyMissions: true }), [
+      'alibi_lineup',
+      'pecking_order',
+    ]);
+    assert.deepEqual(v11MissionOptions(3, 8, 8, [], { varietyMissions: true }), ['split_clues']);
+
+    const day4 = v11MissionOptions(4, 8, 8, ['split_clues'], { varietyMissions: true, fakeArtist: true });
+    for (const id of [
+      'the_hot_seat',
+      'the_dragnet',
+      'the_safe_harbour',
+      'blind_sketch',
+      'wavelength',
+      'blind_stop',
+      'fake_artist',
+    ]) {
+      assert.ok(day4.includes(id), `expected ${id} on 8p Day 4`);
+    }
+
+    const smallDay3 = v11MissionOptions(3, 5, 5, ['split_clues'], { varietyDay: 3, varietyMissions: true });
+    assert.ok(smallDay3.includes('blind_sketch'));
+    assert.ok(smallDay3.includes('wavelength'));
+    assert.ok(smallDay3.includes('blind_stop'));
   });
 });
 

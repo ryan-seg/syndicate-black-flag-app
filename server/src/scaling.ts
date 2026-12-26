@@ -55,6 +55,8 @@ export interface ScalingProfile {
   /** This game can be given Hot Spot (stamped at the deal; game/hotSpot.ts), and the day it is certain to be played */
   hotSpot?: boolean;
   hotSpotDay?: number;
+  /** Optional Day 3 open whole-group variety/media/sketch slot in 4–7p games */
+  varietyDay?: number;
   /** Day 1 is mission, vote and night only (stamped at the deal; `dayOneLean` in game/rulesV11.ts) */
   gentleStart?: boolean;
   /** Very limited free daily meetings plus Meeting Pass perks earned from passed missions */

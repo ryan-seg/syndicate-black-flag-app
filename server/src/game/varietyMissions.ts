@@ -138,7 +138,7 @@ export function parseWavelengthChoice(
 }
 
 export function wavelengthTarget(livingCount: number): number {
-  return Math.max(2, Math.ceil(0.55 * livingCount));
+  return Math.max(2, Math.ceil(0.45 * livingCount));
 }
 
 export const BLIND_STOP_TARGET_MS = 5000;

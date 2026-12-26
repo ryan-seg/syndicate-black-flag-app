@@ -5,6 +5,8 @@ import type { ThemeCopy } from '../config/themes';
 import { describeActiveGameSettings } from '../services/activeSettingsSummary';
 import { missionQuestionText } from '../services/missionQuestion';
 import { CollapsibleCard } from './CollapsibleCard';
+import { FakeArtistGallery } from './FakeArtistPad';
+import { WiretapPlayer } from './WiretapPlayer';
 
 /** Day 0: how the day runs plus a clear explanation of every active setting in this game. */
 export const HowToPlayCard: React.FC<{ bundle: GameBundle; copy: ThemeCopy }> = ({ bundle, copy }) => {
@@ -127,7 +129,12 @@ export const AnswerReveals: React.FC<{
   compact?: boolean;
 }> = ({ results, squads, compact }) => {
   const reveals = results.filter(
-    (r) => r.answerReveal || (r.choices?.length ?? 0) > 0 || (r.watch?.length ?? 0) > 0 || (r.observerAnswers?.length ?? 0) > 0
+    (r) =>
+      r.answerReveal ||
+      (r.choices?.length ?? 0) > 0 ||
+      (r.watch?.length ?? 0) > 0 ||
+      (r.observerAnswers?.length ?? 0) > 0 ||
+      Boolean(r.revealPhoto || r.revealAudio || (r.sketches?.length ?? 0) > 0)
   );
   if (reveals.length === 0) return null;
   const squadById = new Map((squads ?? []).map((s) => [s.squadId, s]));
@@ -174,6 +181,39 @@ export const AnswerReveals: React.FC<{
               </span>
             ))}
           </span>
+        )}
+        {r.revealPhoto && (
+          <figure className="mt-2 space-y-1 border-t border-border/60 pt-2">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+              Full Photo Reveal
+            </div>
+            <img
+              src={r.revealPhoto.imageDataUrl}
+              alt={r.revealPhoto.caption}
+              className="w-40 h-40 rounded-lg object-cover border border-border"
+            />
+            <figcaption className="text-[11px] text-ink-muted">{r.revealPhoto.caption}</figcaption>
+          </figure>
+        )}
+        {r.revealAudio && (
+          <div className="mt-2 space-y-1 border-t border-border/60 pt-2">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+              Original Clip Reveal
+            </div>
+            <WiretapPlayer
+              audioDataUrl={r.revealAudio.audioDataUrl}
+              mimeType={r.revealAudio.mimeType}
+              pitchRate={1}
+              label="Play Forward (Original)"
+              compact
+            />
+            <p className="text-[11px] text-ink-muted">{r.revealAudio.caption}</p>
+          </div>
+        )}
+        {Array.isArray(r.sketches) && r.sketches.length > 0 && (
+          <div className="mt-2 border-t border-border/60 pt-2">
+            <FakeArtistGallery sketches={r.sketches} />
+          </div>
         )}
       </>
     );

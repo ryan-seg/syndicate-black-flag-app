@@ -653,8 +653,9 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
 
     const nonCouriers = squadUids.filter((u) => u !== courierUid);
     const sinkers = nonCouriers.filter(sinks);
-    const backCount =
-      nonCouriers.filter((u) => !tookCut(submissions[u]?.choice) && !sinks(u)).length - sinkers.length;
+    const backCount = nonCouriers.filter(
+      (u) => !tookCut(submissions[u]?.choice) && !sinks(u)
+    ).length;
     const neededBack = Boolean(ctx.retunedMissions) && squadSize === 3 ? 2 : Math.max(1, squadSize - 2);
 
     passed = !courierSpoiled && backCount >= neededBack;

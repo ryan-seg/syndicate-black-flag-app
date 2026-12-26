@@ -259,6 +259,7 @@ export async function handleDayStart(
     chestDay: latest.config?.scaling?.chestDay,
     hotSpot: latest.config?.scaling?.hotSpot,
     hotSpotDay: latest.config?.scaling?.hotSpotDay,
+    varietyDay: latest.config?.scaling?.varietyDay,
     hasEvidencePhoto,
     hasVoiceClip,
     fakeArtist: true,
