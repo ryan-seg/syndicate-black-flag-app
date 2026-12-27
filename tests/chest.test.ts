@@ -116,7 +116,7 @@ describe('The Chest', () => {
       const game = () => structuredClone(db.peek('games/g'));
       for (let i = 0; i < 40 && game().public.phase !== 'DEBRIEF'; i++) {
         const g = game();
-        if (g.config.scaling) await db.ref('games/g').update({ 'config/scaling/chestDay': 3, 'config/scaling/hotSpotDay': null });
+        if (g.config.scaling) await db.ref('games/g').update({ 'config/scaling/chestDay': 3, 'config/scaling/hotSpotDay': null, 'config/scaling/targetDays': 4 });
         await db.ref('games/g').update(botSubmissions(g, ids));
         await advanceGamePhaseServer('g', { force: true });
         const now = game();

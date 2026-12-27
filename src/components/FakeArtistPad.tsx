@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Share2, Trash2, Undo2 } from 'lucide-react';
+import { Trash2, Undo2 } from 'lucide-react';
 import type { SketchEntry } from '../../server/src/game/mediaMissions.ts';
 
 interface FakeArtistPadProps {
-  value: string | null;
   onChange: (dataUrl: string | null) => void;
   skipped: boolean;
   onSkipChange: (skipped: boolean) => void;
@@ -26,7 +25,6 @@ function initCanvas(ctx: CanvasRenderingContext2D) {
 }
 
 export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
-  value,
   onChange,
   skipped,
   onSkipChange,
@@ -43,7 +41,6 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
   const [strokeCount, setStrokeCount] = useState(0);
   const [started, setStarted] = useState(false);
   const [secondsLeft, setSecondsLeft] = useState(SOFT_LIMIT_SECONDS);
-  const [shareNote, setShareNote] = useState<string | null>(null);
 
   const exportTarget = () => (blindFade ? backupCanvasRef.current : canvasRef.current);
 
@@ -219,34 +216,6 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
     onChange(null);
   };
 
-  const handleShare = async () => {
-    const target = exportTarget();
-    if (!target || !value) return;
-    setShareNote(null);
-    target.toBlob(async (blob) => {
-      if (!blob) return;
-      const file = new File([blob], 'alibi-sketch.png', { type: 'image/png' });
-      try {
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-          await navigator.share({
-            files: [file],
-            title: 'My Alibi Sketch',
-          });
-          return;
-        }
-      } catch {
-        return;
-      }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'alibi-sketch.png';
-      a.click();
-      URL.revokeObjectURL(url);
-      setShareNote('Sketch downloaded — drop it into WhatsApp!');
-    }, 'image/png');
-  };
-
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 text-xs">
@@ -302,19 +271,7 @@ export const FakeArtistPad: React.FC<FakeArtistPadProps> = ({
               <Trash2 className="w-3 h-3" />
               Clear
             </button>
-            {!blindFade && (
-              <button
-                type="button"
-                disabled={!value}
-                onClick={() => void handleShare()}
-                className="inline-flex items-center gap-1 rounded-lg border border-accent-2/60 bg-surface-alt px-2.5 py-1 text-[11px] font-mono text-accent-2 hover:bg-accent-2/15 disabled:opacity-40"
-              >
-                <Share2 className="w-3 h-3" />
-                Share Sketch to WhatsApp
-              </button>
-            )}
           </div>
-          {shareNote && <p className="text-[11px] text-success">{shareNote}</p>}
         </div>
       )}
 

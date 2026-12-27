@@ -102,7 +102,7 @@ describe('Hot Spot', () => {
         if (!forced && g.public.day >= 1) {
           forced = true;
           groupDays.add(g.config.scaling.chestDay ? 'chest' : g.config.scaling.hotSpotDay ? 'hot' : 'team');
-          await db.ref('games/g').update({ 'config/scaling/chestDay': null, 'config/scaling/hotSpotDay': 3 });
+          await db.ref('games/g').update({ 'config/scaling/chestDay': null, 'config/scaling/hotSpotDay': 3, 'config/scaling/targetDays': 4 });
         }
         await db.ref('games/g').update(botSubmissions(g, ids));
         await advanceGamePhaseServer('g', { force: true });

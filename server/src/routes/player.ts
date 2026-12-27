@@ -10,7 +10,9 @@ import { predictionUpdates } from '../game/predictions.ts';
 import { answerMeeting, askToMeet } from '../game/meetings.ts';
 import { teamPickUpdates } from '../game/teamLeader.ts';
 import { withPhaseLock } from '../game/core.ts';
+import { readSketch, sketchGallery } from '../game/mediaMissions.ts';
 import {
+  nextBlindStopRun,
   resolveBlindStopCommit,
   resolveDeadMansCommit,
   rollBlindStopTargetMs,
@@ -207,17 +209,63 @@ app.post('/api/tactileStart', requireAuth, async (req: AuthedRequest, res: Respo
   const targetMs = Number(targetSnap.val()) || rollBlindStopTargetMs();
   const delayMs = 600 + Math.floor(Math.random() * 800);
   const runRef = db.ref(`games/${gameId}/serverMeta/tactileRuns/day_${dayNum}/${uid}`);
-  const tx = await runRef.transaction(
-    (cur) => cur ?? { startedAt: now + delayMs, targetMs, delayMs }
-  );
+  const fresh = { startedAt: now + delayMs, targetMs, delayMs };
+  const tx = await runRef.transaction((cur) => nextBlindStopRun(cur, fresh, now));
   const run = tx.snapshot.val() as { startedAt: number; targetMs: number; delayMs?: number };
   res.json({
     startedAt: run.startedAt,
     targetMs: run.targetMs,
     delayMs: Math.max(0, run.startedAt - now),
     serverNow: now,
-    alreadyStarted: !tx.committed,
+    // Keeping an existing run still counts as a committed transaction, so compare the runs
+    alreadyStarted: run.startedAt !== fresh.startedAt,
   });
+});
+
+// The Fake Artist: lock in a drawing (dataUrl, or '' to skip), or just look. The others' drawings
+// come back only once yours is locked, so nobody can copy them first.
+app.post('/api/fakeArtistDrawing', requireAuth, async (req: AuthedRequest, res: Response) => {
+  const { gameId, day, dataUrl } = req.body;
+  const uid = req.uid!;
+  if (!isSafeKey(gameId)) {
+    res.status(400).json({ error: 'Invalid gameId' });
+    return;
+  }
+  const drawing = dataUrl === undefined ? undefined : readSketch(dataUrl);
+  if (drawing === null) {
+    res.status(400).json({ error: 'That drawing could not be read. Clear it and try again.' });
+    return;
+  }
+  const db = admin.database();
+  const pub = (await db.ref(`games/${gameId}/public`).get()).val() || {};
+  const now = Date.now();
+  if (
+    (pub.phase !== 'MORNING' && pub.phase !== 'MIDDAY') ||
+    Number(pub.day || 0) !== Number(day) ||
+    now >= Number(pub.phaseEndsAt || 0)
+  ) {
+    res.status(409).json({ error: 'That phase has already moved on' });
+    return;
+  }
+  const status = String(pub.players?.[uid]?.status || '');
+  const squads: any[] = Array.isArray(pub.currentSquads) ? pub.currentSquads : [];
+  const at = squads.findIndex(
+    (s) => s?.missionId === 'fake_artist' && Array.isArray(s.memberUids) && s.memberUids.includes(uid)
+  );
+  if ((status !== 'ACTIVE' && status !== 'COMPROMISED') || at < 0) {
+    res.status(403).json({ error: 'This mission is not active for your seat today' });
+    return;
+  }
+  const sketchesRef = db.ref(`games/${gameId}/serverMeta/fakeArtistSketches/day_${Number(day)}`);
+  if (drawing !== undefined) {
+    // One drawing each: the first one locked in stays
+    await sketchesRef.child(uid).transaction((cur) => (typeof cur === 'string' ? undefined : drawing));
+    await db.ref(`games/${gameId}/public/currentSquads/${at}/fakeArtist/drawn/${uid}`).set(true);
+  }
+  const names = Object.fromEntries(
+    Object.values(pub.players || {}).map((p: any) => [p.uid, String(p.displayName || 'Player')])
+  );
+  res.json(sketchGallery((await sketchesRef.get()).val(), uid, squads[at].memberUids, names));
 });
 
 app.post('/api/tactileCommit', requireAuth, async (req: AuthedRequest, res: Response) => {

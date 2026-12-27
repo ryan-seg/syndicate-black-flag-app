@@ -57,7 +57,7 @@ export function eveningStarter(pub: PublicGameState): string | null {
   if (whole?.missionId === 'wavelength')
     return failedWhole ? 'We missed Wavelength. Whose word came completely out of nowhere?' : 'Who else was on the exact same wavelength today?';
   if (whole?.missionId === 'blind_stop')
-    return failedWhole ? 'We missed 5.00s. Who’s blaming their thumbs?' : 'Look at those stop times — who has the calmest nerves here?';
+    return failedWhole ? 'We missed our target times. Who’s blaming their thumbs?' : 'Look at those stop times — who has the calmest nerves here?';
   if (whole?.missionId === 'dead_mans_switch')
     return failedWhole ? 'The vault stayed locked. Who overloaded trying to be a hero?' : 'Vault cracked! Who played it safest and who pushed their luck?';
   return null;

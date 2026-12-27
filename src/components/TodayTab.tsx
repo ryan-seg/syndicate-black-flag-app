@@ -844,7 +844,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                 Object.keys(pub.players).length <= 6
               ) && (
                 <p className="rounded-lg border border-border bg-bg px-2.5 py-2 text-[11px] text-ink-muted leading-snug">
-                  <strong className="text-ink">Tap who you think is {copy.hiddenRank}</strong> — then
+                  <strong className="text-ink">Tap who you think is one of {copy.hiddenFaction.replace(/^The /, 'the ')}</strong> — then
                   lock in below.{' '}
                   {(config.rulesVersion ?? 1) >= 8 && pub.day === 1
                     ? 'Day 1 needs over half (>50%) of living votes to send someone out.'
@@ -960,7 +960,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                         <>
                           <div>No vote (skip)</div>
                           <div className="mt-0.5 text-[10px] font-normal text-ink-muted">
-                            Abstain tonight
+                            Stay out of tonight’s vote
                           </div>
                         </>
                       )}

@@ -650,6 +650,7 @@ export async function handleDayStart(
     [`serverMeta/blindStopTargets/day_${nextDay}`]: blindStopTargets,
     [`serverMeta/tactileRuns/day_${nextDay}`]: null,
     [`serverMeta/fakeArtistWord/day_${nextDay}`]: fakeArtistWord,
+    [`serverMeta/fakeArtistSketches/day_${nextDay}`]: null,
     [`serverMeta/splitAnswer/day_${nextDay}`]: splitAnswer,
     [`serverMeta/splitPackId/day_${nextDay}`]: splitPackId,
     'public/recentMissionIds': recentMissions,

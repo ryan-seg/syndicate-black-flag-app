@@ -16,7 +16,8 @@ import { shortStrawQuota } from '../../server/src/dilemmaMissions.ts';
 import { readChestChoice } from '../../server/src/game/chest.ts';
 import { ChestClaim, ChestPicker } from './ChestCards';
 import { HotSpotPanel, HotSpotPicker } from './HotSpotCards';
-import { FakeArtistPad } from './FakeArtistPad';
+import type { SketchEntry } from '../../server/src/game/mediaMissions.ts';
+import { FakeArtistGallery, FakeArtistPad } from './FakeArtistPad';
 import { BlindStopPad, DeadMansSwitchPad } from './TactileMissionPads';
 import { WiretapPlayer } from './WiretapPlayer';
 import {
@@ -152,6 +153,34 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
   const [guideOpen, setGuideOpen] = useState(false);
   const [sketchDataUrl, setSketchDataUrl] = useState<string | null>(null);
   const [skipSketch, setSkipSketch] = useState(false);
+  // The Fake Artist: everyone's drawings, once mine is locked in
+  const [drawings, setDrawings] = useState<SketchEntry[] | null>(null);
+  const [lockingDrawing, setLockingDrawing] = useState(false);
+  const drawnCount = Object.keys(squad.fakeArtist?.drawn ?? {}).length;
+  const iHaveDrawn = Boolean(squad.fakeArtist?.drawn?.[myUid]);
+  useEffect(() => {
+    if (missionId !== 'fake_artist' || !iHaveDrawn) return;
+    let live = true;
+    gameService
+      .fakeArtistDrawing(pub.gameId, pub.day)
+      .then((r) => live && r.locked && setDrawings(r.sketches))
+      .catch(() => live && setError('Could not load the drawings. Check your connection and reopen the app.'));
+    return () => {
+      live = false;
+    };
+  }, [missionId, iHaveDrawn, drawnCount, pub.gameId, pub.day]);
+  const lockDrawing = async () => {
+    setLockingDrawing(true);
+    setError('');
+    try {
+      const r = await gameService.fakeArtistDrawing(pub.gameId, pub.day, sketchDataUrl ?? '');
+      setDrawings(r.sketches);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Could not lock in your drawing.');
+    } finally {
+      setLockingDrawing(false);
+    }
+  };
   const [wavelengthWord, setWavelengthWord] = useState('');
   const [wavelengthMode, setWavelengthMode] = useState<'sync' | 'wildcard' | 'ghost'>('sync');
 
@@ -170,7 +199,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     if (missionId === 'the_wiretap' && !targetUid) return false;
     if (missionId === 'macro_crop' && !targetUid) return false;
     if (missionId === 'reversed_tape' && !targetUid) return false;
-    if (missionId === 'fake_artist' && (!targetUid || (!sketchDataUrl && !skipSketch))) return false;
+    if (missionId === 'fake_artist' && (!targetUid || !drawings)) return false;
     if (missionId === 'blind_sketch' && !sketchDataUrl && !skipSketch) return false;
     if (missionId === 'the_dragnet' && !targetUid) return false;
     if (missionId === 'the_safe_harbour' && showHiddenOptions && !targetUid) return false;
@@ -185,6 +214,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
     showHiddenOptions,
     sketchDataUrl,
     skipSketch,
+    drawings,
     effectiveWavelengthWord,
   ]);
 
@@ -227,7 +257,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           ...(missionId === 'watch_duty' && showHiddenOptions && submittedChoice === 'ghost_shift'
             ? { spoofDisplay }
             : {}),
-          ...((missionId === 'fake_artist' || missionId === 'blind_sketch') && sketchDataUrl
+          ...(missionId === 'blind_sketch' && sketchDataUrl
             ? { sketchDataUrl }
             : {}),
         }
@@ -1768,17 +1798,42 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               <p className="text-xs text-ink-muted">Draw something that fits the category, then tag the faker.</p>
             )}
             <p className="text-[10.5px] text-ink-muted pt-0.5">
-              Draw shapes only — no letters, numbers, or naming the word in chat.
+              Draw shapes only: no letters or numbers. Keep the word and the drawings out of WhatsApp until voting opens.
             </p>
           </div>
 
-          <FakeArtistPad
-            value={sketchDataUrl}
-            onChange={setSketchDataUrl}
-            skipped={skipSketch}
-            onSkipChange={setSkipSketch}
-          />
+          {!drawings && !iHaveDrawn && (
+            <>
+              <FakeArtistPad
+                onChange={setSketchDataUrl}
+                skipped={skipSketch}
+                onSkipChange={setSkipSketch}
+              />
+              <button
+                type="button"
+                disabled={(!sketchDataUrl && !skipSketch) || lockingDrawing}
+                onClick={() => void lockDrawing()}
+                className="w-full py-2 rounded-xl bg-accent hover:opacity-95 disabled:opacity-40 text-white font-bold text-sm transition"
+              >
+                {lockingDrawing ? 'Locking in…' : skipSketch ? 'Skip and see the drawings' : 'Lock in my drawing'}
+              </button>
+              <p className="text-[11px] text-ink-muted">
+                You can&apos;t change it afterwards. Then you see everyone else&apos;s and tag the faker.
+              </p>
+            </>
+          )}
+          {drawings && (
+            <>
+              <p className="text-xs text-ink-muted">
+                {drawnCount} of {squad.memberUids.length} are done drawing.
+                {drawnCount < squad.memberUids.length &&
+                  ' You can tag someone now, and change it as more come in, until the mission closes.'}
+              </p>
+              <FakeArtistGallery sketches={drawings} />
+            </>
+          )}
 
+          {drawings && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-ink">2. Tag who you think is faking it:</span>
@@ -1808,6 +1863,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                 ))}
             </div>
           </div>
+          )}
         </div>
       )}
 
@@ -2047,7 +2103,6 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
           </div>
 
           <FakeArtistPad
-            value={sketchDataUrl}
             onChange={setSketchDataUrl}
             skipped={skipSketch}
             onSkipChange={setSkipSketch}
@@ -2220,7 +2275,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
         </div>
       )}
 
-      {/* 25. Blind 5-Second Stop (blind_stop) */}
+      {/* 25. The Blind Stop (blind_stop) */}
       {missionId === 'blind_stop' && (
         <BlindStopPad
           classic={classic}
@@ -2267,7 +2322,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
 
       {error && <p className="text-xs text-danger">{error}</p>}
 
-      {!isOneShot && (
+      {!isOneShot && !(missionId === 'fake_artist' && !drawings) && (
         <button
           type="button"
           disabled={!canSubmit || submitting}

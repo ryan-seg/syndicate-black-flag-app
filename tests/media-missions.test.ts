@@ -3,13 +3,15 @@ import assert from 'node:assert/strict';
 import {
   FAKE_ARTIST_MIN,
   dealFakeArtist,
+  readSketch,
+  sketchGallery,
   pickEvidencePhotoCard,
   pickWiretapCard,
 } from '../server/src/game/mediaMissions.ts';
 import { resolveV8Mission, v11MissionOptions } from '../server/src/game/socialMissions.ts';
 
 describe('Media & Sketch Mission helpers', () => {
-  it('pickEvidencePhotoCard returns null when absent and prefers unused authors', () => {
+  it('pickEvidencePhotoCard returns null when absent and never reuses an author', () => {
     const living = ['a', 'b', 'c'];
     assert.equal(pickEvidencePhotoCard({}, living), null);
 
@@ -22,12 +24,14 @@ describe('Media & Sketch Mission helpers', () => {
     assert.equal(picked?.authorUid, 'b');
     assert.equal(picked?.imageDataUrl, 'data:image/jpeg;base64,BBB');
 
+    assert.equal(pickEvidencePhotoCard(intake, living, ['a', 'b']), null);
+
     // Oversized / non-data URLs are ignored
     const bad = { a: { evidencePhoto: { promptId: 'x', prompt: 'x', imageDataUrl: 'https://evil.example/a.jpg' } } };
     assert.equal(pickEvidencePhotoCard(bad, ['a']), null);
   });
 
-  it('pickWiretapCard returns null when absent, picks pitchRate, and prefers unused authors', () => {
+  it('pickWiretapCard returns null when absent, picks pitchRate, and never reuses an author', () => {
     const living = ['a', 'b'];
     assert.equal(pickWiretapCard({}, living), null);
 
@@ -42,6 +46,7 @@ describe('Media & Sketch Mission helpers', () => {
     const high = pickWiretapCard(intake, living, ['a'], () => 0.9);
     assert.equal(high?.authorUid, 'b');
     assert.equal(high?.pitchRate, 1.22);
+    assert.equal(pickWiretapCard(intake, living, ['a', 'b']), null);
   });
 
   it('pickEvidencePhotoCard and pickWiretapCard pass through pre-baked crop and audio URLs', () => {
@@ -180,5 +185,24 @@ describe('Media & Sketch Mission resolution', () => {
     assert.deepEqual(fail.publicReveals, []);
     assert.match(fail.publicSummary, /Secret word: Lighthouse/);
     assert.deepEqual(fail.sketches?.map((s) => s.uid), living);
+  });
+});
+
+describe('The Fake Artist drawings', () => {
+  it('shows nobody the drawings until they have locked in their own', () => {
+    const png = 'data:image/png;base64,AAAA';
+    const stored = { a: png, b: '' };
+    const names = { a: 'Ann', b: 'Bob', c: 'Cat' };
+    assert.deepEqual(sketchGallery(stored, 'c', ['a', 'b', 'c'], names), { locked: false, sketches: [] });
+    assert.deepEqual(sketchGallery(null, 'c', ['c'], names), { locked: false, sketches: [] });
+    // Skipping counts as locking in, but shows no drawing
+    assert.deepEqual(sketchGallery(stored, 'b', ['a', 'b', 'c'], names), {
+      locked: true,
+      sketches: [{ uid: 'a', name: 'Ann', dataUrl: png }],
+    });
+    assert.equal(readSketch(png), png);
+    assert.equal(readSketch(''), '');
+    assert.equal(readSketch('https://example.com/x.png'), null);
+    assert.equal(readSketch(`data:image/png;base64,${'A'.repeat(60_000)}`), null);
   });
 });

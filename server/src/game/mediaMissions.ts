@@ -45,6 +45,8 @@ export interface WiretapCard {
 
 export interface FakeArtistPublic {
   category: string;
+  /** Who has locked in a drawing. The drawings stay private until you've locked in your own. */
+  drawn?: Record<string, boolean>;
 }
 
 export interface FakeArtistCard {
@@ -109,6 +111,31 @@ export const FAKE_ARTIST_PACKS: Array<{ category: string; words: [string, string
   { category: 'Party', words: ['Birthday Cake', 'Balloons', 'Crown', 'Disco Ball'] },
 ];
 
+export const SKETCH_MAX_LEN = 60_000;
+
+/** A drawing as it is stored: '' means the player skipped. Null if it isn't a usable image. */
+export function readSketch(raw: unknown): string | null {
+  if (raw === '') return '';
+  const s = typeof raw === 'string' ? raw : '';
+  return /^data:image\/(png|jpeg);base64,/.test(s) && s.length < SKETCH_MAX_LEN ? s : null;
+}
+
+/** Everyone's drawings, for a player who has locked in their own. Anyone else gets nothing. */
+export function sketchGallery(
+  stored: Record<string, string> | null | undefined,
+  viewerUid: string,
+  members: string[],
+  names: Record<string, string>
+): { locked: boolean; sketches: SketchEntry[] } {
+  if (typeof stored?.[viewerUid] !== 'string') return { locked: false, sketches: [] };
+  return {
+    locked: true,
+    sketches: members
+      .filter((u) => stored[u])
+      .map((u) => ({ uid: u, name: names[u] || 'Player', dataUrl: stored[u] })),
+  };
+}
+
 function pickFrom<T>(items: T[], rng: () => number): T {
   return items[Math.floor(rng() * items.length)];
 }
@@ -138,7 +165,7 @@ export function pickWiretapPrompt(
   return pickFrom(src, Math.random);
 }
 
-/** Picks an optional Day 0 object photo from a living player, preferring unused authors. */
+/** Picks an optional Day 0 object photo from a living player, never one already used. */
 export function pickEvidencePhotoCard(
   intakeSubs: Record<string, any> | undefined,
   livingUids: string[],
@@ -177,10 +204,11 @@ export function pickEvidencePhotoCard(
   }
   if (all.length === 0) return null;
   const fresh = all.filter((c) => !used.has(c.authorUid));
-  return pickFrom(fresh.length > 0 ? fresh : all, rng);
+  // Never one shown before: its owner has already been named
+  return fresh.length > 0 ? pickFrom(fresh, rng) : null;
 }
 
-/** Picks an optional Day 0 voice/SFX clip from a living player, preferring unused authors. */
+/** Picks an optional Day 0 voice/SFX clip from a living player, never one already used. */
 export function pickWiretapCard(
   intakeSubs: Record<string, any> | undefined,
   livingUids: string[],
@@ -229,7 +257,8 @@ export function pickWiretapCard(
   }
   if (all.length === 0) return null;
   const fresh = all.filter((c) => !used.has(c.authorUid));
-  const picked = pickFrom(fresh.length > 0 ? fresh : all, rng);
+  if (fresh.length === 0) return null;
+  const picked = pickFrom(fresh, rng);
   const pitchRate = rng() < 0.5 ? 0.82 : 1.22;
   return { ...picked, pitchRate };
 }

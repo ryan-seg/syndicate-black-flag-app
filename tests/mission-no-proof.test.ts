@@ -27,15 +27,17 @@ function published(missionId: string, team: string[], plays: Play[], hidden: str
     playerNames: names,
     rewardMode: 'direct_perks' as const,
     failDangerDelta: 10,
-    livingUids: LIVING,
+    livingUids: ['blind_sketch', 'wavelength', 'evidence_locker', 'reversed_tape'].includes(missionId) ? team : LIVING,
     nominees: LIVING.filter((u) => !team.includes(u)),
     retunedMissions: true,
   };
-  const social = ['pecking_order', 'the_stash', 'the_hot_seat'].includes(missionId);
+  const social = [
+    'pecking_order', 'the_stash', 'the_hot_seat', 'evidence_locker', 'reversed_tape', 'blind_sketch', 'wavelength', 'dead_mans_switch',
+  ].includes(missionId);
   const r = social
-    ? resolveV8Mission({ ...base, dailyMissionCap: 30, hotSeatAuthorUid: 'a', v10: true, buildBlurryIntel: () => '' })
+    ? resolveV8Mission({ ...base, dailyMissionCap: 30, hotSeatAuthorUid: 'a', evidenceAuthorUid: 'a', wiretapAuthorUid: 'a', v10: true, buildBlurryIntel: () => '' })
     : resolveDilemmaMission(base);
-  return JSON.stringify([r.passed, r.publicSummary, Boolean(r.nearMiss), r.publicReveals.map((p) => `${p.uid}:${p.display}`)]);
+  return JSON.stringify([r.passed, r.publicSummary, r.failureReason ?? null, Boolean(r.nearMiss), r.publicReveals.map((p) => `${p.uid}:${p.display}`)]);
 }
 
 function check(missionId: string, team: string[], honest: Play[], decoys: Play[]) {
@@ -67,6 +69,25 @@ describe('a mission result never proves sabotage (5 players)', () => {
         ['keep_watch', 'run_supplies'].map((spoofDisplay) => ({ choice: 'ghost_shift', spoofDisplay }))
       ));
   }
+  const plain = (...choices: string[]): Play[] => choices.map((choice) => ({ choice }));
+  for (const size of [4, 5]) {
+    const room = LIVING.slice(0, size);
+    it(`The Blind Sketch with ${size}`, () =>
+      check('blind_sketch', room, plain('straight', 'best_in_show'), plain('smudge')));
+    it(`Wavelength with ${size}`, () =>
+      check(
+        'wavelength',
+        room,
+        plain('sync:sand', 'sync:sea', 'wildcard:sand', 'wildcard:sea'),
+        plain('ghost:sand', 'ghost:sea')
+      ));
+  }
+  for (const id of ['evidence_locker', 'reversed_tape']) {
+    it(id, () =>
+      check(id, LIVING.slice(0, 4), withTargets(['crowd', 'snipe'], ['a', 'b']), withTargets(['muddy'], ['a', 'b'])));
+  }
+  it('The Dead Man’s Switch', () =>
+    check('dead_mans_switch', team, plain('bust', 'bank:4', 'bank:5', 'bank:6'), plain('short_circuit')));
   it('The Courier', () => {
     const mates = (n: number) => LIVING.slice(0, n);
     for (const size of [3, 4]) {
