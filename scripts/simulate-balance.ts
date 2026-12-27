@@ -72,7 +72,7 @@ function suspicion(g: any): Record<string, number> {
     const list = text.match(/\[(.+?)\]/);
     if (!list) return;
     const names = list[1].split(', ').filter((n) => n in s);
-    const sign = /Loyal/.test(text) ? -1 : 1;
+    const sign = /(Loyal|Made Member|Buccaneer|Faithful|The Family|The Crew|The Faithful)/.test(text) ? -1 : 1;
     if (sign > 0 && names.some((u) => side(u) === 'HIDDEN')) return;
     const open = names.filter((u) => inPlay(players[u]) || !side(u));
     for (const u of open) s[u] += (sign * 1.6) / Math.max(1, open.length);

@@ -211,7 +211,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
             Your Dossier
             <InfoTip
               title="Your Role"
-              text={`Shows your secret team and role. If you are on the Hidden team, tap the ${copy.coverIdLabel} in the top-left header to silently switch your screen to a Loyal view.`}
+              text={`Shows your secret team and role. If you are with ${copy.hiddenFaction}, tap the ${copy.coverIdLabel} in the top-left header to silently switch your screen to a ${copy.loyalRank} view.`}
             />
           </span>
           <span className="ink-stamp text-accent-2">
@@ -239,7 +239,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                 <Lock className="w-3.5 h-3.5" />
                 {copy.covertTab}
               </span>
-              <span className="text-[10px] font-mono text-ink-muted">Hidden Team Only</span>
+              <span className="text-[10px] font-mono text-ink-muted">{copy.hiddenFaction} Only</span>
             </div>
 
             <div className="space-y-2 max-h-60 overflow-y-auto">
@@ -296,8 +296,8 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                   }
                   text={
                     config.specialistsEnabled
-                      ? 'A one-time trick shared by the Hidden team: either make a Loyal player scan as Hidden for 1 night, or delay a sabotage Danger Meter spike by 1 day.'
-                      : 'A one-time trick shared by the Hidden team: delay a sabotage Danger Meter spike by 1 day.'
+                      ? `A one-time trick shared by ${copy.hiddenFaction}: either make a ${copy.loyalRank} scan as ${copy.hiddenRank} for 1 night, or delay a sabotage ${copy.dangerMeterName} spike by 1 day.`
+                      : `A one-time trick shared by ${copy.hiddenFaction}: delay a sabotage ${copy.dangerMeterName} spike by 1 day.`
                   }
                 />
               </span>
@@ -312,7 +312,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                 >
                   <option value="delay_spike">Delay today’s sabotage meter spike by 1 day</option>
                   {config.specialistsEnabled && (
-                    <option value="spoof">Spoof 1 Loyal player as Hidden for 1 night</option>
+                    <option value="spoof">Spoof 1 {copy.loyalRank} as {copy.hiddenRank} for 1 night</option>
                   )}
                 </select>
                 {config.specialistsEnabled && counterMode === 'spoof' && (
@@ -377,7 +377,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
                 perks.push({ label: 'The Audit', detail: 'Use at night to check if two players are on the same side' });
               }
               if (secret.activePerks?.ledger) {
-                perks.push({ label: 'The Ledger', detail: 'Use at night to see one player’s vote or count the Hidden on a team' });
+                perks.push({ label: 'The Ledger', detail: `Use at night to see one player’s vote or count ${copy.hiddenFaction} on a team` });
               }
               if (secret.activePerks?.meetingPass) {
                 perks.push({
@@ -431,7 +431,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
               {secret.powerResults.map((res, idx) => (
                 <div key={idx} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
                   <span className="font-mono text-accent-2">Day {res.day}: </span>
-                  <span>{plainReceipt(res.summary)}</span>
+                  <span>{plainReceipt(res.summary, copy)}</span>
                 </div>
               ))}
             </div>

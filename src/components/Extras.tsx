@@ -291,7 +291,8 @@ export const AnswerReveals: React.FC<{
 export const SuspicionBoard: React.FC<{
   board?: Array<{ uid: string; name: string; count: number }> | null;
   compact?: boolean;
-}> = ({ board, compact }) => {
+  hiddenFaction?: string;
+}> = ({ board, compact, hiddenFaction }) => {
   if (!board || board.length === 0) return null;
   const names = board.map((b) => `${b.name} (${b.count})`).join(', ');
   if (compact) return <span>{names}</span>;
@@ -302,7 +303,7 @@ export const SuspicionBoard: React.FC<{
       </div>
       <p className="text-ink">{names}</p>
       <p className="text-[11px] text-ink-muted">
-        An anonymous count of everyone&apos;s private night picks, Traitors included. Nobody can see who picked whom.
+        An anonymous count of everyone&apos;s private night picks{hiddenFaction ? `, ${hiddenFaction} included` : ''}. Nobody can see who picked whom.
         Worth asking: why them?
       </p>
     </div>

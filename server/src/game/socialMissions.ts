@@ -1,5 +1,6 @@
 // Rules v8: Missions 9–14 (Squad Social, All-Against-All, Everyone vs. Traitors)
 // and the multi-day sequencing arc across 3–9 day matches. Pure module (no Firebase).
+import { themeTerms } from './themeWords.ts';
 import type { MissionRewardMode } from '../setupRules.ts';
 import { pickDecoyNominee } from './decoyNominee.ts';
 import { wheelSpin, type WheelSpin } from './wheel.ts';
@@ -484,6 +485,8 @@ export interface V8MissionInput {
   now?: number;
   /** Optional random clue helper supplied by dilemmaMissions.ts */
   buildBlurryIntel: () => string;
+  /** Optional theme id for consistent faction/rank/danger wording */
+  theme?: string | null;
 }
 
 export interface V8Reward {
@@ -548,8 +551,14 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     failDangerDelta,
     dailyMissionCap,
     livingUids,
+    theme,
   } = ctx;
 
+  const terms = themeTerms(theme);
+  const hiddenLabel = theme ? terms.hiddenRank : 'Hidden player';
+  const hiddenDragnet = theme ? terms.hiddenRank : 'Traitor';
+  const loyalGroup = theme ? terms.loyalFaction : 'Allies';
+  const dangerLabel = theme ? terms.dangerMeter : 'Danger';
   const isHidden = (u: string) => factions[u] === 'HIDDEN';
   const nameOf = (u: string) => playerNames[u] || u;
   const rewards: V8Reward[] = [];
@@ -1293,7 +1302,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals: [{ uid: 'room', name: 'Fake Artist Result', display: `Caught: [${names}]` }],
-        publicSummary: `Fake Artist Caught! At least 1 Hidden player is among ${names}.${wordSuffix}`,
+        publicSummary: `Fake Artist Caught! At least 1 ${hiddenLabel} is among ${names}.${wordSuffix}`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,
@@ -1344,7 +1353,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
           rewards.push(makeReward(lucky, Math.random() < 0.5 ? 'audit' : 'ledger', rewardMode, 'The Dragnet'));
         }
       }
-      const clue = `DRAGNET HIT: At least one Traitor is among [${names}]!`;
+      const clue = `DRAGNET HIT: At least one ${hiddenDragnet} is among [${names}]!`;
       return {
         passed: true,
         dangerDelta: 0,
@@ -1352,7 +1361,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         publicReveals: [{ uid: 'room', name: 'Dragnet Result', display: `Hit: [${names}]` }],
         publicSummary: ctx.v10
           ? `${clue} One player whose tag landed in the net secretly won a Tool.`
-          : omitFreeze ? clue : `${clue} Tonight’s passive Night Danger is frozen (+0%).`,
+          : omitFreeze ? clue : `${clue} Tonight’s passive ${dangerLabel} is frozen (+0%).`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,
@@ -1600,8 +1609,8 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       failureReason: null,
       publicReveals,
       publicSummary: canShrink
-        ? 'Passed! Enough Allies dodged the raid. Tonight’s Shortlist shrinks by 1!'
-        : 'Passed! Enough Allies dodged the raid. Tonight’s passive Night Danger is frozen (+0%)!',
+        ? `Passed! Enough of ${loyalGroup} dodged the raid. Tonight’s Shortlist shrinks by 1!`
+        : `Passed! Enough of ${loyalGroup} dodged the raid. Tonight’s passive ${dangerLabel} is frozen (+0%)!`,
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: false,
@@ -1614,9 +1623,9 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     passed: false,
     dangerDelta: dailyMissionCap,
     // Never give counts here: Allies left = players left minus Traitors left
-    failureReason: 'Raid landed! Too many Allies were caught.',
+    failureReason: `Raid landed! Too many of ${loyalGroup} were caught.`,
     publicReveals,
-    publicSummary: 'Safe Harbour breached! Too many Allies were caught in the raid.',
+    publicSummary: `Safe Harbour breached! Too many of ${loyalGroup} were caught in the raid.`,
     rewards,
     privateIntelByUid,
     hiddenCausedFailure: true,

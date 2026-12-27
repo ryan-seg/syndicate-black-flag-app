@@ -1,6 +1,7 @@
 // Rules v8: Earned 4-Tool Kit, duplicate investigative tool downgrade, overnight Audit/Ledger
 // resolution, and 1-Traitor alternating Blurry Intel guardrail (pure module, no Firebase).
 import type { GamePreset, MissionRewardMode } from '../setupRules.ts';
+import { themeTerms, withRankArticle } from './themeWords.ts';
 
 export type ToolKind = 'night_shield' | 'extra_ballot' | 'audit' | 'ledger';
 export type InvestigativeTool = 'audit' | 'ledger';
@@ -115,8 +116,11 @@ export function resolveOvernightToolAction(opts: {
   currentSquads: any[];
   privateBallots: any[];
   spoofedUid?: string | null;
+  theme?: string | null;
 }): ToolActionResolution {
-  const { secret, toolAction, secrets, players, currentSquads, privateBallots, spoofedUid } = opts;
+  const { secret, toolAction, secrets, players, currentSquads, privateBallots, spoofedUid, theme } = opts;
+  const terms = themeTerms(theme);
+  const hiddenLabel = theme ? terms.hiddenRank : 'Hidden operative';
   if (!secret || !toolAction || typeof toolAction !== 'object') return { consumed: false };
   const isInPlay = (u: unknown): u is string => {
     if (typeof u !== 'string' || !u) return false;
@@ -159,7 +163,7 @@ export function resolveOvernightToolAction(opts: {
     return {
       consumed: true,
       perkKey: 'ledger',
-      ledgerLine: `The Ledger (Squad): ${sq?.name || 'Squad 1'} contained ${displayCount} Hidden operative(s).`,
+      ledgerLine: `The Ledger (Squad): ${sq?.name || 'Squad 1'} contained ${displayCount} ${hiddenLabel}(s).`,
     };
   }
 
@@ -188,8 +192,12 @@ export function buildAlternatingBlurryIntel(
   playerNames: Record<string, string>,
   lastPolarity: BlurryIntelPolarity | null | undefined,
   /** Rules v9: see buildDiscreetClue */
-  discreet = false
+  discreet = false,
+  theme?: string | null
 ): { text: string; polarity: BlurryIntelPolarity } {
+  const terms = themeTerms(theme);
+  const hiddenWord = withRankArticle(terms.hiddenRank);
+  const loyalWord = withRankArticle(terms.loyalRank);
   const squadSet = new Set(squadUids);
   const outsiders = livingUids.filter((u) => !squadSet.has(u));
   const pool = outsiders.length >= 3 ? outsiders : livingUids;
@@ -202,14 +210,14 @@ export function buildAlternatingBlurryIntel(
     if (second && second !== loyalPool[0]) {
       const names = [loyalPool[0], second].map((u) => playerNames[u] || u).sort();
       return {
-        text: `Blurry Intel: Between ${names[0]} and ${names[1]}, at least one is Loyal.`,
+        text: `Blurry Intel: Between ${names[0]} and ${names[1]}, at least one is ${loyalWord}.`,
         polarity: 'loyal_in_pair',
       };
     }
   }
 
   const discreetClue = discreet
-    ? buildDiscreetClue(squadUids, livingUids, factions, playerNames)
+    ? buildDiscreetClue(squadUids, livingUids, factions, playerNames, theme)
     : null;
   if (discreetClue) return discreetClue;
 
@@ -231,7 +239,7 @@ export function buildAlternatingBlurryIntel(
   }
   const names = picked.map((u) => playerNames[u] || u).sort();
   return {
-    text: `Blurry Intel: At least one of [${names.join(', ')}] is Hidden.`,
+    text: `Blurry Intel: At least one of [${names.join(', ')}] is ${hiddenWord}.`,
     polarity: 'hidden_in_pool',
   };
 }
@@ -248,8 +256,12 @@ export function buildDiscreetClue(
   squadUids: string[],
   livingUids: string[],
   factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>,
-  playerNames: Record<string, string>
+  playerNames: Record<string, string>,
+  theme?: string | null
 ): { text: string; polarity: BlurryIntelPolarity } | null {
+  const terms = themeTerms(theme);
+  const hiddenWord = withRankArticle(terms.hiddenRank);
+  const loyalWord = withRankArticle(terms.loyalRank);
   const nameOf = (u: string) => playerNames[u] || u;
   const hidden = livingUids.filter((u) => factions[u] === 'HIDDEN');
   const others = shuffleLocal(livingUids.filter((u) => factions[u] !== 'HIDDEN'));
@@ -257,14 +269,14 @@ export function buildDiscreetClue(
     const size = Math.max(2, Math.min(5, livingUids.length - 1));
     const names = [...hidden, ...others.slice(0, size - 1)].map(nameOf).sort();
     return {
-      text: `Blurry Intel: At least one of [${names.join(', ')}] is Hidden.`,
+      text: `Blurry Intel: At least one of [${names.join(', ')}] is ${hiddenWord}.`,
       polarity: 'hidden_in_pool',
     };
   }
   const outsiders = others.filter((u) => !squadUids.includes(u));
   if (outsiders.length >= 3 && hidden.every((u) => squadUids.includes(u))) {
     const [a, b] = outsiders.slice(0, 2).map(nameOf).sort();
-    return { text: `Blurry Intel: Between ${a} and ${b}, at least one is Loyal.`, polarity: 'loyal_in_pair' };
+    return { text: `Blurry Intel: Between ${a} and ${b}, at least one is ${loyalWord}.`, polarity: 'loyal_in_pair' };
   }
   return null;
 }

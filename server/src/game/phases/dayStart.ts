@@ -104,7 +104,7 @@ export async function handleDayStart(
   } else {
     await resolveNightServer(gameRef, await applyDawnResults(gameRef, game));
     const refreshed = (await gameRef.get()).val();
-    const win = evaluateWinConditions(refreshed.public, refreshed.secrets, false, false);
+    const win = evaluateWinConditions(refreshed.public, refreshed.secrets, false, false, refreshed.config?.theme);
     if (win) {
       await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
       return;

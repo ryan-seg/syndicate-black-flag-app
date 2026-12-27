@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   Anchor,
-  BookOpen,
   CalendarDays,
   CheckCircle2,
   Copy,
@@ -63,7 +62,7 @@ import { PressHoldButton } from './PressHoldButton';
 import { ReadyCheckStartCard } from './ReadyCheckModal';
 import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
-import { modernNightText } from '../services/wording';
+import { themeizeText } from '../services/wording';
 
 interface TodayTabProps {
   bundle: GameBundle;
@@ -76,7 +75,6 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   bundle,
   coverIdActive,
   onOpenGuide,
-  onOpenRole,
 }) => {
   const { config, public: pub, secret, myUid, mySubmissions } = bundle;
   const copy = THEMES[config.theme].copy[config.tone];
@@ -156,8 +154,9 @@ export const TodayTab: React.FC<TodayTabProps> = ({
   const [questionCopied, setQuestionCopied] = useState(false);
   const [summaryCopied, setSummaryCopied] = useState(false);
   const [activeSheet, setActiveSheet] = useState<
-    'news' | 'plan' | 'host' | 'leader' | 'meetings' | 'reads' | 'intel' | 'shortlist' | 'lead' | 'draft' | null
+    'news_plan' | 'extras' | 'host' | 'leader' | 'intel' | 'shortlist' | 'lead' | null
   >(null);
+  const [newsTab, setNewsTab] = useState<'news' | 'plan'>('news');
   // Until this phone has watched the leader's spin, nothing else here gives the name away
   const [, setWheelsWatched] = useState(0);
   const leaderSpin = spinOf(pub, pub.day, 'leader');
@@ -399,7 +398,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         children: (
           <>
             {results.map((r) => (
-              <p key={r.squadId}>{r.summary}</p>
+              <p key={r.squadId}>{themeizeText(r.summary, copy)}</p>
             ))}
             <AnswerReveals results={results} squads={prevHist.squads} compact />
           </>
@@ -413,8 +412,8 @@ export const TodayTab: React.FC<TodayTabProps> = ({
       id: 'overnight-report',
       icon: icon(AlertTriangle),
       title: 'Overnight report',
-      preview: modernNightText(prevHist.nightSummary),
-      children: <p>{modernNightText(prevHist.nightSummary)}</p>,
+      preview: themeizeText(prevHist.nightSummary, copy),
+      children: <p>{themeizeText(prevHist.nightSummary, copy)}</p>,
     });
   }
 
@@ -714,14 +713,14 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                       : oneVoteFinale
                         ? `One vote decides the game. The ${dossierArrests === 1 ? 'most-named player goes' : `${dossierArrests} most-named players go together`}. ${copy.loyalFaction} win only if every ${copy.hiddenRank} is caught. A tie for the last place goes to a one-hour revote, then a random draw. Extra Ballots don’t count here.`
                         : isFinalDossier
-                        ? `Every survivor secretly names ${dossierN} suspects. The Top ${dossierArrests} are arrested simultaneously — catch every hidden player to win!`
+                        ? `Every survivor secretly names ${dossierN} suspects. The Top ${dossierArrests} are arrested simultaneously — catch every ${copy.hiddenRank} to win!`
                         : isFirePitStep2
                           ? secretFinale
-                            ? 'You don’t know which side the first player banished was on. Trust the Room if you think every hidden player is gone. Banish if you think one is left. Banishing an innocent player when they are all gone loses the game.'
+                            ? `You don’t know which side the first player banished was on. Trust the Room if you think every ${copy.hiddenRank} is gone. Banish if you think one is left. Banishing an innocent player when they are all gone loses the game.`
                             : 'Vote to Trust the Room (>50% reveals roles immediately) or name 1 Final Suspect to banish before roles reveal.'
                           : pub.phase === 'FINALE' && config.firePitFinale
-                            ? 'Vote to End Game if you believe all Hidden players are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any Hidden player remains, they win. Tied Banish votes trigger a revote runoff.'
-                            : 'Vote secretly for the player you suspect is on the Hidden team. The player with the most votes is eliminated.' + (v11 ? ' A tie goes to a one-hour revote. Their side is revealed in the morning.' : '')
+                            ? `Vote to End Game if you believe all ${copy.hiddenFaction} are gone, or pick a player to Banish Again. Ending unanimously reveals the winners; if any ${copy.hiddenRank} remains, they win. Tied Banish votes trigger a revote runoff.`
+                            : `Vote secretly for the player you suspect is with ${copy.hiddenFaction}. The player with the most votes is eliminated.` + (v11 ? ' A tie goes to a one-hour revote. Their side is revealed in the morning.' : '')
                   }
                 />
               </h2>
@@ -1319,7 +1318,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                             }
                             className="w-full rounded-lg border border-border bg-surface px-2.5 py-1.5 text-xs"
                           >
-                            <option value="squad">Count Hidden in Target’s Squad</option>
+                            <option value="squad">Count {copy.hiddenFaction} in Target’s Squad</option>
                             <option value="ballot">Inspect 1 Player’s Private Ballot</option>
                           </select>
                         )}
@@ -1417,7 +1416,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                             </option>
                           </>
                         ) : (
-                          <option value="leaked_tally">Count Traitors in a Random Squad</option>
+                          <option value="leaked_tally">Count {copy.hiddenFaction} in a Random Squad</option>
                         )}
                       </select>
                       {auctionPerk && (
@@ -1477,55 +1476,31 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         )}
       </div>
 
-      {/* Prominent WhatsApp Dispatch Image + Question of the Day */}
-      {canShareDispatch && (
-        <div className="rounded-xl border border-accent-2/60 bg-surface p-3 space-y-2.5">
-          {showQuestionOfDay && (
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1 text-[10.5px] font-mono uppercase tracking-wider text-accent-2 font-bold">
-                  <MessageCircleQuestion className="w-3.5 h-3.5 shrink-0" />
-                  Question of the Day
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void shareToGroup(cluePack.question, setQuestionCopied)}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-0.5 text-[10.5px] font-semibold text-ink hover:bg-surface-alt"
-                >
-                  {typeof navigator !== 'undefined' && 'share' in navigator ? (
-                    <>
-                      <Share2 className="w-3 h-3 text-accent-2" /> Send
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-3 h-3 text-accent-2" /> {questionCopied ? 'Copied!' : 'Copy'}
-                    </>
-                  )}
-                </button>
-              </div>
-              <p className="text-xs text-ink leading-snug">{cluePack.question}</p>
-            </div>
-          )}
-          {summary && (
+      {/* Compact Question of the Day (Days 1–2 only; WhatsApp share buttons live inside News & Plan) */}
+      {canShareDispatch && showQuestionOfDay && (
+        <div className="rounded-xl border border-accent-2/60 bg-surface p-3 space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1 text-[10.5px] font-mono uppercase tracking-wider text-accent-2 font-bold">
+              <MessageCircleQuestion className="w-3.5 h-3.5 shrink-0" />
+              Question of the Day
+            </span>
             <button
               type="button"
-              onClick={() => void shareToGroup(summary, setSummaryCopied)}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent-2 text-bg font-semibold py-2 px-3 text-xs shadow-sm hover:opacity-95 transition"
+              onClick={() => void shareToGroup(cluePack.question, setQuestionCopied)}
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-bg px-2 py-0.5 text-[10.5px] font-semibold text-ink hover:bg-surface-alt"
             >
-              <Send className="w-4 h-4 shrink-0" />
-              <span>{summaryCopied ? 'Copied. Paste it in your group' : 'Send today’s results to WhatsApp'}</span>
+              {typeof navigator !== 'undefined' && 'share' in navigator ? (
+                <>
+                  <Share2 className="w-3 h-3 text-accent-2" /> Send
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3 text-accent-2" /> {questionCopied ? 'Copied!' : 'Copy'}
+                </>
+              )}
             </button>
-          )}
-          <button
-            type="button"
-            onClick={() => setShowDispatch(true)}
-            className={`w-full inline-flex items-center justify-center gap-2 rounded-lg font-semibold py-2 px-3 text-xs transition ${
-              summary ? 'border border-border text-ink hover:bg-surface-alt' : 'bg-accent-2 text-bg shadow-sm hover:opacity-95'
-            }`}
-          >
-            <Share2 className="w-4 h-4 shrink-0" />
-            <span>Share {shareLabel} Image to WhatsApp</span>
-          </button>
+          </div>
+          <p className="text-xs text-ink leading-snug">{cluePack.question}</p>
         </div>
       )}
 
@@ -1536,426 +1511,442 @@ export const TodayTab: React.FC<TodayTabProps> = ({
         onPickTeam={() => setActiveSheet('leader')}
       />
 
-      {/* Compact Quick-Access Pill Bar — action pills first, reference pills after */}
-      <div className="flex flex-wrap gap-1.5 pt-0.5">
-        {pub.phase === 'MIDDAY' && pub.missionLead && pub.missionLead.day === pub.day && (() => {
-          const isMyTurn = pub.missionLead.uid === myUid;
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveSheet('lead')}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
-                isMyTurn ? 'border-accent-2 bg-surface-alt' : 'border-border bg-surface'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-              <span>Lead</span>
-              {isMyTurn && (
-                <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2 text-bg">Swap</span>
+      {/* Calm Quick-Access Pill Bar (3–5 buttons for a typical player) */}
+      {(() => {
+        const meetingsOpenToday =
+          v11 && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'NIGHT'].includes(pub.phase);
+        const readsOpenToday =
+          isV10(config) && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase);
+        const draftOpenToday =
+          (pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle);
+        const hasExtras = meetingsOpenToday || readsOpenToday || draftOpenToday;
+        const openReqs = meetingsOpenToday
+          ? Object.entries(secret?.meetingRequests || {}).filter(
+              ([, d]) => Number(d) === Number(pub.day)
+            ).length
+          : 0;
+        const hasPass = meetingsOpenToday && Boolean(secret?.activePerks?.meetingPass);
+        const slCount =
+          pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT'
+            ? livingShortlist(bundle).length
+            : 0;
+        const showLeadAction =
+          pub.phase === 'MIDDAY' && pub.missionLead?.day === pub.day && pub.missionLead.uid === myUid;
+        const showPickTeamAction =
+          v11 && pub.teamLeader?.uid === myUid && !pub.teamLeader.pick && !leaderHidden;
+        const intelCount = Array.isArray(secret?.blurryIntel) ? secret.blurryIntel.length : 0;
+
+        return (
+          <>
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {showLeadAction && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSheet('lead')}
+                  className="inline-flex items-center gap-1 rounded-full border border-accent-2 bg-surface-alt px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface transition"
+                >
+                  <Users className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                  <span>Lead · Swap</span>
+                </button>
               )}
-            </button>
-          );
-        })()}
 
-        {v11 && pub.teamLeader?.uid && !leaderHidden && (
-          <button
-            type="button"
-            onClick={() => setActiveSheet('leader')}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
-              pub.teamLeader.uid === myUid && !pub.teamLeader.pick
-                ? 'border-accent-2 bg-surface-alt'
-                : 'border-border bg-surface'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-            <span>Leader</span>
-            {pub.teamLeader.uid === myUid && !pub.teamLeader.pick && (
-              <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2 text-bg">Pick</span>
-            )}
-          </button>
-        )}
-
-        {v11 && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'NIGHT'].includes(pub.phase) && (() => {
-          const openReqs = Object.entries(secret?.meetingRequests || {}).filter(
-            ([, d]) => Number(d) === Number(pub.day)
-          ).length;
-          const hasPass = Boolean(secret?.activePerks?.meetingPass);
-          const metCount =
-            pub.meetings && Number(pub.meetings.day) === Number(pub.day)
-              ? Object.keys(pub.meetings.pairs || {}).length
-              : 0;
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveSheet('meetings')}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
-                openReqs > 0 || hasPass ? 'border-accent-2 bg-surface-alt' : 'border-border bg-surface'
-              }`}
-            >
-              <MessageCircleQuestion className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-              <span>Meetings</span>
-              {openReqs > 0 ? (
-                <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2 text-bg">{openReqs}</span>
-              ) : hasPass ? (
-                <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">Pass</span>
-              ) : metCount > 0 ? (
-                <span className="rounded-full px-1 text-[10px] font-mono bg-surface-alt text-ink-muted">{metCount}</span>
-              ) : null}
-            </button>
-          );
-        })()}
-
-        {isV10(config) && !lean && ['MORNING', 'MIDDAY', 'EVENING', 'REVEAL', 'NIGHT'].includes(pub.phase) && (() => {
-          const hasRead = Boolean(secret?.reads?.[`day_${pub.day}`]);
-          const needsPick = isAlive && (pub.phase === 'MORNING' || pub.phase === 'MIDDAY') && !hasRead;
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveSheet('reads')}
-              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
-                needsPick ? 'border-accent-2/70 bg-surface-alt' : 'border-border bg-surface'
-              }`}
-            >
-              <Target className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-              <span>Reads</span>
-              {needsPick && (
-                <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">Opt</span>
+              {showPickTeamAction && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSheet('leader')}
+                  className="inline-flex items-center gap-1 rounded-full border border-accent-2 bg-surface-alt px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface transition"
+                >
+                  <Users className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                  <span>Pick Team</span>
+                </button>
               )}
-            </button>
-          );
-        })()}
 
-        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING') && isAlive && draftMatters(bundle) && (
-          <button
-            type="button"
-            onClick={() => setActiveSheet('draft')}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-          >
-            <Target className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-            <span>Draft</span>
-          </button>
-        )}
+              {slCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSheet('shortlist')}
+                  className="inline-flex items-center gap-1 rounded-full border border-danger/50 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
+                  <span>Shortlist</span>
+                  <span className="rounded-full px-1 text-[10px] font-mono bg-danger/15 text-danger">
+                    {slCount}
+                  </span>
+                </button>
+              )}
 
-        {(pub.phase === 'MIDDAY' || pub.phase === 'EVENING' || pub.phase === 'NIGHT') && (() => {
-          const slCount = livingShortlist(bundle).length;
-          if (slCount === 0) return null;
-          return (
-            <button
-              type="button"
-              onClick={() => setActiveSheet('shortlist')}
-              className="inline-flex items-center gap-1 rounded-full border border-danger/50 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-            >
-              <AlertTriangle className="w-3.5 h-3.5 text-danger shrink-0" />
-              <span>Shortlist</span>
-              <span className="rounded-full px-1 text-[10px] font-mono bg-danger/15 text-danger">{slCount}</span>
-            </button>
-          );
-        })()}
+              {intelCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSheet('intel')}
+                  className="inline-flex items-center gap-1 rounded-full border border-accent-2/60 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                  <span>Clues</span>
+                  <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">
+                    {intelCount}
+                  </span>
+                </button>
+              )}
 
-        {Array.isArray(secret?.blurryIntel) && secret.blurryIntel.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setActiveSheet('intel')}
-            className="inline-flex items-center gap-1 rounded-full border border-accent-2/60 bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-            <span>Clues</span>
-            <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">
-              {secret.blurryIntel.length}
-            </span>
-          </button>
-        )}
+              <button
+                type="button"
+                onClick={() => {
+                  setNewsTab('news');
+                  setActiveSheet('news_plan');
+                }}
+                className={`inline-flex items-center gap-1 rounded-full border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
+                  hasNewsAlert ? 'border-danger/60' : 'border-border'
+                }`}
+              >
+                <Newspaper
+                  className={`w-3.5 h-3.5 shrink-0 ${hasNewsAlert ? 'text-danger' : 'text-accent-2'}`}
+                />
+                <span>News &amp; Plan</span>
+                {news.length > 0 && (
+                  <span
+                    className={`rounded-full px-1 text-[10px] font-mono ${
+                      hasNewsAlert ? 'bg-danger/20 text-danger' : 'bg-surface-alt text-ink-muted'
+                    }`}
+                  >
+                    {news.length}
+                  </span>
+                )}
+              </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveSheet('news')}
-          className={`inline-flex items-center gap-1 rounded-full border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
-            hasNewsAlert ? 'border-danger/60' : 'border-border'
-          }`}
-        >
-          <Newspaper className={`w-3.5 h-3.5 shrink-0 ${hasNewsAlert ? 'text-danger' : 'text-accent-2'}`} />
-          <span>News</span>
-          {news.length > 0 && (
-            <span
-              className={`rounded-full px-1 text-[10px] font-mono ${
-                hasNewsAlert ? 'bg-danger/20 text-danger' : 'bg-surface-alt text-ink-muted'
-              }`}
-            >
-              {news.length}
-            </span>
-          )}
-        </button>
+              {hasExtras && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSheet('extras')}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition ${
+                    openReqs > 0 || hasPass ? 'border-accent-2 bg-surface-alt' : 'border-border bg-surface'
+                  }`}
+                >
+                  <Target className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                  <span>Extras</span>
+                  {openReqs > 0 ? (
+                    <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2 text-bg">
+                      {openReqs}
+                    </span>
+                  ) : hasPass ? (
+                    <span className="rounded-full px-1 text-[10px] font-mono bg-accent-2/15 text-accent-2">
+                      Pass
+                    </span>
+                  ) : null}
+                </button>
+              )}
 
-        <button
-          type="button"
-          onClick={() => setActiveSheet('plan')}
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-        >
-          <CalendarDays className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-          <span>Plan</span>
-        </button>
-
-        {onOpenGuide && (
-          <button
-            type="button"
-            onClick={onOpenGuide}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-          >
-            <BookOpen className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-            <span>Guide</span>
-          </button>
-        )}
-
-        {onOpenRole && secret && !coverIdActive && (
-          <button
-            type="button"
-            onClick={onOpenRole}
-            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink hover:bg-surface-alt transition"
-          >
-            <Eye className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-            <span>My Role</span>
-          </button>
-        )}
-
-        {bundle.isOrganiser && (
-          <button
-            type="button"
-            onClick={() => setActiveSheet('host')}
-            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-surface-alt transition ${
-              pub.paused ? 'border-danger/70 bg-danger/10 text-danger' : 'border-accent-2/50 bg-surface text-accent-2'
-            }`}
-          >
-            <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
-            <span>{pub.paused ? 'Host · Paused' : 'Host'}</span>
-          </button>
-        )}
-      </div>
-
-      {/* 3-Phase Transition Modals: Overnight Brief (Day open) & Mission Outcomes (Evening open) */}
-      <ModalSheet
-        open={phaseBriefModal === 'day'}
-        onClose={() => setPhaseBriefModal(null)}
-        title={`Day ${pub.day} — Overnight Brief`}
-        subtitle="What happened in the night before today's mission opens"
-      >
-        <div className="space-y-3 text-xs text-ink">
-          <p className="rounded-lg border border-border bg-bg p-3">
-            {prevHist?.nightSummary
-              ? modernNightText(prevHist.nightSummary)
-              : 'The night passed quietly. Today’s squads are ready.'}
-          </p>
-          {dawnReveal && <p className="rounded-lg border border-accent-2/50 bg-surface-alt p-3">{dawnReveal}</p>}
-          {secret?.marked && !coverIdActive && (
-            <div className="rounded-lg border border-danger/60 bg-danger/10 p-3 text-danger">
-              <strong>Private Notice:</strong> You were Marked in the night. One more strike will eliminate you unless shielded.
+              {bundle.isOrganiser && (
+                <button
+                  type="button"
+                  onClick={() => setActiveSheet('host')}
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 text-[11px] font-semibold hover:bg-surface-alt transition ${
+                    pub.paused
+                      ? 'border-danger/70 bg-danger/10 text-danger'
+                      : 'border-accent-2/50 bg-surface text-accent-2'
+                  }`}
+                >
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                  <span>{pub.paused ? 'Host · Paused' : 'Host'}</span>
+                </button>
+              )}
             </div>
-          )}
-          {cluePack.question && (
-            <div className="rounded-lg border border-accent-2/40 bg-surface-alt/60 p-3 space-y-1">
-              <div className="text-[10px] font-mono uppercase text-accent-2 font-bold">Question of the Day</div>
-              <p>{cluePack.question}</p>
-            </div>
-          )}
-          {canShareDispatch && (
-            <button
-              type="button"
-              onClick={() => {
-                setPhaseBriefModal(null);
-                setShowDispatch(true);
-              }}
-              className="w-full py-2.5 rounded-lg bg-accent text-white font-semibold text-xs"
-            >
-              Share Morning Dispatch to WhatsApp
-            </button>
-          )}
-        </div>
-      </ModalSheet>
 
-      <ModalSheet
-        open={phaseBriefModal === 'evening'}
-        onClose={() => setPhaseBriefModal(null)}
-        title={`Day ${pub.day} — Mission Outcomes`}
-        subtitle="Who picked what before Evening banishment voting begins"
-      >
-        <div className="space-y-3 text-xs text-ink">
-          {dayHist?.cleanDay && hasDangerMeter(config) && (
-            <p className="rounded-xl border border-success/50 bg-success/10 p-3">
-              <strong>Clean day:</strong> every mission passed, so the {copy.dangerMeterName} won&apos;t rise tonight.
-            </p>
-          )}
-          {Object.values(dayHist?.squadResults || {}).map((r) => (
-            <div
-              key={r.squadId}
-              className={`rounded-xl border p-3 space-y-2 ${
-                r.outcome === 'SABOTAGED'
-                  ? 'border-danger/60 bg-danger/10'
-                  : 'border-success/50 bg-success/10'
-              }`}
+            {/* 3-Phase Transition Modals: Overnight Brief (Day open) & Mission Outcomes (Evening open) */}
+            <ModalSheet
+              open={phaseBriefModal === 'day'}
+              onClose={() => setPhaseBriefModal(null)}
+              title={`Day ${pub.day} — Overnight Brief`}
+              subtitle="What happened in the night before today's mission opens"
             >
-              <div className="font-semibold">{r.summary}</div>
-              {r.revealPhoto && (
-                <figure className="space-y-1 border-t border-border/60 pt-2">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
-                    Full Photo Reveal
+              <div className="space-y-3 text-xs text-ink">
+                <p className="rounded-lg border border-border bg-bg p-3">
+                  {prevHist?.nightSummary
+                    ? themeizeText(prevHist.nightSummary, copy)
+                    : 'The night passed quietly. Today’s squads are ready.'}
+                </p>
+                {dawnReveal && (
+                  <p className="rounded-lg border border-accent-2/50 bg-surface-alt p-3">
+                    {themeizeText(dawnReveal, copy)}
+                  </p>
+                )}
+                {secret?.marked && !coverIdActive && (
+                  <div className="rounded-lg border border-danger/60 bg-danger/10 p-3 text-danger">
+                    <strong>Private Notice:</strong> You were Marked in the night. One more strike will eliminate you unless shielded.
                   </div>
-                  <img
-                    src={r.revealPhoto.imageDataUrl}
-                    alt={r.revealPhoto.caption}
-                    className="w-52 h-52 mx-auto rounded-lg object-cover border border-border"
-                  />
-                  <figcaption className="text-[11px] text-ink-muted text-center">
-                    {r.revealPhoto.caption}
-                  </figcaption>
-                </figure>
-              )}
-              {r.revealAudio && (
-                <div className="space-y-1 border-t border-border/60 pt-2">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
-                    Original Clip Reveal
+                )}
+                {cluePack.question && (
+                  <div className="rounded-lg border border-accent-2/40 bg-surface-alt/60 p-3 space-y-1">
+                    <div className="text-[10px] font-mono uppercase text-accent-2 font-bold">
+                      Question of the Day
+                    </div>
+                    <p>{cluePack.question}</p>
                   </div>
-                  <WiretapPlayer
-                    audioDataUrl={r.revealAudio.audioDataUrl}
-                    mimeType={r.revealAudio.mimeType}
-                    pitchRate={1}
-                    label="Play Forward (Original)"
-                    compact
-                  />
-                  <p className="text-[11px] text-ink-muted">{r.revealAudio.caption}</p>
-                </div>
-              )}
-              {Array.isArray(r.sketches) && r.sketches.length > 0 && (
-                <FakeArtistGallery sketches={r.sketches} />
-              )}
-              {Array.isArray(r.dilemmaReveals) && r.dilemmaReveals.length > 0 && (
-                <ul className="space-y-1 border-t border-border/60 pt-2">
-                  {r.dilemmaReveals.map((rev) => (
-                    <li key={rev.uid} className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className="font-semibold">{rev.name}</span>
-                      <span className="text-ink-muted">{rev.display}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ))}
-          {Array.isArray(secret?.blurryIntel) &&
-            secret.blurryIntel.filter((b) => b.day === pub.day).length > 0 && (
-              <div className="rounded-xl border border-accent-2/50 bg-surface-alt/70 p-3 space-y-1">
-                <div className="text-[10px] font-mono uppercase font-bold text-accent-2">
-                  Private intel
-                </div>
-                {secret.blurryIntel
-                  .filter((b) => b.day === pub.day)
-                  .map((b, i) => (
-                    <p key={i} className="text-xs">
-                      {b.text}
-                    </p>
-                  ))}
+                )}
+                {canShareDispatch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhaseBriefModal(null);
+                      setShowDispatch(true);
+                    }}
+                    className="w-full py-2.5 rounded-lg bg-accent text-white font-semibold text-xs"
+                  >
+                    Share Morning Dispatch to WhatsApp
+                  </button>
+                )}
               </div>
-            )}
-        </div>
-      </ModalSheet>
+            </ModalSheet>
 
-      <ModalSheet
-        open={activeSheet === 'shortlist'}
-        onClose={() => setActiveSheet(null)}
-        title="Who can be attacked tonight (Shortlist)"
-        subtitle="Players currently on the shortlist"
-      >
-        <ShortlistCard bundle={bundle} hiddenName={copy.hiddenFaction} />
-      </ModalSheet>
+            <ModalSheet
+              open={phaseBriefModal === 'evening'}
+              onClose={() => setPhaseBriefModal(null)}
+              title={`Day ${pub.day} — Mission Outcomes`}
+              subtitle="Who picked what before Evening banishment voting begins"
+            >
+              <div className="space-y-3 text-xs text-ink">
+                {dayHist?.cleanDay && hasDangerMeter(config) && (
+                  <p className="rounded-xl border border-success/50 bg-success/10 p-3">
+                    <strong>Clean day:</strong> every mission passed, so the {copy.dangerMeterName} won&apos;t rise tonight.
+                  </p>
+                )}
+                {Object.values(dayHist?.squadResults || {}).map((r) => (
+                  <div
+                    key={r.squadId}
+                    className={`rounded-xl border p-3 space-y-2 ${
+                      r.outcome === 'SABOTAGED'
+                        ? 'border-danger/60 bg-danger/10'
+                        : 'border-success/50 bg-success/10'
+                    }`}
+                  >
+                    <div className="font-semibold">{themeizeText(r.summary, copy)}</div>
+                    {r.revealPhoto && (
+                      <figure className="space-y-1 border-t border-border/60 pt-2">
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+                          Full Photo Reveal
+                        </div>
+                        <img
+                          src={r.revealPhoto.imageDataUrl}
+                          alt={r.revealPhoto.caption}
+                          className="w-52 h-52 mx-auto rounded-lg object-cover border border-border"
+                        />
+                        <figcaption className="text-[11px] text-ink-muted text-center">
+                          {r.revealPhoto.caption}
+                        </figcaption>
+                      </figure>
+                    )}
+                    {r.revealAudio && (
+                      <div className="space-y-1 border-t border-border/60 pt-2">
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
+                          Original Clip Reveal
+                        </div>
+                        <WiretapPlayer
+                          audioDataUrl={r.revealAudio.audioDataUrl}
+                          mimeType={r.revealAudio.mimeType}
+                          pitchRate={1}
+                          label="Play Forward (Original)"
+                          compact
+                        />
+                        <p className="text-[11px] text-ink-muted">{r.revealAudio.caption}</p>
+                      </div>
+                    )}
+                    {Array.isArray(r.sketches) && r.sketches.length > 0 && (
+                      <FakeArtistGallery sketches={r.sketches} />
+                    )}
+                    {Array.isArray(r.dilemmaReveals) && r.dilemmaReveals.length > 0 && (
+                      <ul className="space-y-1 border-t border-border/60 pt-2">
+                        {r.dilemmaReveals.map((rev) => (
+                          <li key={rev.uid} className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-semibold">{rev.name}</span>
+                            <span className="text-ink-muted">{rev.display}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ))}
+                {Array.isArray(secret?.blurryIntel) &&
+                  secret.blurryIntel.filter((b) => b.day === pub.day).length > 0 && (
+                    <div className="rounded-xl border border-accent-2/50 bg-surface-alt/70 p-3 space-y-1">
+                      <div className="text-[10px] font-mono uppercase font-bold text-accent-2">
+                        Private intel
+                      </div>
+                      {secret.blurryIntel
+                        .filter((b) => b.day === pub.day)
+                        .map((b, i) => (
+                          <p key={i} className="text-xs">
+                            {themeizeText(b.text, copy)}
+                          </p>
+                        ))}
+                    </div>
+                  )}
+              </div>
+            </ModalSheet>
 
-      <ModalSheet
-        open={activeSheet === 'lead'}
-        onClose={() => setActiveSheet(null)}
-        title="Mission Lead"
-        subtitle="Swap two players across today’s squads"
-      >
-        <MissionLeadCard bundle={bundle} />
-      </ModalSheet>
+            <ModalSheet
+              open={activeSheet === 'shortlist'}
+              onClose={() => setActiveSheet(null)}
+              title="Who can be attacked tonight (Shortlist)"
+              subtitle="Players currently on the shortlist"
+            >
+              <ShortlistCard bundle={bundle} hiddenName={copy.hiddenFaction} />
+            </ModalSheet>
 
-      <ModalSheet
-        open={activeSheet === 'draft'}
-        onClose={() => setActiveSheet(null)}
-        title="Squad Draft"
-        subtitle="Vote on tomorrow’s squad lineup"
-      >
-        <DraftCard bundle={bundle} />
-      </ModalSheet>
+            <ModalSheet
+              open={activeSheet === 'lead'}
+              onClose={() => setActiveSheet(null)}
+              title="Mission Lead"
+              subtitle="Swap two players across today’s squads"
+            >
+              <MissionLeadCard bundle={bundle} />
+            </ModalSheet>
 
-      <ModalSheet
-        open={activeSheet === 'intel'}
-        onClose={() => setActiveSheet(null)}
-        title="Private clues (Blurry Intel)"
-        subtitle="Clues for your team, and anything only you have seen (stays visible under Cover ID)"
-      >
-        <div className="space-y-2">
-          {(secret?.blurryIntel || []).slice(-5).map((item, idx) => (
-            <p key={idx} className="text-xs text-ink rounded-lg border border-accent-2/40 bg-surface-alt/50 p-2.5">
-              <span className="font-mono text-[10px] text-accent-2 font-bold mr-1.5">D{item.day}</span>
-              {plainReceipt(item.text)}
-            </p>
-          ))}
-        </div>
-      </ModalSheet>
+            <ModalSheet
+              open={activeSheet === 'intel'}
+              onClose={() => setActiveSheet(null)}
+              title="Private clues (Blurry Intel)"
+              subtitle="Clues for your team, and anything only you have seen (stays visible under Cover ID)"
+            >
+              <div className="space-y-2">
+                {(secret?.blurryIntel || []).slice(-5).map((item, idx) => (
+                  <p key={idx} className="text-xs text-ink rounded-lg border border-accent-2/40 bg-surface-alt/50 p-2.5">
+                    <span className="font-mono text-[10px] text-accent-2 font-bold mr-1.5">D{item.day}</span>
+                    {plainReceipt(item.text, copy)}
+                  </p>
+                ))}
+              </div>
+            </ModalSheet>
 
-      <ModalSheet
-        open={activeSheet === 'leader'}
-        onClose={() => setActiveSheet(null)}
-        title="Team Leader"
-        subtitle="Publicly pick tomorrow’s first team"
-      >
-        <TeamLeaderCard key={`leader_${pub.day}_${myUid}`} bundle={bundle} />
-      </ModalSheet>
+            <ModalSheet
+              open={activeSheet === 'leader'}
+              onClose={() => setActiveSheet(null)}
+              title="Team Leader"
+              subtitle="Publicly pick tomorrow’s first team"
+            >
+              <TeamLeaderCard key={`leader_${pub.day}_${myUid}`} bundle={bundle} />
+            </ModalSheet>
 
-      <ModalSheet
-        open={activeSheet === 'meetings'}
-        onClose={() => setActiveSheet(null)}
-        title="Private Meetings"
-        subtitle="Request or accept a 1-on-1 WhatsApp chat — everyone sees who met, never what was said"
-      >
-        <MeetingCard key={`meet_${pub.day}_${myUid}`} bundle={bundle} />
-      </ModalSheet>
+            <ModalSheet
+              open={activeSheet === 'news_plan'}
+              onClose={() => setActiveSheet(null)}
+              title="News & Plan"
+              subtitle="Overnight report, mission details, timetable & WhatsApp share"
+            >
+              <div className="space-y-3">
+                <div className="inline-flex rounded-lg border border-border bg-bg p-0.5 text-[11px] font-semibold">
+                  {(
+                    [
+                      ['news', `News (${news.length})`],
+                      ['plan', 'Plan & Share'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setNewsTab(id)}
+                      className={`px-3 py-1 rounded-md transition ${
+                        newsTab === id ? 'bg-accent-2 text-bg' : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
 
-      <ModalSheet
-        open={activeSheet === 'reads'}
-        onClose={() => setActiveSheet(null)}
-        title="Daily Reads"
-        subtitle="Private trust & suspect picks published together when voting opens"
-      >
-        <ReadsCard key={`${pub.day}_${myUid}`} bundle={bundle} />
-      </ModalSheet>
+                {newsTab === 'news' ? (
+                  news.length === 0 ? (
+                    <p className="text-xs text-ink-muted">
+                      No news yet today. Check back after the next phase closes.
+                    </p>
+                  ) : (
+                    <InfoList items={news} />
+                  )
+                ) : (
+                  <div className="space-y-3">
+                    {canShareDispatch && (
+                      <div className="space-y-2">
+                        {summary && (
+                          <button
+                            type="button"
+                            onClick={() => void shareToGroup(summary, setSummaryCopied)}
+                            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-accent-2 text-bg font-semibold py-2 px-3 text-xs shadow-sm hover:opacity-95 transition"
+                          >
+                            <Send className="w-4 h-4 shrink-0" />
+                            <span>
+                              {summaryCopied
+                                ? 'Copied. Paste it in your group'
+                                : 'Send today’s results to WhatsApp'}
+                            </span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveSheet(null);
+                            setShowDispatch(true);
+                          }}
+                          className={`w-full inline-flex items-center justify-center gap-2 rounded-lg font-semibold py-2 px-3 text-xs transition ${
+                            summary
+                              ? 'border border-border text-ink hover:bg-surface-alt'
+                              : 'bg-accent-2 text-bg shadow-sm hover:opacity-95'
+                          }`}
+                        >
+                          <Share2 className="w-4 h-4 shrink-0" />
+                          <span>Share {shareLabel} Image to WhatsApp</span>
+                        </button>
+                      </div>
+                    )}
+                    <InfoList items={more} />
+                  </div>
+                )}
+              </div>
+            </ModalSheet>
 
-      <ModalSheet
-        open={activeSheet === 'news'}
-        onClose={() => setActiveSheet(null)}
-        title="News & Details"
-        subtitle="Overnight report, mission answers, teams & overnight suspicions"
-      >
-        {news.length === 0 ? (
-          <p className="text-xs text-ink-muted">No news yet today. Check back after the next phase closes.</p>
-        ) : (
-          <InfoList items={news} />
-        )}
-      </ModalSheet>
+            <ModalSheet
+              open={activeSheet === 'extras'}
+              onClose={() => setActiveSheet(null)}
+              title="Optional Extras"
+              subtitle="Private meetings, daily reads & squad draft"
+            >
+              <div className="space-y-4">
+                {meetingsOpenToday && (
+                  <section className="space-y-1.5">
+                    <h4 className="text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
+                      Private Meetings
+                    </h4>
+                    <MeetingCard key={`meet_${pub.day}_${myUid}`} bundle={bundle} />
+                  </section>
+                )}
+                {readsOpenToday && (
+                  <section className="space-y-1.5">
+                    <h4 className="text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
+                      Daily Reads
+                    </h4>
+                    <ReadsCard key={`reads_${pub.day}_${myUid}`} bundle={bundle} />
+                  </section>
+                )}
+                {draftOpenToday && (
+                  <section className="space-y-1.5">
+                    <h4 className="text-[11px] font-mono uppercase tracking-wider text-accent-2 font-bold">
+                      Squad Draft
+                    </h4>
+                    <DraftCard bundle={bundle} />
+                  </section>
+                )}
+              </div>
+            </ModalSheet>
 
-      <ModalSheet
-        open={activeSheet === 'plan'}
-        onClose={() => setActiveSheet(null)}
-        title="Game Plan & Extras"
-        subtitle="Daily timetable, WhatsApp dispatches & optional actions"
-      >
-        <InfoList items={more} />
-      </ModalSheet>
-
-      <ModalSheet
-        open={activeSheet === 'host'}
-        onClose={() => setActiveSheet(null)}
-        title="Blind Host Controls"
-        subtitle="Manage clock, phases & rules without seeing secret roles or votes"
-      >
-        <OrganiserPanel bundle={bundle} defaultOpen bare />
-      </ModalSheet>
+            <ModalSheet
+              open={activeSheet === 'host'}
+              onClose={() => setActiveSheet(null)}
+              title="Blind Host Controls"
+              subtitle="Manage clock, phases & rules without seeing secret roles or votes"
+            >
+              <OrganiserPanel bundle={bundle} defaultOpen bare />
+            </ModalSheet>
+          </>
+        );
+      })()}
 
       <VoteRevealModal
         open={showReveal}

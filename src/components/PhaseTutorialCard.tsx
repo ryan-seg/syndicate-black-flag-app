@@ -90,7 +90,7 @@ export const PhaseTutorialCard: React.FC<PhaseTutorialCardProps> = ({
       : isV8
         ? 'Rewards'
         : usesShieldDraw
-          ? 'Shield & Danger'
+          ? `Shield & ${copy.dangerMeterName}`
           : copy.dangerMeterName;
 
   const content: Record<

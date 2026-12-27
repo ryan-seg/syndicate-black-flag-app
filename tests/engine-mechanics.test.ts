@@ -319,7 +319,7 @@ describe('Night actions', () => {
     );
     await advance();
     const g = await readGame();
-    assert.match(g.secrets.u5.powerResults.at(-1).summary, /Crew B contained 2 Hidden/);
+    assert.match(g.secrets.u5.powerResults.at(-1).summary, /Crew B contained 2 Undercover Agent\(s\)/);
   });
 
   it('inspects the real ballot even on an anonymous day', async () => {

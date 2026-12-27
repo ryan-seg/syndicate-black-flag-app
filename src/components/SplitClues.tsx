@@ -12,10 +12,16 @@ import {
  * My piece of the answer, with buttons that write a WhatsApp message claiming any of the options.
  * Everyone gets the same buttons, so nobody's screen shows whether they mean to tell the truth.
  */
-export const SplitCluePiece: React.FC<{ clue: SplitClueSecret; players: number; showTruth: boolean }> = ({
+export const SplitCluePiece: React.FC<{
+  clue: SplitClueSecret;
+  players: number;
+  showTruth: boolean;
+  hiddenLabel?: string;
+}> = ({
   clue,
   players,
   showTruth,
+  hiddenLabel = 'Secret',
 }) => {
   const [copied, setCopied] = useState(false);
   const pack = getSplitCluePack(clue.packId);
@@ -55,7 +61,7 @@ export const SplitCluePiece: React.FC<{ clue: SplitClueSecret; players: number; 
       </div>
       {showTruth && clue.answer && (
         <p className="text-[10px] text-danger bg-danger/10 border border-danger/50 rounded-lg px-2 py-1 leading-tight">
-          <strong>Hidden:</strong> {splitAnswerLabel(clue.answer, players, clue.packId)}.{' '}
+          <strong>{hiddenLabel}:</strong> {splitAnswerLabel(clue.answer, players, clue.packId)}.{' '}
           {clue.sameKind ? `${clue.sameKind} other(s) hold ${kind.label}.` : `Only you hold ${kind.label}.`}
         </p>
       )}

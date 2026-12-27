@@ -242,7 +242,12 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
 
   const splitPiece =
     missionId === 'split_clues' && mySecret?.splitClue?.day === pub.day ? (
-      <SplitCluePiece clue={mySecret.splitClue} players={squad.memberUids.length} showTruth={showHiddenOptions} />
+      <SplitCluePiece
+        clue={mySecret.splitClue}
+        players={squad.memberUids.length}
+        showTruth={showHiddenOptions}
+        hiddenLabel={copy.hiddenRank}
+      />
     ) : null;
 
   const hotSpot = missionId === 'hot_spot' ? squad.hotSpot : null;
@@ -349,8 +354,8 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       : 'Clue + reward chance';
 
   return (
-    <div className="space-y-2">
-      <div className="p-2 rounded-xl bg-surface border border-border space-y-1">
+    <div className="space-y-2.5">
+      <div className="p-3 rounded-xl bg-surface border border-border space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <h4 className="text-sm font-bold text-ink truncate">{meta?.title ?? 'Daily Mission'}</h4>
@@ -364,19 +369,21 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
               className="inline-flex items-center gap-1 rounded-full border border-border bg-bg px-2 py-0.5 text-[10px] font-mono text-accent-2 hover:bg-surface-alt shrink-0"
             >
               <HelpCircle className="w-3 h-3" />
-              Rules
+              Details
             </button>
           )}
         </div>
-        <div className="text-[11px] font-semibold text-accent-2 bg-surface-alt border border-accent-2/40 rounded-lg px-2 py-1 leading-snug">
-          Pass: {passRequirement}
-        </div>
-        <div className="grid grid-cols-2 gap-1.5 text-[10px] leading-tight">
-          <div className="rounded-lg bg-success/15 border border-success/50 px-2 py-1 text-success truncate">
-            <strong>Win:</strong> {winShort}
+        {guide?.play && (
+          <p className="text-xs text-ink leading-snug">{guide.play}</p>
+        )}
+        <div className="pt-1.5 border-t border-border/60 space-y-0.5 text-[11px] leading-snug">
+          <div className="text-accent-2 font-medium">
+            Goal: <span className="text-ink font-normal">{passRequirement}</span>
           </div>
-          <div className="rounded-lg bg-danger/15 border border-danger/50 px-2 py-1 text-danger truncate">
-            <strong>Fail:</strong> {failShort}
+          <div className="text-[10.5px] text-ink-muted">
+            <span className="text-success font-semibold">Win:</span> {winShort}
+            <span className="mx-1.5 opacity-50">·</span>
+            <span className="text-danger font-semibold">Fail:</span> {failShort}
           </div>
         </div>
         {pub.day === 1 && Object.keys(pub.players).length === 6 && Number(config.rulesVersion || 1) >= 9 && (
@@ -777,7 +784,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   className="accent-danger"
                 />
                 <span className="text-xs text-ink">
-                  <strong>Spoil if Elected</strong> (Hidden): quietly fail the delivery if you are chosen as Courier.
+                  <strong>Spoil if Elected</strong> ({copy.hiddenRank}): quietly fail the delivery if you are chosen as Courier.
                 </span>
               </label>
             )}
@@ -1391,7 +1398,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       {missionId === 'the_dragnet' && (
         <div className="space-y-2">
           <p className="text-xs text-ink-muted leading-snug">
-            Tag <strong className="text-ink">1 player you think is Hidden</strong> — catch at least one in the top{' '}
+            Tag <strong className="text-ink">1 player you think is {copy.hiddenRank}</strong> — catch at least one in the top{' '}
             <strong className="text-accent-2">{netSize}</strong> to pass:
           </p>
           <div className="grid grid-cols-2 gap-2">
@@ -2105,7 +2112,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                     Smudge the Ink
                   </span>
                   <span className="shrink-0 text-[10px] font-mono px-1.5 py-0.5 rounded bg-danger/15 text-danger border border-danger/50">
-                    +1 Hidden Ego
+                    +1 Secret Ego
                   </span>
                 </div>
                 <div className="text-[11px] text-ink-muted mt-0.5">

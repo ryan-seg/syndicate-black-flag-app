@@ -322,12 +322,42 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
     if (oneVote && phase === 'FINALE' && !pub.finalPleasOutAt) {
       for (const uid of bots) if (!secrets[uid]?.finalPlea) updates[`secrets/${uid}/finalPlea`] = pick(DEMO_PLEAS);
     }
+    const activeRunoff: string[] | null =
+      phase === 'EVENING' && Array.isArray(pub.eveningRunoffUids) && pub.eveningRunoffUids.length > 1
+        ? pub.eveningRunoffUids
+        : phase === 'EVENING' && Array.isArray(pub.redAlertRunoffUids) && pub.redAlertRunoffUids.length > 1
+        ? pub.redAlertRunoffUids
+        : phase === 'FINALE' && Array.isArray(pub.firePitRunoffUids) && pub.firePitRunoffUids.length > 1
+        ? pub.firePitRunoffUids
+        : null;
+    // Evidence-weighted heat from past sabotaged squads so large bot games actually banish players
+    const sabHeat: Record<string, number> = {};
+    for (const u of livingUids) sabHeat[u] = 0;
+    for (const dayRec of Object.values<any>(pub.history?.days || {})) {
+      const results = dayRec?.squadResults || {};
+      for (const sq of dayRec?.squads || []) {
+        if (results[sq.squadId]?.outcome !== 'SABOTAGED') continue;
+        for (const m of sq.memberUids || []) {
+          if (m in sabHeat) sabHeat[m] += 1;
+        }
+      }
+    }
+    const hiddenFocusTarget = pick(loyalUids) ?? null;
+
     for (const uid of bots) {
       if (daySubs.vote?.[uid] || (phase === 'EVENING' && players[uid]?.silenced)) continue;
-      const pool = isHidden(uid) ? loyalUids.filter((u) => u !== uid) : livingUids.filter((u) => u !== uid);
+      const basePool = isHidden(uid) ? loyalUids.filter((u) => u !== uid) : livingUids.filter((u) => u !== uid);
+      let pool: string[];
+      if (activeRunoff) {
+        const runoffLiving = activeRunoff.filter((u) => u !== uid && livingUids.includes(u));
+        const hiddenSafe = isHidden(uid) ? runoffLiving.filter((u) => !isHidden(u)) : runoffLiving;
+        pool = hiddenSafe.length > 0 ? hiddenSafe : runoffLiving;
+      } else {
+        pool = basePool;
+      }
       if (isFinalDossier) {
         // Traitors keep off each other unless a revote leaves them no one else
-        const open = tied ? livingUids.filter((u) => u !== uid && tied.includes(u)) : pool;
+        const open = tied ? livingUids.filter((u) => u !== uid && tied.includes(u)) : basePool;
         const picks = [...open].sort(() => Math.random() - 0.5).slice(0, dossierN);
         updates[`submissions/day_${day}/vote/${uid}`] = {
           targetUid: picks[0] ?? null,
@@ -344,7 +374,24 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
           updatedAt: Date.now(),
         };
       } else {
-        const target = pick(pool) ?? null;
+        let target: string | null = null;
+        if (!activeRunoff && phase === 'EVENING' && pool.length > 1) {
+          if (isHidden(uid) && hiddenFocusTarget && pool.includes(hiddenFocusTarget) && Math.random() < 0.65) {
+            target = hiddenFocusTarget;
+          } else if (!isHidden(uid) && Math.random() < 0.65) {
+            const ranked = [...pool].sort((a, b) => (sabHeat[b] || 0) - (sabHeat[a] || 0));
+            const topHeat = sabHeat[ranked[0]] || 0;
+            if (topHeat > 0) {
+              target = pick(ranked.slice(0, 3)) ?? ranked[0];
+            } else {
+              target = pick(pool) ?? null;
+            }
+          } else {
+            target = pick(pool) ?? null;
+          }
+        } else {
+          target = pick(pool) ?? null;
+        }
         updates[`submissions/day_${day}/vote/${uid}`] = {
           targetUid: target,
           changesCount: 1,
