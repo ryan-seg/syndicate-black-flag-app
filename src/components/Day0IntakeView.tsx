@@ -289,7 +289,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           </button>
         </div>
         <p className="text-[11px] text-ink-muted">
-          <strong className="text-ink">Cover ID:</strong> Tap the top-left logo anytime — it&apos;s a universal privacy mask for all players (Specialists, Marked players, and Hidden).
+          <strong className="text-ink">Cover ID:</strong> Tap the top-left logo anytime — it&apos;s a universal privacy mask for all players (including {copy.hiddenFaction}).
         </p>
 
         {pub.roomCode && (

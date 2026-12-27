@@ -4,6 +4,7 @@ import { THEMES } from '../config/themes';
 import { isV11 } from '../config/unlocks';
 import { blindEliminationsOn } from '../../server/src/setupRules.ts';
 import { soundFX } from '../services/soundEffects';
+import { factionLabel, themeizeText } from '../services/wording';
 import { DayHistory, GameBundle } from '../types/game';
 
 interface VoteRevealModalProps {
@@ -195,10 +196,10 @@ export const VoteRevealModal: React.FC<VoteRevealModalProps> = ({
             <div className="ink-stamp text-danger">
               {elimPlayer ? copy.eliminatedStamp : 'NO ELIMINATION'}
             </div>
-            <p className="text-sm font-semibold">{dayHistory.eliminatedReason}</p>
+            <p className="text-sm font-semibold">{themeizeText(dayHistory.eliminatedReason, copy)}</p>
             {elimPlayer && elimPlayer.revealedFaction && (
               <p className="text-xs font-mono text-accent-2">
-                True Allegiance: {elimPlayer.revealedFaction}
+                True Allegiance: {factionLabel(elimPlayer.revealedFaction, copy)}
               </p>
             )}
             {sideAtDawn && <p className="text-xs text-ink-muted">Their side is revealed in the morning.</p>}

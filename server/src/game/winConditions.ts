@@ -1,3 +1,5 @@
+import { themeTerms } from './themeWords.ts';
+
 // Authoritative win-condition evaluation for regular play, Red Alert votes, and finales.
 export function evaluateWinConditions(
   pub: Record<string, any>,
@@ -5,8 +7,12 @@ export function evaluateWinConditions(
   isFinale = false,
   // A full Danger Meter only ends the game after an evening vote (the "last chance"): it is not
   // checked at dawn or when missions close.
-  _dangerCounts = true
+  _dangerCounts = true,
+  theme?: string | null
 ): { winner: string; reason: string } | null {
+  const terms = themeTerms(theme);
+  const hiddenGroup = theme ? terms.hiddenFaction : 'Hidden operatives';
+  const hiddenOne = theme ? terms.hiddenRank : 'Hidden operative';
   if (pub.winner === 'NEUTRAL') {
     return { winner: 'NEUTRAL', reason: pub.winReason || 'Neutral Wildcard met win condition.' };
   }
@@ -25,17 +31,17 @@ export function evaluateWinConditions(
     return {
       winner: 'LOYAL',
       reason: anyHiddenAfk
-        ? 'No Hidden operatives remain in play (at least one was removed for inactivity).'
+        ? `No ${hiddenGroup} remain in play (at least one was removed for inactivity).`
         : (pub.dangerMeter || 0) >= 100
-        ? 'Red Alert triggered — and the vote caught the last Hidden operative!'
-        : 'All Hidden operatives were eliminated!',
+        ? `Red Alert triggered — and the vote caught the last ${hiddenOne}!`
+        : `All ${hiddenGroup} were eliminated!`,
     };
   }
   if (hiddenAlive >= loyalAlive) {
-    return { winner: 'HIDDEN', reason: 'Hidden operatives achieved numerical parity.' };
+    return { winner: 'HIDDEN', reason: `${hiddenGroup} achieved numerical parity.` };
   }
   if (isFinale && hiddenAlive > 0) {
-    return { winner: 'HIDDEN', reason: 'At least one Hidden operative survived the Final Tribunal.' };
+    return { winner: 'HIDDEN', reason: `At least one ${hiddenOne} survived the Final Tribunal.` };
   }
   return null;
 }

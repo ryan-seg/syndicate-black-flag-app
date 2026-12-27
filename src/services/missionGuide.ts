@@ -98,7 +98,7 @@ export function passGoal(id: GuidedMissionId, size: number, { public: pub, confi
     case 'wavelength':
       return `At least ${wavelengthTarget(living)} Sync players sharing a word with at least one other Sync player`;
     case 'blind_stop':
-      return `At least ${blindStopTarget(living)} players stopping inside their 5.00s window`;
+      return `At least ${blindStopTarget(living)} players stopping inside their target time window`;
     case 'dead_mans_switch':
       return `Combined banked points of at least ${deadMansTarget(size)}`;
   }
@@ -249,7 +249,7 @@ export function missionGuide(id: string, size: number, bundle: Pub): MissionGuid
       `${copy.hiddenFaction} can play a Ghost Word that shows normally without counting toward passing.`,
     ],
     blind_stop: [
-      'Start the timer (it disappears at 2.00s) and tap STOP as close to 5.00s as you can. One try only.',
+      'Start the timer (it disappears at 2.00s) and tap STOP as close to the target time as you can. One try only.',
       `Pass and the closest Bullseye (±0.30s) wins ${classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.audit}`}; otherwise the closest run wins ${WORDS.ballot}.`,
       'every tap time is shown honestly — anyone could miss the beat by half a second.',
     ],

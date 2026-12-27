@@ -32,7 +32,7 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     ...computeServerScaling(12),
     minPlayers: 12,
     maxPlayers: 18,
-    safetyNetNote: '3–4 squads, 6–7 day pace. Starting Bullets scale 2–5 with Danger Reload at 100%.',
+    safetyNetNote: '3–4 squads, 6–7 day pace. Starting Bullets scale 3–5 with Danger Reload at 100%.',
   },
   {
     ...computeServerScaling(19),

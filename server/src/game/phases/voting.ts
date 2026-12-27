@@ -27,6 +27,7 @@ import {
   selectEndgameMode,
 } from '../hybridEndgame.ts';
 import { evaluateWinConditions } from '../winConditions.ts';
+import { themeTerms, withRankArticle } from '../themeWords.ts';
 
 export async function handleFirePitFinale(
   gameRef: admin.database.Reference,
@@ -373,8 +374,13 @@ export async function handleEveningVote(
   }
 
   let eliminatedUid: string | null = null;
-  const tieCost = tieDelta > 0 ? ` (+${tieDelta}% Danger)` : '';
-  let reason = v11 ? `Nobody was voted for${tieCost}.` : `No majority reached (+${tieDelta}% Danger).`;
+  const terms = themeTerms(config.theme);
+  const dangerLabel = config.theme ? terms.dangerMeter : 'Danger';
+  const hiddenMany = config.theme ? terms.hiddenFaction : 'Hidden operatives';
+  const hiddenOne = config.theme ? terms.hiddenRank : 'Hidden operative';
+  const loyalOne = config.theme ? terms.loyalRank : 'Loyal';
+  const tieCost = tieDelta > 0 ? ` (+${tieDelta}% ${dangerLabel})` : '';
+  let reason = v11 ? `Nobody was voted for${tieCost}.` : `No majority reached (+${tieDelta}% ${dangerLabel}).`;
 
   const applyV8TieDanger = () => {
     if (tieDelta <= 0) return;
@@ -398,7 +404,7 @@ export async function handleEveningVote(
       eliminatedUid = leaders[0];
       reason = `${pub.players[eliminatedUid]?.displayName} reached a Day 1 majority (${maxVotes}/${aliveAll.length}).`;
     } else {
-      reason = `Day 1 ended with no strict majority (needed ${needed}/${aliveAll.length}) — no one banished${tieCost ? ', 0% Danger added' : ''}. All ballots revealed.`;
+      reason = `Day 1 ended with no strict majority (needed ${needed}/${aliveAll.length}) — no one banished${tieCost ? `, 0% ${dangerLabel} added` : ''}. All ballots revealed.`;
     }
   } else if (isRedAlert) {
     if (leaders.length === 0 || maxVotes === 0) {
@@ -407,7 +413,7 @@ export async function handleEveningVote(
         gameRef,
         game,
         'HIDDEN',
-        'Red Alert vote deadlocked with no valid ballots — Hidden operatives win!'
+        `Red Alert vote deadlocked with no valid ballots — ${hiddenMany} win!`
       );
       return;
     }
@@ -435,13 +441,16 @@ export async function handleEveningVote(
         gameRef,
         game,
         'HIDDEN',
-        'Red Alert runoff ended in a second tie — Hidden operatives win!'
+        `Red Alert runoff ended in a second tie — ${hiddenMany} win!`
       );
       return;
     }
     eliminatedUid = leaders[0];
     reason = `Red Alert banishment: ${pub.players[eliminatedUid]?.displayName} received ${maxVotes} vote${maxVotes === 1 ? '' : 's'}.`;
   } else if (leaders.length === 0) {
+    if (eveningRunoff.length > 1) {
+      reason = `No runoff votes counted${tieCost}.`;
+    }
     // Nobody cast a counting ballot: same outcome as a tie (+5% Danger, exempt from daily mission cap)
     if (v8) {
       applyV8TieDanger();
@@ -457,12 +466,12 @@ export async function handleEveningVote(
     if (v8 && isFinale && pub.finalDayTraitorEdge) {
       const loyalLeader = leaders.find((u) => secrets[u]?.faction !== 'HIDDEN');
       eliminatedUid = loyalLeader ?? leaders[0];
-      reason = `Tie broken by Danger-Reloaded Final Day edge — ${pub.players[eliminatedUid]?.displayName} banished.`;
+      reason = `Tie broken by ${dangerLabel}-Reloaded Final Day edge — ${pub.players[eliminatedUid]?.displayName} banished.`;
     } else if (v8) {
       applyV8TieDanger();
       reason = v11
         ? `The revote tied too, so nobody goes${tieCost}.`
-        : `Tied vote — no one was eliminated (+${tieDelta}% Danger).`;
+        : `Tied vote — no one was eliminated (+${tieDelta}% ${dangerLabel}).`;
     } else {
       const capVote =
         theme === 'pirates' && pub.captainUid && !leaders.includes(pub.captainUid)
@@ -475,7 +484,7 @@ export async function handleEveningVote(
         const nextDanger = Math.min(100, (pub.dangerMeter || 0) + tieDelta);
         updates['public/dangerMeter'] = nextDanger;
         if (nextDanger >= 100) updates['public/redAlert'] = true;
-        reason = `Tied vote — no one was eliminated (+${tieDelta}% Danger).`;
+        reason = `Tied vote — no one was eliminated (+${tieDelta}% ${dangerLabel}).`;
       }
     }
   }
@@ -505,17 +514,17 @@ export async function handleEveningVote(
         if (remainingHidden === 0) {
           redAlertOutcome = {
             winner: 'LOYAL',
-            reason: `Red Alert banishment caught the last Hidden operative (${pub.players[eliminatedUid].displayName})!`,
+            reason: `Red Alert banishment caught the last ${hiddenOne} (${pub.players[eliminatedUid].displayName})!`,
           };
         } else {
           const resetTo = Number(config.scaling?.redAlertResetTo ?? 65);
           updates['public/dangerMeter'] = resetTo;
-          reason = `Red Alert! ${pub.players[eliminatedUid].displayName} was Hidden — Danger Meter resets to ${resetTo}%.`;
+          reason = `Red Alert! ${pub.players[eliminatedUid].displayName} was ${withRankArticle(hiddenOne)} — ${dangerLabel} resets to ${resetTo}%.`;
         }
       } else {
         redAlertOutcome = {
           winner: 'HIDDEN',
-          reason: `Red Alert banishment eliminated ${pub.players[eliminatedUid].displayName} (Loyal) — Hidden operatives win!`,
+          reason: `Red Alert banishment eliminated ${pub.players[eliminatedUid].displayName} (${loyalOne}) — ${hiddenMany} win!`,
         };
       }
     }
@@ -587,7 +596,7 @@ export async function handleEveningVote(
   if (isFinale || fastNight) {
     const refreshed = (await gameRef.get()).val();
     // Rules v11: ending now would give away the side of whoever was voted out, so it waits for dawn
-    const win = v11 && !isFinale ? null : evaluateWinConditions(refreshed.public, refreshed.secrets, isFinale);
+    const win = v11 && !isFinale ? null : evaluateWinConditions(refreshed.public, refreshed.secrets, isFinale, true, refreshed.config?.theme);
     if (win) {
       await enterDebriefServer(gameRef, refreshed, win.winner, win.reason);
     } else if (fastNight) {
@@ -608,7 +617,7 @@ export async function handleRevealToNight(
   secrets: Record<string, any>,
   now: number
 ): Promise<void> {
-  const win = isV11Rules(config) ? null : evaluateWinConditions(pub, secrets);
+  const win = isV11Rules(config) ? null : evaluateWinConditions(pub, secrets, false, true, config.theme);
   if (win) {
     await enterDebriefServer(gameRef, game, win.winner, win.reason);
     return;
@@ -664,12 +673,19 @@ async function handleFinalVote(
   }
   const missed = hiddenUids.filter((u) => !result.outUids.includes(u));
   const winner = missed.length === 0 ? 'LOYAL' : 'HIDDEN';
+  const terms = themeTerms(game.config?.theme);
+  const hiddenOne = game.config?.theme ? terms.hiddenRank : 'Hidden player';
+  const hiddenMany = game.config?.theme ? terms.hiddenFaction : 'the Hidden';
   const names = result.outUids.map((u) => playerNames[u] || u).join(', ');
   const reason = names
     ? `The final vote sent out ${names}. ${
-        missed.length === 0 ? 'Every Hidden player was caught!' : `${missed.length} Hidden player${missed.length === 1 ? '' : 's'} got away!`
+        missed.length === 0
+          ? `Every ${hiddenOne} was caught!`
+          : missed.length === 1
+          ? `1 ${hiddenOne} got away!`
+          : `${missed.length} of ${hiddenMany} got away!`
       }`
-    : 'Nobody voted in the finale, so the Hidden got away!';
+    : `Nobody voted in the finale, so ${hiddenMany} got away!`;
   const updates: Record<string, any> = {
     'public/finaleRunoff': null,
     'public/dossierResult': {
@@ -734,6 +750,7 @@ export async function handleV8HybridFinale(
       playerNames,
       finalDayTraitorEdge: traitorEdge,
       arrestCount: pub.dossierArrestCount,
+      theme: config.theme,
     });
     const dossierUpdates: Record<string, any> = {
       'public/dossierResult': {
@@ -767,6 +784,7 @@ export async function handleV8HybridFinale(
       playerNames,
       finalDayTraitorEdge: traitorEdge,
       secretStep1: v10,
+      theme: config.theme,
     });
     if (res.eliminatedUid && pub.players?.[res.eliminatedUid]) {
       const elimUpdates: Record<string, any> = {
@@ -857,13 +875,15 @@ export async function handleV8HybridFinale(
 
   // Rules v10: with 3+ left the second vote always happens. Ending early would give the result away.
   if ((hiddenLeft === 0 && !v10) || remaining.length <= 2) {
+    const terms = themeTerms(config.theme);
+    const hiddenOne = config.theme ? terms.hiddenRank : 'Hidden operative';
     await enterDebriefServer(
       gameRef,
       refreshed,
       hiddenLeft > 0 ? 'HIDDEN' : 'LOYAL',
       hiddenLeft > 0
-        ? 'Final Fire Pit banishment left a Hidden operative standing!'
-        : 'Final Fire Pit banishment caught the last Hidden operative!'
+        ? `Final Fire Pit banishment left ${withRankArticle(hiddenOne)} standing!`
+        : `Final Fire Pit banishment caught the last ${hiddenOne}!`
     );
     return;
   }

@@ -3,6 +3,7 @@
 
 import { pickDecoyNominee } from './game/decoyNominee.ts';
 import { buildDiscreetClue } from './game/tools.ts';
+import { themeTerms, withRankArticle } from './game/themeWords.ts';
 import type { MissionRewardMode } from './setupRules.ts';
 
 export type DilemmaMissionId =
@@ -228,6 +229,8 @@ export interface DilemmaResolutionContext {
   discreetClues?: boolean;
   /** From config.scaling: the newer Short Straw and Courier rules */
   retunedMissions?: boolean;
+  /** Optional game theme for consistent faction/rank wording in Blurry Intel */
+  theme?: string | null;
 }
 
 export interface DilemmaResolutionResult {
@@ -292,8 +295,11 @@ export function buildFallbackBlurryIntel(
   squadUids: string[],
   livingUids: string[],
   factions: Record<string, 'LOYAL' | 'HIDDEN' | 'NEUTRAL'>,
-  playerNames: Record<string, string>
+  playerNames: Record<string, string>,
+  theme?: string | null
 ): string {
+  const terms = themeTerms(theme);
+  const hiddenWord = withRankArticle(terms.hiddenRank);
   const squadSet = new Set(squadUids);
   const outsiders = livingUids.filter((u) => !squadSet.has(u));
   const pool = outsiders.length >= 3 ? outsiders : livingUids;
@@ -314,7 +320,7 @@ export function buildFallbackBlurryIntel(
     picked.push(u);
   }
   const names = picked.map((u) => playerNames[u] || u).sort();
-  return `Blurry Intel: At least one of [${names.join(', ')}] is Hidden.`;
+  return `Blurry Intel: At least one of [${names.join(', ')}] is ${hiddenWord}.`;
 }
 
 export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaResolutionResult {
@@ -327,14 +333,18 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
     rewardMode,
     failDangerDelta,
     livingUids,
+    theme,
   } = ctx;
 
+  const terms = themeTerms(theme);
+  const hiddenWord = withRankArticle(terms.hiddenRank);
+  const loyalWord = withRankArticle(terms.loyalRank);
   const squadSize = squadUids.length;
   const nameOf = (uid: string) => playerNames[uid] || uid;
   const isHidden = (uid: string) => factions[uid] === 'HIDDEN';
   const fallbackClue = (): string =>
-    (ctx.discreetClues && buildDiscreetClue(squadUids, livingUids, factions, playerNames)?.text) ||
-    buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames);
+    (ctx.discreetClues && buildDiscreetClue(squadUids, livingUids, factions, playerNames, theme)?.text) ||
+    buildFallbackBlurryIntel(squadUids, livingUids, factions, playerNames, theme);
 
   const rewards: RewardGrant[] = [];
   const noProtectionUids: string[] = [];
@@ -441,7 +451,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         .map(([u]) => u);
       const clue =
         top2.length === 2 && top2.some((u) => !isHidden(u))
-          ? `Blurry Intel: Between ${nameOf(top2[0])} and ${nameOf(top2[1])}, at least one is Loyal.`
+          ? `Blurry Intel: Between ${nameOf(top2[0])} and ${nameOf(top2[1])}, at least one is ${loyalWord}.`
           : fallbackClue();
       deliverSquadIntel(clue);
       publicSummary = `Passed: enough Team Votes matched on ${nameOf(consensusNominee)}.`;
@@ -513,7 +523,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
         ctx.yesterdayTopVoteUid &&
         nonVoters.length >= 2 &&
         nonVoters.some((u) => isHidden(u))
-          ? `Blurry Intel: Among players who did NOT vote for ${nameOf(ctx.yesterdayTopVoteUid)}, at least one is Hidden.`
+          ? `Blurry Intel: Among players who did NOT vote for ${nameOf(ctx.yesterdayTopVoteUid)}, at least one is ${hiddenWord}.`
           : fallbackClue();
       deliverSquadIntel(clue);
     }
@@ -884,7 +894,7 @@ export function resolveDilemmaMission(ctx: DilemmaResolutionContext): DilemmaRes
       const neverFailed = (ctx.neverFailedUids || []).filter((u) => livingUids.includes(u));
       const clue =
         neverFailed.length >= 2 && neverFailed.some((u) => isHidden(u))
-          ? 'Blurry Intel: Among living players who have NEVER been on a failed mission, at least one is Hidden.'
+          ? `Blurry Intel: Among living players who have NEVER been on a failed mission, at least one is ${hiddenWord}.`
           : fallbackClue();
       deliverSquadIntel(clue);
     }

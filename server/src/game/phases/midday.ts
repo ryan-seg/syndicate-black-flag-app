@@ -43,6 +43,7 @@ import {
   listHeldToolLabels,
   type BlurryIntelPolarity,
 } from '../tools.ts';
+import { themeTerms } from '../themeWords.ts';
 
 export async function handleMiddayResolution(
   gameRef: admin.database.Reference,
@@ -160,7 +161,7 @@ export async function handleMiddayResolution(
         addReceipt(uid, `${sq.name}: clean mission. No Gold while injured, but you're healed.`);
         addPlayerNotice(updates, uid, 'no_pay_injured', Number(pub.day || 1), { team: sq.name });
       } else if (stakesOn && !middayFeatures.signatureMechanic) {
-        addReceipt(uid, `${sq.name}: mission won (${cool}% Danger).`);
+        addReceipt(uid, `${sq.name}: mission won (${cool}% ${config.theme ? themeTerms(config.theme).dangerMeter : 'Danger'}).`);
       } else {
         const reward = cleanMissionReward(sq.missionId, missionSubs[uid]?.choice, {
           day: Number(pub.day || 1),
@@ -182,11 +183,12 @@ export async function handleMiddayResolution(
         outcome: 'CLEAN',
         dangerDelta: cool,
         potDelta: potDeltaForSquad('CLEAN', isThreshold && !thresholdHit),
-        summary: `${sq.name} completed without sabotage (${cool}% Danger).${extraSummary}${leakNote}`,
+        summary: `${sq.name} completed without sabotage (${cool}% ${config.theme ? themeTerms(config.theme).dangerMeter : 'Danger'}).${extraSummary}${leakNote}`,
       },
     };
   };
 
+  const dangerLabel = config.theme ? themeTerms(config.theme).dangerMeter : 'Danger';
   const uniformFailDelta = Number(
     config.scaling?.failDangerDelta ?? config.scaling?.sabotageDelta ?? 20
   );
@@ -196,7 +198,7 @@ export async function handleMiddayResolution(
 
   /** What a failure cost, for games that have a Danger meter */
   const dangerTag = (delta: number, near = false): string =>
-    config.scaling?.dangerMeter === false ? '' : ` (${near ? 'Near miss: ' : ''}+${delta}% Danger)`;
+    config.scaling?.dangerMeter === false ? '' : ` (${near ? 'Near miss: ' : ''}+${delta}% ${dangerLabel})`;
   const claimMissionFailDanger = (mult = 1, nearMiss = false): number => {
     const raw = missionFailDanger(Math.round(uniformFailDelta * mult), nearMiss, config);
     const remaining = Math.max(0, dailyMissionCap - dailySabotageDangerAdded);
@@ -296,7 +298,8 @@ export async function handleMiddayResolution(
       neverFailedUids,
       keptVoteUidsAllSquads,
       discreetClues: rulesVersionOf(config) >= 9,
-        retunedMissions: Boolean(config.scaling?.retunedMissions),
+      retunedMissions: Boolean(config.scaling?.retunedMissions),
+      theme: config.theme,
     });
     if (!probe.passed && probe.hiddenCausedFailure) hiddenFailedSquadIds.add(String(sq.squadId));
   }
@@ -383,6 +386,7 @@ export async function handleMiddayResolution(
         // Everyone still in: with Split Clues that is the whole group
         mysteryPrizeUids: nameWheelOn(config) ? livingUidsList : null,
         now,
+        theme: config.theme,
         buildBlurryIntel: () => {
           const clue = buildAlternatingBlurryIntel(
             members,
@@ -390,7 +394,8 @@ export async function handleMiddayResolution(
             factionsMap,
             playerNamesMap,
             lastBlurryPolarity,
-            v9
+            v9,
+            config.theme
           );
           if (cluesHeld) return clue.text;
           lastBlurryPolarity = clue.polarity;
@@ -536,6 +541,7 @@ export async function handleMiddayResolution(
         keptVoteUidsAllSquads,
         discreetClues: rulesVersionOf(config) >= 9,
         retunedMissions: Boolean(config.scaling?.retunedMissions),
+        theme: config.theme,
       });
 
       let appliedDelta = 0;

@@ -1,3 +1,5 @@
+import { themeTerms, withRankArticle } from './themeWords.ts';
+
 // Rules v8.1 Hybrid Endgame (pure module, no Firebase dependency):
 // - <=5 survivors (or 1 living Traitor) -> 2-Step Fire Pit
 // - 6+ survivors AND 2+ living Traitors -> The Final Dossier (Top N, or Top N+1 when N >= 3)
@@ -53,8 +55,12 @@ export function resolveFinalDossier(opts: {
   finalDayTraitorEdge?: boolean;
   /** Set when the finale opened; worked out from the living Hidden if missing. */
   arrestCount?: number | null;
+  theme?: string | null;
 }): FinalDossierResult {
-  const { livingUids, hiddenUids, voteSubs, playerNames, finalDayTraitorEdge } = opts;
+  const { livingUids, hiddenUids, voteSubs, playerNames, finalDayTraitorEdge, theme } = opts;
+  const terms = themeTerms(theme);
+  const hiddenOne = theme ? terms.hiddenRank : 'Hidden operative';
+  const hiddenMany = theme ? terms.hiddenFaction : 'Hidden operatives';
   const livingSet = new Set(livingUids);
   const hiddenSet = new Set(hiddenUids.filter((u) => livingSet.has(u)));
   const n = Math.max(1, hiddenSet.size);
@@ -113,9 +119,11 @@ export function resolveFinalDossier(opts: {
     tallies,
     reason:
       winner === 'LOYAL'
-        ? `The Final Dossier arrested [${arrestedNames}] — every Hidden operative was caught!`
-        : `The Final Dossier arrested [${arrestedNames}] — ${missedHiddenUids.length} Hidden operative${
-            missedHiddenUids.length === 1 ? '' : 's'
+        ? `The Final Dossier arrested [${arrestedNames}] — every ${hiddenOne} was caught!`
+        : `The Final Dossier arrested [${arrestedNames}] — ${
+            missedHiddenUids.length === 1
+              ? `1 ${hiddenOne}`
+              : `${missedHiddenUids.length} of ${hiddenMany}`
           } slipped through!`,
   };
 }
@@ -141,8 +149,12 @@ export function resolveFirePitStep2(opts: {
    * already gone loses the game.
    */
   secretStep1?: boolean;
+  theme?: string | null;
 }): FirePitStep2Result {
-  const { livingUids, hiddenUids, voteSubs, playerNames, finalDayTraitorEdge, secretStep1 } = opts;
+  const { livingUids, hiddenUids, voteSubs, playerNames, finalDayTraitorEdge, secretStep1, theme } = opts;
+  const terms = themeTerms(theme);
+  const hiddenOne = theme ? terms.hiddenRank : 'Hidden operative';
+  const hiddenWord = withRankArticle(hiddenOne);
   const livingSet = new Set(livingUids);
   const hiddenSet = new Set(hiddenUids.filter((u) => livingSet.has(u)));
   let neededTrust = Math.floor(livingUids.length / 2) + 1;
@@ -174,8 +186,8 @@ export function resolveFirePitStep2(opts: {
       neededTrust,
       reason:
         hiddenLeft === 0
-          ? `Fire Pit Step 2: Trusted the Room (${trustCount}/${livingUids.length}) — every Hidden operative was gone!`
-          : `Fire Pit Step 2: Trusted the Room (${trustCount}/${livingUids.length}) — a Hidden operative survived!`,
+          ? `Fire Pit Step 2: Trusted the Room (${trustCount}/${livingUids.length}) — every ${hiddenOne} was gone!`
+          : `Fire Pit Step 2: Trusted the Room (${trustCount}/${livingUids.length}) — ${hiddenWord} survived!`,
     };
   }
 
@@ -198,7 +210,7 @@ export function resolveFirePitStep2(opts: {
       winner: 'HIDDEN',
       trustCount,
       neededTrust,
-      reason: `Fire Pit Step 2: Every Hidden operative was already gone, but the room turned on ${elimName}, an innocent player!`,
+      reason: `Fire Pit Step 2: Every ${hiddenOne} was already gone, but the room turned on ${elimName}, an innocent player!`,
     };
   }
 
@@ -210,10 +222,10 @@ export function resolveFirePitStep2(opts: {
     neededTrust,
     reason:
       remainingHidden === 0 && !eliminatedUid
-        ? 'Fire Pit Step 2: Nobody was banished — every Hidden operative was already gone!'
+        ? `Fire Pit Step 2: Nobody was banished — every ${hiddenOne} was already gone!`
         : remainingHidden === 0
-        ? `Fire Pit Step 2: Banished ${elimName} — the last Hidden operative was caught!`
-        : `Fire Pit Step 2: Banished ${elimName} — a Hidden operative survived!`,
+        ? `Fire Pit Step 2: Banished ${elimName} — the last ${hiddenOne} was caught!`
+        : `Fire Pit Step 2: Banished ${elimName} — ${hiddenWord} survived!`,
   };
 }
 

@@ -9,7 +9,7 @@ import {
   type SuspectNoteEntry,
 } from '../services/suspectNotes';
 import { GameBundle } from '../types/game';
-import { outLabel } from '../services/wording';
+import { factionLabel, outLabel } from '../services/wording';
 
 interface RosterTabProps {
   bundle: GameBundle;
@@ -116,7 +116,7 @@ export const RosterTab: React.FC<RosterTabProps> = ({ bundle }) => {
                     [{note.tag === 'TRUST' ? '✓ TRUST' : note.tag === 'SUSPECT' ? '! SUSPECT' : '~ SHIFTY'}]
                   </span>
                 )}
-                {p.revealedFaction && <span>• {p.revealedFaction}</span>}
+                {p.revealedFaction && <span>• {factionLabel(p.revealedFaction, copy)}</span>}
               </div>
             </div>
           </div>

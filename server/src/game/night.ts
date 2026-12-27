@@ -14,6 +14,7 @@ import {
 } from './shortlist.ts';
 import { dawnSideReveals, isV11Rules, nextShortlistSize, scoreNightGuesses } from './rulesV11.ts';
 import { isInvestigativeTool, resolveOvernightToolAction } from './tools.ts';
+import { themeTerms } from './themeWords.ts';
 
 const SPECIALIST_ROLE_IDS = new Set([
   'accountant', 'wiretap', 'consigliere', 'enforcer',
@@ -193,7 +194,8 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
         const sq = pub.currentSquads[Math.floor(Math.random() * pub.currentSquads.length)];
         const cnt = (sq.memberUids || []).filter((m: string) => secrets[m]?.faction === 'HIDDEN')
           .length;
-        addLedger(winUid, `Blind Bid Leak: ${sq.name} contained ${cnt} Hidden operative(s).`);
+        const hiddenLbl = config.theme ? themeTerms(config.theme).hiddenRank : 'Hidden operative';
+        addLedger(winUid, `Blind Bid Leak: ${sq.name} contained ${cnt} ${hiddenLbl}(s).`);
       }
     }
   }
@@ -239,7 +241,8 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
           const cnt = sq
             ? (sq.memberUids || []).filter((m: string) => effectiveFaction(m) === 'HIDDEN').length
             : 0;
-          addLedger(uid, `Squad Scan: ${sq?.name || 'Squad 1'} contained ${cnt} Hidden operative(s).`);
+          const hiddenLbl = config.theme ? themeTerms(config.theme).hiddenRank : 'Hidden operative';
+          addLedger(uid, `Squad Scan: ${sq?.name || 'Squad 1'} contained ${cnt} ${hiddenLbl}(s).`);
         }
       } else if (['enforcer', 'bosun', 'guardian'].includes(sec.roleId) && sub.targetUid !== uid) {
         updates[`secrets/${uid}/powerUsed`] = true;
@@ -273,6 +276,7 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
         currentSquads: pub.currentSquads || [],
         privateBallots,
         spoofedUid,
+        theme: config.theme,
       });
       if (toolRes.consumed && toolRes.perkKey) {
         updates[`secrets/${uid}/activePerks/${toolRes.perkKey}`] = false;
