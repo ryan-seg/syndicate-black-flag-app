@@ -1,9 +1,9 @@
 import React from 'react';
 import { generatePresetAvatar } from '../services/avatarFilter';
-import type { PlayerPublic, ThemeId } from '../types/game';
+import type { PublicPlayer, ThemeId } from '../types/game';
 
 interface PlayerAvatarProps {
-  player?: Pick<PlayerPublic, 'displayName' | 'avatarUrl'> | null;
+  player?: Pick<PublicPlayer, 'displayName' | 'avatarUrl'> | null;
   name?: string;
   theme: ThemeId;
   size?: 'xs' | 'sm' | 'md';
