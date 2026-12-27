@@ -47,16 +47,16 @@ describe('Theme wording consistency across server and client', () => {
   it('returns consistent Black Flag terms from themeTerms and factionLabel', () => {
     const piratesCopy = THEMES.pirates.copy.pg;
     const terms = themeTerms('pirates');
-    assert.equal(terms.hiddenRank, 'Royal Navy Mole');
+    assert.equal(terms.hiddenRank, 'Crown Spy');
     assert.equal(terms.hiddenFaction, 'The Crown Spies');
-    assert.equal(terms.loyalRank, 'Buccaneer');
+    assert.equal(terms.loyalRank, 'Crew member');
     assert.equal(terms.loyalFaction, 'The Crew');
     assert.equal(terms.dangerMeter, 'Navy Pursuit');
 
-    assert.equal(factionLabel('HIDDEN', piratesCopy), 'Royal Navy Mole');
+    assert.equal(factionLabel('HIDDEN', piratesCopy), 'Crown Spy');
     assert.equal(factionLabel('HIDDEN', piratesCopy, true), 'The Crown Spies');
     assert.equal(factionLabel('LOYAL', piratesCopy, true), 'The Crew');
-    assert.equal(factionLabel('LOYAL', piratesCopy), 'Buccaneer');
+    assert.equal(factionLabel('LOYAL', piratesCopy), 'Crew member');
   });
 
   it('rewrites legacy saved logs without leaving Hidden, Traitor, or Danger behind', () => {
@@ -65,15 +65,14 @@ describe('Theme wording consistency across server and client', () => {
       'Failed (+22% Danger). At least one is Hidden. DRAGNET HIT: At least one Traitor is among [A, B]! Too many Allies were caught.';
     const themed = themeizeText(raw, piratesCopy);
     assert.match(themed, /\+22% Navy Pursuit/);
-    assert.match(themed, /is a Royal Navy Mole/);
-    assert.match(themed, /At least one Royal Navy Mole/);
+    assert.match(themed, /is a Crown Spy/);
+    assert.match(themed, /At least one Crown Spy/);
     assert.match(themed, /Too many of The Crew/);
     assert.doesNotMatch(themed, /\b(Hidden|Traitor|Allies|Danger)\b/);
 
     assert.equal(
-      plainReceipt('The Ledger (Squad): Team 1 contained 1 Hidden operative(s).', piratesCopy),
-      'The Crown Spies on that team (The Ledger): Team 1 contained 1 Royal Navy Mole.'
-        .replace('1 Royal Navy Mole.', '1 Royal Navy Mole(s).')
+      plainReceipt('The Ledger (Squad): Team 1 contained 1 of The Crown Spies.', piratesCopy),
+      'The Crown Spies on that team (The Ledger): Team 1 contained 1 of The Crown Spies.'
     );
   });
 });

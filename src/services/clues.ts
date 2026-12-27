@@ -29,7 +29,7 @@ export interface CluePack {
 const IN_PLAY = new Set(['ACTIVE', 'COMPROMISED']);
 /** The Hidden side's name for use after "the": "The Traitors" → "Traitors", "Crown Spies" stays */
 export const side = (copy: ThemeCopy) => copy.hiddenFaction.replace(/^the\s+/i, '');
-/** "a Traitor", "an Undercover Agent" */
+/** "a Traitor", "an Ally" */
 export const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`;
 const list = (names: string[]) =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;

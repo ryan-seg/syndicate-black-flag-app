@@ -214,7 +214,7 @@ Each is single-use and secret. A player can hold at most one investigation Tool.
 | H8 | "Everyone ready?" check for groups playing live. | C |
 | H9 | Players who are out can chat together and predict each day's mission result (1 point) and vote (2 points) for an award. They have no effect on the living game. | S |
 | H9a | A player who goes out may leave last words for the group. | S |
-| H10 | End screen: every side, a day-by-day story, sabotages, and an award for everyone. | M (sides), S (rest) |
+| H10 | End screen: every side, a day-by-day story, sabotages, and awards for choices a player made at least twice. Luck and one-off moments don't count, so not everyone gets one. | M (sides), S (rest) |
 | H11 | "Play again" vote that builds a new lobby with the same settings. | C |
 | H12 | Password-protected admin page to find, fix, export and close games. | S |
 

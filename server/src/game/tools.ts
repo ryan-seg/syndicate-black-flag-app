@@ -120,7 +120,7 @@ export function resolveOvernightToolAction(opts: {
 }): ToolActionResolution {
   const { secret, toolAction, secrets, players, currentSquads, privateBallots, spoofedUid, theme } = opts;
   const terms = themeTerms(theme);
-  const hiddenLabel = theme ? terms.hiddenRank : 'Hidden operative';
+  const hiddenLabel = theme ? terms.hiddenFaction : 'the Hidden team';
   if (!secret || !toolAction || typeof toolAction !== 'object') return { consumed: false };
   const isInPlay = (u: unknown): u is string => {
     if (typeof u !== 'string' || !u) return false;
@@ -163,7 +163,7 @@ export function resolveOvernightToolAction(opts: {
     return {
       consumed: true,
       perkKey: 'ledger',
-      ledgerLine: `The Ledger (Squad): ${sq?.name || 'Squad 1'} contained ${displayCount} ${hiddenLabel}(s).`,
+      ledgerLine: `The Ledger (Squad): ${sq?.name || 'Squad 1'} contained ${displayCount} of ${hiddenLabel}.`,
     };
   }
 

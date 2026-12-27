@@ -9,7 +9,7 @@ import { WILDCARD_EVENTS } from '../config/events.ts';
 import type { ThemeCopy } from '../config/themes';
 import { getActiveFeatures } from '../config/unlocks.ts';
 import type { DayHistory, GameConfig, PublicGameState } from '../types/game';
-import { parseNight } from './clues.ts';
+import { parseNight, side } from './clues.ts';
 import { modernNightText } from './wording.ts';
 
 export interface NotableEvent {
@@ -94,7 +94,7 @@ export function buildNotableEvent(
     if (overnight) lines.push(overnight);
     lines.push(
       oneVote
-        ? `${stillIn} players left, and ${left} ${left === 1 ? `is a ${copy.hiddenRank}` : `are ${copy.hiddenRank}s`}. One vote decides it: name ${left === 1 ? 'your suspect' : `${left} suspects`}, and write a final plea if you want one.`
+        ? `${stillIn} players left, and ${left} ${left === 1 ? `is a ${copy.hiddenRank}` : `are ${side(copy)}`}. One vote decides it: name ${left === 1 ? 'your suspect' : `${left} suspects`}, and write a final plea if you want one.`
         : pub.endgameMode === 'fire_pit'
         ? `${stillIn} players left. It's the Fire Pit: vote to banish someone.`
         : pub.endgameMode === 'final_dossier'

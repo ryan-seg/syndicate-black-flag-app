@@ -8,7 +8,7 @@ import { spinLength, spinOf } from '../services/wheel';
 import { LIVE_INTRO_MS, buildFinaleRevealOrder, liveRevealStep } from '../services/finaleReveal';
 import { gameService } from '../services/gameService';
 import { soundFX } from '../services/soundEffects';
-import { modernNightText } from '../services/wording';
+import { factionLabel as sideName, modernNightText } from '../services/wording';
 import type { DebriefData, DebriefEvent, GameAward, GameBundle } from '../types/game';
 import { PressHoldButton } from './PressHoldButton';
 import { HallOfFameCard } from './HallOfFame';
@@ -485,17 +485,8 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     }
   }, [debrief, revealPhase, revealedCount, finalists, config.theme, live, tieSpin]);
 
-  const factionLabel = (faction: 'LOYAL' | 'HIDDEN' | 'NEUTRAL') => {
-    if (faction === 'HIDDEN') {
-      if (config.theme === 'traitors') return 'TRAITOR';
-      if (config.theme === 'pirates') return 'CROWN SPY';
-      return 'FED';
-    }
-    if (faction === 'NEUTRAL') return 'WILDCARD';
-    if (config.theme === 'traitors') return 'FAITHFUL';
-    if (config.theme === 'pirates') return 'LOYAL CREW';
-    return 'FAMILY';
-  };
+  const factionLabel = (faction: 'LOYAL' | 'HIDDEN' | 'NEUTRAL') =>
+    faction === 'NEUTRAL' ? 'WILDCARD' : sideName(faction, copy).toUpperCase();
 
   if (revealPhase !== 'done') {
     if (!debrief) {
@@ -771,6 +762,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
             <Award className="w-4 h-4 text-accent-2" />
             Awards
           </h2>
+          <p className="text-[11px] text-ink-muted">For choices players made again and again.</p>
           {(
             [
               ['glory', 'Top honours'],
@@ -800,13 +792,10 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
                 <div
                   className={`font-mono text-[11px] ${info.faction === 'HIDDEN' ? 'text-danger' : 'text-accent-2'}`}
                 >
-                  {ROLES[info.roleId]?.name ?? info.roleId} (
-                  {info.faction === 'HIDDEN'
-                    ? copy.hiddenFaction
-                    : info.faction === 'LOYAL'
-                    ? copy.loyalFaction
-                    : copy.neutralFaction}
-                  ){info.recruited ? ', recruited' : ''}
+                  {/* One name per side; a special role (older games) is added after it */}
+                  {sideName(info.faction, copy)}
+                  {ROLES[info.roleId]?.singleUse ? `, ${ROLES[info.roleId].name}` : ''}
+                  {info.recruited ? ', recruited' : ''}
                 </div>
               </div>
             ))}

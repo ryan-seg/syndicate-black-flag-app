@@ -31,10 +31,10 @@ export interface HiddenReveal {
   caught: Array<{ uid: string; name: string; day: number | null; how: 'VOTE' | 'OTHER' }>;
 }
 
-const SIDE_NAMES: Record<string, { hidden: string; loyal: string; one: string; cash: string }> = {
-  mafia: { hidden: 'the Feds', loyal: 'the Family', one: 'Fed', cash: 'Dirty Cash' },
-  pirates: { hidden: 'the Crown Spies', loyal: 'the Crew', one: 'Spy', cash: 'Doubloons' },
-  traitors: { hidden: 'the Traitors', loyal: 'the Faithful', one: 'Traitor', cash: 'Gold' },
+const SIDE_NAMES: Record<string, { hidden: string; loyal: string; one: string }> = {
+  mafia: { hidden: 'the Feds', loyal: 'the Family', one: 'Fed' },
+  pirates: { hidden: 'the Crown Spies', loyal: 'the Crew', one: 'Crown Spy' },
+  traitors: { hidden: 'the Traitors', loyal: 'the Faithful', one: 'Traitor' },
 };
 const ANONYMOUS_BALLOT_EVENTS = new Set(['citywide_blackout', 'thick_fog', 'candlelit_table']);
 const inPlay = (s: unknown) => s === 'ACTIVE' || s === 'COMPROMISED';
@@ -313,12 +313,14 @@ export function buildHighlights(game: Any, winner: string, winReason: string, no
   return out;
 }
 
+/** A choice has to be made at least this often before it earns an award. */
+const REPEATS = 2;
+
 /**
- * Awards: some for playing well, some for nearly pulling it off, some just for fun. Nobody gets
- * a mean one, awards are spread so as many people as possible get one, and everyone without one
- * gets a kind fallback.
+ * Awards for things a player chose to do again and again. One-off moments, luck and things done to
+ * a player don't count, so a short game may give few awards and some players may not get one.
  */
-export function buildAwards(game: Any, winner: string): Award[] {
+export function buildAwards(game: Any): Award[] {
   const pub = game.public || {};
   const secrets = game.secrets || {};
   const theme = SIDE_NAMES[game.config?.theme] || SIDE_NAMES.mafia;
@@ -331,30 +333,22 @@ export function buildAwards(game: Any, winner: string): Award[] {
 
   const guessGame = Number(game.config?.rulesVersion || 1) >= 11;
   const stat = () => Object.fromEntries(uids.map((u) => [u, 0])) as Record<string, number>;
-  const votesAgainst = stat(); // votes received across the game
-  const votesSurvived = stat(); // votes received on days they stayed in
   const huntVotes = stat(); // Loyal votes cast at Hidden players
   const rightTooEarly = stat(); // voted for a Hidden player who survived that vote
   const trustIssues = stat(); // Loyal votes at fellow Loyal
+  const framed = stat(); // Hidden votes that helped send a Loyal player out
   const loneWolf = stat(); // votes for someone nobody else picked
   const withCrowd = stat(); // voted for the player who went home
   const ballotsCast = stat();
-  const changes = stat();
+  const changedDays = stat(); // days they changed their vote
   const sabotages = stat();
-  const cleanMissions = stat();
   const sharpPicks = stat();
-  const photoFinish = stat(); // voted out by a margin of 0-1 (score = 2 - margin)
+  const nose = stat(); // named a Hidden player as their daily suspect
+  const keptWord = stat(); // voted for the player they said they suspect
+  const brokeWord = stat(); // voted for the player they said they trust
+  const targetDays: Record<string, Record<string, Set<number>>> = {}; // voter -> target -> days
 
   for (const t of tallies) {
-    for (const [uid, v] of Object.entries(t.totals)) {
-      if (!(uid in votesAgainst)) continue;
-      votesAgainst[uid] += v;
-      if (uid !== t.eliminatedUid) votesSurvived[uid] += v;
-    }
-    if (t.eliminatedUid && t.eliminatedUid in photoFinish && t.ranked.length > 1) {
-      const margin = t.ranked[0][1] - t.ranked[1][1];
-      if (margin <= 1) photoFinish[t.eliminatedUid] = Math.max(photoFinish[t.eliminatedUid], 2 - margin);
-    }
     // Who voted for whom is only used where it was public at the time
     if (t.anonymous) continue;
     for (const b of t.ballots) {
@@ -366,15 +360,33 @@ export function buildAwards(game: Any, winner: string): Award[] {
         if (b.targetUid !== t.eliminatedUid) rightTooEarly[v]++;
       }
       if (!isHidden(v) && !isHidden(b.targetUid)) trustIssues[v]++;
+      if (isHidden(v) && !isHidden(b.targetUid) && b.targetUid === t.eliminatedUid) framed[v]++;
       if ((t.totals[b.targetUid] || 0) === b.weight) loneWolf[v]++;
       if (b.targetUid === t.eliminatedUid) withCrowd[v]++;
+      const mine = (targetDays[v] ??= {});
+      (mine[b.targetUid] ??= new Set()).add(t.day);
     }
   }
+  for (const [day, dh] of Object.entries<Any>(days)) {
+    for (const [uid, read] of Object.entries<Any>(dh?.reads || {})) {
+      if (!(uid in nose)) continue;
+      if (!isHidden(uid) && isHidden(read?.suspect)) nose[uid]++;
+      const votedFor = (target: unknown) =>
+        typeof target === 'string' && Boolean(targetDays[uid]?.[target]?.has(Number(day)));
+      if (votedFor(read?.suspect)) keptWord[uid]++;
+      if (votedFor(read?.trust)) brokeWord[uid]++;
+    }
+  }
+  /** The player someone voted for on the most days */
+  const grudge = (u: string): [string | null, number] =>
+    Object.entries(targetDays[u] || {}).reduce<[string | null, number]>(
+      (best, [target, on]) => (on.size > best[1] ? [target, on.size] : best),
+      [null, 0]
+    );
   for (const [dayKey, subs] of Object.entries<Any>(game.submissions || {})) {
-    const day = Number(dayKey.replace('day_', ''));
-    const dh = days[String(day)] || {};
+    const dh = days[dayKey.replace('day_', '')] || {};
     for (const [uid, sub] of Object.entries<Any>(subs?.vote || {})) {
-      if (uid in changes) changes[uid] += Math.max(0, Number(sub?.changesCount || 0) - 1);
+      if (uid in changedDays && Number(sub?.changesCount || 0) > 1) changedDays[uid]++;
     }
     for (const [uid, sub] of Object.entries<Any>(subs?.night || {})) {
       if (!guessGame && uid in sharpPicks && !isHidden(uid) && isHidden(sub?.suspectPick)) sharpPicks[uid]++;
@@ -383,78 +395,73 @@ export function buildAwards(game: Any, winner: string): Award[] {
     for (const sq of listOf<Any>(dh.squads)) {
       const r = results.find((x) => x.squadId === sq.squadId);
       for (const u of listOf<string>(sq.memberUids)) {
-        if (!(u in sabotages)) continue;
-        if (subs?.mission?.[u]?.sabotage && r?.outcome === 'SABOTAGED') sabotages[u]++;
-        if (r?.outcome === 'CLEAN' && subs?.mission?.[u]) cleanMissions[u]++;
+        if (u in sabotages && subs?.mission?.[u]?.sabotage && r?.outcome === 'SABOTAGED') sabotages[u]++;
       }
     }
   }
-  const alive = (u: string) => inPlay(pub.players?.[u]?.status);
-  const daysPlayed = (u: string) =>
-    typeof pub.players?.[u]?.eliminatedDay === 'number' ? pub.players[u].eliminatedDay : Number(pub.day || 0);
+  const nightGuesses = (u: string) => Number(game.serverMeta?.nightGuessScores?.[u] || 0);
+  /** A voting habit has to cover at least half of the votes they cast */
+  const habit = (n: number, u: string) => n * 2 >= ballotsCast[u];
 
   type Def = {
     id: string;
     title: string;
     subtitle: string;
     tone: Award['tone'];
-    score: (u: string) => number;
+    /** How many times they made this choice */
+    count: (u: string) => number;
     statText: (u: string) => string;
     eligible?: (u: string) => boolean;
+    /** Ranks those who qualify, when not by how often */
+    score?: (u: string) => number;
+    /** Needed this many times instead of REPEATS */
+    atLeast?: number;
   };
   const defs: Def[] = [
     {
-      id: 'neutral',
-      title: 'Solo Wildcard Trophy',
-      subtitle: 'Pulled off their own secret objective.',
-      tone: 'glory',
-      score: (u) => (pub.neutralWinnerUid === u ? 1 : 0),
-      statText: () => 'Objective complete',
-    },
-    {
-      id: 'ghost',
-      title: 'Ghost Detective',
-      subtitle: `Named a ${theme.one} from beyond the grave.`,
-      tone: 'glory',
-      score: (u) => (!alive(u) && isHidden(pub.players?.[u]?.ghostPredictionUid ?? null) ? 1 : 0),
-      statText: (u) => `Called ${name(pub.players?.[u]?.ghostPredictionUid)}`,
-    },
-    {
       id: 'oracle',
       title: 'The Oracle',
-      subtitle: 'Went out, then saw it all coming.',
+      subtitle: 'Went out, then kept calling it right.',
       tone: 'glory',
-      score: (u) => Number(game.secrets?.[u]?.predictionScore?.points || 0),
+      count: (u) => Number(secrets[u]?.predictionScore?.right || 0),
+      score: (u) => Number(secrets[u]?.predictionScore?.points || 0),
       statText: (u) =>
-        `${plural(Number(game.secrets?.[u]?.predictionScore?.points || 0), 'point')} from ${plural(
-          Number(game.secrets?.[u]?.predictionScore?.calls || 0),
+        `${Number(secrets[u]?.predictionScore?.right || 0)} of ${plural(
+          Number(secrets[u]?.predictionScore?.calls || 0),
           'prediction'
-        )}`,
+        )} right`,
     },
     {
       id: 'deceiver',
       title: 'Master of Disguise',
-      subtitle: `The ${theme.one} nobody saw coming.`,
+      subtitle: 'Kept helping the group vote out its own.',
       tone: 'glory',
-      eligible: (u) => isHidden(u) && (alive(u) || (daysPlayed(u) >= 2 && votesAgainst[u] <= 2)),
-      score: (u) => daysPlayed(u) * 10 + (alive(u) ? 25 : 0) - votesAgainst[u] + 1,
-      statText: (u) => `${alive(u) ? 'Survived to the end' : `Lasted to Day ${daysPlayed(u)}`}, ${plural(votesAgainst[u], 'vote')} against`,
+      count: (u) => framed[u],
+      statText: (u) => `Helped send out ${framed[u]} of ${theme.loyal}`,
     },
     {
       id: 'hunter',
       title: 'Bloodhound',
       subtitle: `Kept voting for the right people.`,
       tone: 'glory',
-      eligible: (u) => !isHidden(u),
-      score: (u) => huntVotes[u],
+      eligible: (u) => habit(huntVotes[u], u),
+      count: (u) => huntVotes[u],
       statText: (u) => `${plural(huntVotes[u], 'vote')} at ${theme.hidden}`,
+    },
+    {
+      id: 'nose',
+      title: 'Nose for Trouble',
+      subtitle: `Kept naming a ${theme.one} as their suspect.`,
+      tone: 'glory',
+      count: (u) => nose[u],
+      statText: (u) => `Right on ${plural(nose[u], 'day')}`,
     },
     {
       id: 'sharp',
       title: 'Sharpest Eye',
       subtitle: 'Their private suspect list was spot on.',
       tone: 'glory',
-      score: (u) => sharpPicks[u],
+      count: (u) => sharpPicks[u],
       statText: (u) => `${plural(sharpPicks[u], 'correct night pick')}`,
     },
     {
@@ -463,66 +470,66 @@ export function buildAwards(game: Any, winner: string): Award[] {
       subtitle: 'Kept guessing what the night would bring.',
       tone: 'glory',
       eligible: (u) => !isHidden(u),
-      score: (u) => Number(game.serverMeta?.nightGuessScores?.[u] || 0),
-      statText: (u) => plural(Number(game.serverMeta?.nightGuessScores?.[u] || 0), 'right night guess', 'right night guesses'),
+      count: nightGuesses,
+      statText: (u) => plural(nightGuesses(u), 'right night guess', 'right night guesses'),
     },
     {
       id: 'saboteur',
       title: 'Chief Saboteur',
-      subtitle: 'Wrecked missions and kept a straight face.',
+      subtitle: 'Kept wrecking missions with a straight face.',
       tone: 'glory',
       eligible: isHidden,
-      score: (u) => sabotages[u],
+      count: (u) => sabotages[u],
       statText: (u) => `${plural(sabotages[u], 'mission')} sabotaged`,
-    },
-    {
-      id: 'mvp',
-      title: 'Mission MVP',
-      subtitle: 'Turned up and got the job done.',
-      tone: 'glory',
-      eligible: (u) => !isHidden(u),
-      score: (u) => cleanMissions[u],
-      statText: (u) => `${plural(cleanMissions[u], 'clean mission')}`,
     },
     {
       id: 'early',
       title: 'Right Person, Wrong Day',
-      subtitle: 'Called it before anyone would listen.',
+      subtitle: 'Kept calling it before anyone would listen.',
       tone: 'close',
-      eligible: (u) => !isHidden(u),
-      score: (u) => (rightTooEarly[u] >= 2 ? rightTooEarly[u] : 0),
+      count: (u) => rightTooEarly[u],
       statText: (u) => `${plural(rightTooEarly[u], 'vote')} for a ${theme.one} who got away with it`,
     },
     {
-      id: 'escape',
-      title: 'Escape Artist',
-      subtitle: 'The votes kept coming. They kept surviving.',
-      tone: 'close',
-      score: (u) => (votesSurvived[u] >= 2 ? votesSurvived[u] : 0),
-      statText: (u) => `Survived ${plural(votesSurvived[u], 'vote')} against`,
+      id: 'two_faced',
+      title: 'With Friends Like These',
+      subtitle: 'Kept voting for the player they said they trusted.',
+      tone: 'fun',
+      count: (u) => brokeWord[u],
+      statText: (u) => `On ${plural(brokeWord[u], 'day')}`,
     },
     {
-      id: 'photo',
-      title: 'Photo Finish',
-      subtitle: 'Went home by the narrowest of margins.',
-      tone: 'close',
-      score: (u) => photoFinish[u],
-      statText: (u) => (photoFinish[u] === 2 ? 'Lost on a tie-break' : 'Out by a single vote'),
+      id: 'word',
+      title: 'True to Their Word',
+      subtitle: 'Named a suspect, then voted for them.',
+      tone: 'fun',
+      count: (u) => keptWord[u],
+      statText: (u) => `On ${plural(keptWord[u], 'day')}`,
+    },
+    {
+      id: 'grudge',
+      title: 'Unfinished Business',
+      subtitle: 'Kept coming back for the same player.',
+      tone: 'fun',
+      eligible: (u) => habit(grudge(u)[1], u),
+      count: (u) => grudge(u)[1],
+      statText: (u) => `Voted for ${name(grudge(u)[0] || '')} on ${plural(grudge(u)[1], 'day')}`,
     },
     {
       id: 'heart',
       title: 'Change of Heart',
       subtitle: 'Kept everyone guessing, including themselves.',
       tone: 'fun',
-      score: (u) => (changes[u] >= 2 ? changes[u] : 0),
-      statText: (u) => `${plural(changes[u], 'change')} of vote`,
+      count: (u) => changedDays[u],
+      statText: (u) => `Changed their vote on ${plural(changedDays[u], 'day')}`,
     },
     {
       id: 'lone',
       title: 'Lone Wolf',
       subtitle: 'Marched to the beat of their own ballot.',
       tone: 'fun',
-      score: (u) => (loneWolf[u] >= 2 ? loneWolf[u] : 0),
+      eligible: (u) => habit(loneWolf[u], u),
+      count: (u) => loneWolf[u],
       statText: (u) => `${plural(loneWolf[u], 'solo vote')}`,
     },
     {
@@ -530,64 +537,36 @@ export function buildAwards(game: Any, winner: string): Award[] {
       title: 'Trust Issues',
       subtitle: 'Suspicious of everyone. Just in case.',
       tone: 'fun',
-      eligible: (u) => !isHidden(u),
-      score: (u) => (trustIssues[u] >= 2 ? trustIssues[u] : 0),
+      atLeast: 3,
+      eligible: (u) => habit(trustIssues[u], u),
+      count: (u) => trustIssues[u],
       statText: (u) => `${plural(trustIssues[u], 'vote')} at teammates`,
     },
     {
       id: 'crowd',
       title: 'Crowd Pleaser',
-      subtitle: 'Always on the winning side of the vote.',
+      subtitle: 'Kept landing on the winning side of the vote.',
       tone: 'fun',
-      score: (u) => (withCrowd[u] >= 2 ? withCrowd[u] : 0),
+      eligible: (u) => habit(withCrowd[u], u),
+      count: (u) => withCrowd[u],
       statText: (u) => `With the majority ${plural(withCrowd[u], 'time')}`,
-    },
-    {
-      id: 'magnet',
-      title: 'Suspicion Magnet',
-      subtitle: 'Something about that face.',
-      tone: 'fun',
-      eligible: (u) => !isHidden(u),
-      score: (u) => (votesAgainst[u] >= 3 ? votesAgainst[u] : 0),
-      statText: (u) => `${plural(votesAgainst[u], 'vote')} received`,
-    },
-    {
-      id: 'teflon',
-      title: 'Teflon',
-      subtitle: 'Not a single vote stuck to them all game.',
-      tone: 'fun',
-      score: (u) => (alive(u) && votesAgainst[u] === 0 && tallies.length >= 2 ? 1 : 0),
-      statText: () => 'Zero votes received',
-    },
-    {
-      id: 'tycoon',
-      title: 'Tycoon',
-      subtitle: 'Finished with the deepest pockets.',
-      tone: 'fun',
-      eligible: () => Boolean(game.config?.signatureMechanicEnabled),
-      score: (u) => Number(pub.players?.[u]?.dirtyCash || 0) + 1,
-      statText: (u) => `${Number(pub.players?.[u]?.dirtyCash || 0)} ${theme.cash}`,
     },
   ];
 
   const awarded = new Map<string, number>();
   const awards: Award[] = [];
   for (const def of defs) {
+    const score = def.score ?? def.count;
     const ranked = uids
-      .filter((u) => (def.eligible ? def.eligible(u) : true))
-      .map((u) => [u, def.score(u)] as [string, number])
-      .filter(([, s]) => s > 0)
-      .sort((a, b) => b[1] - a[1]);
+      .filter((u) => def.count(u) >= (def.atLeast ?? REPEATS) && (def.eligible ? def.eligible(u) : true))
+      .sort((a, b) => score(b) - score(a));
     if (!ranked.length) continue;
-    const best = ranked[0][1];
-    // Among those tied for best (or nearly), prefer someone who hasn't got an award yet
-    const contenders = ranked.filter(([, s]) => s >= best * 0.8);
-    const pick =
-      contenders.find(([u]) => !awarded.has(u)) ||
-      // Skip a fun award rather than stacking it on someone who already has two
-      (def.tone === 'fun' ? contenders.find(([u]) => (awarded.get(u) || 0) < 2) : contenders[0]);
-    if (!pick) continue;
-    const [uid] = pick;
+    // Among those tied for best, prefer whoever has the fewest awards so far
+    const [uid] = ranked
+      .filter((u) => score(u) === score(ranked[0]))
+      .sort((a, b) => (awarded.get(a) || 0) - (awarded.get(b) || 0));
+    // Skip a fun award rather than stacking it on someone who already has two
+    if (def.tone === 'fun' && (awarded.get(uid) || 0) >= 2) continue;
     awarded.set(uid, (awarded.get(uid) || 0) + 1);
     awards.push({
       id: def.id,
@@ -598,21 +577,6 @@ export function buildAwards(game: Any, winner: string): Award[] {
       stat: def.statText(uid),
       tone: def.tone,
     });
-  }
-
-  // Everyone leaves with something
-  for (const u of uids) {
-    if (awarded.has(u)) continue;
-    const won = (isHidden(u) ? 'HIDDEN' : 'LOYAL') === winner;
-    const fallback =
-      ballotsCast[u] >= 2 && changes[u] === 0
-        ? { id: `steady_${u}`, title: 'Steady Hand', subtitle: 'Picked a lane and stuck to it.', stat: 'Never changed a vote' }
-        : !alive(u)
-        ? { id: `gone_${u}`, title: 'Gone Too Soon', subtitle: 'The game was quieter without them.', stat: `Out on Day ${daysPlayed(u)}` }
-        : won
-        ? { id: `along_${u}`, title: 'Along for the Win', subtitle: 'Made it to the end on the winning side.', stat: 'Survived' }
-        : { id: `sport_${u}`, title: 'Good Sport', subtitle: 'Played it to the very end.', stat: 'Survived' };
-    awards.push({ ...fallback, winnerName: name(u), winnerUid: u, tone: 'fun' });
   }
   return awards;
 }
