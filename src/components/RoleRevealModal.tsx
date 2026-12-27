@@ -115,24 +115,20 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="alibi-backdrop-in fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Your Secret Role"
     >
-      <div
-        className={`w-full max-w-sm rounded-2xl border-2 bg-surface p-5 shadow-2xl space-y-4 text-center ${
-          !revealed
-            ? 'border-accent-2/70'
-            : isHidden
-              ? 'border-danger'
-              : isNeutral
-                ? 'border-accent-2'
-                : 'border-success'
-        }`}
-      >
-        {!revealed ? (
-          <>
+      <div className="alibi-flip-scene w-full max-w-sm">
+        <div className="alibi-flip-card" data-flipped={revealed ? 'true' : 'false'}>
+          {/* Front face: Eyes Only */}
+          <div
+            aria-hidden={revealed}
+            className={`alibi-flip-face rounded-2xl border-2 border-accent-2/70 bg-surface p-5 shadow-2xl space-y-4 text-center flex flex-col justify-center ${
+              revealed ? 'pointer-events-none' : ''
+            }`}
+          >
             <div className="w-12 h-12 rounded-full bg-surface-alt border border-accent-2/50 mx-auto flex items-center justify-center">
               <EyeOff className="w-6 h-6 text-accent-2" />
             </div>
@@ -149,8 +145,15 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => setRevealed(true)}
-              className="w-full rounded-xl bg-accent text-white font-semibold py-3 text-sm flex items-center justify-center gap-2 shadow"
+              onClick={() => {
+                try {
+                  navigator.vibrate?.([25, 30, 45]);
+                } catch {
+                  // ignore unsupported vibrate API
+                }
+                setRevealed(true);
+              }}
+              className="w-full rounded-xl bg-accent text-white font-semibold py-3 text-sm flex items-center justify-center gap-2 shadow active:scale-[0.98] transition"
             >
               <Eye className="w-4 h-4" />
               Tap to Reveal My Role
@@ -158,13 +161,23 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
             <button
               type="button"
               onClick={handleHideLater}
-              className="w-full rounded-lg border border-border bg-bg py-2 text-xs font-mono text-ink-muted hover:text-ink"
+              className="w-full rounded-lg border border-border bg-bg py-2 text-xs font-mono text-ink-muted hover:text-ink active:scale-[0.98] transition"
             >
               Not now
             </button>
-          </>
-        ) : (
-          <>
+          </div>
+
+          {/* Back face: Revealed Role */}
+          <div
+            aria-hidden={!revealed}
+            className={`alibi-flip-face alibi-flip-back rounded-2xl border-2 bg-surface p-5 shadow-2xl space-y-4 text-center max-h-[88vh] overflow-y-auto ${
+              isHidden
+                ? 'border-danger'
+                : isNeutral
+                  ? 'border-accent-2'
+                  : 'border-success'
+            } ${!revealed ? 'pointer-events-none' : ''}`}
+          >
             <div
               className={`rounded-xl border-2 p-4 space-y-1.5 ${
                 isHidden
@@ -191,6 +204,15 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
               <h2 className="font-display text-2xl font-extrabold text-ink tracking-tight">
                 {headline}
               </h2>
+              {revealed && (
+                <span
+                  className={`alibi-stamp-slam ink-stamp text-[10px] ${
+                    isHidden ? 'text-danger' : isNeutral ? 'text-accent-2' : 'text-success'
+                  }`}
+                >
+                  {isHidden ? copy.hiddenBadgeStamp : isNeutral ? 'WILDCARD' : copy.loyalBadgeStamp}
+                </span>
+              )}
               <p className="text-xs text-ink-muted">{sub}</p>
             </div>
 
@@ -240,12 +262,12 @@ export const RoleRevealModal: React.FC<RoleRevealModalProps> = ({
             <button
               type="button"
               onClick={handleAcknowledge}
-              className="w-full rounded-xl bg-accent text-white font-semibold py-3 text-sm"
+              className="w-full rounded-xl bg-accent text-white font-semibold py-3 text-sm active:scale-[0.98] transition"
             >
               Got It — Hide My Role
             </button>
-          </>
-        )}
+          </div>
+        </div>
       </div>
     </div>
   );

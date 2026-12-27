@@ -98,4 +98,245 @@ body {
   background-image: none !important;
 }
 
+/* Lightweight UI polish animations (disabled under reduced-motion / plain / high-contrast) */
+@keyframes alibiFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes alibiSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes alibiStampSlam {
+  0% {
+    opacity: 0;
+    transform: scale(2) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+  }
+}
+
+@keyframes alibiCardFlip {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateX(-16deg) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(600px) rotateX(0deg) translateY(0);
+  }
+}
+
+@keyframes alibiSealedPop {
+  0% {
+    opacity: 0.4;
+    transform: scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes alibiAccordionBody {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes alibiStaggerIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes alibiTremor {
+  0%, 100% {
+    transform: translate(0, 0);
+  }
+  25% {
+    transform: translate(-1.5px, 0.5px);
+  }
+  50% {
+    transform: translate(1.5px, -0.5px);
+  }
+  75% {
+    transform: translate(-1px, -0.5px);
+  }
+}
+
+@keyframes alibiShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes alibiPulseRing {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.38);
+  }
+}
+
+.alibi-backdrop-in {
+  animation: alibiFadeIn 160ms ease-out both;
+}
+
+.alibi-sheet-in {
+  animation: alibiSheetIn 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.alibi-stamp-slam {
+  animation: alibiStampSlam 360ms cubic-bezier(0.2, 0.9, 0.3, 1.05) both;
+}
+
+.alibi-card-flip {
+  animation: alibiCardFlip 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.alibi-sealed-pop {
+  animation: alibiSealedPop 280ms cubic-bezier(0.2, 1.15, 0.35, 1) both;
+}
+
+.alibi-accordion-body {
+  animation: alibiAccordionBody 180ms ease-out both;
+}
+
+.alibi-stagger-in {
+  animation: alibiStaggerIn 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.alibi-tremor {
+  animation: alibiTremor 140ms linear infinite;
+}
+
+.alibi-shake {
+  animation: alibiShake 360ms ease-in-out both;
+}
+
+.alibi-pulse-ring {
+  animation: alibiPulseRing 1.2s ease-out infinite;
+}
+
+/* 3D Role Reveal card flip */
+.alibi-flip-scene {
+  perspective: 1100px;
+}
+
+.alibi-flip-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  transform-style: preserve-3d;
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.alibi-flip-card[data-flipped='true'] {
+  transform: rotateY(180deg);
+}
+
+.alibi-flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.alibi-flip-back {
+  transform: rotateY(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alibi-backdrop-in,
+  .alibi-sheet-in,
+  .alibi-stamp-slam,
+  .alibi-card-flip,
+  .alibi-sealed-pop,
+  .alibi-accordion-body,
+  .alibi-stagger-in,
+  .alibi-tremor,
+  .alibi-shake,
+  .alibi-pulse-ring,
+  .danger-pulse {
+    animation: none !important;
+  }
+  .alibi-flip-card {
+    transition: none !important;
+  }
+}
+
+[data-plain-mode='true'] .alibi-backdrop-in,
+[data-plain-mode='true'] .alibi-sheet-in,
+[data-plain-mode='true'] .alibi-stamp-slam,
+[data-plain-mode='true'] .alibi-card-flip,
+[data-plain-mode='true'] .alibi-sealed-pop,
+[data-plain-mode='true'] .alibi-accordion-body,
+[data-plain-mode='true'] .alibi-stagger-in,
+[data-plain-mode='true'] .alibi-tremor,
+[data-plain-mode='true'] .alibi-shake,
+[data-plain-mode='true'] .alibi-pulse-ring,
+[data-display-mode='high_contrast'] .alibi-backdrop-in,
+[data-display-mode='high_contrast'] .alibi-sheet-in,
+[data-display-mode='high_contrast'] .alibi-stamp-slam,
+[data-display-mode='high_contrast'] .alibi-card-flip,
+[data-display-mode='high_contrast'] .alibi-sealed-pop,
+[data-display-mode='high_contrast'] .alibi-accordion-body,
+[data-display-mode='high_contrast'] .alibi-stagger-in,
+[data-display-mode='high_contrast'] .alibi-tremor,
+[data-display-mode='high_contrast'] .alibi-shake,
+[data-display-mode='high_contrast'] .alibi-pulse-ring {
+  animation: none !important;
+}
+
+[data-plain-mode='true'] .alibi-flip-card,
+[data-display-mode='high_contrast'] .alibi-flip-card {
+  transition: none !important;
+}
+
 

@@ -20,6 +20,7 @@ import type { SketchEntry } from '../../server/src/game/mediaMissions.ts';
 import { FakeArtistGallery, FakeArtistPad } from './FakeArtistPad';
 import { BlindStopPad, DeadMansSwitchPad } from './TactileMissionPads';
 import { WiretapPlayer } from './WiretapPlayer';
+import { PlayerAvatar } from './PlayerAvatar';
 import {
   ONE_SHOT_MISSIONS,
   blindSketchLimit,
@@ -320,7 +321,7 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
       }
     }
     return (
-      <div className="p-3.5 rounded-xl bg-success/10 border border-success/50 space-y-2">
+      <div className="alibi-sealed-pop p-3.5 rounded-xl bg-success/10 border border-success/50 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-success font-semibold text-sm">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -449,13 +450,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>
@@ -730,13 +732,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>
@@ -1034,13 +1037,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>
@@ -1061,13 +1065,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>
@@ -1219,13 +1224,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                     key={uid}
                     type="button"
                     onClick={() => setTargetUid(uid)}
-                    className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition active:scale-[0.98] ${
                       targetUid === uid
                         ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                         : 'bg-bg border-border text-ink hover:bg-surface-alt'
                     }`}
                   >
-                    {playerName(uid)}
+                    <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                    <span className="truncate">{playerName(uid)}</span>
                   </button>
                 ))}
               </div>
@@ -1345,13 +1351,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>
@@ -1442,13 +1449,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                     setChoice('tag');
                     setTargetUid(uid);
                   }}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
           </div>
@@ -1578,13 +1586,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>
@@ -1684,13 +1693,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>
@@ -1852,13 +1862,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                       setChoice('accuse');
                       setTargetUid(uid);
                     }}
-                    className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition active:scale-[0.98] ${
                       targetUid === uid
                         ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                         : 'bg-bg border-border text-ink hover:bg-surface-alt'
                     }`}
                   >
-                    {playerName(uid)}
+                    <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                    <span className="truncate">{playerName(uid)}</span>
                   </button>
                 ))}
             </div>
@@ -1904,13 +1915,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>
@@ -2011,13 +2023,14 @@ export const DilemmaMissionRunner: React.FC<DilemmaMissionRunnerProps> = ({
                   key={uid}
                   type="button"
                   onClick={() => setTargetUid(uid)}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-semibold border text-left transition ${
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold border text-left active:scale-[0.98] transition ${
                     targetUid === uid
                       ? 'bg-accent-2/15 border-accent-2 text-ink ring-1 ring-accent-2/50'
                       : 'bg-bg border-border text-ink hover:bg-surface-alt'
                   }`}
                 >
-                  {playerName(uid)}
+                  <PlayerAvatar player={pub.players[uid]} theme={config.theme} size="xs" />
+                  <span className="truncate">{playerName(uid)}</span>
                 </button>
               ))}
             </div>

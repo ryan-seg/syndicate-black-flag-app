@@ -2,10 +2,11 @@ import React from 'react';
 import { Crosshair, Search } from 'lucide-react';
 import { isV11Rules, missionFailedOn, nextShortlistSize } from '../../server/src/game/rulesV11.ts';
 import type { GameBundle, ToolAction } from '../types/game';
+import { PlayerAvatar } from './PlayerAvatar';
 
 const isLiving = (s?: string) => s === 'ACTIVE' || s === 'COMPROMISED';
 const chip = (on: boolean) =>
-  `rounded-lg border p-2 text-xs text-left ${
+  `rounded-lg border p-2 text-xs text-left active:scale-[0.98] transition ${
     on ? 'border-accent-2 bg-surface-alt font-bold text-ink' : 'border-border bg-bg text-ink-muted'
   }`;
 
@@ -18,20 +19,30 @@ export function livingShortlist(bundle: GameBundle): string[] {
 
 /** Everyone sees the same card: who can be attacked tonight. */
 export const ShortlistCard: React.FC<{ bundle: GameBundle; hiddenName: string }> = ({ bundle, hiddenName }) => {
-  const { public: pub } = bundle;
-  const names = livingShortlist(bundle).map((u) => pub.players[u].displayName);
-  if (names.length === 0) return null;
+  const { public: pub, config } = bundle;
+  const uids = livingShortlist(bundle);
+  if (uids.length === 0) return null;
   const failedYesterday =
-    Boolean(bundle.config.scaling?.failShortlistExtra) && isV11Rules(bundle.config) && missionFailedOn(pub, pub.day - 1);
+    Boolean(config.scaling?.failShortlistExtra) && isV11Rules(config) && missionFailedOn(pub, pub.day - 1);
   return (
-    <div className="rounded-xl border border-border bg-surface p-3 space-y-1">
+    <div className="rounded-xl border border-border bg-surface p-3 space-y-2">
       <div className="flex items-center gap-1.5 text-xs font-mono uppercase font-bold text-accent-2">
         <Crosshair className="w-3.5 h-3.5" />
         Can be attacked tonight (Shortlist)
       </div>
-      <p className="text-sm font-semibold text-ink">{names.join(', ')}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {uids.map((u) => (
+          <span
+            key={u}
+            className="inline-flex items-center gap-1.5 rounded-full border border-danger/50 bg-danger/10 pl-1 pr-2.5 py-1 text-xs font-semibold text-ink"
+          >
+            <PlayerAvatar player={pub.players[u]} theme={config.theme} size="xs" />
+            <span>{pub.players[u]?.displayName}</span>
+          </span>
+        ))}
+      </div>
       <p className="text-[11px] text-ink-muted">
-        Only these players can be {bundle.config.scaling?.silencing ? 'hit' : 'shot'} tonight. {hiddenName} chose them, and one of the names may be one of their own.{failedYesterday ? ' A mission failed yesterday, so they got an extra name.' : ''}
+        Only these players can be {config.scaling?.silencing ? 'hit' : 'shot'} tonight. {hiddenName} chose them, and one of the names may be one of their own.{failedYesterday ? ' A mission failed yesterday, so they got an extra name.' : ''}
         {pub.piercingBulletReady ? ' They have a stronger attack ready that a shield can’t stop (Shield-Piercing Bullet).' : ''}
       </p>
     </div>

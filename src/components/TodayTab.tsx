@@ -63,6 +63,7 @@ import { ReadyCheckStartCard } from './ReadyCheckModal';
 import { TopActionBanner } from './TopActionBanner';
 import { VoteRevealModal } from './VoteRevealModal';
 import { themeizeText } from '../services/wording';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface TodayTabProps {
   bundle: GameBundle;
@@ -856,7 +857,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
             {(!me.busyToday || pub.phase === 'FINALE') && (
               <>
                 {me.hasSubmittedPhase && (
-                  <p className="rounded-lg border border-success/50 bg-bg px-2.5 py-2 text-xs text-ink">
+                  <p className="alibi-sealed-pop rounded-lg border border-success/50 bg-bg px-2.5 py-2 text-xs text-ink">
                     <strong className="text-success">Your vote is in:</strong>{' '}
                     {isFinalDossier
                       ? dossierN === 1 && mySubmissions.voteTargetUid
@@ -901,22 +902,25 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                           }
                         }}
                         aria-pressed={picked}
-                        className={`rounded-lg border p-2.5 text-left text-xs transition ${
+                        className={`rounded-lg border p-2.5 text-left text-xs active:scale-[0.98] transition ${
                           picked
-                            ? 'border-accent bg-surface-alt'
-                            : 'border-border bg-bg'
+                            ? 'border-accent bg-surface-alt ring-1 ring-accent/40'
+                            : 'border-border bg-bg hover:bg-surface-alt/40'
                         }`}
                       >
-                        <div
-                          className={`text-sm ${
-                            picked ? 'font-bold text-ink' : 'font-semibold text-ink'
-                          }`}
-                        >
-                          {isFinalDossier
-                            ? `${picked ? '✓ ' : ''}${p.displayName}`
-                            : pub.phase === 'FINALE' && config.firePitFinale
-                              ? `Banish: ${p.displayName}`
-                              : p.displayName}
+                        <div className="flex items-center gap-2 min-w-0">
+                          <PlayerAvatar player={p} theme={config.theme} size="sm" />
+                          <div
+                            className={`text-sm truncate ${
+                              picked ? 'font-bold text-ink' : 'font-semibold text-ink'
+                            }`}
+                          >
+                            {isFinalDossier
+                              ? `${picked ? '✓ ' : ''}${p.displayName}`
+                              : pub.phase === 'FINALE' && config.firePitFinale
+                                ? `Banish: ${p.displayName}`
+                                : p.displayName}
+                          </div>
                         </div>
                         {evidence.length > 0 ? (
                           <ul className="mt-1 space-y-0.5 text-[10.5px] leading-snug">
@@ -946,10 +950,10 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                     <button
                       type="button"
                       onClick={() => setSelectedVoteUid(null)}
-                      className={`rounded-lg border p-2.5 text-left text-xs transition ${
+                      className={`rounded-lg border p-2.5 text-left text-xs active:scale-[0.98] transition ${
                         selectedVoteUid === null
                           ? 'border-accent-2 bg-surface-alt font-bold'
-                          : 'border-border bg-bg text-ink-muted'
+                          : 'border-border bg-bg text-ink-muted hover:bg-surface-alt/40'
                       }`}
                     >
                       {isFirePitStep2 ? (
@@ -1666,9 +1670,12 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                     : 'The night passed quietly. Today’s squads are ready.'}
                 </p>
                 {dawnReveal && (
-                  <p className="rounded-lg border border-accent-2/50 bg-surface-alt p-3">
-                    {themeizeText(dawnReveal, copy)}
-                  </p>
+                  <div className="rounded-lg border border-accent-2/50 bg-surface-alt p-3 space-y-1.5">
+                    <span className="alibi-stamp-slam ink-stamp text-[10px] text-accent-2">
+                      Revealed
+                    </span>
+                    <p>{themeizeText(dawnReveal, copy)}</p>
+                  </div>
                 )}
                 {secret?.marked && !coverIdActive && (
                   <div className="rounded-lg border border-danger/60 bg-danger/10 p-3 text-danger">
@@ -1690,7 +1697,7 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                       setPhaseBriefModal(null);
                       setShowDispatch(true);
                     }}
-                    className="w-full py-2.5 rounded-lg bg-accent text-white font-semibold text-xs"
+                    className="w-full py-2.5 rounded-lg bg-accent text-white font-semibold text-xs active:scale-[0.98] transition"
                   >
                     Share Morning Dispatch to WhatsApp
                   </button>
@@ -1719,7 +1726,16 @@ export const TodayTab: React.FC<TodayTabProps> = ({
                         : 'border-success/50 bg-success/10'
                     }`}
                   >
-                    <div className="font-semibold">{themeizeText(r.summary, copy)}</div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="font-semibold">{themeizeText(r.summary, copy)}</div>
+                      <span
+                        className={`alibi-stamp-slam ink-stamp text-[10px] shrink-0 ${
+                          r.outcome === 'SABOTAGED' ? 'text-danger' : 'text-success'
+                        }`}
+                      >
+                        {r.outcome === 'SABOTAGED' ? 'FAILED' : 'PASSED'}
+                      </span>
+                    </div>
                     {r.revealPhoto && (
                       <figure className="space-y-1 border-t border-border/60 pt-2">
                         <div className="text-[10px] font-mono uppercase tracking-wider text-accent-2 font-semibold">
