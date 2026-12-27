@@ -114,7 +114,7 @@ function submissions(g: any, uids: string[]): Record<string, any> {
           evidence_locker: { choice: 'snipe' }, the_wiretap: { choice: 'snipe' },
           macro_crop: { choice: 'snipe' }, reversed_tape: { choice: 'snipe' },
           blind_sketch: { choice: 'best_in_show' }, wavelength: { choice: 'sync:zebra' },
-          blind_stop: { choice: 'std:6200' }, dead_mans_switch: { choice: 'bust' },
+          blind_stop: { choice: 'std:2000' }, dead_mans_switch: { choice: 'bust' },
         };
         const team = pub.currentSquads.find((s: any) => s.memberUids.includes(u));
         const layout = g.serverMeta?.safehouseLayouts?.[`day_${pub.day}`]?.[team?.squadId];

@@ -81,7 +81,7 @@ function passingChoice(sq: any, uid: string, day: number, game: any): string {
 }
 
 /** Team-choice missions need the squad to coordinate, as real players would in the chat. */
-function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: string[], safehouse?: any, retuned = false): Record<string, unknown> | null {
+function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: string[], safehouse?: any, retuned = false, stopTargetMs = 5000): Record<string, unknown> | null {
   const members = [...(sq.memberUids || [])].sort();
   const idx = members.indexOf(uid);
   // Retuned Short Straw: aim one point over, so one slip doesn't sink the team
@@ -162,13 +162,14 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
         : { choice: `sync:${word}` };
     }
     case 'blind_stop': {
-      const ms = sabotage ? (Math.random() < 0.5 ? 3900 : 6100) : 4600 + Math.floor(Math.random() * 800);
+const off = sabotage ? (Math.random() < 0.5 ? -1100 : 1100) : Math.round((Math.random() - 0.5) * 1400);
+      const ms = stopTargetMs + off;
       return { choice: `std:${ms}` };
     }
     case 'dead_mans_switch':
       if (sabotage) return { choice: 'short_circuit' };
       // Some push to 5, which overloads one time in five
-      if (Math.random() < 0.5) return { choice: 'bank:4' };
+      if (Math.random() < 0.7) return { choice: 'bank:4' };
       return { choice: Math.random() < 0.2 ? 'bust' : 'bank:5' };
     case 'the_dragnet': {
       const target = pick(livingUids.filter((u) => u !== uid)) ?? livingUids[0];
@@ -294,7 +295,7 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
             ? { choice: hotSpotPlay(sq, uid, sabotage, secrets) }
             : sq.missionId === 'the_chest'
             ? { choice: chestPlay(secrets[uid]?.chestHand?.cards || [], sabotage) }
-            : dilemmaChoice(sq, uid, sabotage, livingUids, game?.serverMeta?.safehouseLayouts?.[`day_${day}`]?.[sq.squadId], Boolean(game?.config?.scaling?.retunedMissions));
+            : dilemmaChoice(sq, uid, sabotage, livingUids, game?.serverMeta?.safehouseLayouts?.[`day_${day}`]?.[sq.squadId], Boolean(game?.config?.scaling?.retunedMissions), Number(game?.serverMeta?.blindStopTargets?.[`day_${day}`]?.[uid]) || undefined);
         updates[`submissions/day_${day}/mission/${uid}`] = {
           ...(dilemma ?? { choice: passingChoice(sq, uid, day, game) }),
           sabotage,

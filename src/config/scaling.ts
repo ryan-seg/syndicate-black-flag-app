@@ -14,13 +14,13 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     ...computeServerScaling(5),
     minPlayers: 4,
     maxPlayers: 5,
-    safetyNetNote: 'Squad of 3 with Watchtower. Night 1 sets the Shortlist; from N2 a first hit silences and a second takes out.',
+    safetyNetNote: 'Squad of 3 with Watchtower, 3-day pace. Night 1 sets the Shortlist; from N2 a first hit silences and a second takes out.',
   },
   {
     ...computeServerScaling(6),
     minPlayers: 6,
     maxPlayers: 7,
-    safetyNetNote: '2 squads of 3 (1 Observer at 7p), or 1 squad + Watchtower if the host picks it. Shortlist N1, Bullets N2+.',
+    safetyNetNote: '4–5 day pace. 2 squads of 3 (1 Observer at 7p), or 1 squad + Watchtower if the host picks it. Shortlist N1, Bullets N2+.',
   },
   {
     ...computeServerScaling(8),
@@ -32,13 +32,13 @@ export const SCALING_BRACKETS: ScalingProfile[] = [
     ...computeServerScaling(12),
     minPlayers: 12,
     maxPlayers: 18,
-    safetyNetNote: '3–4 squads, 6–7 day pace. Starting Bullets scale 3–5 with Danger Reload at 100%.',
+    safetyNetNote: '3–4 squads, 6-day pace. Starting Bullets scale 3–5 with Danger Reload at 100%.',
   },
   {
     ...computeServerScaling(19),
     minPlayers: 19,
     maxPlayers: 23,
-    safetyNetNote: '4 squads, 8-day pace. Up to 2 Bullets/night from Night 3+.',
+    safetyNetNote: '4 squads, 7-day pace. Up to 2 Bullets/night from Night 3+.',
   },
   {
     ...computeServerScaling(24),

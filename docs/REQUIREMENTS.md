@@ -237,20 +237,22 @@ These numbers are the result of tuning by simulation. Copy them exactly and chan
 | Players | Traitors | Planned days | Bullets | Teams | Danger per failure | Daily failure limit | Danger per night |
 |---|---|---|---|---|---|---|---|
 | 4 | 1 | 3 | 1 | 1 | - | - | - |
-| **5** | **1** | **4** | **2** | **1** | - | - | - |
-| 6 | 1 | 3 | 2 | 2 | - | - | - |
+| **5** | **1** | **3** | **2** | **1** | - | - | - |
+| 6 | 1 | 4 | 3 | 2 | - | - | - |
 | 7 | 2 | 5 | 1 | 2 | - | - | - |
 | 8-9 | 2 | 5 | 2 | 2 | 28 | 48 | 15 |
 | 10-11 | 2 | 5 | 3 | 2 | 26 | 46 | 15 |
-| 12 | 3 | 6 | 2 | 3 | 22 | 40 | 14 |
+| 12 | 3 | 6 | 3 | 3 | 20 | 38 | 13 |
 | 13 | 3 | 6 | 3 | 3 | 22 | 40 | 14 |
-| 14-15 | 3 | 7 | 4 | 3 | 20 | 38 | 13 |
+| 14-15 | 3 | 6 | 4 | 3 | 20 | 38 | 13 |
 | 16 | 3 | 6 | 3 | 3 | 20 | 38 | 13 |
 | 17-18 | 3 | 6 | 5 | 4 | 18 | 36 | 13 |
-| 19-23 | 4 | 8 | 5 | 4 | 14 | 34 | 12 |
-| 24-26 | 4 | 8 | 7 | 5 | 13 | 34 | 12 |
-| 27 | 4 | 8 | 7 | 6 | 13 | 34 | 12 |
-| 28-30 | 4 | 8 | 8 | 6 | 12 | 34 | 12 |
+| 19-23 | 4 | 7 | 4 | 4 | 12 | 34 | 9 |
+| 24-26 | 4 | 8 | 6 | 5 | 13 | 34 | 10 |
+| 27 | 4 | 8 | 6 | 6 | 13 | 34 | 10 |
+| 28-30 | 4 | 8 | 6 | 6 | 12 | 34 | 10 |
+
+The finale is the morning after the last planned day. In bot games about a quarter of 5-player games reach it, and about three quarters of the largest.
 
 ## 10. Look and feel
 
@@ -337,7 +339,7 @@ Opinions, based on what caused trouble in this version.
 
 ## 17. Balance to fix after the first trial
 
-None of these can come up in a 4-day, 5-player Classic game.
+None of these can come up in a 3-day, 5-player Classic game.
 
 - **Cutthroat with 12 or more players:** Traitors win about two thirds of bot games. Keep it for 8 to 11 until it is retuned.
 - **6 players** get 3 days, one fewer than 5 players. Check that this feels long enough.

@@ -66,12 +66,13 @@ export interface ScalingProfile {
 /**
  * Rules v11, one row per size: [starting Bullets, Danger per clear failure, daily cap, Danger per
  * night, planned days]. Tuned with scripts/simulate-balance.ts; near misses add half, and clean days
- * skip the night rise. 4–7 players have no Danger meter: a failed mission lengthens the Shortlist.
+ * skip the night rise. Planned days rise steadily with the group, from 3 at 4–5 players to 8 at 24–30;
+ * the finale is the morning after the last one. 4–7 players have no Danger meter: a failed mission lengthens the Shortlist.
  */
 const V11_SIZES: Record<number, [number, number, number, number, number]> = {
   4: [1, 0, 0, 0, 3],
-  5: [2, 0, 0, 0, 4],
-  6: [2, 0, 0, 0, 3],
+  5: [2, 0, 0, 0, 3],
+  6: [3, 0, 0, 0, 4],
   7: [1, 0, 0, 0, 5],
   8: [2, 28, 48, 15, 5],
   9: [2, 28, 48, 15, 5],
@@ -79,23 +80,23 @@ const V11_SIZES: Record<number, [number, number, number, number, number]> = {
   11: [3, 26, 46, 15, 5],
   12: [3, 20, 38, 13, 6],
   13: [3, 22, 40, 14, 6],
-  14: [4, 20, 38, 13, 7],
-  15: [4, 20, 38, 13, 7],
+  14: [4, 20, 38, 13, 6],
+  15: [4, 20, 38, 13, 6],
   16: [3, 20, 38, 13, 6],
   17: [5, 18, 36, 13, 6],
   18: [5, 18, 36, 13, 6],
-  19: [5, 14, 34, 12, 8],
-  20: [5, 14, 34, 12, 8],
-  21: [5, 14, 34, 12, 8],
-  22: [5, 14, 34, 12, 8],
-  23: [5, 14, 34, 12, 8],
-  24: [7, 13, 34, 12, 8],
-  25: [7, 13, 34, 12, 8],
-  26: [7, 13, 34, 12, 8],
-  27: [7, 13, 34, 12, 8],
-  28: [8, 12, 34, 12, 8],
-  29: [8, 12, 34, 12, 8],
-  30: [8, 12, 34, 12, 8],
+  19: [4, 12, 34, 9, 7],
+  20: [4, 12, 34, 9, 7],
+  21: [4, 12, 34, 9, 7],
+  22: [4, 12, 34, 9, 7],
+  23: [4, 12, 34, 9, 7],
+  24: [6, 13, 34, 10, 8],
+  25: [6, 13, 34, 10, 8],
+  26: [6, 13, 34, 10, 8],
+  27: [6, 13, 34, 10, 8],
+  28: [6, 12, 34, 10, 8],
+  29: [6, 12, 34, 10, 8],
+  30: [6, 12, 34, 10, 8],
 };
 
 /** Legacy export kept for backwards compatibility with older tests/switches */
@@ -122,7 +123,7 @@ export function computeServerScaling(
     /** Rules v10: nobody starts with a Specialist power */
     loyalSpecialists: 0,
     /** Finale: how many go beyond the number of Traitors left (game/finalVote.ts) */
-    dossierSpareArrests: n < 12 ? 0 : n < 19 ? 2 : 1,
+    dossierSpareArrests: n < 12 ? 0 : 2,
     silencing: n <= 11,
     splitClues: true,
     retunedMissions: true,
