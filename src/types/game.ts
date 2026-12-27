@@ -280,7 +280,6 @@ export interface PublicPlayer {
   dyingDeclaration?: string;
   hasPin?: boolean;
   busyUsesCount?: number;
-  ghostPredictionUid?: string | null;
   newDeviceAlert?: number;
   /** Day this player topped the Day-1 warning vote (small games, rules v2) */
   warnedDay?: number;

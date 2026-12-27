@@ -107,7 +107,7 @@ describe('Highlights', () => {
   it('never names voters from an anonymous-ballot day', () => {
     const g = finishedGame();
     g.public.history.days[1].eventId = 'thick_fog';
-    const awards = buildAwards(g, 'HIDDEN');
+    const awards = buildAwards(g);
     // u7 and u8 voted for u2 on day 1 only; with day 1 anonymous they get no credit for it
     const early = awards.find((a) => a.id === 'early');
     assert.ok(!early || !['u7', 'u8'].includes(early.winnerUid!) || early.stat.includes('1 vote'));
@@ -116,33 +116,42 @@ describe('Highlights', () => {
 
 describe('Awards', () => {
   const g = finishedGame();
-  const awards = buildAwards(g, 'HIDDEN');
+  const awards = buildAwards(g);
 
-  it('gives every player at least one award', () => {
-    for (const uid of Object.keys(g.public.players)) {
-      assert.ok(
-        awards.some((a) => a.winnerUid === uid),
-        `${uid} has no award`
-      );
-    }
+  const by = (id: string, from = awards) => from.find((a) => a.id === id);
+
+  it('gives nothing for one-off moments, luck or simply surviving', () => {
+    // One sabotage, one day of vote changes, one narrow exit: none of them is a habit
+    for (const id of ['saboteur', 'heart', 'photo', 'teflon', 'magnet', 'mvp']) assert.equal(by(id), undefined, id);
+    assert.ok(!awards.some((a) => /^(steady|gone|along|sport)_/.test(a.id)));
+    assert.ok(new Set(awards.map((a) => a.winnerUid)).size < 8, 'some players have no award');
   });
 
-  it('mixes honours, close calls and fun ones, spread across people', () => {
-    const tones = new Set(awards.map((a) => a.tone));
-    assert.ok(tones.has('glory') && tones.has('close') && tones.has('fun'));
-    const perPlayer = new Map<string, number>();
-    for (const a of awards) perPlayer.set(a.winnerUid!, (perPlayer.get(a.winnerUid!) || 0) + 1);
-    assert.ok(Math.max(...perPlayer.values()) <= 3);
+  it('credits repeated choices', () => {
+    assert.ok(['u7', 'u8'].includes(by('hunter')?.winnerUid!), 'voted for the Hidden on both days');
+    assert.equal(by('hunter')?.stat, '2 votes at the Feds');
+
+    const more = finishedGame();
+    more.submissions.day_2.mission.u2 = { choice: 'A', sabotage: true };
+    more.submissions.day_2.vote = { u5: { targetUid: 'u1', changesCount: 2 } };
+    more.public.history.days[2].squads[0].memberUids.push('u2');
+    more.public.history.days[2].squadResults.s2.outcome = 'SABOTAGED';
+    const again = buildAwards(more);
+    assert.equal(by('saboteur', again)?.winnerUid, 'u2');
+    assert.equal(by('saboteur', again)?.stat, '2 missions sabotaged');
+    assert.equal(by('heart', again)?.winnerUid, 'u5');
   });
 
-  it('credits the right people', () => {
-    const by = (id: string) => awards.find((a) => a.id === id);
-    assert.equal(by('deceiver')?.winnerUid, 'u2', 'surviving Hidden is the master of disguise');
-    assert.equal(by('saboteur')?.winnerUid, 'u2');
-    // u5 changed their vote four times, but fun awards skip anyone who already has two
-    const u5Count = awards.filter((a) => a.winnerUid === 'u5').length;
-    if (by('heart')) assert.equal(by('heart')?.winnerUid, 'u5');
-    else assert.ok(u5Count >= 2);
+  it('compares what players said each day with how they voted', () => {
+    const more = finishedGame();
+    more.public.history.days[1].reads = { u6: { trust: 'u3', suspect: 'u2' }, u8: { trust: 'u5', suspect: 'u2' } };
+    more.public.history.days[2].reads = { u6: { trust: 'u1', suspect: 'u2' }, u8: { trust: 'u5', suspect: 'u1' } };
+    const out = buildAwards(more);
+    assert.equal(by('two_faced', out)?.winnerUid, 'u6');
+    assert.equal(by('word', out)?.winnerUid, 'u8');
+    assert.equal(by('nose', out)?.stat, 'Right on 2 days');
+    more.public.history.days[2].eventId = 'thick_fog';
+    assert.equal(by('two_faced', buildAwards(more)), undefined, 'anonymous votes are never given away');
   });
 
   it('keeps it friendly', () => {
@@ -167,7 +176,7 @@ describe('Game end opens the play-again vote', () => {
     assert.equal(g.public.phase, 'DEBRIEF');
     assert.equal((g.debrief.hiddenReveal.remaining ?? []).length, 0);
     assert.equal(g.debrief.hiddenReveal.caught.length, 2);
-    assert.ok(g.debrief.awards.length >= 8);
+    assert.ok(Array.isArray(g.debrief.awards));
     assert.equal(g.public.rematch.status, 'OPEN');
     assert.equal(g.public.rematch.nextHostUid, 'u3');
     assert.deepEqual(g.public.rematch.votes, { u3: true });

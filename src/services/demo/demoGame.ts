@@ -1011,11 +1011,6 @@ class DemoGame {
     if ('error' in res) throw new Error(res.error);
     this.apply(res.updates);
   }
-
-  public submitGhostPrediction(targetUid: string): void {
-    if (this.game().public?.players?.[this.myUid]?.status !== 'ELIMINATED') return;
-    this.apply({ [`public/players/${this.myUid}/ghostPredictionUid`]: targetUid });
-  }
 }
 
 export type { DemoGame };

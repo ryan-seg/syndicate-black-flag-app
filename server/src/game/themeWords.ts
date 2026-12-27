@@ -17,16 +17,16 @@ const DEFAULT_TERMS: ThemeTerms = {
 const THEME_TERMS: Record<string, ThemeTerms> = {
   mafia: {
     loyalFaction: 'The Family',
-    loyalRank: 'Made Member',
+    loyalRank: 'Family member',
     hiddenFaction: 'The Feds',
-    hiddenRank: 'Undercover Agent',
+    hiddenRank: 'Fed',
     dangerMeter: 'FBI Heat',
   },
   pirates: {
     loyalFaction: 'The Crew',
-    loyalRank: 'Buccaneer',
+    loyalRank: 'Crew member',
     hiddenFaction: 'The Crown Spies',
-    hiddenRank: 'Royal Navy Mole',
+    hiddenRank: 'Crown Spy',
     dangerMeter: 'Navy Pursuit',
   },
   traitors: {

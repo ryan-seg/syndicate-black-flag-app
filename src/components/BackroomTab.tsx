@@ -1,6 +1,6 @@
 import { plainReceipt } from '../services/plainWords';
 import React, { useEffect, useState } from 'react';
-import { Lock, NotebookPen, Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { Lock, NotebookPen, Send, ShieldCheck } from 'lucide-react';
 import { ROLES } from '../config/roles';
 import { THEMES } from '../config/themes';
 import { gameService } from '../services/gameService';
@@ -37,8 +37,6 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
   const [msgText, setMsgText] = useState('');
   const [finalWords, setFinalWords] = useState('');
   const [counterMode, setCounterMode] = useState<'spoof' | 'delay_spike'>('delay_spike');
-  const [ghostPick, setGhostPick] = useState<string>(me?.ghostPredictionUid || '');
-  const [ghostSaved, setGhostSaved] = useState(false);
   const [spoofTargetUid, setSpoofTargetUid] = useState<string>('');
 
   const isEliminated = me?.status === 'ELIMINATED';
@@ -82,7 +80,7 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
           <div className="text-xs font-mono uppercase text-danger">{copy.eliminatedZone}</div>
           <h2 className="font-display text-lg font-bold">Eliminated Lounge</h2>
           <p className="text-xs text-ink-muted">
-            Lock your Ghost Detective pick, leave your final words, or chat with other eliminated players.
+            Leave your final words, call each day’s results, or chat with other eliminated players.
           </p>
         </div>
 
@@ -122,45 +120,6 @@ export const BackroomTab: React.FC<BackroomTabProps> = ({ bundle, coverIdActive 
         ) : (
           <>
             {isV10(config) && pub.phase !== 'FINALE' && pub.phase !== 'DEBRIEF' && <PredictionCard bundle={bundle} />}
-            <div className="rounded-xl border border-border bg-surface p-3.5 space-y-2">
-              <div className="text-xs font-mono uppercase text-accent-2 font-bold flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                Ghost Detective Prediction
-              </div>
-              <p className="text-[11px] text-ink-muted">
-                Lock in who you think is one of {copy.hiddenFaction} for the Ghost Detective
-                award on the Debrief screen.
-              </p>
-              <div className="flex gap-2">
-                <select
-                  value={ghostPick}
-                  onChange={(e) => {
-                    setGhostPick(e.target.value);
-                    setGhostSaved(false);
-                  }}
-                  className="flex-1 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs"
-                >
-                  <option value="">Pick a suspect...</option>
-                  {activePlayers.map((p) => (
-                    <option key={p.uid} value={p.uid}>
-                      {p.displayName}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={!ghostPick}
-                  onClick={async () => {
-                    await gameService.submitGhostPrediction(pub.gameId, ghostPick);
-                    setGhostSaved(true);
-                  }}
-                  className="rounded-lg bg-accent-2 text-bg px-3 py-1.5 text-xs font-semibold disabled:opacity-45"
-                >
-                  {ghostSaved || me?.ghostPredictionUid ? 'Locked' : 'Lock'}
-                </button>
-              </div>
-            </div>
-
             <div className="rounded-xl border border-border bg-surface p-3 space-y-3">
               {me?.dyingDeclaration && (
                 <div className="rounded-lg border border-border bg-bg p-2.5 text-xs italic text-ink-muted">

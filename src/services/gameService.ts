@@ -1511,14 +1511,6 @@ export class GameService {
     await callBackend('submitPrediction', { gameId, ...call });
   }
 
-  public async submitGhostPrediction(gameId: string, targetUid: string): Promise<void> {
-    if (!db || isLocalGame(gameId)) {
-      localDemoEngine.submitGhostPrediction(targetUid);
-      return;
-    }
-    await callBackend('submitGhostPrediction', { gameId, targetUid });
-  }
-
   public async adminUnlockPin(
     password: string,
     gameId: string,

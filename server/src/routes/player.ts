@@ -607,26 +607,3 @@ app.post('/api/submitPrediction', requireAuth, async (req: AuthedRequest, res: R
   res.json({ ok: true });
 });
 
-app.post('/api/submitGhostPrediction', requireAuth, async (req: AuthedRequest, res: Response) => {
-  const uid = req.uid!;
-  const { gameId, targetUid } = req.body;
-  if (!gameId || !targetUid || typeof gameId !== 'string' || typeof targetUid !== 'string') {
-    res.status(400).json({ error: 'gameId and targetUid are required' });
-    return;
-  }
-  const db = admin.database();
-  const playerSnap = await db.ref(`games/${gameId}/public/players/${uid}`).get();
-  if (!playerSnap.exists() || playerSnap.val()?.status !== 'ELIMINATED') {
-    res.status(403).json({ error: 'Only eliminated players can lock a Ghost Detective prediction' });
-    return;
-  }
-  const targetSnap = await db.ref(`games/${gameId}/public/players/${targetUid}`).get();
-  if (!targetSnap.exists() || targetUid === uid) {
-    res.status(400).json({ error: 'Pick another player in this game' });
-    return;
-  }
-  await db
-    .ref(`games/${gameId}/public/players/${uid}/ghostPredictionUid`)
-    .set(targetUid);
-  res.json({ ok: true });
-});

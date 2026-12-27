@@ -47,7 +47,7 @@ export async function enterDebriefServer(
   updates['debrief'] = {
     trueRoles,
     timeline: buildHighlights(game, winner, winReason),
-    awards: buildAwards(game, winner),
+    awards: buildAwards(game),
     hiddenReveal: buildHiddenReveal(game),
   };
   // "Play again?" opens as soon as the game ends

@@ -3,6 +3,7 @@ import { CalendarClock, MessageSquareQuote } from 'lucide-react';
 import { THEMES } from '../config/themes';
 import { PLEA_LEAD_MS, finaleTimeOpen, isOneVoteFinale } from '../../server/src/game/finalVote.ts';
 import { VOTE_REASON_MAX, cleanVoteReason } from '../../server/src/game/voteReasons.ts';
+import { side } from '../services/clues.ts';
 import { gameService } from '../services/gameService';
 import type { GameBundle } from '../types/game';
 
@@ -55,7 +56,7 @@ export const FinaleCard: React.FC<{ bundle: GameBundle }> = ({ bundle }) => {
     <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
       <div className="space-y-1">
         <h2 className="font-display text-lg font-bold">
-          {left === 1 ? `1 ${copy.hiddenRank} is left` : `${left} ${copy.hiddenRank}s are left`}
+          {left === 1 ? `1 ${copy.hiddenRank} is left` : `${left} ${side(copy)} are left`}
         </h2>
         <p className="text-xs text-ink-muted">
           {pub.paused ? 'The clock is paused. When voting closes' : `Voting closes ${when(pub.phaseEndsAt)}, then`}{pub.paused ? ', ' : ' '}

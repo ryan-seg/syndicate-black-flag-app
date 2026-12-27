@@ -54,6 +54,6 @@ describe('Bot Playtest Sandbox (localDemoEngine)', () => {
     assert.ok(endBundle.public.winner === 'LOYAL' || endBundle.public.winner === 'HIDDEN');
     assert.ok(endBundle.debrief);
     assert.equal(Object.keys(endBundle.debrief.trueRoles).length, 5);
-    assert.ok(endBundle.debrief.awards.length > 0);
+    assert.ok(Array.isArray(endBundle.debrief.awards));
   });
 });

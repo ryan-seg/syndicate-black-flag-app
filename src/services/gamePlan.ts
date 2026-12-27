@@ -225,8 +225,8 @@ export function buildGamePlan(bundle: GameBundle, copy: ThemeCopy): GamePlan {
   }
   const out = [
     v10
-      ? 'Predict each day’s mission results and vote for points, lock a Ghost Detective suspect, and chat with others who are out.'
-      : 'Players who are out can lock a daily Ghost Detective suspect pick and chat in the eliminated channel.',
+      ? 'Predict each day’s mission results and vote for points, and chat with others who are out.'
+      : 'Players who are out can chat in the eliminated channel.',
   ];
 
   return {

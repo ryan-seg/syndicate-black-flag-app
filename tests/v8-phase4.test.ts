@@ -122,7 +122,7 @@ describe('Rules v8 Phase 4 — 4-Tool Kit & Alternating Blurry Intel', () => {
       privateBallots: [],
     });
     assert.equal(ledgerSquad.consumed, true);
-    assert.match(ledgerSquad.ledgerLine || '', /2\+ Hidden/);
+    assert.match(ledgerSquad.ledgerLine || '', /2\+ of the Hidden team/);
 
     assert.deepEqual(listHeldToolLabels({ activePerks: { alibi: true, audit: true } }), [
       'Night Shield',

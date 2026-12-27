@@ -194,8 +194,8 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
         const sq = pub.currentSquads[Math.floor(Math.random() * pub.currentSquads.length)];
         const cnt = (sq.memberUids || []).filter((m: string) => secrets[m]?.faction === 'HIDDEN')
           .length;
-        const hiddenLbl = config.theme ? themeTerms(config.theme).hiddenRank : 'Hidden operative';
-        addLedger(winUid, `Blind Bid Leak: ${sq.name} contained ${cnt} ${hiddenLbl}(s).`);
+        const hiddenLbl = config.theme ? themeTerms(config.theme).hiddenFaction : 'the Hidden team';
+        addLedger(winUid, `Blind Bid Leak: ${sq.name} contained ${cnt} of ${hiddenLbl}.`);
       }
     }
   }
@@ -241,8 +241,8 @@ export async function resolveNightServer(gameRef: admin.database.Reference, game
           const cnt = sq
             ? (sq.memberUids || []).filter((m: string) => effectiveFaction(m) === 'HIDDEN').length
             : 0;
-          const hiddenLbl = config.theme ? themeTerms(config.theme).hiddenRank : 'Hidden operative';
-          addLedger(uid, `Squad Scan: ${sq?.name || 'Squad 1'} contained ${cnt} ${hiddenLbl}(s).`);
+          const hiddenLbl = config.theme ? themeTerms(config.theme).hiddenFaction : 'the Hidden team';
+          addLedger(uid, `Squad Scan: ${sq?.name || 'Squad 1'} contained ${cnt} of ${hiddenLbl}.`);
         }
       } else if (['enforcer', 'bosun', 'guardian'].includes(sec.roleId) && sub.targetUid !== uid) {
         updates[`secrets/${uid}/powerUsed`] = true;

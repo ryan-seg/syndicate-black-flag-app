@@ -161,12 +161,9 @@ describe('debrief awards and hiddenReveal fixes', () => {
     };
   }
 
-  it('does not double-count evening ballots on finale day and omits Tycoon when Gold/Armoury is off', () => {
-    const awards = buildAwards(makeSampleGame(false), 'LOYAL');
+  it('does not double-count evening ballots on finale day', () => {
+    const awards = buildAwards(makeSampleGame(false));
     const byId = Object.fromEntries(awards.map((a) => [a.id, a]));
-
-    // Tycoon must NOT appear when signatureMechanicEnabled is false
-    assert.equal(byId.tycoon, undefined);
 
     // Master of Disguise must NOT be awarded to a caught Traitor who drew heavy votes
     assert.equal(byId.deceiver, undefined);
@@ -174,19 +171,6 @@ describe('debrief awards and hiddenReveal fixes', () => {
     // Megan cast 4 votes at Nicnak (Days 1, 2, 3 evening, 3 Fire Pit — NOT 5 from double counting Day 3!)
     assert.equal(byId.hunter?.winnerUid, 'megan');
     assert.equal(byId.hunter?.stat, '4 votes at the Traitors');
-
-    // Escape Artist: Nicnak survived 4 votes across Days 1 (1), 2 (1), 3 evening (2) — NOT 6!
-    assert.equal(byId.escape?.winnerUid, 'nicnak');
-    assert.equal(byId.escape?.stat, 'Survived 4 votes against');
-  });
-
-  it('includes Tycoon when signatureMechanicEnabled is true', () => {
-    const g = makeSampleGame(true);
-    g.public.players.ryan.dirtyCash = 650;
-    const awards = buildAwards(g, 'LOYAL');
-    const tycoon = awards.find((a) => a.id === 'tycoon');
-    assert.ok(tycoon);
-    assert.equal(tycoon.winnerUid, 'ryan');
   });
 
   it('marks Fire Pit banished Hidden players as how: VOTE in buildHiddenReveal', () => {

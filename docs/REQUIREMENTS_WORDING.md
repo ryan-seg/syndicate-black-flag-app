@@ -33,9 +33,9 @@ The rules are identical in every theme.
 | App title | The Castle | The Syndicate | Black Flag |
 | Subtitle | Faithful vs. Traitors | 1975 New York Dossier | Golden Age Privateer Log |
 | Allies are called | The Faithful | The Family | The Crew |
-| One Ally | Faithful | Made Member | Buccaneer |
+| One Ally | Faithful | Family member | Crew member |
 | Traitors are called | The Traitors | The Feds | The Crown Spies |
-| One Traitor | Traitor | Undercover Agent | Royal Navy Mole |
+| One Traitor | Traitor | Fed | Crown Spy |
 | Danger meter (8+ players) | Traitor Control | FBI Heat | Navy Pursuit |
 | Morning | Breakfast | The Morning Paper | The Captain's Log |
 | Mission phase | The Mission | The Job | The Voyage |
@@ -58,9 +58,8 @@ Only the lines that differ from the standard tone.
 | Item | The Castle | The Syndicate | Black Flag |
 |---|---|---|---|
 | Subtitle | Trust No One at the Table | Five Boroughs Under Siege | No Quarter Given |
-| One Ally | Faithful | Syndicate Soldier | Corsair |
 | Voted out | Banished | Whacked | Walked the Plank |
-| Stamp: Ally | FAITHFUL | FAMILY | CORSAIR |
+| Stamp: Ally | FAITHFUL | FAMILY | CREW |
 | Stamp: Traitor | TRAITOR | FED | NAVY |
 | Shared image heading | ALIBI: THE CASTLE — OFFICIAL DISPATCH | ALIBI: THE SYNDICATE — LATE EDITION | ALIBI: BLACK FLAG — BROADSHEET |
 | House rule | Oath of the Table: Private chats only for meetings agreed in the app, and no app screenshots. | Omertà: Talk it out in the main group. Private chats only for meetings agreed in the app, and no screenshots. | Dead men tell no tales: Private chats only for meetings agreed in the app, and no app screenshots. |
@@ -720,9 +719,8 @@ Button: Send today’s results to WhatsApp. It writes, leaving out anything that
 | Where | Text |
 |---|---|
 | Title | Eliminated Lounge |
-| Text | Lock your Ghost Detective pick, leave your final words, or chat with other eliminated players. |
+| Text | Leave your final words, call each day’s results, or chat with other eliminated players. |
 | Last words | Lock your final words before entering {area} chat. Everyone sees them, so don’t say which side you were on. (second sentence only on the night after a vote) Box: Leave your parting clue or bluff... |
-| Ghost Detective | Lock in who you think is one of {Traitors} for the Ghost Detective award on the Debrief screen. |
 | Predictions title | Day {n} predictions |
 | Predictions text | Call each result before it comes in. Missions score 1 point, the vote scores 2. The best score wins The Oracle award. It never affects the game, so keep your calls out of the group chat. |
 | Mission choices | All pass, At least one fails |
@@ -861,34 +859,25 @@ Button: Send today’s results to WhatsApp. It writes, leaving out anything that
 
 ### Awards
 
+Each needs the same choice at least twice (Trust Issues: three times). Voting habits must also cover at least half of the votes that player cast. Luck, one-off moments and things done to a player never count, so some players get none. Line above the list: For choices players made again and again.
+
 | Award | Line under it |
 |---|---|
-| Ghost Detective | Named a {Traitor} from beyond the grave. |
-| The Oracle | Went out, then saw it all coming. |
-| Master of Disguise | The {Traitor} nobody saw coming. |
+| The Oracle | Went out, then kept calling it right. |
+| Master of Disguise | Kept helping the group vote out its own. |
 | Bloodhound | Kept voting for the right people. |
+| Nose for Trouble | Kept naming a {Traitor} as their suspect. |
 | Sharpest Eye | Their private suspect list was spot on. |
 | Light Sleeper | Kept guessing what the night would bring. |
-| Chief Saboteur | Wrecked missions and kept a straight face. |
-| Mission MVP | Turned up and got the job done. |
-| Right Person, Wrong Day | Called it before anyone would listen. |
-| Escape Artist | The votes kept coming. They kept surviving. |
-| Photo Finish | Went home by the narrowest of margins. |
+| Chief Saboteur | Kept wrecking missions with a straight face. |
+| Right Person, Wrong Day | Kept calling it before anyone would listen. |
+| With Friends Like These | Kept voting for the player they said they trusted. |
+| True to Their Word | Named a suspect, then voted for them. |
+| Unfinished Business | Kept coming back for the same player. |
 | Change of Heart | Kept everyone guessing, including themselves. |
 | Lone Wolf | Marched to the beat of their own ballot. |
 | Trust Issues | Suspicious of everyone. Just in case. |
-| Crowd Pleaser | Always on the winning side of the vote. |
-| Suspicion Magnet | Something about that face. |
-| Teflon | Not a single vote stuck to them all game. |
-
-For anyone who wins none of these:
-
-| Award | Line under it |
-|---|---|
-| Steady Hand | Picked a lane and stuck to it. |
-| Gone Too Soon | The game was quieter without them. |
-| Along for the Win | Made it to the end on the winning side. |
-| Good Sport | Played it to the very end. |
+| Crowd Pleaser | Kept landing on the winning side of the vote. |
 
 ## 10. News, notices and phone alerts
 

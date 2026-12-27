@@ -144,38 +144,6 @@ describe('Alibi v2.0.0 Refinements & Acceptance Tests', () => {
     assert.equal(after.public.winner, null);
   });
 
-  it('supports Ghost Detective prediction for eliminated players and awards it at Debrief', async () => {
-    memStorage.clear();
-    localDemoEngine.createNewGame({
-      theme: 'mafia',
-      preset: 'standard',
-      tone: 'pg',
-      playerCount: 8,
-      title: 'Ghost Detective Test',
-      forcedHumanFaction: 'LOYAL',
-    });
-    await advanceTo('MIDDAY', 1);
-    const hiddenUids = Object.entries(secrets()).filter(([, s]) => s.faction === 'HIDDEN').map(([u]) => u);
-    assert.ok(hiddenUids.length > 0);
-
-    localDemoEngine._testWrite({ 'public/players/demo_p_1/status': 'ELIMINATED', 'public/players/demo_p_1/eliminatedDay': 1 });
-    localDemoEngine.submitGhostPrediction(hiddenUids[0]);
-    assert.equal(localDemoEngine.getBundle().public.players['demo_p_1'].ghostPredictionUid, hiddenUids[0]);
-
-    // The Hidden team is caught: the game ends at the next win check
-    const out: Record<string, unknown> = {};
-    for (const uid of hiddenUids) {
-      out[`public/players/${uid}/status`] = 'ELIMINATED';
-      out[`public/players/${uid}/eliminatedDay`] = 1;
-    }
-    localDemoEngine._testWrite(out);
-    await finishGame();
-    const b = localDemoEngine.getBundle();
-    const ghostAward = (b.debrief?.awards ?? []).find((a) => a.id === 'ghost');
-    assert.ok(ghostAward, 'Debrief should include the Ghost Detective award when an eliminated player guesses right');
-    assert.equal(ghostAward?.winnerName, b.public.players['demo_p_1'].displayName);
-  });
-
   it('caps same-squad double-sabotage at 1 x sabotageDelta', async () => {
     memStorage.clear();
     localDemoEngine.createNewGame({

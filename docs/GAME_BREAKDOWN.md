@@ -99,7 +99,7 @@ Played the day after the last planned day if nobody has won.
 ### People who go missing or go out
 - Two "busy today" days each. After two missed votes in a row, the host can hand the seat to a stand-in, who takes the same secret side.
 - Players who are out can chat together and predict each day's mission and vote for an award.
-- The end screen shows every side, a day-by-day story and an award for everyone.
+- The end screen shows every side, a day-by-day story and awards for choices players repeated (at least twice). Not everyone gets one.
 
 ## 5. Missions
 
