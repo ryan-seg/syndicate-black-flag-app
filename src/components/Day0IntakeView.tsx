@@ -41,6 +41,8 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
   const [processingPhoto, setProcessingPhoto] = useState(false);
   const [voicePrompt, setVoicePrompt] = useState(() => pickWiretapPrompt());
   const [voiceClip, setVoiceClip] = useState<RecordedVoiceClip | null>(null);
+  const [skipPhoto, setSkipPhoto] = useState(false);
+  const [skipVoice, setSkipVoice] = useState(false);
 
   const countdown = useCountdown(pub.phaseEndsAt, pub.paused);
   const closesAtLabel =
@@ -113,6 +115,9 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           });
           setEvidencePhotoUrl(existing.evidencePhoto.imageDataUrl);
           setEvidenceCropUrl(existing.evidencePhoto.macroCropDataUrl ?? null);
+          setSkipPhoto(false);
+        } else {
+          setSkipPhoto(true);
         }
         if (existing.voiceClip?.audioDataUrl) {
           setVoicePrompt({
@@ -130,6 +135,9 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
               ? { pitchedAudioDataUrl: existing.voiceClip.pitchedAudioDataUrl }
               : {}),
           });
+          setSkipVoice(false);
+        } else {
+          setSkipVoice(true);
         }
       })
       .catch(() => undefined);
@@ -175,6 +183,7 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       if (!imageDataUrl) throw new Error('Could not read that photo.');
       setEvidencePhotoUrl(imageDataUrl);
       setEvidenceCropUrl(macroCropDataUrl || null);
+      setSkipPhoto(false);
       setSavedNotice(null);
     } catch {
       setValidationError('Could not read that mystery photo. Try another JPEG or PNG image.');
@@ -196,6 +205,18 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
       setValidationError('Please fill in Two Truths & a Lie: two true facts about you and one believable lie.');
       return;
     }
+    if (!evidencePhotoUrl && !skipPhoto) {
+      setValidationError(
+        'Add a Mystery Object Photo to unlock photo missions — or tap "Skip photo" if you really prefer not to.'
+      );
+      return;
+    }
+    if (!voiceClip && !skipVoice) {
+      setValidationError(
+        'Record a 2-Second Voice Clue to unlock voice missions — or tap "Skip (quiet place)" if you really prefer not to.'
+      );
+      return;
+    }
     setSaving(true);
     try {
       const twoTruths =
@@ -203,28 +224,30 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           ? { truths: [truth1.trim(), truth2.trim()] as [string, string], lie: lie1.trim() }
           : undefined;
       const media = {
-        evidencePhoto: evidencePhotoUrl
-          ? {
-              promptId: photoPrompt.id,
-              prompt: photoPrompt.prompt,
-              imageDataUrl: evidencePhotoUrl,
-              ...(evidenceCropUrl ? { macroCropDataUrl: evidenceCropUrl } : {}),
-            }
-          : null,
-        voiceClip: voiceClip
-          ? {
-              promptId: voicePrompt.id,
-              prompt: voicePrompt.prompt,
-              audioDataUrl: voiceClip.audioDataUrl,
-              mimeType: voiceClip.mimeType,
-              ...(voiceClip.reversedAudioDataUrl
-                ? { reversedAudioDataUrl: voiceClip.reversedAudioDataUrl }
-                : {}),
-              ...(voiceClip.pitchedAudioDataUrl
-                ? { pitchedAudioDataUrl: voiceClip.pitchedAudioDataUrl }
-                : {}),
-            }
-          : null,
+        evidencePhoto:
+          evidencePhotoUrl && !skipPhoto
+            ? {
+                promptId: photoPrompt.id,
+                prompt: photoPrompt.prompt,
+                imageDataUrl: evidencePhotoUrl,
+                ...(evidenceCropUrl ? { macroCropDataUrl: evidenceCropUrl } : {}),
+              }
+            : null,
+        voiceClip:
+          voiceClip && !skipVoice
+            ? {
+                promptId: voicePrompt.id,
+                prompt: voicePrompt.prompt,
+                audioDataUrl: voiceClip.audioDataUrl,
+                mimeType: voiceClip.mimeType,
+                ...(voiceClip.reversedAudioDataUrl
+                  ? { reversedAudioDataUrl: voiceClip.reversedAudioDataUrl }
+                  : {}),
+                ...(voiceClip.pitchedAudioDataUrl
+                  ? { pitchedAudioDataUrl: voiceClip.pitchedAudioDataUrl }
+                  : {}),
+              }
+            : null,
       };
       await gameService.submitDay0(
         pub.gameId,
@@ -477,120 +500,224 @@ export const Day0IntakeView: React.FC<Day0IntakeViewProps> = ({ bundle }) => {
           </div>
         )}
 
-        {/* Bonus Clues (optional): unlocks The Evidence Locker & The Wiretap */}
-        <div className="rounded-lg border border-border bg-bg p-3 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-mono uppercase text-accent-2 font-bold">
-              Bonus Clues
-            </span>
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-alt text-ink-muted border border-border">
-              Optional · unlocks extra missions
-            </span>
-          </div>
-
-          {/* Mystery Object Photo */}
-          <div className="space-y-1.5 border-t border-border/60 pt-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <Camera className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-                  <span>Mystery Object Photo</span>
-                </div>
-                <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
-                  {photoPrompt.prompt} <span className="opacity-80">(no faces or pets)</span>
-                </p>
-              </div>
-              {!isClosed && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPhotoPrompt(pickEvidencePhotoPrompt(photoPrompt.id));
-                    setEvidencePhotoUrl(null);
-                  }}
-                  className="inline-flex items-center gap-1 shrink-0 rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-mono text-ink-muted hover:text-ink hover:bg-surface-alt"
-                >
-                  <RefreshCw className="w-2.5 h-2.5" />
-                  Swap
-                </button>
-              )}
-            </div>
-            <div className="flex items-center gap-3">
-              {evidencePhotoUrl && (
-                <img
-                  src={evidencePhotoUrl}
-                  alt="Mystery object preview"
-                  className="w-14 h-14 rounded-lg object-cover border border-border shrink-0"
-                />
-              )}
-              <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-mono text-ink hover:bg-surface-alt">
-                <Camera className="w-3.5 h-3.5 text-accent-2" />
-                <span>
-                  {processingPhoto
-                    ? 'Processing…'
-                    : evidencePhotoUrl
-                      ? 'Replace Photo'
-                      : 'Add Photo'}
+        {/* Bonus Clues (required with explicit skip): unlocks photo & voice missions */}
+        {(() => {
+          const photoReady = Boolean(evidencePhotoUrl) || skipPhoto;
+          const voiceReady = Boolean(voiceClip) || skipVoice;
+          const bonusReady = photoReady && voiceReady;
+          return (
+            <div className="rounded-lg border border-border bg-bg p-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-mono uppercase text-accent-2 font-bold">
+                  Bonus Clues
                 </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  disabled={isClosed || processingPhoto}
-                  className="hidden"
-                  onChange={(e) => void handleEvidenceFileChange(e)}
-                />
-              </label>
-              {evidencePhotoUrl && !isClosed && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEvidencePhotoUrl(null);
-                    setEvidenceCropUrl(null);
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-mono text-ink-muted hover:text-danger"
+                <span
+                  className={`text-[10px] font-mono px-1.5 py-0.5 rounded border ${
+                    bonusReady
+                      ? 'text-success border-success/50 bg-success/10'
+                      : 'border-accent-2/60 text-accent-2 bg-surface-alt'
+                  }`}
                 >
-                  <Trash2 className="w-3 h-3" />
-                  Clear
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* 2-Second Voice Clue */}
-          <div className="space-y-1.5 border-t border-border/60 pt-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
-                  <Mic className="w-3.5 h-3.5 text-accent-2 shrink-0" />
-                  <span>2-Second Voice Clue</span>
-                </div>
-                <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
-                  {voicePrompt.prompt} <span className="opacity-80">(pitch-shifted · skip if in a quiet place)</span>
-                </p>
+                  {bonusReady ? 'Ready' : 'Required · unlocks extra missions'}
+                </span>
               </div>
-              {!isClosed && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setVoicePrompt(pickWiretapPrompt(voicePrompt.id));
-                    setVoiceClip(null);
-                  }}
-                  className="inline-flex items-center gap-1 shrink-0 rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-mono text-ink-muted hover:text-ink hover:bg-surface-alt"
-                >
-                  <RefreshCw className="w-2.5 h-2.5" />
-                  Swap
-                </button>
-              )}
+
+              {/* Mystery Object Photo */}
+              <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-ink flex-wrap">
+                      <Camera className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                      <span>Mystery Object Photo</span>
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-px rounded border ${
+                          evidencePhotoUrl
+                            ? 'text-success border-success/50 bg-success/10'
+                            : skipPhoto
+                              ? 'text-ink-muted border-border bg-surface-alt'
+                              : 'text-accent-2 border-accent-2/60 bg-surface-alt'
+                        }`}
+                      >
+                        {evidencePhotoUrl ? 'Added' : skipPhoto ? 'Skipped' : 'Required'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                      {photoPrompt.prompt} <span className="opacity-80">(no faces or pets)</span>
+                    </p>
+                  </div>
+                  {!isClosed && !skipPhoto && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPhotoPrompt(pickEvidencePhotoPrompt(photoPrompt.id));
+                        setEvidencePhotoUrl(null);
+                        setEvidenceCropUrl(null);
+                      }}
+                      className="inline-flex items-center gap-1 shrink-0 rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-mono text-ink-muted hover:text-ink hover:bg-surface-alt"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5" />
+                      Swap
+                    </button>
+                  )}
+                </div>
+
+                {skipPhoto ? (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+                    <span>Skipped — photo missions work best when everyone adds one.</span>
+                    {!isClosed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSkipPhoto(false);
+                          setValidationError(null);
+                        }}
+                        className="shrink-0 font-mono text-accent-2 hover:underline underline-offset-2"
+                      >
+                        Add instead
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center flex-wrap gap-2.5">
+                    {evidencePhotoUrl && (
+                      <img
+                        src={evidencePhotoUrl}
+                        alt="Mystery object preview"
+                        className="w-14 h-14 rounded-lg object-cover border border-border shrink-0"
+                      />
+                    )}
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-mono text-ink hover:bg-surface-alt">
+                      <Camera className="w-3.5 h-3.5 text-accent-2" />
+                      <span>
+                        {processingPhoto
+                          ? 'Processing…'
+                          : evidencePhotoUrl
+                            ? 'Replace Photo'
+                            : 'Add Photo'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isClosed || processingPhoto}
+                        className="hidden"
+                        onChange={(e) => void handleEvidenceFileChange(e)}
+                      />
+                    </label>
+                    {evidencePhotoUrl && !isClosed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEvidencePhotoUrl(null);
+                          setEvidenceCropUrl(null);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface px-2.5 py-1.5 text-[11px] font-mono text-ink-muted hover:text-danger"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        Clear
+                      </button>
+                    )}
+                    {!evidencePhotoUrl && !isClosed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSkipPhoto(true);
+                          setValidationError(null);
+                        }}
+                        className="text-[11px] font-mono text-ink-muted hover:text-ink underline underline-offset-2"
+                      >
+                        Skip photo
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 2-Second Voice Clue */}
+              <div className="space-y-1.5 border-t border-border/60 pt-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-ink flex-wrap">
+                      <Mic className="w-3.5 h-3.5 text-accent-2 shrink-0" />
+                      <span>2-Second Voice Clue</span>
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-px rounded border ${
+                          voiceClip
+                            ? 'text-success border-success/50 bg-success/10'
+                            : skipVoice
+                              ? 'text-ink-muted border-border bg-surface-alt'
+                              : 'text-accent-2 border-accent-2/60 bg-surface-alt'
+                        }`}
+                      >
+                        {voiceClip ? 'Recorded' : skipVoice ? 'Skipped' : 'Required'}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
+                      {voicePrompt.prompt} <span className="opacity-80">(pitch-shifted)</span>
+                    </p>
+                  </div>
+                  {!isClosed && !skipVoice && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVoicePrompt(pickWiretapPrompt(voicePrompt.id));
+                        setVoiceClip(null);
+                      }}
+                      className="inline-flex items-center gap-1 shrink-0 rounded border border-border bg-surface px-2 py-0.5 text-[10px] font-mono text-ink-muted hover:text-ink hover:bg-surface-alt"
+                    >
+                      <RefreshCw className="w-2.5 h-2.5" />
+                      Swap
+                    </button>
+                  )}
+                </div>
+
+                {skipVoice ? (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+                    <span>Skipped — voice missions work best when everyone records one.</span>
+                    {!isClosed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSkipVoice(false);
+                          setValidationError(null);
+                        }}
+                        className="shrink-0 font-mono text-accent-2 hover:underline underline-offset-2"
+                      >
+                        Record instead
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <VoiceClipRecorder
+                      value={voiceClip}
+                      onChange={(clip) => {
+                        setVoiceClip(clip);
+                        if (clip) {
+                          setSkipVoice(false);
+                          setValidationError(null);
+                        }
+                        setSavedNotice(null);
+                      }}
+                      disabled={isClosed}
+                    />
+                    {!voiceClip && !isClosed && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSkipVoice(true);
+                          setValidationError(null);
+                        }}
+                        className="text-[11px] font-mono text-ink-muted hover:text-ink underline underline-offset-2"
+                      >
+                        Skip (quiet place)
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
-            <VoiceClipRecorder
-              value={voiceClip}
-              onChange={(clip) => {
-                setVoiceClip(clip);
-                setSavedNotice(null);
-              }}
-              disabled={isClosed}
-            />
-          </div>
-        </div>
+          );
+        })()}
 
         {validationError && <div className="text-xs text-danger font-medium">{validationError}</div>}
         {savedNotice && <div className="text-xs text-success font-medium">{savedNotice}</div>}
