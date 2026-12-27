@@ -152,7 +152,7 @@ export const V8_MISSION_META: Array<{
     title: 'The Fake Artist',
     stage: 'mid',
     arrangement: 'everyone_vs_traitors',
-    summary: 'Draw a 15-second doodle of the secret word (Hidden only see 4 guesses), then tag the faker.',
+    summary: 'Draw a 15-second doodle of the secret word (Hidden only see 4 guesses), then see the others’ and tag the faker.',
   },
   {
     id: 'macro_crop',
@@ -184,10 +184,10 @@ export const V8_MISSION_META: Array<{
   },
   {
     id: 'blind_stop',
-    title: 'Blind 5-Second Stop',
+    title: 'The Blind Stop',
     stage: 'mid',
     arrangement: 'all_against_all',
-    summary: 'Stopwatch fades at 2s — tap STOP close to 5.00s. Bet Bullseye (±0.30s) for a top Tool.',
+    summary: 'Stopwatch fades at 2s — tap STOP close to your target time. Bet Bullseye (±0.30s) for a top Tool.',
   },
   {
     id: 'dead_mans_switch',
@@ -461,6 +461,8 @@ export interface V8MissionInput {
   wiretapAuthorUid?: string | null;
   /** The Fake Artist: secret word for the round, from serverMeta. */
   fakeArtistWord?: string | null;
+  /** The Fake Artist: drawings locked in before tagging, from serverMeta ('' = skipped). */
+  fakeArtistSketches?: Record<string, string> | null;
   /** The Macro Crop: full uncropped photo reveal shown at Evening. */
   macroCropReveal?: MediaRevealPhoto | null;
   /** The Reversed Tape: forward original clip reveal shown at Evening. */
@@ -1011,12 +1013,14 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
       };
     }
 
+    // A failure shows neither who entered nor how many: "1 entered, limit 1" would prove sabotage
+    for (const r of publicReveals) r.display = 'Sketched';
     return {
       passed: false,
       dangerDelta: dailyMissionCap,
       failureReason: `Too many egos! Limit was ${limit}.`,
       publicReveals,
-      publicSummary: `Gallery Overbooked! ${entrants.length} publicly entered Best-in-Show, Limit ${limit}.`,
+      publicSummary: `Gallery Overbooked! Best-in-Show went over the limit of ${limit}. Who entered stays sealed.`,
       rewards,
       privateIntelByUid,
       hiddenCausedFailure: smudgeCount > 0,
@@ -1094,7 +1098,8 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: `In Sync! ${matchedSyncUids.length}/${needed} matched (${summaryWords || 'none'}).`,
+        // No matched count: fewer than the words on show would prove a Ghost Word
+        publicSummary: `In Sync! Enough of you matched (${summaryWords || 'none'}).`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,
@@ -1104,7 +1109,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     return {
       passed: false,
       dangerDelta: dailyMissionCap,
-      failureReason: `Wavelength missed: ${matchedSyncUids.length}/${needed} matched.`,
+      failureReason: 'Wavelength missed: not enough matching words.',
       publicReveals,
       publicSummary: `Out of Sync! Needed ${needed} matched words${summaryWords ? ` (${summaryWords})` : ''}.`,
       rewards,
@@ -1117,7 +1122,6 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
   if (missionId === 'blind_stop') {
     const bullseyeHits: Array<{ uid: string; diff: number }> = [];
     const allHits: Array<{ uid: string; diff: number }> = [];
-    let hasCustomTarget = false;
 
     for (const u of livingUids) {
       const parsed = parseBlindStopChoice(submissions[u]?.choice);
@@ -1126,7 +1130,6 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         continue;
       }
       const targetMs = Number(ctx.blindStopTargets?.[u]) || BLIND_STOP_TARGET_MS;
-      if (targetMs !== BLIND_STOP_TARGET_MS) hasCustomTarget = true;
       const diff = Math.abs(parsed.ms - targetMs);
       const limit = parsed.mode === 'bullseye' ? BLIND_STOP_BULLSEYE_MS : BLIND_STOP_WINDOW_MS;
       const ok = diff <= limit;
@@ -1167,9 +1170,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
         dangerDelta: 0,
         failureReason: null,
         publicReveals,
-        publicSummary: hasCustomTarget
-          ? `Right on Time! ${allHits.length}/${needed} hit their target.`
-          : `Right on Time! ${allHits.length}/${needed} hit the 5.00s mark.`,
+        publicSummary: `Right on Time! ${allHits.length}/${needed} hit their target.`,
         rewards,
         privateIntelByUid,
         hiddenCausedFailure: false,
@@ -1264,7 +1265,7 @@ export function resolveV8Mission(ctx: V8MissionInput): V8MissionOutput {
     // Always preserve livingUids order so sketches are never grouped by side
     for (const u of livingUids) {
       const sub = submissions[u];
-      const dataUrl = typeof sub?.sketchDataUrl === 'string' ? sub.sketchDataUrl : '';
+      const dataUrl = String(ctx.fakeArtistSketches?.[u] ?? sub?.sketchDataUrl ?? '');
       if (dataUrl.startsWith('data:image/') && dataUrl.length < 60_000) {
         sketches.push({ uid: u, name: nameOf(u), dataUrl });
       }

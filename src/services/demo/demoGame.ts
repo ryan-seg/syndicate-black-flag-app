@@ -2,6 +2,9 @@
 // database, with bots filling the other seats. Rules live only in server/src/; this file
 // handles what the HTTP endpoints do (simple writes for host buttons and player actions),
 // saving to localStorage, and turning the database into the bundle the screens read.
+import { readSketch, sketchGallery, type SketchEntry } from '../../../server/src/game/mediaMissions.ts';
+import type { BlindStopRun } from '../../../server/src/game/varietyMissions.ts';
+import { botSketch } from './bots.ts';
 import {
   advanceGamePhaseServer,
   deadlineAfterResume,
@@ -34,6 +37,7 @@ import { teamPickUpdates } from '../../../server/src/game/teamLeader.ts';
 import { readUpdates } from '../../../server/src/game/reads.ts';
 import { predictionUpdates } from '../../../server/src/game/predictions.ts';
 import {
+  nextBlindStopRun,
   resolveBlindStopCommit,
   resolveDeadMansCommit,
   rollBlindStopTargetMs,
@@ -729,33 +733,43 @@ class DemoGame {
     const g = this.game();
     const day = this.day();
     const now = Date.now();
-    const existingRun = g.serverMeta?.tactileRuns?.[`day_${day}`]?.[this.myUid] as
-      | { startedAt: number; targetMs: number }
-      | undefined;
-    if (existingRun) {
-      return {
-        startedAt: existingRun.startedAt,
-        targetMs: existingRun.targetMs,
-        delayMs: Math.max(0, existingRun.startedAt - now),
-        serverNow: now,
-        alreadyStarted: true,
-      };
-    }
+    const cur = g.serverMeta?.tactileRuns?.[`day_${day}`]?.[this.myUid] as BlindStopRun | undefined;
     const targetMs =
       Number(g.serverMeta?.blindStopTargets?.[`day_${day}`]?.[this.myUid]) ||
       rollBlindStopTargetMs();
     const delayMs = 600 + Math.floor(Math.random() * 800);
-    const run = { startedAt: now + delayMs, targetMs, delayMs };
-    this.apply({
-      [`serverMeta/tactileRuns/day_${day}/${this.myUid}`]: run,
-    });
+    const run = nextBlindStopRun(cur, { startedAt: now + delayMs, targetMs, delayMs }, now);
+    this.apply({ [`serverMeta/tactileRuns/day_${day}/${this.myUid}`]: run });
     return {
       startedAt: run.startedAt,
       targetMs: run.targetMs,
-      delayMs,
+      delayMs: Math.max(0, run.startedAt - now),
       serverNow: now,
-      alreadyStarted: false,
+      alreadyStarted: run === cur,
     };
+  }
+
+  public fakeArtistDrawing(dataUrl?: string): { locked: boolean; sketches: SketchEntry[] } {
+    const g = this.game();
+    const day = this.day();
+    const at = (g.public.currentSquads || []).findIndex((s: any) => s?.missionId === 'fake_artist');
+    if (at < 0) throw new Error('That phase has already moved on.');
+    const members: string[] = g.public.currentSquads[at].memberUids;
+    const path = `serverMeta/fakeArtistSketches/day_${day}`;
+    const stored: Record<string, string> = { ...(g.serverMeta?.fakeArtistSketches?.[`day_${day}`] || {}) };
+    if (dataUrl !== undefined && typeof stored[this.myUid] !== 'string') {
+      const drawing = readSketch(dataUrl);
+      if (drawing === null) throw new Error('That drawing could not be read. Clear it and try again.');
+      const updates: Record<string, unknown> = {};
+      for (const u of members) {
+        stored[u] = u === this.myUid ? drawing : (stored[u] ?? botSketch());
+        updates[`${path}/${u}`] = stored[u];
+        updates[`public/currentSquads/${at}/fakeArtist/drawn/${u}`] = true;
+      }
+      this.apply(updates);
+    }
+    const names = Object.fromEntries(members.map((u) => [u, g.public.players[u]?.displayName || 'Player']));
+    return sketchGallery(stored, this.myUid, members, names);
   }
 
   public commitTactileMission(

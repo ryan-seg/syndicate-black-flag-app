@@ -34,6 +34,7 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ classic, onStart, on
   const rafRef = useRef<number | null>(null);
   const delayRef = useRef<number | null>(null);
   const committedRef = useRef(false);
+  const [unsentMs, setUnsentMs] = useState<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -50,6 +51,7 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ classic, onStart, on
       rafRef.current = null;
     }
     setElapsedMs(finalMs);
+    setUnsentMs(null);
     setPhase('committing');
     setError('');
     try {
@@ -61,7 +63,8 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ classic, onStart, on
     } catch (e: unknown) {
       committedRef.current = false;
       setError(e instanceof Error ? e.message : 'Could not save your stop time.');
-      setPhase('running');
+      // Keep the time they stopped at, so a dropped connection only needs sending again
+      setUnsentMs(finalMs);
     }
   };
 
@@ -210,7 +213,16 @@ export const BlindStopPad: React.FC<BlindStopPadProps> = ({ classic, onStart, on
             {stopArmed ? `STOP AT ${targetSec}s!` : 'WATCH THE CLOCK…'}
           </button>
         )}
-        {phase === 'committing' && (
+        {phase === 'committing' && unsentMs !== null && (
+          <button
+            type="button"
+            onClick={() => void commitStop(unsentMs)}
+            className="w-full py-3 rounded-xl bg-accent text-white font-bold text-sm"
+          >
+            Send my time again
+          </button>
+        )}
+        {phase === 'committing' && unsentMs === null && (
           <div className="text-xs font-mono text-ink-muted py-2">Locking your stop time…</div>
         )}
         {phase === 'done' && result && (
@@ -340,8 +352,8 @@ export const DeadMansSwitchPad: React.FC<DeadMansSwitchPadProps> = ({
         </div>
 
         <p className="text-[11px] text-ink-muted leading-snug">
-          Press &amp; <strong className="text-ink">HOLD</strong> to charge, then release before it
-          overloads — one shot only! (Quick taps under 0.5s won&apos;t burn your turn.)
+          Press &amp; <strong className="text-ink">HOLD</strong> to charge, then release. 4 points is
+          always safe; it can overload any time from 5 — one shot only! (Quick taps under 0.5s won&apos;t burn your turn.)
         </p>
 
         <div className="h-4 w-full rounded-full bg-bg border border-border overflow-hidden">
@@ -351,7 +363,7 @@ export const DeadMansSwitchPad: React.FC<DeadMansSwitchPadProps> = ({
                 ? 'bg-danger'
                 : isHot
                   ? 'bg-danger animate-pulse'
-                  : charge >= 6
+                  : charge >= 5
                     ? 'bg-accent-2'
                     : 'bg-success'
             }`}

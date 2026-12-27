@@ -3,7 +3,7 @@
 // - The Reversed Tape (reuses Day 0 voice/SFX clip played backwards)
 // - The Blind Sketch (fading-ink 15s canvas doodle + Ego Limit chicken)
 // - Wavelength (1-word association cluster match + Wildcard pair / Ghost Word)
-// - The Blind 5-Second Stop (stopwatch fades at 2s; honest scoreboard)
+// - The Blind Stop (stopwatch fades at 2s; honest scoreboard)
 // - The Dead Man's Switch (Squad hold-to-charge vault vs hidden Overload Point)
 // Pure module: no Firebase imports, shared by server/ and src/.
 
@@ -115,17 +115,25 @@ export function blindSketchLimit(livingCount: number): number {
   return Math.max(1, Math.floor(0.25 * livingCount));
 }
 
+const KEEPS_FINAL_S = /(ss|us|is|as)$/;
+const PLURAL_AS = new Set(['pizzas', 'pyjamas', 'pajamas', 'sofas', 'cameras', 'pandas', 'umbrellas', 'bananas']);
+const IE_WORDS = new Set(['cookies', 'movies', 'pies', 'ties', 'zombies', 'selfies', 'hoodies', 'smoothies', 'brownies']);
+
+/** One lowercase word, accents removed and plurals folded, so near-identical answers match. */
 export function normalizeWavelengthWord(raw: string): string {
   const cleaned = String(raw ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/['’]/g, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .trim();
-  const first = cleaned.split(/\s+/)[0] || '';
-  const capped = first.slice(0, 24);
-  if (capped.length >= 4 && capped.endsWith('s') && !capped.endsWith('ss')) {
-    return capped.slice(0, -1);
-  }
-  return capped;
+  const word = (cleaned.split(/\s+/)[0] || '').slice(0, 24);
+  if (word.length < 4 || !word.endsWith('s')) return word;
+  if (word.endsWith('ies') && !IE_WORDS.has(word)) return `${word.slice(0, -3)}y`;
+  if (/(ch|sh|x|ss|zz)es$/.test(word) || word === 'buses') return word.slice(0, -2);
+  if (KEEPS_FINAL_S.test(word) && !PLURAL_AS.has(word)) return word;
+  return word.slice(0, -1);
 }
 
 export function parseWavelengthChoice(
@@ -170,7 +178,8 @@ export function blindStopTarget(livingCount: number): number {
 export const DEAD_MANS_MAX_POINTS = 8;
 
 export function deadMansTarget(squadSize: number): number {
-  return 4 * Math.max(1, squadSize);
+  // Everyone releasing safely at 4 passes; with one saboteur, the others have to push to 5
+  return Math.max(4, Math.round(3.4 * squadSize));
 }
 
 export function parseDeadMansChoice(
@@ -190,7 +199,8 @@ export function parseDeadMansChoice(
 export const ONE_SHOT_MISSIONS = new Set<string>(['dead_mans_switch', 'blind_stop']);
 export const DEAD_MANS_MIN_HOLD_MS = 450;
 export const DEAD_MANS_AUTO_RELEASE_CHARGE = 9;
-export const DEAD_MANS_OVERLOAD_VALUES = [7, 8, 9] as const;
+/** 4 points is always safe. Each point above that is a bigger gamble. */
+export const DEAD_MANS_OVERLOAD_VALUES = [5, 6, 7, 8, 9] as const;
 
 export function rollDeadMansOverload(rng: () => number = Math.random): number {
   return DEAD_MANS_OVERLOAD_VALUES[Math.floor(rng() * DEAD_MANS_OVERLOAD_VALUES.length)];
@@ -198,10 +208,31 @@ export function rollDeadMansOverload(rng: () => number = Math.random): number {
 
 export const BLIND_STOP_TARGETS_MS = [4500, 5000, 5500, 6000, 6500, 7000] as const;
 export const BLIND_STOP_ARM_DELAY_MS = 400;
-export const BLIND_STOP_LATENCY_TOLERANCE_MS = 1200;
+/** How much later than the tap a stop may reach the server: a slow phone connection isn't a miss. */
+export const BLIND_STOP_LATENCY_TOLERANCE_MS = 5000;
+export const BLIND_STOP_MAX_MS = 15_000;
 
 export function rollBlindStopTargetMs(rng: () => number = Math.random): number {
   return BLIND_STOP_TARGETS_MS[Math.floor(rng() * BLIND_STOP_TARGETS_MS.length)];
+}
+
+export interface BlindStopRun {
+  startedAt: number;
+  targetMs: number;
+  delayMs: number;
+  restarted?: boolean;
+}
+
+/**
+ * Starting again (after a reload, or a reply that never arrived) carries on the same clock. If that
+ * clock ran out with nothing sent, the player gets one fresh start.
+ */
+export function nextBlindStopRun(cur: BlindStopRun | null | undefined, fresh: BlindStopRun, now: number): BlindStopRun {
+  if (!cur) return fresh;
+  if (!cur.restarted && now - cur.startedAt > BLIND_STOP_MAX_MS) {
+    return { ...fresh, targetMs: cur.targetMs, restarted: true };
+  }
+  return cur;
 }
 
 export function resolveDeadMansCommit(input: {
@@ -229,12 +260,13 @@ export function resolveBlindStopCommit(input: {
   targetMs: number;
 }): { choice: string; finalMs: number; targetMs: number; hit: boolean } {
   const normMode: 'std' | 'bullseye' = input.mode === 'bullseye' ? 'bullseye' : 'std';
+  const lateBy = input.nowMs - input.serverStartedAt - input.clientMs;
   const serverElapsed = Math.max(0, Math.min(15_000, Math.round(input.nowMs - input.serverStartedAt)));
   const clampedClient = Number.isFinite(input.clientMs)
     ? Math.max(0, Math.min(15_000, Math.round(input.clientMs)))
     : serverElapsed;
   const finalMs =
-    Math.abs(serverElapsed - clampedClient) <= BLIND_STOP_LATENCY_TOLERANCE_MS
+    lateBy >= -400 && lateBy <= BLIND_STOP_LATENCY_TOLERANCE_MS
       ? clampedClient
       : serverElapsed;
   const limit = normMode === 'bullseye' ? BLIND_STOP_BULLSEYE_MS : BLIND_STOP_WINDOW_MS;

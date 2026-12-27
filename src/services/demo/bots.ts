@@ -166,7 +166,10 @@ function dilemmaChoice(sq: any, uid: string, sabotage: boolean, livingUids: stri
       return { choice: `std:${ms}` };
     }
     case 'dead_mans_switch':
-      return sabotage ? { choice: 'short_circuit' } : { choice: `bank:${idx === 0 ? 6 : 5}` };
+      if (sabotage) return { choice: 'short_circuit' };
+      // Some push to 5, which overloads one time in five
+      if (Math.random() < 0.5) return { choice: 'bank:4' };
+      return { choice: Math.random() < 0.2 ? 'bust' : 'bank:5' };
     case 'the_dragnet': {
       const target = pick(livingUids.filter((u) => u !== uid)) ?? livingUids[0];
       return { choice: 'tag', targetUid: target };
@@ -429,4 +432,12 @@ export function botSubmissions(game: any, botUids: string[]): Record<string, unk
   }
 
   return updates;
+}
+
+/** A practice bot's scribble for The Fake Artist. */
+export function botSketch(): string {
+  const at = () => 30 + Math.floor(Math.random() * 180);
+  const line = Array.from({ length: 7 }, () => `${at()},${at()}`).join(' ');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240"><rect width="240" height="240" fill="#faf7f0"/><polyline points="${line}" fill="none" stroke="#1e1b18" stroke-width="4" stroke-linejoin="round"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

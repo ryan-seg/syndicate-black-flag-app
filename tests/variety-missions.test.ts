@@ -8,6 +8,7 @@ import {
   parseBlindStopChoice,
   parseDeadMansChoice,
   parseWavelengthChoice,
+  nextBlindStopRun,
   resolveBlindStopCommit,
   resolveDeadMansCommit,
   wavelengthTarget,
@@ -21,6 +22,8 @@ describe('Variety mission helpers & scheduling', () => {
     assert.equal(normalizeWavelengthWord('Eggs'), 'egg');
     assert.equal(normalizeWavelengthWord('Glass'), 'glass');
     assert.equal(normalizeWavelengthWord('hot chocolate'), 'hot');
+    for (const [a, b] of [['beaches', 'beach'], ['café', 'cafe'], ['glasses', 'glass'], ['Buses', 'bus'], ['berries', 'berry'], ['cookies', 'cookie'], ['Christmas', 'christmas'], ['été', 'ete']])
+      assert.equal(normalizeWavelengthWord(a), b);
     assert.deepEqual(parseWavelengthChoice('sync:Coffee!'), { mode: 'sync', word: 'coffee' });
     assert.deepEqual(parseWavelengthChoice('ghost:eggs'), { mode: 'ghost', word: 'egg' });
     assert.equal(parseWavelengthChoice('bad:coffee'), null);
@@ -38,7 +41,7 @@ describe('Variety mission helpers & scheduling', () => {
     assert.equal(blindSketchLimit(5), 1);
     assert.equal(blindSketchLimit(8), 2);
     assert.equal(blindSketchLimit(12), 3);
-    assert.equal(deadMansTarget(3), 12);
+    assert.equal(deadMansTarget(3), 10);
     assert.deepEqual(parseDeadMansChoice('bank:6'), { kind: 'bank', pts: 6 });
     assert.deepEqual(parseDeadMansChoice('bank:99'), { kind: 'bank', pts: 8 });
     assert.deepEqual(parseDeadMansChoice('bust'), { kind: 'bust' });
@@ -161,7 +164,7 @@ describe('Variety mission resolution', () => {
     assert.equal(fail.passed, false);
     assert.equal(fail.hiddenCausedFailure, true);
     assert.equal(fail.nearMiss, true);
-    assert.equal(fail.publicReveals.find((r) => r.uid === 'h1')?.display, 'Submitted Straight');
+    assert.equal(fail.publicReveals.find((r) => r.uid === 'h1')?.display, 'Sketched');
   });
 
   it('Wavelength rewards matching Sync clusters, Wildcard exact pairs, and hides Ghost Word on fail', () => {
@@ -225,7 +228,7 @@ describe('Variety mission resolution', () => {
     const fail = resolveV8Mission(
       baseCtx(
         'dead_mans_switch',
-        { a: { choice: 'bank:6' }, b: { choice: 'bank:5' }, h1: { choice: 'short_circuit' } },
+        { a: { choice: 'bank:4' }, b: { choice: 'bank:4' }, h1: { choice: 'short_circuit' } },
         { squadUids: squad }
       )
     );
@@ -266,7 +269,7 @@ describe('Variety mission resolution', () => {
 
     const forgedStop = resolveBlindStopCommit({
       mode: 'bullseye',
-      clientMs: 6500,
+      clientMs: 4000,
       serverStartedAt: 1000,
       nowMs: 11000,
       targetMs: 6500,
@@ -326,5 +329,32 @@ describe('Variety mission resolution', () => {
       safehouseLayout: { trap: 'docks', stash: 'cellar', safe: ['clocktower', 'greenhouse'] },
     });
     assert.ok(safehouse.publicReveals.every((r) => r.display !== 'Mars'));
+  });
+});
+
+describe('One-shot missions are fair', () => {
+  it('a slow connection does not turn a good stop into a miss', () => {
+    const r = resolveBlindStopCommit({ mode: 'std', clientMs: 5000, serverStartedAt: 0, nowMs: 8500, targetMs: 5000 });
+    assert.deepEqual([r.finalMs, r.hit], [5000, true]);
+    // A time that hasn't happened yet is never believed
+    assert.equal(resolveBlindStopCommit({ mode: 'std', clientMs: 5000, serverStartedAt: 0, nowMs: 1000, targetMs: 5000 }).hit, false);
+  });
+
+  it('reloading carries on the same clock, with one fresh start if it ran out unsent', () => {
+    const first = { startedAt: 1000, targetMs: 6000, delayMs: 700 };
+    const later = (now: number) => ({ startedAt: now + 900, targetMs: 4500, delayMs: 900 });
+    assert.equal(nextBlindStopRun(null, first, 300), first);
+    assert.equal(nextBlindStopRun(first, later(5000), 5000), first);
+    const again = nextBlindStopRun(first, later(60_000), 60_000);
+    assert.deepEqual(again, { startedAt: 60_900, targetMs: 6000, delayMs: 900, restarted: true });
+    assert.equal(nextBlindStopRun(again, later(200_000), 200_000), again);
+  });
+
+  it('in the vault, a careful team passes and one saboteur makes the others gamble', () => {
+    for (const size of [3, 4, 5]) {
+      assert.ok(4 * size >= deadMansTarget(size));
+      assert.ok(4 * (size - 1) < deadMansTarget(size));
+      assert.ok(5 * (size - 1) >= deadMansTarget(size));
+    }
   });
 });

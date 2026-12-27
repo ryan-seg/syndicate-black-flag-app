@@ -348,6 +348,7 @@ export async function handleMiddayResolution(
         hotSeatAuthorUid: serverMeta.hotSeatAuthor?.[`day_${pub.day}`] ?? null,
         evidenceAuthorUid: serverMeta.evidenceAuthor?.[`day_${pub.day}`] ?? null,
         wiretapAuthorUid: serverMeta.wiretapAuthor?.[`day_${pub.day}`] ?? null,
+        fakeArtistSketches: serverMeta.fakeArtistSketches?.[`day_${pub.day}`] ?? null,
         fakeArtistWord: serverMeta.fakeArtistWord?.[`day_${pub.day}`] ?? null,
         macroCropReveal: sq.macroCropCard
           ? {

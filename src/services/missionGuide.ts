@@ -224,7 +224,7 @@ export function missionGuide(id: string, size: number, bundle: Pub): MissionGuid
       `a ${them} can secretly cancel out crowd votes.`,
     ],
     fake_artist: [
-      'Draw a 15-second doodle of the secret word, share it in WhatsApp if you like, then tag who you think is faking it.',
+      'Draw a 15-second doodle of the secret word and lock it in. Then see everyone else’s and tag who you think is faking it.',
       `Catch one and one player who tagged them secretly wins ${classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.audit}`}.`,
       `${copy.hiddenFaction} only see 4 possible words — watch whose sketch plays it too safe.`,
     ],
@@ -246,7 +246,7 @@ export function missionGuide(id: string, size: number, bundle: Pub): MissionGuid
     wavelength: [
       'Type one word you think others will type for the trigger word. Play Sync to help pass, or chase a Wildcard pair of exactly 2.',
       `Pass and one top-cluster voter wins ${WORDS.ballot} or ${WORDS.shield}. Exact Wildcard pairs win ${classic ? WORDS.ballot : WORDS.ledger}.`,
-      `${copy.hiddenFaction} can play a Ghost Word that shows normally without counting toward passing.`,
+      `${copy.hiddenFaction} can play a Ghost Word that shows normally without counting toward passing. Don’t share your word in WhatsApp.`,
     ],
     blind_stop: [
       'Start the timer (it disappears at 2.00s) and tap STOP as close to the target time as you can. One try only.',
@@ -254,7 +254,7 @@ export function missionGuide(id: string, size: number, bundle: Pub): MissionGuid
       'every tap time is shown honestly — anyone could miss the beat by half a second.',
     ],
     dead_mans_switch: [
-      'Hold to charge the vault meter and release to bank points before your hidden overload point (7–9).',
+      'Hold to charge the vault meter and release to bank points before your hidden overload point. 4 points is always safe; it can overload any time from 5.',
       `Crack the vault and the top banker (6+) wins ${classic ? WORDS.shield : `${WORDS.shield} or ${WORDS.ledger}`}. ${teamClue}`,
       `${copy.hiddenFaction} can force a clean-looking overload (0 pts).`,
     ],

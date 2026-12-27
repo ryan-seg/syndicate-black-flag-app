@@ -1,3 +1,4 @@
+import type { SketchEntry } from '../../server/src/game/mediaMissions.ts';
 import { awaitingSideReveal } from '../config/unlocks';
 import { equalTo, get, onValue, orderByChild, push, query, ref, set } from 'firebase/database';
 import type {
@@ -858,6 +859,22 @@ export class GameService {
       serverNow: number;
       alreadyStarted?: boolean;
     };
+  }
+
+  /** The Fake Artist: locks in a drawing ('' = skipped), or with none just fetches the gallery. */
+  public async fakeArtistDrawing(
+    gameId: string,
+    day: number,
+    dataUrl?: string
+  ): Promise<{ locked: boolean; sketches: SketchEntry[] }> {
+    if (!isFirebaseConfigured || !db || gameId.startsWith('demo_')) {
+      return localDemoEngine.fakeArtistDrawing(dataUrl);
+    }
+    return (await callBackend('fakeArtistDrawing', {
+      gameId,
+      day,
+      ...(dataUrl === undefined ? {} : { dataUrl }),
+    })) as { locked: boolean; sketches: SketchEntry[] };
   }
 
   public async commitTactileMission(
