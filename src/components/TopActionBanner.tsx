@@ -105,9 +105,18 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
   }
   else headline = 'Complete your Day 0 setup below.';
 
+  const phaseMoodClass =
+    pub.phase === 'MORNING' || pub.phase === 'MIDDAY'
+      ? 'border-t-[3px] border-t-accent-2 bg-gradient-to-b from-accent-2/10 to-transparent'
+      : pub.phase === 'EVENING' || pub.phase === 'REVEAL' || pub.phase === 'FINALE'
+        ? 'border-t-[3px] border-t-accent bg-gradient-to-b from-accent/10 to-transparent'
+        : pub.phase === 'NIGHT'
+          ? 'border-t-[3px] border-t-indigo-400/70 bg-gradient-to-b from-indigo-500/10 to-transparent'
+          : 'border-t-[3px] border-t-border';
+
   return (
     <div
-      className={`rounded-xl border px-3 py-2 transition ${
+      className={`rounded-xl border px-3 py-2 transition ${phaseMoodClass} ${
         needsAction
           ? 'border-accent bg-surface-alt'
           : hasDone && actionPhase
@@ -129,7 +138,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
               type="button"
               onClick={onOpenGuide}
               aria-label="How this phase works"
-              className="text-ink-muted hover:text-accent-2"
+              className="text-ink-muted hover:text-accent-2 active:scale-[0.94] transition"
             >
               <HelpCircle className="w-3.5 h-3.5" />
             </button>
@@ -139,7 +148,7 @@ export const TopActionBanner: React.FC<TopActionBannerProps> = ({
 
       <div className="flex items-center gap-1.5 text-xs mt-1">
         {hasDone && actionPhase ? (
-          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-success" />
+          <CheckCircle2 className="alibi-sealed-pop w-3.5 h-3.5 shrink-0 text-success" />
         ) : (
           <Info className={`w-3.5 h-3.5 shrink-0 ${needsAction ? 'text-accent' : 'text-ink-muted'}`} />
         )}

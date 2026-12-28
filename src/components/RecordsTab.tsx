@@ -74,7 +74,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
               key={id}
               type="button"
               onClick={() => setSection(id)}
-              className={`px-2.5 py-1 rounded-md transition ${
+              className={`px-2.5 py-1 rounded-md active:scale-[0.97] transition ${
                 section === id ? 'bg-accent-2 text-bg' : 'text-ink-muted hover:text-ink'
               }`}
             >
@@ -112,7 +112,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
                   <button
                     type="button"
                     onClick={() => setExpandedDay(isOpen ? null : d.day)}
-                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-surface-alt/50 transition"
+                    className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-surface-alt/50 active:scale-[0.99] transition"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-display font-bold text-sm shrink-0">Day {d.day}</span>
@@ -133,7 +133,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
                   </button>
 
                   {isOpen && (
-                    <div className="px-3.5 pb-3.5 pt-1 border-t border-border/60 space-y-2 text-xs">
+                    <div className="alibi-accordion-body px-3.5 pb-3.5 pt-1 border-t border-border/60 space-y-2 text-xs">
                       {squadResults.length === 0 && !d.nightSummary && !d.eliminatedUid && !d.eliminatedReason && (
                         <p className="text-ink-muted">Day {d.day} in progress…</p>
                       )}
@@ -177,7 +177,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
                           <button
                             type="button"
                             onClick={() => toggleDayDetails(d.day)}
-                            className="inline-flex items-center gap-1 rounded-full border border-border bg-bg px-2.5 py-1 text-[10.5px] font-semibold text-accent-2 hover:bg-surface-alt transition"
+                            className="inline-flex items-center gap-1 rounded-full border border-border bg-bg px-2.5 py-1 text-[10.5px] font-semibold text-accent-2 hover:bg-surface-alt active:scale-[0.97] transition"
                           >
                             {detailsOpen ? 'Hide answers & votes' : 'Show answers & votes'}
                             {detailsOpen ? (
@@ -188,7 +188,7 @@ export const RecordsTab: React.FC<RecordsTabProps> = ({ bundle }) => {
                           </button>
 
                           {detailsOpen && (
-                            <div className="mt-2 space-y-2 rounded-lg border border-border/60 bg-bg p-2.5">
+                            <div className="alibi-accordion-body mt-2 space-y-2 rounded-lg border border-border/60 bg-bg p-2.5">
                               {observerNames.length > 0 && (
                                 <p className="text-ink-muted">
                                   <strong className="text-ink">Observers:</strong> {observerNames.join(', ')}

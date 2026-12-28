@@ -34,11 +34,11 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
       aria-modal="true"
       aria-label={title}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3"
+      className="alibi-backdrop-in fixed inset-0 z-50 bg-black/75 backdrop-blur-[2px] flex items-center justify-center p-3"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl border border-border bg-surface shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
+        className="alibi-sheet-in w-full max-w-md rounded-2xl border border-border bg-surface shadow-2xl flex flex-col max-h-[85vh] overflow-hidden"
       >
         <div className="flex items-start justify-between gap-2 px-4 py-3 border-b border-border shrink-0">
           <div className="min-w-0">
@@ -49,7 +49,7 @@ export const ModalSheet: React.FC<ModalSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label={`Close ${title}`}
-            className="shrink-0 p-1.5 rounded-lg border border-border bg-bg text-ink-muted hover:text-ink"
+            className="shrink-0 p-1.5 rounded-lg border border-border bg-bg text-ink-muted hover:text-ink active:scale-[0.95] transition"
           >
             <X className="w-4 h-4" />
           </button>

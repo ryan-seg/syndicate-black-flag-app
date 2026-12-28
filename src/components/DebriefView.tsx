@@ -12,6 +12,8 @@ import { factionLabel as sideName, modernNightText } from '../services/wording';
 import type { DebriefData, DebriefEvent, GameAward, GameBundle } from '../types/game';
 import { PressHoldButton } from './PressHoldButton';
 import { HallOfFameCard } from './HallOfFame';
+import { PlayerAvatar } from './PlayerAvatar';
+import { VictoryBurst } from './VictoryBurst';
 
 interface DebriefViewProps {
   bundle: GameBundle;
@@ -59,9 +61,10 @@ function hiddenRevealFor(bundle: GameBundle, debrief: DebriefData) {
   };
 }
 
-const AwardRow: React.FC<{ a: GameAward; mine: boolean }> = ({ a, mine }) => (
+const AwardRow: React.FC<{ a: GameAward; mine: boolean; delayMs?: number }> = ({ a, mine, delayMs = 0 }) => (
   <div
-    className={`rounded-lg border p-3 flex items-center justify-between gap-3 ${
+    style={{ animationDelay: `${Math.min(550, delayMs)}ms` }}
+    className={`alibi-stagger-in rounded-lg border p-3 flex items-center justify-between gap-3 ${
       mine ? 'border-accent-2 bg-surface-alt' : 'border-border bg-bg'
     }`}
   >
@@ -579,7 +582,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
                     <div
                       key={f.uid}
                       ref={idx === revealedCount - 1 ? newestFinalistRef : null}
-                      className={`rounded-xl border-2 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all ${
+                      className={`alibi-card-flip rounded-xl border-2 px-3.5 py-2.5 flex items-center justify-between gap-2 transition-all ${
                         isHidden
                           ? 'border-danger bg-danger/15'
                           : isNeutral
@@ -587,22 +590,25 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
                             : 'border-success/70 bg-success/10'
                       } ${isNewest ? 'scale-[1.02] shadow-md' : ''}`}
                     >
-                      <div className="min-w-0">
-                        <div className="font-display font-bold text-base text-ink flex items-center gap-1.5 truncate">
-                          {isHidden ? (
-                            <Flame className="w-4 h-4 text-danger shrink-0" />
-                          ) : isNeutral ? (
-                            <Sparkles className="w-4 h-4 text-accent-2 shrink-0" />
-                          ) : (
-                            <Shield className="w-4 h-4 text-success shrink-0" />
-                          )}
-                          <span className="truncate">{f.displayName}</span>
-                        </div>
-                        {f.banishedAtFinale && (
-                          <div className="text-[10px] font-mono text-ink-muted">
-                            {oneVote ? 'Sent out by the final vote' : 'Banished at the Fire Pit'}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PlayerAvatar player={pub.players[f.uid]} name={f.displayName} theme={config.theme} size="sm" />
+                        <div className="min-w-0">
+                          <div className="font-display font-bold text-base text-ink flex items-center gap-1.5 truncate">
+                            {isHidden ? (
+                              <Flame className="w-4 h-4 text-danger shrink-0" />
+                            ) : isNeutral ? (
+                              <Sparkles className="w-4 h-4 text-accent-2 shrink-0" />
+                            ) : (
+                              <Shield className="w-4 h-4 text-success shrink-0" />
+                            )}
+                            <span className="truncate">{f.displayName}</span>
                           </div>
-                        )}
+                          {f.banishedAtFinale && (
+                            <div className="text-[10px] font-mono text-ink-muted">
+                              {oneVote ? 'Sent out by the final vote' : 'Banished at the Fire Pit'}
+                            </div>
+                          )}
+                        </div>
                       </div>
                       <span
                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider ${
@@ -623,10 +629,13 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
           )}
 
           {revealPhase === 'verdict' && (
-            <div ref={verdictRef} className="py-3 space-y-4">
+            <div ref={verdictRef} className="alibi-sealed-pop py-3 space-y-4">
+              <VictoryBurst theme={config.theme} />
               <Trophy className="w-12 h-12 text-accent-2 mx-auto animate-bounce" />
-              <div className="text-[11px] font-mono uppercase tracking-[0.2em] text-accent-2 font-bold">
-                Case Closed
+              <div>
+                <span className="alibi-stamp-slam ink-stamp text-[11px] text-accent-2">
+                  Case Closed
+                </span>
               </div>
               <h1 className="font-display text-3xl font-bold text-ink">
                 {pub.winner === 'LOYAL'
@@ -642,7 +651,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
               <button
                 type="button"
                 onClick={advanceRevealStep}
-                className="inline-flex items-center gap-1 rounded-lg bg-accent text-white px-3.5 py-1.5 text-xs font-semibold"
+                className="inline-flex items-center gap-1 rounded-lg bg-accent text-white px-3.5 py-1.5 text-xs font-semibold active:scale-[0.97] transition"
               >
                 {revealPhase === 'verdict' ? 'See Full Debrief' : 'Next'}
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -651,7 +660,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
             <button
               type="button"
               onClick={finishReveal}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-mono text-ink-muted hover:text-ink"
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-mono text-ink-muted hover:text-ink active:scale-[0.97] transition"
             >
               <FastForward className="w-3.5 h-3.5" />
               Skip
@@ -662,11 +671,18 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
     );
   }
 
+  let awardIndex = 0;
+
   return (
     <div className="space-y-4 pb-12">
-      <div className="rounded-xl border border-accent bg-surface p-5 text-center space-y-2">
+      <VictoryBurst theme={config.theme} />
+      <div className="alibi-sealed-pop rounded-xl border border-accent bg-surface p-5 text-center space-y-2">
         <Trophy className="w-8 h-8 text-accent-2 mx-auto" />
-        <div className="text-xs font-mono uppercase text-accent-2">Case Closed</div>
+        <div>
+          <span className="alibi-stamp-slam ink-stamp text-[10px] text-accent-2">
+            Case Closed
+          </span>
+        </div>
         <h1 className="font-display text-2xl font-bold">
           {pub.winner === 'LOYAL' ? `${copy.loyalFaction} Victory` : `${copy.hiddenFaction} Victory`}
         </h1>
@@ -675,7 +691,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
           <button
             type="button"
             onClick={replayReveal}
-            className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-2.5 py-1 text-[11px] font-mono text-ink-muted hover:text-ink"
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-bg px-2.5 py-1 text-[11px] font-mono text-ink-muted hover:text-ink active:scale-[0.97] transition"
           >
             <Flame className="w-3 h-3 text-accent-2" />
             Replay Final Reveal
@@ -713,9 +729,10 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
             {reveal.remaining.length ? (
               <div className="flex flex-wrap gap-1.5">
                 {reveal.remaining.map((h) => (
-                  <span key={h.uid} className="rounded-full bg-danger/15 text-ink px-3 py-1 text-sm font-semibold">
-                    <Flame className="inline w-3.5 h-3.5 mr-1 text-danger -mt-0.5" />
-                    {h.name}
+                  <span key={h.uid} className="inline-flex items-center gap-1.5 rounded-full bg-danger/15 border border-danger/40 text-ink pl-1 pr-3 py-1 text-sm font-semibold">
+                    <PlayerAvatar player={pub.players[h.uid]} name={h.name} theme={config.theme} size="xs" />
+                    <Flame className="w-3.5 h-3.5 text-danger shrink-0" />
+                    <span>{h.name}</span>
                     {h.recruited && <span className="text-[11px] font-normal text-ink-muted"> (recruited)</span>}
                   </span>
                 ))}
@@ -774,7 +791,7 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
               <div key={tone} className="space-y-1.5">
                 <div className="text-[11px] font-mono uppercase text-ink-muted">{label}</div>
                 {group(tone).map((a) => (
-                  <AwardRow key={a.id} a={a} mine={a.winnerUid === myUid} />
+                  <AwardRow key={a.id} a={a} mine={a.winnerUid === myUid} delayMs={awardIndex++ * 55} />
                 ))}
               </div>
             ) : null
@@ -787,15 +804,18 @@ export const DebriefView: React.FC<DebriefViewProps> = ({ bundle, isDemoMode, on
           <h2 className="font-display text-base font-bold">True Identities</h2>
           <div className="grid grid-cols-2 gap-2">
             {Object.entries(debrief.trueRoles).map(([uid, info]) => (
-              <div key={uid} className="rounded-lg border border-border bg-bg p-2.5 text-xs">
-                <div className="font-semibold">{info.displayName}</div>
-                <div
-                  className={`font-mono text-[11px] ${info.faction === 'HIDDEN' ? 'text-danger' : 'text-accent-2'}`}
-                >
-                  {/* One name per side; a special role (older games) is added after it */}
-                  {sideName(info.faction, copy)}
-                  {ROLES[info.roleId]?.singleUse ? `, ${ROLES[info.roleId].name}` : ''}
-                  {info.recruited ? ', recruited' : ''}
+              <div key={uid} className="rounded-lg border border-border bg-bg p-2.5 text-xs flex items-center gap-2 min-w-0">
+                <PlayerAvatar player={pub.players[uid]} name={info.displayName} theme={config.theme} size="sm" />
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">{info.displayName}</div>
+                  <div
+                    className={`font-mono text-[11px] truncate ${info.faction === 'HIDDEN' ? 'text-danger' : 'text-accent-2'}`}
+                  >
+                    {/* One name per side; a special role (older games) is added after it */}
+                    {sideName(info.faction, copy)}
+                    {ROLES[info.roleId]?.singleUse ? `, ${ROLES[info.roleId].name}` : ''}
+                    {info.recruited ? ', recruited' : ''}
+                  </div>
                 </div>
               </div>
             ))}
